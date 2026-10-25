@@ -7,15 +7,12 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    // React Hooks lint 7 (with Next 16) adds rules for the React Compiler,
-    // which this app doesn't use. What they flag works today; they stay as
-    // warnings to clean up gradually (AUDIT.md), not errors that block a build.
     rules: {
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/immutability": "warn",
-      "react-hooks/preserve-manual-memoization": "warn",
-      "react-hooks/refs": "warn",
-      "react-hooks/purity": "warn",
+      // Only reports that the React Compiler would skip optimising a
+      // component; this app doesn't use the compiler, so it protects nothing.
+      // The other React Hooks 7 rules are on: where code is intended (a ref
+      // kept for callbacks, a choice read from the browser), it says why.
+      "react-hooks/preserve-manual-memoization": "off",
     },
   },
   globalIgnores(["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts"]),

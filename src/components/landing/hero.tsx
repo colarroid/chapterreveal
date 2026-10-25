@@ -20,13 +20,12 @@ export function TypedHeadline({
 }) {
   const reduced = useReducedMotion();
   const total = lines.reduce((n, l) => n + l.length, 0);
-  const [shown, setShown] = useState(0);
+  const [typed, setShown] = useState(0);
+  // Less motion: the headline whole, at once.
+  const shown = reduced ? total : typed;
 
   useEffect(() => {
-    if (reduced) {
-      setShown(total);
-      return;
-    }
+    if (reduced) return;
     let count = 0;
     let timer: ReturnType<typeof setTimeout>;
     const ends = lines.reduce<number[]>((acc, l) => [...acc, (acc.at(-1) ?? 0) + l.length], []);

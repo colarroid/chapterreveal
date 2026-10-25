@@ -3,7 +3,7 @@
 import { BadgeCheck, Check, ChevronRight, Copy, Link2, LoaderCircle, Mail, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AuthField } from "@/components/auth";
 import { ChurchAddressFields, type ChurchAddress } from "@/components/church-address";
 import { Button, Chip, Field, IconButton, Notice } from "@/components/ui";
@@ -13,7 +13,9 @@ import { DEFAULT_COUNTRY } from "@/lib/geo";
 import { DEFAULT_TRANSLATION, type TranslationInfo } from "@/lib/scripture/translations";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
 import { cleanTakeDown, TAKE_DOWN_MAX, TAKE_DOWN_MIN, TAKE_DOWN_MODES, type TakeDownMode } from "@/lib/live/take-down";
+import { planEnded } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { useOrigin } from "@/lib/use-origin";
 
 export interface Member {
   user_id: string;
@@ -67,7 +69,7 @@ const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { da
 
 /** The church's plan: Paid and until when, Free, or a Paid plan that has ended. */
 function PlanSection({ plan }: { plan: { paid: boolean; until: string | null } }) {
-  const ended = plan.paid && !!plan.until && new Date(plan.until).getTime() <= Date.now();
+  const ended = plan.paid && planEnded(plan.until);
   const active = plan.paid && !ended;
   return (
     <Section
@@ -139,7 +141,7 @@ export function Settings(p: Props) {
   const router = useRouter();
   const supabase = supabaseBrowser();
   const { copied, copy } = useCopy();
-  const [origin, setOrigin] = useState("");
+  const origin = useOrigin();
   const [name, setName] = useState(p.churchName);
   const [translation, setTranslation] = useState(String(p.settings.translation ?? DEFAULT_TRANSLATION));
   const [takeDown, setTakeDown] = useState(() => cleanTakeDown(p.settings));
@@ -150,7 +152,6 @@ export function Settings(p: Props) {
   // Which action is running, so only its button shows a spinner.
   const [busy, setBusy] = useState<string | null>(null);
 
-  useEffect(() => setOrigin(location.origin), []);
   const out = p.screenToken && origin ? `${origin}/screen/${p.screenToken}` : "";
   // The output address: a random code until an admin picks a name for it.
   const customAddress = !/^[0-9a-f]{36}$/.test(p.screenToken);

@@ -151,6 +151,7 @@ export function Dropdown({
     } else if (!searchable && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
       // Type-ahead: letters typed in quick succession jump to the first match.
       e.preventDefault();
+      // eslint-disable-next-line react-hooks/purity -- in the key handler, not while rendering
       const now = Date.now();
       typed.current = { text: now - typed.current.at < 700 ? typed.current.text + e.key.toLowerCase() : e.key.toLowerCase(), at: now };
       const i = shown.findIndex((o) => o.label.toLowerCase().startsWith(typed.current.text));

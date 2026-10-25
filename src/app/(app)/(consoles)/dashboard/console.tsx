@@ -46,6 +46,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useConsoleActive } from "../active";
 import { SwitchTrack, Tooltip } from "@/components/motion";
+import { useOrigin } from "@/lib/use-origin";
 import { isListening, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
 
 const AUTO_KEY = "scripture.autoMode";
@@ -153,31 +154,34 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     return recentRef.current.map(({ book, chapter }) => ({ book, chapter }));
   }, []);
   const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages });
+  const { setContext, context } = live;
 
   // ---- Translation ----------------------------------------------------------
   // The church's default (Settings), unless this computer has picked another.
   const [translation, setTranslation] = useState(translationId);
-  const [switching, setSwitching] = useState(false);
+  // The translation whose text is loaded (or failed to): switching until it's the one chosen.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const switching = loadedFor !== translation;
   useEffect(() => {
     try {
       const saved = localStorage.getItem(TRANSLATION_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
       if (saved && translations.some((t) => t.id === saved)) setTranslation(saved);
     } catch {}
   }, [translations]);
   useEffect(() => {
     let cancelled = false;
-    setSwitching(true);
     loadTranslation(findTranslation(translations, translation)).then(
       (b) => {
         if (cancelled) return;
         setBibleError("");
         setBible(b);
-        setSwitching(false);
+        setLoadedFor(translation);
       },
       () => {
         if (cancelled) return;
         setBibleError("Could not load the Bible text. Check the connection and reload.");
-        setSwitching(false);
+        setLoadedFor(translation);
       },
     );
     return () => {
@@ -189,6 +193,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // a download. The ones it reaches for first (starred, its default, the
   // ones it showed verses in lately), then the rest, one at a time. Each is
   // downloaded once per computer; after that it's already there.
+  // Stars: per user, saved to their account so they follow them to any computer.
+  const [stars, setStars] = useState<ReadonlySet<string>>(() => new Set(initialStars));
   const warmed = useRef(false);
   useEffect(() => {
     if (!bible || warmed.current || typeof navigator !== "undefined" && !navigator.onLine) return;
@@ -216,8 +222,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // Once, after the first Bible is up: the lists at that moment are what counts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bible]);
-  // Stars: per user, saved to their account so they follow them to any computer.
-  const [stars, setStars] = useState<ReadonlySet<string>>(() => new Set(initialStars));
   const pickerList = useMemo(() => starredFirst(translations, stars), [translations, stars]);
   const toggleStar = useCallback(
     async (id: string) => {
@@ -265,6 +269,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     return () => s.close();
   }, [churchId, token]);
 
+  // Live went off because another computer took the screen.
+  const [elsewhere, setElsewhere] = useState(false);
   // Live stays on while another console is open (Auto keeps following the
   // sermon), until another console puts something on the screen: then this
   // one's Live goes off, so it can't knock that off again.
@@ -317,9 +323,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     syncProjector();
   }
 
-  // Built after mount: the server doesn't know the origin, and a mismatch breaks hydration.
-  const [outputUrl, setOutputUrl] = useState("");
-  useEffect(() => setOutputUrl(token ? `${location.origin}/screen/${token}` : ""), [token]);
+  // Empty on the server, which doesn't know the address (lib/use-origin.ts).
+  const origin = useOrigin();
+  const outputUrl = token && origin ? `${origin}/screen/${token}` : "";
 
   // ---- Putting verses on screen -------------------------------------------
 
@@ -358,12 +364,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // The selection before this one, for going back to it (Backspace): a
   // preacher returns to the text all through the sermon.
   const previousRef = useRef<Selection | null>(null);
+  const [previous, setPrevious] = useState<Selection | null>(null);
   const putUp = useCallback(
     (sel: Selection, source: ShowSource, s?: Suggestion) => {
       const slide = sel.slides[sel.index];
       if (!slide) return;
       const was = selectionRef.current;
-      if (was && refKey(was.ref) !== refKey(sel.ref)) previousRef.current = was;
+      if (was && refKey(was.ref) !== refKey(sel.ref)) {
+        previousRef.current = was;
+        setPrevious(was);
+      }
       if (liveRef.current) {
         // The screen first: the broadcast leaves before React re-renders here.
         void screen.current?.show(slide);
@@ -375,11 +385,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       selectionRef.current = sel;
       setSelection(sel);
       // Follow-ups like "verse 17" now mean this chapter.
-      live.ctxRef.current = { book: sel.ref.book, chapter: sel.ref.chapter };
+      setContext({ book: sel.ref.book, chapter: sel.ref.chapter });
       const { book, chapter } = sel.ref;
       recentRef.current = [{ book, chapter, at: Date.now() }, ...recentRef.current.filter((r) => r.book !== book || r.chapter !== chapter)].slice(0, 6);
     },
-    [logShown, live.ctxRef, markCleared, wentUp],
+    [logShown, setContext, markCleared, wentUp],
   );
 
   const showRef = useCallback(
@@ -427,6 +437,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       markCleared(false);
       if (!on) {
         void screen.current?.show(null);
+        // eslint-disable-next-line react-hooks/immutability -- a ref, changed here and never read while rendering
         shownRef.current = null;
         return;
       }
@@ -444,7 +455,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   );
   // Going live asks first when another computer (or tab) has something on
   // the screen (lib/live/present-check.ts); going off never asks.
-  const [elsewhere, setElsewhere] = useState(false);
   const liveOn = useCallback(async () => {
     if (!(await mayProjectHere(screen.current))) return;
     setElsewhere(false);
@@ -457,6 +467,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const clear = useCallback(() => {
     if (!liveRef.current) return;
     void screen.current?.clearWords();
+    // eslint-disable-next-line react-hooks/immutability -- a ref, changed here and never read while rendering
     shownRef.current = null;
     markCleared(true);
   }, [markCleared]);
@@ -481,10 +492,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // ---- Chapter list and verse jumps ----------------------------------------
   // The chapter being browsed follows the selection; the arrows above the
   // list move it without changing what's selected.
-  const [browse, setBrowse] = useState<{ book: number; chapter: number } | null>(null);
-  useEffect(() => {
-    if (selection) setBrowse({ book: selection.ref.book, chapter: selection.ref.chapter });
-  }, [selection]);
+  const [moved, setMoved] = useState<{ book: number; chapter: number; from: Selection | null } | null>(null);
+  // The arrows' chapter while the selection is the one they moved from; else the selection's.
+  const browse = useMemo(() => (moved && moved.from === selection ? moved : selection ? { book: selection.ref.book, chapter: selection.ref.chapter } : moved), [moved, selection]);
 
   const moveChapter = useCallback(
     (dir: 1 | -1) => {
@@ -500,9 +510,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         book += 1;
         chapter = 1;
       }
-      setBrowse({ book, chapter });
+      setMoved({ book, chapter, from: selection });
     },
-    [bible, browse],
+    [bible, browse, selection],
   );
 
   const pickVerse = useCallback(
@@ -578,10 +588,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     try {
       const saved = localStorage.getItem(AUTO_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
       if (saved !== null) setAuto(saved === "1");
     } catch {}
   }, []);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability -- a ref kept up to date for the callbacks, never read while rendering
     autoRef.current = auto;
     // Switched off: a reference waiting on its next word is forgotten.
     if (!auto) autoShow.current?.cancel();
@@ -649,7 +661,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // ---- Manual search ------------------------------------------------------
 
-  const searchRef = useMemo(() => (bible && query.trim() ? parseSearch(query, shapeOf(bible), live.ctxRef.current) : null), [bible, query, live.ctxRef]);
+  const searchRef = useMemo(() => (bible && query.trim() ? parseSearch(query, shapeOf(bible), context()) : null), [bible, query, context]);
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -682,14 +694,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     };
   }, [putUp]);
   const armed = takeDown.mode !== "manual" && auto && !!onAir && !kept;
-  const [takeDownLeft, setTakeDownLeft] = useState<number | null>(null);
-  const [reading, setReading] = useState(false);
+  const [takeDownLeftNow, setTakeDownLeft] = useState<number | null>(null);
+  const [readingNow, setReading] = useState(false);
+  const takeDownLeft = armed ? takeDownLeftNow : null;
+  const reading = armed && readingNow;
   useEffect(() => {
-    if (!armed) {
-      setTakeDownLeft(null);
-      setReading(false);
-      return;
-    }
+    if (!armed) return;
     const tick = () => {
       const { since, readAt } = onScreen.current;
       const now = Date.now();
@@ -922,9 +932,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       <ChevronRight size={18} />
                     </IconButton>
                   </div>
-                  {previousRef.current && (
-                    <Tooltip label={`Back to ${previousRef.current.slides[previousRef.current.index]?.label ?? "the last verse"} (Backspace)`}>
-                      <IconButton label="Back to the previous verse (Backspace)" onClick={() => putUp(previousRef.current!, "step")} className="h-10 w-10 text-muted hover:bg-surface-2 hover:text-ink">
+                  {previous && (
+                    <Tooltip label={`Back to ${previous.slides[previous.index]?.label ?? "the last verse"} (Backspace)`}>
+                      <IconButton label="Back to the previous verse (Backspace)" onClick={() => putUp(previous, "step")} className="h-10 w-10 text-muted hover:bg-surface-2 hover:text-ink">
                         <Undo2 size={16} />
                       </IconButton>
                     </Tooltip>
@@ -1281,6 +1291,7 @@ export function EndServiceButton({
   confirmBody?: string;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the header's slot exists only once the page is in the browser
   useEffect(() => setSlot(document.getElementById(HEADER_ACTIONS_ID)), []);
   // Only one console listens at a time, so this is the only one: shown even
   // while another tab is open, to end the service from anywhere.

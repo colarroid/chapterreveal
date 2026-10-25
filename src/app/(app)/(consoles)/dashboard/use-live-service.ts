@@ -157,6 +157,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // Live objects and values read inside callbacks.
   const bibleRef = useRef(bible);
   const ctxRef = useRef<ParseContext>({});
+  /** Where follow-ups ("verse 17") point now: set when a verse goes up. */
+  const setContext = useCallback((ctx: ParseContext) => {
+    ctxRef.current = ctx;
+  }, []);
+  const context = useCallback(() => ctxRef.current, []);
   // The end of the last stretch when it stopped mid-reference ("…Psalm
   // ninety"), read again with the next one ("one…") so it comes out whole.
   const carryRef = useRef<string | null>(null);
@@ -294,6 +299,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the devices now, then on each change
     void refreshInputs();
     navigator.mediaDevices?.addEventListener("devicechange", refreshInputs);
     return () => navigator.mediaDevices?.removeEventListener("devicechange", refreshInputs);
@@ -404,6 +410,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   useEffect(() => {
     const ob = outbox(supabaseBrowser());
     ob.onPending = setUnsaved;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- what's waiting now, then on each change
     setUnsaved(ob.pending);
     return () => {
       ob.onPending = undefined;
@@ -787,6 +794,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     start,
     end,
     updateSession,
-    ctxRef,
+    setContext,
+    context,
   };
 }

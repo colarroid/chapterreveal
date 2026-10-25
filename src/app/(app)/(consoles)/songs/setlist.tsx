@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, ListMusic, LoaderCircle, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
 import { IconButton } from "@/components/ui";
@@ -49,6 +49,12 @@ export function SetlistPanel({
   const active = setlists.find((s) => s.id === activeId) ?? null;
   const songs = (active?.song_ids ?? []).filter((id) => titles.has(id));
   const [name, setName] = useState(active?.name ?? "");
+  // Another playlist chosen (or renamed elsewhere): its name, as it renders.
+  const [nameOf, setNameOf] = useState(`${active?.id}:${active?.name}`);
+  if (nameOf !== `${active?.id}:${active?.name}`) {
+    setNameOf(`${active?.id}:${active?.name}`);
+    setName(active?.name ?? "");
+  }
   // Creating or deleting waits on the database: show it, so a click never looks ignored.
   const [busy, setBusy] = useState<"create" | "delete" | null>(null);
   const run = async (what: "create" | "delete", fn: () => Promise<void>) => {
@@ -59,7 +65,6 @@ export function SetlistPanel({
       setBusy(null);
     }
   };
-  useEffect(() => setName(active?.name ?? ""), [active?.id, active?.name]);
 
   const move = (i: number, dir: -1 | 1) => {
     if (!active) return;

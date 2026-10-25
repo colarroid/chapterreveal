@@ -26,6 +26,7 @@ function Toggle({ className = "", onDark = false }: { className?: string; onDark
   const [theme, setTheme] = useState<Theme | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved or system theme, known only in the browser
     setTheme(resolved());
     const mq = matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => setTheme(resolved());
@@ -34,6 +35,7 @@ function Toggle({ className = "", onDark = false }: { className?: string; onDark
   }, []);
 
   const choose = (t: Theme) => {
+    // eslint-disable-next-line react-hooks/immutability -- setting the page's theme is the point
     document.documentElement.dataset.theme = t;
     try {
       localStorage.setItem(KEY, t);

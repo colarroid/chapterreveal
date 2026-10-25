@@ -54,13 +54,13 @@ export function ConfirmHost() {
   );
   // Keep the last request on screen while the dialog closes.
   const [shown, setShown] = useState<Pending | null>(null);
+  if (pending && pending !== shown) setShown(pending);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const d = dialog.current;
     if (!d) return;
     if (pending) {
-      setShown(pending);
       if (!d.open) d.showModal();
     } else if (d.open) d.close();
   }, [pending]);

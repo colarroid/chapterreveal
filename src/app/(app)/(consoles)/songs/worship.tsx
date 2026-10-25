@@ -49,6 +49,7 @@ import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelMeter } from "../dashboard/console";
 import { useLiveService } from "../dashboard/use-live-service";
+import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { SwitchTrack } from "@/components/motion";
 import { ArrangeOrder } from "./arrange";
@@ -227,7 +228,6 @@ export function Worship({
     if (last && last.key === ownKey && last.sounds === sounds && last.songs === songs) return;
     ownBuilt.current = { key: ownKey, sounds, songs };
     const mine = songs.filter((s) => s.inLibrary);
-    if (!mine.length) return setOwnIndex(null);
     let live = true;
     void SongIndex.build(mine.map((s) => (sounds.has(s.id) ? { ...s, heard: sounds.get(s.id) } : s))).then((idx) => live && setOwnIndex(idx));
     return () => {
@@ -243,6 +243,7 @@ export function Worship({
   useEffect(() => {
     try {
       const saved = localStorage.getItem(SETLIST_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
       if (saved && initialSetlists.some((s) => s.id === saved)) setSetlistId(saved);
     } catch {}
   }, [initialSetlists]);
@@ -313,6 +314,7 @@ export function Worship({
     const kept = loadEdits(churchId);
     if (!Object.keys(kept).length) return;
     editsRef.current = kept;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- today's edits kept in this browser, known only there
     setEdits(kept);
   }, [churchId]);
   const original = current ? (songs?.[byId.get(current.id) ?? -1] ?? null) : null;
@@ -321,6 +323,7 @@ export function Worship({
   const songsRef = useRef(songs);
   const byIdRef = useRef(byId);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability -- refs kept up to date for the callbacks, never read while rendering
     songsRef.current = songs;
     byIdRef.current = byId;
     editsRef.current = edits;
@@ -355,7 +358,9 @@ export function Worship({
   const [profiles, setProfiles] = useState(new Map<string, { slides: Order; performances: number }>());
   const [asWritten, setAsWritten] = useState(false);
   // Arranging the open song by hand (./arrange.tsx); the console's keys rest meanwhile.
-  const [arranging, setArranging] = useState(false);
+  const [arrangingFor, setArrangingFor] = useState<string | null>(null);
+  const arranging = arrangingFor !== null && arrangingFor === current?.id;
+  const setArranging = (on: boolean) => setArrangingFor(on ? (currentRef.current?.id ?? null) : null);
   const arrangingRef = useRef(arranging);
   useEffect(() => {
     arrangingRef.current = arranging;
@@ -404,8 +409,6 @@ export function Worship({
     return order[(cur.pos ?? positionOf(order, cur.slide)) + 1];
   }, [songById]);
   const currentOrder = orderOf(currentSong);
-  const openId = current?.id;
-  useEffect(() => setArranging(false), [openId]);
 
   /** Keeps this church's order for a song (null: back to the written order). */
   const saveOrder = useCallback(
@@ -488,6 +491,10 @@ export function Worship({
     return () => s.close();
   }, [churchId, token]);
 
+  // Songs it could be, best first, while detection isn't sure enough to show one.
+  const [suggestions, setSuggestions] = useState<Suggested[]>([]);
+  // Live went off because another computer took the screen.
+  const [elsewhere, setElsewhere] = useState(false);
   // Live stays on while another console is open (Auto keeps following the
   // sermon), until another console puts something on the screen: then this
   // one's Live goes off, so it can't knock that off again.
@@ -513,8 +520,8 @@ export function Worship({
     const song = cur ? songById(cur.id) : null;
     if (liveRef.current && song && cur) void (clearedRef.current ? screen.current.clearWords("song") : screen.current.show(toSlide(song, cur.slide)));
   }, [display, token, songById]);
-  const [outputUrl, setOutputUrl] = useState("");
-  useEffect(() => setOutputUrl(token ? `${location.origin}/screen/${token}` : ""), [token]);
+  const origin = useOrigin();
+  const outputUrl = token && origin ? `${origin}/screen/${token}` : "";
   const [presenting, setPresenting] = useState(false);
   async function present() {
     if (!outputUrl) return;
@@ -631,7 +638,6 @@ export function Worship({
   }, [songById, markCleared]);
   // Going live asks first when another computer (or tab) has something on
   // the screen (lib/live/present-check.ts); going off never asks.
-  const [elsewhere, setElsewhere] = useState(false);
   const liveOn = useCallback(async () => {
     if (!(await mayProjectHere(screen.current))) return;
     setElsewhere(false);
@@ -709,6 +715,7 @@ export function Worship({
   useEffect(() => {
     try {
       const saved = localStorage.getItem(AUTO_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
       if (saved !== null) setAuto(saved === "1");
     } catch {}
   }, []);
@@ -726,8 +733,6 @@ export function Worship({
   }, [index, setIndex, ownIndex]);
   const sung = useRef(""); // the last finished lines, kept short
   const [heard, setHeard] = useState("");
-  // Songs it could be, best first, while detection isn't sure enough to show one.
-  const [suggestions, setSuggestions] = useState<Suggested[]>([]);
   const picksRef = useRef<Suggested[]>([]);
   // A song being sung that isn't in ReedArk (lib/songs/unknown.ts): offered
   // to add, with the words heard. Dismissed, it stays quiet for a while.
@@ -787,19 +792,17 @@ export function Worship({
   const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session });
   const playlistKey = activeSetlist ? `${activeSetlist.id}:${activeSetlist.song_ids.join()}` : "";
   const updateSession = useRef(live.updateSession);
-  updateSession.current = live.updateSession;
   const listening = live.phase === "live";
   const listeningRef = useRef(listening);
-  listeningRef.current = listening;
+  useEffect(() => {
+    updateSession.current = live.updateSession;
+    listeningRef.current = listening;
+  });
   useEffect(() => {
     if (listeningRef.current) updateSession.current();
   }, [playlistKey]);
   useEffect(() => {
-    if (live.phase === "idle") {
-      sung.current = "";
-      setHeard("");
-      setSuggestions([]);
-    }
+    if (live.phase === "idle") sung.current = "";
   }, [live.phase]);
 
   useEffect(() => {
@@ -899,10 +902,11 @@ export function Worship({
   const [editing, setEditing] = useState<FullSong | "new" | null>(null);
   /** A new song's starting words (heard during worship), for the song form. */
   const [draft, setDraft] = useState<SongFields | null>(null);
-  // Gone once the form closes, saved or not.
-  useEffect(() => {
-    if (!editing) setDraft(null);
-  }, [editing]);
+  /** The song form, empty (not with words heard). */
+  const addSong = () => {
+    setDraft(null);
+    setEditing("new");
+  };
   // The song list: the church's own, or the ReedArk library to add from.
   const [browse, setBrowse] = useState<"mine" | "public">("mine");
   // Library songs already in this church's library.
@@ -1010,27 +1014,6 @@ export function Worship({
     if (data) keep({ id: song.id, ...(data as Omit<FullSong, "id">) });
   }
 
-  // For the rows of the song list: kept stable, reading the latest state.
-  const rowActions = useRef<{ edit: (id: string) => void; remove: (id: string) => void; reset: (id: string) => void }>({ edit: () => {}, remove: () => {}, reset: () => {} });
-  useEffect(() => {
-    rowActions.current = {
-      edit: (id) => {
-        const song = songs?.[byId.get(id) ?? -1];
-        if (song) setEditing(song);
-      },
-      remove: (id) => {
-        const song = songs?.[byId.get(id) ?? -1];
-        if (song) void remove(song);
-      },
-      reset: (id) => {
-        const song = songs?.[byId.get(id) ?? -1];
-        if (song) void resetSong(song);
-      },
-    };
-  });
-  const editRow = useCallback((id: string) => rowActions.current.edit(id), []);
-  const removeRow = useCallback((id: string) => rowActions.current.remove(id), []);
-  const resetRow = useCallback((id: string) => rowActions.current.reset(id), []);
 
   /** Opens a song from Up next. */
   function openQueued(id: string) {
@@ -1091,9 +1074,31 @@ export function Worship({
     router.refresh();
   }
 
+  // For the rows of the song list: kept stable, reading the latest state.
+  const rowActions = useRef<{ edit: (id: string) => void; remove: (id: string) => void; reset: (id: string) => void }>({ edit: () => {}, remove: () => {}, reset: () => {} });
+  useEffect(() => {
+    rowActions.current = {
+      edit: (id) => {
+        const song = songs?.[byId.get(id) ?? -1];
+        if (song) setEditing(song);
+      },
+      remove: (id) => {
+        const song = songs?.[byId.get(id) ?? -1];
+        if (song) void remove(song);
+      },
+      reset: (id) => {
+        const song = songs?.[byId.get(id) ?? -1];
+        if (song) void resetSong(song);
+      },
+    };
+  });
+  const editRow = useCallback((id: string) => rowActions.current.edit(id), []);
+  const removeRow = useCallback((id: string) => rowActions.current.remove(id), []);
+  const resetRow = useCallback((id: string) => rowActions.current.reset(id), []);
+
   const onAir = isLive && !cleared ? selectedSlide : null;
   // Suggestions that aren't what's already up, with their titles.
-  const picks = suggestions
+  const picks = (live.phase === "idle" ? [] : suggestions)
     .filter((x) => current?.id !== x.id || current.slide !== x.slide)
     .map((x) => ({ ...x, title: songs?.[byId.get(x.id) ?? -1]?.title }))
     .filter((x): x is Suggested & { title: string } => !!x.title);
@@ -1339,6 +1344,7 @@ export function Worship({
                   />
                 ) : currentSong ? (
                   <SlideGrid
+                    key={currentSong.id}
                     song={currentSong}
                     order={currentOrder.order}
                     edited={edits[currentSong.id]}
@@ -1489,7 +1495,7 @@ export function Worship({
               ))}
             </div>
             {!songs && !loadError && <LoaderCircle size={14} className="animate-spin text-faint" />}
-            <Button size="sm" variant="secondary" className="ml-auto shrink-0" onClick={() => setEditing("new")}>
+            <Button size="sm" variant="secondary" className="ml-auto shrink-0" onClick={addSong}>
               <Plus size={13} /> Add song
             </Button>
           </div>
@@ -1547,7 +1553,7 @@ export function Worship({
               <li className="px-4 py-10 text-center">
                 <p className="text-sm text-muted">No songs yet. Paste the lyrics from anywhere, or add songs from All songs.</p>
                 <div className="mt-4 flex justify-center gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+                  <Button size="sm" variant="secondary" onClick={addSong}>
                     <Plus size={13} /> Add song
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => setBrowse("public")}>
@@ -1715,7 +1721,6 @@ const SlideGrid = memo(function SlideGrid({
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-slide="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active, song.id]);
-  useEffect(() => setEditing(null), [song.id]);
 
   const finish = () => {
     if (!editing) return;

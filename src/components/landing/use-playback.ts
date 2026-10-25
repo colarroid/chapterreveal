@@ -1,18 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useMediaQuery } from "@/lib/use-origin";
 
 /** True when the viewer asked the OS for less motion. */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const mq = matchMedia("(prefers-reduced-motion: reduce)");
-    setReduced(mq.matches);
-    const on = () => setReduced(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  return reduced;
+  return useMediaQuery("(prefers-reduced-motion: reduce)", false);
 }
 
 /**
@@ -22,7 +15,7 @@ export function useReducedMotion(): boolean {
  */
 export function usePlayback(loopMs: number, stillAt: number) {
   const ref = useRef<HTMLDivElement>(null);
-  const [t, setT] = useState(stillAt);
+  const [running, setT] = useState(stillAt);
   const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(false);
   const reduced = useReducedMotion();
@@ -36,11 +29,7 @@ export function usePlayback(loopMs: number, stillAt: number) {
   }, []);
 
   useEffect(() => {
-    if (reduced) {
-      setT(stillAt);
-      return;
-    }
-    if (paused || !visible) return;
+    if (reduced || paused || !visible) return;
     // About 20 updates a second is plenty for these demos and keeps the
     // landing page light on slow machines.
     let last = performance.now();
@@ -57,5 +46,5 @@ export function usePlayback(loopMs: number, stillAt: number) {
     return () => cancelAnimationFrame(raf);
   }, [paused, visible, reduced, loopMs, stillAt]);
 
-  return { ref, t, paused: paused || reduced, toggle: () => setPaused((p) => !p), canPlay: !reduced };
+  return { ref, t: reduced ? stillAt : running, paused: paused || reduced, toggle: () => setPaused((p) => !p), canPlay: !reduced };
 }

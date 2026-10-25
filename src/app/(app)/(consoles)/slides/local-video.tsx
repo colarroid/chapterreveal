@@ -62,15 +62,15 @@ export function LocalVideoPanel({
   /** Pick the file on this computer (never picked here, or moved). */
   onFind: () => void;
 }) {
-  const [state, setState] = useState<"checking" | "ready" | "permission" | "pick">("checking");
+  const [found, setState] = useState<"checking" | "ready" | "permission" | "pick">("checking");
+  // Handed over already on this visit: ready without looking.
+  const state = host?.has(slideId) ? "ready" : found;
   const [now, setNow] = useState(() => Date.now());
 
   // Is the file here? Handed to the projector as soon as it is.
   useEffect(() => {
-    if (!host) return;
-    if (host.has(slideId)) return setState("ready");
+    if (!host || host.has(slideId)) return;
     let live = true;
-    setState("checking");
     void findFile(slideId).then((f) => {
       if (!live) return;
       if ("file" in f) {

@@ -127,6 +127,7 @@ export function Tooltip({ label, children, side = "top" }: { label: string; chil
     };
   }, [at, hide]);
 
+  // eslint-disable-next-line react-hooks/refs -- a ref callback: React calls it with the element, not while rendering
   const child = cloneElement(children, {
     ref: (el: HTMLElement | null) => {
       trigger.current = el;

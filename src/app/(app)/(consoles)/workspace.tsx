@@ -43,6 +43,7 @@ export function Workspace({
   const [deskOnly, setDeskOnly] = useState<boolean | null>(null);
   useEffect(() => {
     const mq = window.matchMedia(WIDE_SCREEN);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- decided once in the browser (the server can't know the width), then only towards the console
     setDeskOnly(!mq.matches);
     // Only ever towards the console: a tablet turned on its side.
     const onChange = () => {

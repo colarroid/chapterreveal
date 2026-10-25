@@ -20,7 +20,9 @@ const LIMIT = 40;
 
 export function PublicLibrary({ copied, onCopy }: { copied: Set<string>; onCopy: (id: string) => Promise<string | void> }) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<PublicSong[] | null>(null);
+  const [found, setResults] = useState<PublicSong[] | null>(null);
+  // Nothing searched yet (fewer than two letters): the count and a hint instead.
+  const results = query.trim().length < 2 ? null : found;
   const [total, setTotal] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
@@ -36,10 +38,7 @@ export function PublicLibrary({ copied, onCopy }: { copied: Set<string>; onCopy:
   // Titles and words, after a pause in typing.
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) {
-      setResults(null);
-      return;
-    }
+    if (q.length < 2) return;
     let live = true;
     const t = setTimeout(async () => {
       const escape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);

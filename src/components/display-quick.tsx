@@ -147,6 +147,7 @@ export function DisplayQuick({
                     {list.map((u) => {
                       const bg: Background = u.video ? { type: "video", url: u.url } : { type: "image", url: u.url };
                       return (
+                        // eslint-disable-next-line react-hooks/refs -- set() runs on the click, not while rendering
                         <button key={u.url} type="button" onClick={() => set({ background: bg })} className={`overflow-hidden rounded-md ${isBg(bg) ? "ring-2 ring-accent" : "ring-1 ring-line"}`}>
                           {u.video ? (
                             <video src={u.url} muted playsInline preload="metadata" className="aspect-video w-full object-cover" />

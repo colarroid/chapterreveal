@@ -23,6 +23,7 @@ import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
 import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
+import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { SwitchTrack } from "@/components/motion";
 
@@ -36,6 +37,9 @@ export interface SlideDeck {
 }
 
 const DECK_KEY = "reedark.slideDeck";
+
+/** A new slide being made: choosing what it is, writing its words, setting a countdown, a video or an import. */
+type Adding = "choose" | "text" | "timer" | "import" | "video";
 const LOOP_KEY = "reedark.slideLoop";
 /** How long each slide stays up when a presentation plays on its own. */
 const LOOP_SECONDS = [5, 8, 10, 15, 20, 30];
@@ -127,11 +131,15 @@ export function Slides({
   useEffect(() => {
     try {
       const saved = localStorage.getItem(DECK_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
       if (saved && initialDecks.some((d) => d.id === saved)) setDeckId(saved);
     } catch {}
   }, [initialDecks]);
+  // Playing the slides round (Play); stops when Live goes off or another presentation opens.
+  const [looping, setLooping] = useState(false);
   const openDeck = useCallback((id: string | null) => {
     setDeckId(id);
+    setLooping(false);
     try {
       if (id) localStorage.setItem(DECK_KEY, id);
       else localStorage.removeItem(DECK_KEY);
@@ -140,8 +148,10 @@ export function Slides({
   const deck = decks.find((d) => d.id === deckId) ?? null;
   const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === deck.id) : []), [all, deck]);
   /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
-  const [adding, setAdding] = useState<null | "choose" | "text" | "timer" | "import" | "video">(null);
-  useEffect(() => setAdding(null), [deckId]);
+  const [addingTo, setAddingTo] = useState<{ deck: string | null; kind: Adding } | null>(null);
+  // Opening another presentation leaves it behind.
+  const adding = addingTo && addingTo.deck === deckId ? addingTo.kind : null;
+  const setAdding = (kind: Adding | null, deck = deckId) => setAddingTo(kind ? { deck, kind } : null);
   // Free plan pictures and videos leave the list the moment they expire
   // (the files go when the page is next opened).
   useEffect(() => {
@@ -156,7 +166,9 @@ export function Slides({
   const limit = limits.slide;
   const mediaCount = all.filter(isMedia).length;
   const full = mediaCount >= limit;
-  const [selected, setSelected] = useState<string | null>(null);
+  const [chosen, setSelected] = useState<string | null>(null);
+  // The slide chosen while it's in the open presentation, else its first.
+  const selected = chosen && slides.some((x) => x.id === chosen) ? chosen : (slides[0]?.id ?? null);
   // Live, as in the other consoles: while on, the selected slide is on
   // screen; off, slides only preview here and the screen is blank. Starts
   // off; L toggles it, Esc turns it off.
@@ -233,6 +245,7 @@ export function Slides({
       if (by === screen.current) return;
       liveRef.current = false;
       setIsLive(false);
+      setLooping(false);
       setElsewhere(by === TAKEN_ELSEWHERE);
     };
     window.addEventListener(SCREEN_TAKEN, onTaken);
@@ -271,6 +284,7 @@ export function Slides({
   const goLive = useCallback((on: boolean) => {
     liveRef.current = on;
     setIsLive(on);
+    if (!on) setLooping(false);
     const cur = currentRef.current;
     void screen.current?.show(on && cur ? toSlide(cur) : null, on && cur ? nextPictures(cur) : undefined);
   }, []);
@@ -286,8 +300,8 @@ export function Slides({
     else void liveOn();
   }, [goLive, liveOn]);
 
-  const [outputUrl, setOutputUrl] = useState("");
-  useEffect(() => setOutputUrl(token ? `${location.origin}/screen/${token}` : ""), [token]);
+  const origin = useOrigin();
+  const outputUrl = token && origin ? `${origin}/screen/${token}` : "";
   const [presenting, setPresenting] = useState(false);
   const [projectorOpen, syncProjector, projectorFull] = useProjectorOpen();
   async function present() {
@@ -341,11 +355,11 @@ export function Slides({
   // Announcements before the service: the slides go round, each up for a
   // set time, while Live is on. Stops with Live, or when the presentation
   // is closed.
-  const [looping, setLooping] = useState(false);
   const [loopSeconds, setLoopSeconds] = useState(10);
   useEffect(() => {
     try {
       const saved = Number(localStorage.getItem(LOOP_KEY));
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
       if (LOOP_SECONDS.includes(saved)) setLoopSeconds(saved);
     } catch {}
   }, []);
@@ -355,9 +369,6 @@ export function Slides({
       localStorage.setItem(LOOP_KEY, String(n));
     } catch {}
   };
-  useEffect(() => {
-    if (!isLive || !deckId) setLooping(false);
-  }, [isLive, deckId]);
   useEffect(() => {
     if (!looping || slides.length < 2) return;
     const t = setInterval(() => {
@@ -669,7 +680,7 @@ export function Slides({
       setDecks((list) => [...list, data as SlideDeck]);
       openDeck((data as SlideDeck).id);
       // Straight on to its first slide.
-      setAdding("choose");
+      setAdding("choose", (data as SlideDeck).id);
     }
     setNaming(null);
   }
@@ -815,10 +826,9 @@ export function Slides({
   const current = slides.find((s) => s.id === selected) ?? null;
   // Worked out once per selection, so a countdown "for 10 minutes" doesn't restart on every render.
   const previewSlide = useMemo(() => (current ? toSlide(current) : null), [current]);
-  // Opening a presentation selects its first slide.
+  // The open presentation's slides, for the callbacks.
   useEffect(() => {
     slidesRef.current = slides;
-    setSelected((cur) => (cur && slides.some((x) => x.id === cur) ? cur : (slides[0]?.id ?? null)));
   }, [slides]);
   // Files dragged in from the desktop land as new slides.
   const [droppingFiles, setDroppingFiles] = useState(false);

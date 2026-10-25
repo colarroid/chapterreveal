@@ -30,6 +30,9 @@ export const PLAN_LIMITS: Record<Plan, Limits> = {
 
 export const planName = (plan: Plan) => (plan === "paid" ? "Paid" : "Free");
 
+/** Whether a Paid plan's end (church_plans.paid_until, migration 0045) has passed; no end never has. */
+export const planEnded = (until: string | null | undefined): boolean => !!until && new Date(until).getTime() <= Date.now();
+
 /** "5 pictures", "2 videos", "10 gradients". */
 export function limitText(kind: "image" | "video" | "gradient" | "slide", n: number): string {
   if (kind === "slide") return `${n} picture and video slide${n === 1 ? "" : "s"}`;
