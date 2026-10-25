@@ -650,29 +650,6 @@ export function Slides({
     setSelected((cur) => (cur === s.id ? null : cur));
   }
 
-  /** The slides imported with this one: every page of the same presentation file. */
-  const importOf = (s: SavedSlide): SavedSlide[] => (s.kind === "image" && s.images?.length === 1 && /\/imp_/.test(s.images[0].public_id) ? slides.filter((x) => x.kind === "image" && x.images?.length === 1 && x.images[0].public_id === s.images![0].public_id) : []);
-
-  /** Deletes every slide of an imported presentation at once, and its file. */
-  async function removeImport(s: SavedSlide) {
-    const set = importOf(s);
-    if (set.length < 2) return remove(s);
-    const ok = await confirmDialog({
-      title: `Delete the ${set.length} imported slides?`,
-      body: "Every slide that came in with this one is deleted, and the presentation file with them. The other slides here stay. This can't be undone.",
-      confirmLabel: `Delete ${set.length} slides`,
-      danger: true,
-    });
-    if (!ok) return;
-    setError("");
-    const ids = new Set(set.map((x) => x.id));
-    const res = await fetch("/api/slides/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [...ids] }) });
-    if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete them. Try again.");
-    if (liveRef.current && selected && ids.has(selected)) void screen.current?.show(null);
-    setSlides((all) => all.filter((x) => !ids.has(x.id)));
-    setSelected((cur) => (cur && ids.has(cur) ? null : cur));
-  }
-
   // ---- Making, renaming and deleting presentations -----------------------------
   const [naming, setNaming] = useState<null | "new" | "rename">(null);
   /** "Delete one or upgrade": shown when + New is pressed at the plan's presentations. */
@@ -972,15 +949,10 @@ export function Slides({
                     align="right"
                   />
                 )}
-                <IconButton label="Delete this slide" onClick={() => void remove(current)} className="hover:text-negative">
-                  <Trash2 size={16} />
-                </IconButton>
-                {/* An imported presentation's slides: all of them at once. */}
-                {importOf(current).length > 1 && (
-                  <Button size="sm" variant="outline" className="h-9 hover:text-negative" onClick={() => void removeImport(current)} title="Delete every slide that came in with this one, and the presentation file">
-                    <Trash2 size={14} /> Delete this import ({importOf(current).length})
-                  </Button>
-                )}
+                {/* This slide only; the whole presentation goes from the bin beside its name. */}
+                <Button size="sm" variant="outline" className="h-9 hover:text-negative" onClick={() => void remove(current)}>
+                  <Trash2 size={14} /> Delete this slide
+                </Button>
                 {onAir === current.id && <Chip tone="live">On screen</Chip>}
               </div>
               {isLocal(current) && (
