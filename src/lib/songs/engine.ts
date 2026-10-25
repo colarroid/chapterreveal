@@ -74,6 +74,15 @@ export class FollowEngine {
   library: SongIndex | null = null;
   /** The chosen playlist's songs, listened for first. */
   playlist: SongIndex | null = null;
+  /**
+   * The church's own library. With no playlist chosen it's listened for
+   * before the rest of ReedArk's library, and only its songs go up on their
+   * own: the rest is still heard and suggested, never put up by itself. (At
+   * a real service every song projected was the church's own, and songs
+   * from the wider library split the lead on almost every line, so nothing
+   * went up on its own.)
+   */
+  own: SongIndex | null = null;
   /** Song id to a small lift (1 to 1.35) for songs sung widely or recently here. */
   usage = new Map<string, number>();
   private lastKey = "";
@@ -135,9 +144,15 @@ export class FollowEngine {
     let m = pick(inSet);
     // Clearly one of the playlist's songs (not just the library's best guess).
     const planned = !!m?.confident;
+    // No playlist: the church's own songs next.
+    const own = inSet ? null : this.own;
+    if (!m?.confident && own) {
+      const mine = pick(own);
+      if (mine && (!m || mine.score > m.score)) m = mine;
+    }
     if (!m?.confident) {
       const all = pick(this.library);
-      if (all && (!m || all.score > m.score)) m = inSet ? { ...all, confident: false } : all;
+      if (all && (!m || all.score > m.score)) m = inSet || own ? { ...all, confident: false } : all;
     }
     // Songs the operator turned down are out of the running for now.
     const turnedDown = (id: string) => (this.rejected.get(id) ?? 0) > now;

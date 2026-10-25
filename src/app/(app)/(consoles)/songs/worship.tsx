@@ -214,6 +214,26 @@ export function Worship({
     });
   }, [songs, sounds]);
 
+  // The church's own songs, indexed apart: with no playlist chosen they're
+  // listened for first, and only they go up on their own (lib/songs/engine.ts).
+  // Rebuilt when a song joins or leaves the library.
+  const [ownIndex, setOwnIndex] = useState<SongIndex | null>(null);
+  const ownKey = useMemo(() => (songs ?? []).filter((s) => s.inLibrary).map((s) => s.id).join(","), [songs]);
+  const ownBuilt = useRef<{ key: string; sounds: typeof sounds; songs: FullSong[] } | null>(null);
+  useEffect(() => {
+    if (!songs) return;
+    const last = ownBuilt.current;
+    if (last && last.key === ownKey && last.sounds === sounds && last.songs === songs) return;
+    ownBuilt.current = { key: ownKey, sounds, songs };
+    const mine = songs.filter((s) => s.inLibrary);
+    if (!mine.length) return setOwnIndex(null);
+    let live = true;
+    void SongIndex.build(mine.map((s) => (sounds.has(s.id) ? { ...s, heard: sounds.get(s.id) } : s))).then((idx) => live && setOwnIndex(idx));
+    return () => {
+      live = false;
+    };
+  }, [songs, sounds, ownKey]);
+
   // ---- Setlists --------------------------------------------------------------
   // The chosen setlist's songs are listened for first; songs outside it are
   // only ever suggested, never put up on their own.
@@ -701,7 +721,8 @@ export function Worship({
   useEffect(() => {
     engine.current.library = index;
     engine.current.playlist = setIndex;
-  }, [index, setIndex]);
+    engine.current.own = ownIndex;
+  }, [index, setIndex, ownIndex]);
   const sung = useRef(""); // the last finished lines, kept short
   const [heard, setHeard] = useState("");
   // Songs it could be, best first, while detection isn't sure enough to show one.

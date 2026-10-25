@@ -31,7 +31,8 @@ export function DetectionCheck({ serviceId, churchId, titles }: { serviceId: str
       ]);
       if (error) throw error;
       const lift = usageLift((usage.data ?? []) as Parameters<typeof usageLift>[0]);
-      setReport(replay(new SongIndex(songs), (data ?? []) as LoggedEvent[], lift));
+      const mine = songs.filter((s) => s.inLibrary);
+      setReport(replay(new SongIndex(songs), (data ?? []) as LoggedEvent[], lift, mine.length ? new SongIndex(mine) : null));
       setState("idle");
     } catch {
       setState("error");

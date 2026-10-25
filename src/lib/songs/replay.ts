@@ -62,9 +62,11 @@ function truth(events: LoggedEvent[]): { at: number; id: string; slide: number }
     .map((e) => ({ at: e.t, id: e.decision === "rejected" ? "" : e.song_id!, slide: e.slide ?? 0 }));
 }
 
-export function replay(library: SongIndex, events: LoggedEvent[], usage?: Map<string, number>): ReplayReport {
+export function replay(library: SongIndex, events: LoggedEvent[], usage?: Map<string, number>, own?: SongIndex | null): ReplayReport {
   const engine = new FollowEngine();
   engine.library = library;
+  // The church's own songs, listened for first as the console does.
+  engine.own = own ?? null;
   if (usage) engine.usage = usage;
   const team = truth(events);
   // The team's song for a line sung at \`t\`: what they had up then, or put

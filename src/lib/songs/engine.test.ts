@@ -108,6 +108,23 @@ describe("FollowEngine", () => {
     expect(f.hear(heard("down by the river of mercy")).show).toBeNull();
   });
 
+  it("with no playlist, puts up the church's own songs and only suggests the rest", () => {
+    const line = "down by the river of mercy i lay my burdens down";
+    const line2 = "every morning brand new your kindness follows me";
+    // Their library has River of Mercy: it goes up as usual, after two lines.
+    const e = engine();
+    e.own = new SongIndex([library.songs[0]]);
+    e.hear(heard(line, { now: 0 }));
+    expect(e.hear(heard(line2, { now: 4000 })).show).toMatchObject({ id: "river", how: "auto" });
+    // Their library doesn't have it: heard and suggested, never put up by itself.
+    const f = engine();
+    f.own = new SongIndex([library.songs[1]]);
+    f.hear(heard(line, { now: 0 }));
+    const o = f.hear(heard(line2, { now: 4000 }));
+    expect(o.show).toBeNull();
+    expect(o.suggestions[0]?.id).toBe("river");
+  });
+
   it("keeps songs outside the playlist to suggestions", () => {
     const e = engine();
     e.playlist = new SongIndex([library.songs[1]]);
