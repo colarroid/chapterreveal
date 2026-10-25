@@ -149,7 +149,8 @@ export function Slides({
   const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === deck.id) : []), [all, deck]);
   /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
   const [addingTo, setAddingTo] = useState<{ deck: string | null; kind: Adding } | null>(null);
-  // Opening another presentation leaves it behind.
+  // Leaving the presentation leaves it behind (coming back doesn't reopen it).
+  if (addingTo && addingTo.deck !== deckId) setAddingTo(null);
   const adding = addingTo && addingTo.deck === deckId ? addingTo.kind : null;
   const setAdding = (kind: Adding | null, deck = deckId) => setAddingTo(kind ? { deck, kind } : null);
   // Free plan pictures and videos leave the list the moment they expire

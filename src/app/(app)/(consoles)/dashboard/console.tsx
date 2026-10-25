@@ -111,6 +111,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     setKept(false);
   }, []);
   const selectionRef = useRef<Selection | null>(null);
+  // The chapter the arrows above the chapter list moved to; any verse going up clears it.
+  const [moved, setMoved] = useState<{ book: number; chapter: number; from: Selection | null } | null>(null);
   const selectedSlide = selection ? (selection.slides[selection.index] ?? null) : null;
   const onAir = isLive && !cleared ? selectedSlide : null;
   const [query, setQuery] = useState("");
@@ -384,6 +386,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       }
       selectionRef.current = sel;
       setSelection(sel);
+      setMoved(null);
       // Follow-ups like "verse 17" now mean this chapter.
       setContext({ book: sel.ref.book, chapter: sel.ref.chapter });
       const { book, chapter } = sel.ref;
@@ -492,7 +495,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // ---- Chapter list and verse jumps ----------------------------------------
   // The chapter being browsed follows the selection; the arrows above the
   // list move it without changing what's selected.
-  const [moved, setMoved] = useState<{ book: number; chapter: number; from: Selection | null } | null>(null);
   // The arrows' chapter while the selection is the one they moved from; else the selection's.
   const browse = useMemo(() => (moved && moved.from === selection ? moved : selection ? { book: selection.ref.book, chapter: selection.ref.chapter } : moved), [moved, selection]);
 

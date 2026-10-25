@@ -359,6 +359,8 @@ export function Worship({
   const [asWritten, setAsWritten] = useState(false);
   // Arranging the open song by hand (./arrange.tsx); the console's keys rest meanwhile.
   const [arrangingFor, setArrangingFor] = useState<string | null>(null);
+  // Another song opened: arranging is over (coming back to this one doesn't reopen it).
+  if (arrangingFor !== null && arrangingFor !== (current?.id ?? null)) setArrangingFor(null);
   const arranging = arrangingFor !== null && arrangingFor === current?.id;
   const setArranging = (on: boolean) => setArrangingFor(on ? (currentRef.current?.id ?? null) : null);
   const arrangingRef = useRef(arranging);
