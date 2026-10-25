@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Clock, Copy, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X } from "lucide-react";
+import { ChevronLeft, Clock, Copy, Film, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
@@ -18,6 +18,10 @@ import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { AddSlideChoice } from "./add-slide";
 import { ImportPresentation } from "./import";
+import { LocalVideoPanel, VideoSource } from "./local-video";
+import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
+import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
+import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useConsoleActive } from "../active";
 import { SwitchTrack } from "@/components/motion";
@@ -42,7 +46,7 @@ export interface SavedSlide {
   /** The presentation it's in. */
   deck_id: string | null;
   id: string;
-  kind: "text" | "image" | "video" | "countdown" | "clock";
+  kind: "text" | "image" | "video" | "countdown" | "clock" | "local_video";
   title: string;
   body: string;
   image_url: string | null;
@@ -68,11 +72,17 @@ function expiresIn(iso: string): string {
 }
 
 /** Slides with a file: they count against the Free plan and expire on it. */
-const isMedia = (s: SavedSlide) => s.kind === "image" || s.kind === "video";
-const isTimer = (s: SavedSlide) => s.kind === "countdown" || s.kind === "clock";
+const isMedia = (s: SavedSlide): s is SavedSlide & { kind: "image" | "video" } => s.kind === "image" || s.kind === "video";
+const isTimer = (s: SavedSlide): s is SavedSlide & { kind: "countdown" | "clock" } => s.kind === "countdown" || s.kind === "clock";
+/** A video played from the computer (migration 0044): no file stored, so not media. */
+const isLocal = (s: SavedSlide) => s.kind === "local_video";
 
 /** What goes to the screen for a saved slide. A countdown counts to an instant worked out now. */
 function toSlide(s: SavedSlide): Slide {
+  if (isLocal(s)) {
+    const v = parseLocalVideo(s.body);
+    return { kind: "video", local: s.id, muted: v.muted, end: v.end, label: s.title, translation: "", lines: [] };
+  }
   if (isMedia(s)) {
     return { kind: s.kind, image: s.image_url ?? "", images: s.images?.map((i) => i.url), fit: s.fit === "width" ? "width" : "height", label: s.title, translation: "", lines: [] };
   }
@@ -87,7 +97,7 @@ function toSlide(s: SavedSlide): Slide {
 const picturesOf = (s: SavedSlide): string[] => (s.kind === "image" ? (s.images?.length ? s.images.map((i) => i.url) : s.image_url ? [s.image_url] : []) : []);
 
 const nameOf = (s: SavedSlide) =>
-  s.title || (s.kind === "image" ? "Picture" : s.kind === "video" ? "Video" : s.kind === "countdown" ? "Countdown" : s.kind === "clock" ? "Clock" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
+  s.title || (s.kind === "image" ? "Picture" : s.kind === "video" || s.kind === "local_video" ? "Video" : s.kind === "countdown" ? "Countdown" : s.kind === "clock" ? "Clock" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
 
 export function Slides({
   churchId,
@@ -130,7 +140,7 @@ export function Slides({
   const deck = decks.find((d) => d.id === deckId) ?? null;
   const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === deck.id) : []), [all, deck]);
   /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
-  const [adding, setAdding] = useState<null | "choose" | "text" | "timer" | "import">(null);
+  const [adding, setAdding] = useState<null | "choose" | "text" | "timer" | "import" | "video">(null);
   useEffect(() => setAdding(null), [deckId]);
   // Free plan pictures and videos leave the list the moment they expire
   // (the files go when the page is next opened).
@@ -191,6 +201,28 @@ export function Slides({
     screen.current = s;
     return () => s.close();
   }, [churchId, token]);
+
+  // Videos from the computer: the file goes to the projector window in this
+  // browser, and it says where it's up to (lib/live/local-video.ts).
+  const videos = useRef<LocalVideoHost | null>(null);
+  const [videoStatus, setVideoStatus] = useState<{ s: VideoStatus; at: number } | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    const h = new LocalVideoHost(token);
+    h.onStatus = (st) => setVideoStatus({ s: st, at: Date.now() });
+    // "Go to the next slide" when it ends: only if it's still the one up.
+    h.onEnded = (id) => {
+      if (!liveRef.current || currentRef.current?.id !== id) return;
+      const list = slidesRef.current;
+      const next = list[list.findIndex((x) => x.id === id) + 1];
+      if (next) select(next);
+    };
+    videos.current = h;
+    return () => h.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- select reads refs only
+  }, [token]);
+  // A file picked again for a slide: its panel looks for it again.
+  const [videoFound, setVideoFound] = useState(0);
 
   // Live stays on while another console is open (Auto keeps following the
   // sermon), until another console puts something on the screen: then this
@@ -613,6 +645,7 @@ export function Slides({
     const res = await fetch(`/api/slides/${s.id}`, { method: "DELETE" });
     if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete it.");
     if (liveRef.current && selected === s.id) void screen.current?.show(null);
+    if (isLocal(s)) void forgetFile(s.id);
     setSlides((all) => all.filter((x) => x.id !== s.id));
     setSelected((cur) => (cur === s.id ? null : cur));
   }
@@ -678,6 +711,7 @@ export function Slides({
     // presentation stays, so nothing is left behind in storage.
     const res = await fetch("/api/slides/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck_id: d.id }) });
     if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Couldn't delete "${d.name}". Try again.`);
+    for (const x of inIt.filter(isLocal)) void forgetFile(x.id);
     if (liveRef.current && inIt.some((x) => x.id === selected)) void screen.current?.show(null);
     setSlides((list) => list.filter((x) => x.deck_id !== d.id));
     setDecks((list) => list.filter((x) => x.id !== d.id));
@@ -688,7 +722,81 @@ export function Slides({
   const pickText = () => setAdding("text");
   const pickTimer = () => setAdding("timer");
   const pickPicture = () => fileInput.current?.click();
-  const pickVideo = () => (limits.videoSlides ? videoInput.current?.click() : setUpsell("video"));
+  const pickVideo = () => (limits.videoSlides ? setAdding("video") : setUpsell("video"));
+  const uploadVideo = () => {
+    setAdding(null);
+    videoInput.current?.click();
+  };
+
+  // Browsers that can't remember files pick one the usual way, for this visit.
+  const localInput = useRef<HTMLInputElement>(null);
+  const localPicked = useRef<((f: File | null) => void) | null>(null);
+  const pickFallback = () =>
+    new Promise<File | null>((resolve) => {
+      localPicked.current = resolve;
+      localInput.current?.click();
+    });
+
+  /** Asks for a video file and checks the browser can play it. Null: cancelled, or a problem (shown). */
+  async function chooseVideoFile() {
+    setError("");
+    let picked: Awaited<ReturnType<typeof pickVideoFile>>;
+    try {
+      picked = await pickVideoFile(pickFallback);
+    } catch {
+      setError("Couldn't open that file. Try again.");
+      return null;
+    }
+    if (!picked) return null;
+    const duration = await videoDuration(picked.file);
+    if (duration === null) {
+      setError(`"${picked.file.name}" can't play in the browser. Export it as MP4 (H.264) and choose that.`);
+      return null;
+    }
+    return { ...picked, duration };
+  }
+
+  /** A video from this computer: saved by its name, never uploaded. */
+  async function addLocalVideo() {
+    const picked = await chooseVideoFile();
+    if (!picked) return;
+    const settings: LocalVideoSettings = { ...DEFAULT_LOCAL_VIDEO, file: picked.file.name, size: picked.file.size, duration: picked.duration };
+    const { data, error: e } = await supabaseBrowser()
+      .from("slides")
+      .insert({ church_id: churchId, kind: "local_video", title: picked.file.name.replace(/\.[^.]+$/, "").slice(0, 120), body: serializeLocalVideo(settings), position: nextPosition(), deck_id: deckId, created_by: userId })
+      .select("id, kind, title, body, image_url, position, deck_id, fit, heading")
+      .single();
+    if (e || !data) {
+      return setError(/local_video|kind_check|media_check/.test(e?.message ?? "") ? "Videos from this computer need migration 0044. Ask your admin to run it." : (e?.message ?? "Couldn't add the video."));
+    }
+    const saved = data as SavedSlide;
+    if (picked.handle) await rememberFile(saved.id, picked.handle);
+    videos.current?.offer(saved.id, picked.file);
+    setSlides((all) => [...all, saved]);
+    setAdding(null);
+    select(saved);
+  }
+
+  /** Finds a slide's video on this computer again (moved, or first time on this computer). */
+  async function findLocalVideo(s: SavedSlide) {
+    const picked = await chooseVideoFile();
+    if (!picked) return;
+    if (picked.handle) await rememberFile(s.id, picked.handle);
+    videos.current?.offer(s.id, picked.file);
+    const v = parseLocalVideo(s.body);
+    if (v.file !== picked.file.name || v.size !== picked.file.size) await saveLocalVideo(s, { file: picked.file.name, size: picked.file.size, duration: picked.duration });
+    setVideoFound((n) => n + 1);
+  }
+
+  /** Changes how a video from the computer plays; on screen at once if it's up. */
+  async function saveLocalVideo(s: SavedSlide, patch: Partial<LocalVideoSettings>) {
+    const next = { ...s, body: serializeLocalVideo({ ...parseLocalVideo(s.body), ...patch }) };
+    setSlides((list) => list.map((x) => (x.id === s.id ? next : x)));
+    if (currentRef.current?.id === s.id) currentRef.current = next;
+    if (liveRef.current && selected === s.id) void screen.current?.show(toSlide(next));
+    const { error: e } = await supabaseBrowser().from("slides").update({ body: next.body, updated_at: new Date().toISOString() }).eq("id", s.id);
+    if (e) setError(e.message);
+  }
   // Importing a presentation is on the Paid plan.
   const pickImport = () => (plan === "paid" ? setAdding("import") : setUpsell("import"));
   /** An imported presentation's slides, at the end of the open one. */
@@ -842,7 +950,7 @@ export function Slides({
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 basis-full truncate font-bold sm:flex-1 sm:basis-auto">{nameOf(current)}</p>
-                {!isMedia(current) && (
+                {!isMedia(current) && !isLocal(current) && (
                   <>
                     <IconButton label="Edit" onClick={() => setEditing(current)}>
                       <Pencil size={16} />
@@ -875,6 +983,18 @@ export function Slides({
                 )}
                 {onAir === current.id && <Chip tone="live">On screen</Chip>}
               </div>
+              {isLocal(current) && (
+                <LocalVideoPanel
+                  key={`${current.id}:${videoFound}`}
+                  slideId={current.id}
+                  settings={parseLocalVideo(current.body)}
+                  host={videos.current}
+                  onAir={onAir === current.id}
+                  status={videoStatus}
+                  onChange={(patch) => void saveLocalVideo(current, patch)}
+                  onFind={() => void findLocalVideo(current)}
+                />
+              )}
               {/* A picture slide's pictures: add up to the plan's number, or take one off. */}
               {current.kind === "image" && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -912,7 +1032,7 @@ export function Slides({
               )}
               <p className="mt-2 text-xs text-muted">Arrow keys, Space or a presenter remote step through the slides. Enter or a double-click goes live with one; B or Esc blanks the screen.</p>
             </>
-          ) : deck && !slides.length && adding !== "text" && adding !== "import" ? (
+          ) : deck && !slides.length && adding !== "text" && adding !== "import" && adding !== "video" ? (
             <div className="grid flex-1 place-items-center p-4">
               <AddSlideChoice
                 big
@@ -937,6 +1057,8 @@ export function Slides({
                       ? "Set the countdown on the right."
                       : adding === "import"
                         ? "Choose the presentation on the right."
+                        : adding === "video"
+                          ? "Choose where the video comes from, on the right."
                       : "Pick a slide on the right."
                   : "Announcements, notices, welcome messages, flyers. Make a presentation, then add its slides: text, pictures or a video. They're kept for next week."}
               </p>
@@ -1178,6 +1300,10 @@ export function Slides({
                         <span className="block truncate text-xs text-muted">{s.body.split("\n").filter(Boolean).join(" · ")}</span>
                       ) : isTimer(s) ? (
                         <span className="block truncate text-xs text-muted">{timerSummary(s)}</span>
+                      ) : isLocal(s) ? (
+                        <span className="block truncate text-xs text-muted">
+                          From this computer{parseLocalVideo(s.body).duration ? ` · ${formatDuration(parseLocalVideo(s.body).duration)}` : ""}
+                        </span>
                       ) : (
                         s.expires_at && <span className="block text-xs text-warning">{expiresIn(s.expires_at)}</span>
                       )}
@@ -1209,6 +1335,8 @@ export function Slides({
                 <li className="pt-1">
                   {adding === "text" ? (
                     <TextEditor key="new" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
+                  ) : adding === "video" ? (
+                    <VideoSource onLocal={() => void addLocalVideo()} onUpload={uploadVideo} onCancel={() => setAdding(null)} />
                   ) : adding === "import" && deck ? (
                     <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
                   ) : adding === "timer" ? (
@@ -1249,12 +1377,17 @@ export function Slides({
                   <TimerEditor key="first-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
                 </li>
               )}
+              {!slides.length && adding === "video" && (
+                <li>
+                  <VideoSource onLocal={() => void addLocalVideo()} onUpload={uploadVideo} onCancel={() => setAdding(null)} />
+                </li>
+              )}
               {!slides.length && adding === "import" && (
                 <li>
                   <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
                 </li>
               )}
-              {!slides.length && adding !== "text" && adding !== "timer" && adding !== "import" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
+              {!slides.length && adding !== "text" && adding !== "timer" && adding !== "import" && adding !== "video" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
             </ol>
           </>
         )}
@@ -1278,6 +1411,17 @@ export function Slides({
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) void upload([f]);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={localInput}
+          type="file"
+          accept="video/mp4,video/quicktime,video/webm"
+          className="hidden"
+          onChange={(e) => {
+            localPicked.current?.(e.target.files?.[0] ?? null);
+            localPicked.current = null;
             e.target.value = "";
           }}
         />
@@ -1312,6 +1456,8 @@ function Thumb({ slide }: { slide?: SavedSlide }) {
         <img src={videoPosterUrl(slide.image_url)!} alt="" loading="lazy" className="h-full w-full object-cover" />
       ) : slide?.kind === "video" && slide.image_url ? (
         <video src={slide.image_url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+      ) : slide?.kind === "local_video" ? (
+        <Film size={16} className="text-white/60" />
       ) : slide?.kind === "countdown" ? (
         <TimerIcon size={16} className="text-white/60" />
       ) : slide?.kind === "clock" ? (

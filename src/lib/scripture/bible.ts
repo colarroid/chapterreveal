@@ -101,6 +101,15 @@ export interface Slide {
   images?: string[];
   /** Picture slides: each picture's full height on screen (the default), or its full width. */
   fit?: "height" | "width";
+  /**
+   * Video slides played from the computer: the slide's id, under which the
+   * console hands the file to the projector window (lib/live/local-video.ts).
+   * No `image`: the file is never uploaded.
+   */
+  local?: string;
+  /** Local videos: the video's own sound off, and what happens when it ends. */
+  muted?: boolean;
+  end?: "hold" | "black" | "next";
   /** How the output draws it; added by the console as it sends the slide. */
   theme?: DisplayTheme;
 }

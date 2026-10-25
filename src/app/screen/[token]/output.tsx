@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { SlideView, type SlideLayout } from "@/components/slide-view";
 import { CHROMA_GREEN, cleanTheme, DEFAULT_DISPLAY, isOwnMedia } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
+import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { localScreenChannel, SCREEN_EVENT, screenTopic, type ScreenPayload } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -142,9 +143,13 @@ export function OutputScreen({
         // Pictures only from this app's own storage, like backgrounds.
         const image = (p.slide.kind === "image" || p.slide.kind === "video") && isOwnMedia(p.slide.image) ? p.slide.image : undefined;
         const images = p.slide.kind === "image" && Array.isArray(p.slide.images) ? p.slide.images.filter((u) => isOwnMedia(u)).slice(0, 6) : undefined;
-        const next = { ...p.slide, image, images, theme: cleanTheme(p.slide.theme, base) };
-        // Nothing to draw (no lines, no picture, not a countdown): the words were cleared.
-        const bare = !hasWords(next) && !image;
+        // A video from the computer: just its slide's id and how it plays (the
+        // file itself comes from the console in this browser, never the network).
+        const local = p.slide.kind === "video" && typeof p.slide.local === "string" && /^[0-9a-f-]{36}$/i.test(p.slide.local) ? p.slide.local : undefined;
+        const playing = local ? { muted: p.slide.muted === true, end: p.slide.end === "black" || p.slide.end === "next" ? p.slide.end : ("hold" as const) } : { muted: undefined, end: undefined };
+        const next = { ...p.slide, image, images, local, ...playing, theme: cleanTheme(p.slide.theme, base) };
+        // Nothing to draw (no lines, no picture, no video, not a countdown): the words were cleared.
+        const bare = !hasWords(next) && !image && !local;
         // Words cleared, background kept: the old words stay underneath so
         // they can fade out, drawn in the new look.
         setSlide((prev) => (bare && prev?.lines.length && (prev.kind === "song") === (next.kind === "song") ? { ...prev, theme: next.theme } : next));
@@ -195,9 +200,12 @@ export function OutputScreen({
     // second monitor), updates arrive here first, in about a millisecond.
     const local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localScreenChannel(token));
     if (local) local.onmessage = (e: MessageEvent<ScreenPayload>) => apply(e.data);
+    // Videos played from the computer come the same way, file and all.
+    const stopVideos = listenLocalVideos(token);
 
     const poll = setInterval(refresh, 15000);
     return () => {
+      stopVideos();
       local?.close();
       clearInterval(poll);
       void supabase.removeChannel(channel);

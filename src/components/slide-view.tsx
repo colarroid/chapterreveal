@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties 
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
+import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
 
 /**
  * "full": the whole screen, in the church's look. "lower": a lower third on
@@ -293,6 +294,18 @@ export const SlideView = memo(function SlideView({
       )
     );
 
+  if (slide?.kind === "video" && slide.local && (!lower || frame)) {
+    // A video played from the computer: only a window in the browser that
+    // has the file plays it; anywhere else it's blank.
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-black" style={chroma ? { background: chroma } : undefined}>
+        <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
+          <LocalVideo id={slide.local} playing={on} preview={muted} soundOff={!!slide.muted} end={slide.end ?? "hold"} />
+        </div>
+      </div>
+    );
+  }
+
   if ((slide?.kind === "image" || slide?.kind === "video") && slide.image && (!lower || frame)) {
     // A picture or video slide fills the screen (or the frame) as it is: no theme, no words.
     return (
@@ -455,4 +468,100 @@ function SlideVideo({ src, playing, muted }: { src: string; playing: boolean; mu
     });
   }, [playing, src]);
   return <video ref={ref} src={src} playsInline preload="auto" muted={muted} className="h-full w-full object-contain" />;
+}
+
+/** How often the projector says where a video is up to. */
+const STATUS_MS = 250;
+
+/**
+ * A video played from the computer. On the projector (and any output in
+ * the console's browser) it plays from the file the console handed over,
+ * answers play, pause, restart and sound from the console, and says where
+ * it's up to. In the console's own preview (`preview`) it shows its first
+ * frame, silent and still.
+ */
+function LocalVideo({ id, playing, preview, soundOff, end }: { id: string; playing: boolean; preview: boolean; soundOff: boolean; end: "hold" | "black" | "next" }) {
+  const url = useLocalVideoUrl(id);
+  const ref = useRef<HTMLVideoElement>(null);
+  const [black, setBlack] = useState(false);
+  const soundOffRef = useRef(soundOff);
+
+  // No file yet (this window opened after it was handed over): ask for it,
+  // and again every few seconds in case the console is busy or reloading.
+  useEffect(() => {
+    if (url || preview) return;
+    requestFile(id);
+    const t = setInterval(() => requestFile(id), 2000);
+    return () => clearInterval(t);
+  }, [id, url, preview]);
+
+  // Going on screen starts it from the beginning, with the slide's sound setting.
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || !url) return;
+    setBlack(false);
+    if (preview || !playing) {
+      v.pause();
+      return;
+    }
+    v.currentTime = 0;
+    v.muted = soundOffRef.current;
+    v.play().catch(() => {
+      // The browser wants a click before sound: play silent rather than not at all.
+      v.muted = true;
+      void v.play().catch(() => {});
+    });
+  }, [playing, url, preview]);
+
+  // Sound on or off from the console: while it plays, without starting it again.
+  useEffect(() => {
+    soundOffRef.current = soundOff;
+    if (ref.current && !preview) ref.current.muted = soundOff;
+  }, [soundOff, preview]);
+
+  // The console's buttons.
+  useEffect(() => {
+    if (preview) return;
+    return onControl(id, ({ action, muted }) => {
+      const v = ref.current;
+      if (!v) return;
+      if (muted !== undefined) v.muted = muted;
+      if (action === "restart") {
+        setBlack(false);
+        v.currentTime = 0;
+        void v.play().catch(() => {});
+      } else if (action === "play") {
+        setBlack(false);
+        if (v.ended) v.currentTime = 0;
+        void v.play().catch(() => {});
+      } else if (action === "pause") v.pause();
+    });
+  }, [id, preview]);
+
+  // Where it's up to, for the console's progress bar.
+  useEffect(() => {
+    if (preview || !url) return;
+    const t = setInterval(() => {
+      const v = ref.current;
+      if (v) reportStatus({ id, time: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0, paused: v.paused, ended: v.ended });
+    }, STATUS_MS);
+    return () => clearInterval(t);
+  }, [id, url, preview]);
+
+  if (!url) return null;
+  return (
+    <video
+      ref={ref}
+      src={url}
+      playsInline
+      preload="auto"
+      muted={preview}
+      onEnded={() => {
+        if (preview) return;
+        if (end === "black") setBlack(true);
+        else if (end === "next") reportEnded(id);
+      }}
+      className={`h-full w-full object-contain transition-opacity duration-300 ${black ? "opacity-0" : "opacity-100"}`}
+    />
+  );
 }
