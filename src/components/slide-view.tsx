@@ -391,11 +391,14 @@ function TimerBody({ slide, words, accent, size, scale }: { slide: Slide; words:
   return (
     <>
       {slide.message && !done && (
-        <p className="mb-[0.6em] font-sans font-bold tracking-wide" style={{ color: accent, fontSize: size(3.4 * scale), textShadow: words.textShadow }}>
+        <p className="mb-[0.4em] font-sans font-bold tracking-wide" style={{ color: accent, fontSize: size(4 * scale), textShadow: words.textShadow }}>
           {slide.message}
         </p>
       )}
-      <p className={`leading-none ${digits ? "tabular-nums" : "leading-[1.15] text-balance"}`} style={{ ...words, fontSize: size((digits ? 15 : 7) * scale) }}>
+      {/* Line height a little over 1: at exactly 1 the glyphs overflow their
+          line by a few pixels, and the fit (above) would shrink the numbers
+          to almost nothing trying to make that overflow go away. */}
+      <p className={`leading-[1.15] ${digits ? "tabular-nums" : "text-balance"}`} style={{ ...words, fontSize: size((digits ? 22 : 8) * scale) }}>
         {big}
       </p>
     </>
