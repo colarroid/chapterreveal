@@ -617,6 +617,29 @@ export function Slides({
     setSelected((cur) => (cur === s.id ? null : cur));
   }
 
+  /** The slides imported with this one: every page of the same presentation file. */
+  const importOf = (s: SavedSlide): SavedSlide[] => (s.kind === "image" && s.images?.length === 1 && /\/imp_/.test(s.images[0].public_id) ? slides.filter((x) => x.kind === "image" && x.images?.length === 1 && x.images[0].public_id === s.images![0].public_id) : []);
+
+  /** Deletes every slide of an imported presentation at once, and its file. */
+  async function removeImport(s: SavedSlide) {
+    const set = importOf(s);
+    if (set.length < 2) return remove(s);
+    const ok = await confirmDialog({
+      title: `Delete the ${set.length} imported slides?`,
+      body: "Every slide that came in with this one is deleted, and the presentation file with them. The other slides here stay. This can't be undone.",
+      confirmLabel: `Delete ${set.length} slides`,
+      danger: true,
+    });
+    if (!ok) return;
+    setError("");
+    const ids = new Set(set.map((x) => x.id));
+    const res = await fetch("/api/slides/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [...ids] }) });
+    if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete them. Try again.");
+    if (liveRef.current && selected && ids.has(selected)) void screen.current?.show(null);
+    setSlides((all) => all.filter((x) => !ids.has(x.id)));
+    setSelected((cur) => (cur && ids.has(cur) ? null : cur));
+  }
+
   // ---- Making, renaming and deleting presentations -----------------------------
   const [naming, setNaming] = useState<null | "new" | "rename">(null);
   /** "Delete one or upgrade": shown when + New is pressed at the plan's presentations. */
@@ -650,15 +673,11 @@ export function Slides({
       danger: true,
     });
     if (!ok) return;
-    // Pictures and videos through the server, so their files are deleted too.
-    // If one can't be deleted, stop: the presentation stays, so nothing is left behind in storage.
-    for (const x of inIt.filter(isMedia)) {
-      const res = await fetch(`/api/slides/${x.id}`, { method: "DELETE" });
-      if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Couldn't delete "${nameOf(x)}". Try again.`);
-      setSlides((list) => list.filter((y) => y.id !== x.id));
-    }
-    const { error: e } = await supabaseBrowser().from("slide_decks").delete().eq("id", d.id);
-    if (e) return setError(e.message);
+    // In one go through the server, files and all (an imported PowerPoint
+    // is one file). If a file can't be deleted, nothing is: the
+    // presentation stays, so nothing is left behind in storage.
+    const res = await fetch("/api/slides/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck_id: d.id }) });
+    if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Couldn't delete "${d.name}". Try again.`);
     if (liveRef.current && inIt.some((x) => x.id === selected)) void screen.current?.show(null);
     setSlides((list) => list.filter((x) => x.deck_id !== d.id));
     setDecks((list) => list.filter((x) => x.id !== d.id));
@@ -845,9 +864,15 @@ export function Slides({
                     align="right"
                   />
                 )}
-                <IconButton label="Delete" onClick={() => void remove(current)} className="hover:text-negative">
+                <IconButton label="Delete this slide" onClick={() => void remove(current)} className="hover:text-negative">
                   <Trash2 size={16} />
                 </IconButton>
+                {/* An imported presentation's slides: all of them at once. */}
+                {importOf(current).length > 1 && (
+                  <Button size="sm" variant="outline" className="h-9 hover:text-negative" onClick={() => void removeImport(current)} title="Delete every slide that came in with this one, and the presentation file">
+                    <Trash2 size={14} /> Delete this import ({importOf(current).length})
+                  </Button>
+                )}
                 {onAir === current.id && <Chip tone="live">On screen</Chip>}
               </div>
               {/* A picture slide's pictures: add up to the plan's number, or take one off. */}
