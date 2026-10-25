@@ -1,56 +1,60 @@
+import { BookOpen, Cast, Check, ClipboardPaste, Globe, Languages, ListMusic, PencilLine, Play, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { FollowDemo, HearDemo, SlidesDemo, TranslationDemo } from "@/components/landing/demo";
+import { Features } from "@/components/landing/features";
+import { heroBackground } from "@/components/landing/gradient";
+import { AmbientFragments, TypedHeadline } from "@/components/landing/hero";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { APP_NAME, SITE_DESCRIPTION, SITE_URL } from "@/lib/brand";
-import { DEFAULT_PRICE, formatPrice } from "@/lib/plans";
 import { getSessionUser } from "@/lib/supabase/server";
 
-// The home page: one headline, the product working, then each console with
-// its own demo. White page, one accent, type and space do the work; the
-// demos are built from the app's own renderer, so what they show is what
-// the projector shows.
+// Layout after terms.so: a tall gradient hero with a typed headline, product
+// cards that rise out of it, and a quiet footer. Colours stay Spotify: the
+// gradient runs from near-black through deep green into the brand green,
+// then melts into the page background, so it works in both themes.
 
-// The three consoles, each with what it does and its demo.
-const CONSOLES = [
+const HEADLINE = [
+  "Put every verse on screen with AI.",
+  "Display lyrics as you worship.",
+  "Switch translations in milliseconds.",
+  "Get started with ease.",
+];
+
+// The two halves of a service, side by side under the hero.
+const SIDES = [
   {
-    name: "Scriptures",
-    title: "Hears the reference, shows the verse.",
-    body: "As the preacher cites a verse, it's picked out of the sermon and put on the screen in under a second. Say the translation and it switches.",
-    points: ["Every way a reference is said: “John 3:16”, “chapter three, verse sixteen”, “verse seventeen”", "Eleven translations built in; the preacher's choice on request", "Search any verse, step through the chapter, type a verse number to jump"],
-    Demo: TranslationDemo,
+    art: "/landing/side-scripture.webp",
+    name: "Scripture",
+    lead: "For the sermon",
+    points: ["Picks every reference out of the sermon", "Switches translation when the preacher asks", "Search any verse and step through the chapter"],
   },
   {
-    name: "Song Lyrics",
-    title: "Follows the singing, line by line.",
-    body: "Start worship and the lyrics move with the team. It learns the order your church sings each song, and recognises songs in your own language once it has heard them.",
-    points: ["Paste lyrics from anywhere; they're split into clean slides", "Playlists for the songs you've planned, listened for first", "Change a line for today when the choir sings it differently"],
-    Demo: FollowDemo,
-  },
-  {
-    name: "Slides",
-    title: "Announcements, pictures, a countdown.",
-    body: "Presentations for the notices before the service: text, pictures and video, with a countdown to the start, played round on their own.",
-    points: ["Works with a presenter remote", "Pictures from a phone, resized on the way up", "Your church's look on every slide"],
-    Demo: SlidesDemo,
+    art: "/landing/side-worship.webp",
+    name: "Worship",
+    lead: "For praise and worship",
+    points: ["Follows the singing, line by line", "Playlists for the songs you've planned", "Paste lyrics from anywhere"],
   },
 ];
 
 const STEPS = [
-  { title: "Set up your church", body: "Create an account, name your church and invite the media team. It takes a few minutes." },
-  { title: "Connect the sound", body: "Pick the sound desk feed in Chrome or Edge, and open the output page on the projector or in vMix." },
-  { title: "Start the service", body: "Press Start. It follows the sermon and the singing; click anything to show it yourself." },
+  { title: "Set up your church", body: "Create an account, name your church and invite your media team.", art: "/landing/step-setup.webp" },
+  { title: "Connect the sound", body: "Pick the sound desk feed, then open the output on your projector or livestream.", art: "/landing/step-sound.webp" },
+  { title: "Start the service", body: "Press Start and it follows the sermon and the singing. Or click anything to show it yourself.", art: "/landing/step-start.webp" },
+];
+const FACTS = [
+  { icon: Globe, label: "Nothing to install" },
+  { icon: Cast, label: "Projector and livestream" },
+  { icon: Sparkles, label: "Free while we pilot" },
 ];
 
-const MORE = [
-  ["Projector and livestream", "One output page for the projector, and green-screen lower thirds for vMix and OBS."],
-  ["Your church's look", "Fonts, colours, backgrounds, pictures and video, for scripture and for songs."],
-  ["Keeps going offline", "Search still works from the saved Bible; everything saves and syncs when the internet is back."],
-  ["Every service, saved", "The full transcript, with each verse and song marked where it happened."],
-  ["Weekly summary", "An email every Monday: the scriptures shown and the songs sung."],
-  ["A team, not a login", "Invite operators with a code; admins manage the church."],
-  ["Nothing to install", "Runs in the browser on Windows, Mac or Chromebook, from any computer."],
-  ["Song report", "The songs sung between two dates with their CCLI numbers, for the licence report."],
+const HIGHLIGHTS = [
+  { icon: Languages, title: "Translations on request", body: "“In the King James” switches it, there and then." },
+  { icon: ListMusic, title: "Playlists", body: "Plan the set; it listens for those songs first." },
+  { icon: ClipboardPaste, title: "Paste any lyrics", body: "From Google or a lyrics site, split into clean slides." },
+  { icon: PencilLine, title: "Change words live", body: "Choir sings it differently? Edit the slide for today." },
+  { icon: Cast, title: "Projector and livestream", body: "One output page for the projector and vMix." },
+  { icon: Globe, title: "Nothing to install", body: "Runs in Chrome or Edge. Log in from any computer." },
 ];
+
 
 export const metadata = { alternates: { canonical: "/" } };
 
@@ -58,7 +62,13 @@ export const metadata = { alternates: { canonical: "/" } };
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
   "@graph": [
-    { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: APP_NAME, url: SITE_URL, logo: `${SITE_URL}/brand/app-icon-512.png` },
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: APP_NAME,
+      url: SITE_URL,
+      logo: `${SITE_URL}/brand/app-icon-512.png`,
+    },
     {
       "@type": "SoftwareApplication",
       name: APP_NAME,
@@ -74,120 +84,162 @@ const STRUCTURED_DATA = {
   ],
 };
 
-const primary = "label-caps inline-flex h-12 items-center rounded-full bg-ink px-7 text-xs text-bg transition hover:opacity-85";
-const secondary = "label-caps inline-flex h-12 items-center rounded-full px-6 text-xs text-ink shadow-[inset_0_0_0_1px_var(--line-strong)] transition hover:shadow-[inset_0_0_0_1px_var(--ink)]";
-
 export default async function Home() {
   // Everyone sees the home page; signed in, the header offers the console.
   const signedIn = !!(await getSessionUser());
 
   return (
-    <div className="min-h-dvh bg-bg">
+    // The gradient sits behind the top of the page at a fixed height; its green
+    // peak falls behind the step cards rising out of the hero.
+    <div className="min-h-dvh [--hero-h:860px] [--page:#f7f7f6] sm:[--hero-h:880px]" style={heroBackground}>
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
-      <SiteHeader home signedIn={signedIn} />
+      <section className="relative">
+        <AmbientFragments />
+        <div className="relative mx-auto max-w-[60rem] px-5 sm:px-8">
+          <SiteHeader home signedIn={signedIn} />
 
-      {/* Hero: the claim, then the product doing it. */}
-      <section className="mx-auto max-w-[64rem] px-5 pt-40 sm:px-8 sm:pt-48">
-        <div className="max-w-3xl">
-          <p className="text-sm font-semibold text-muted">Church presentation software</p>
-          <h1 className="mt-4 text-[2.6rem] leading-[1.02] font-medium tracking-[-0.035em] sm:text-[3.6rem] lg:text-[4.2rem]">
-            Every verse on screen, the moment it&apos;s preached.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-snug text-muted sm:text-xl">
-            {APP_NAME} listens to the sermon and the singing, and puts the Bible verse and the lyrics on your projector and livestream as they happen. Nothing to install.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/signup" className={primary}>
-              Set up your church
-            </Link>
-            <Link href="/pricing" className={secondary}>
-              Free to start
-            </Link>
+          {/* Room for the floating header (24 px + 54 px) above the headline. */}
+          <div className="pt-36 pb-[19rem] sm:pt-44 sm:pb-[22rem]">
+            {/* 20% smaller than the pricing page's headline. */}
+            <TypedHeadline lines={HEADLINE} size="leading-[1.18] text-[2.08rem] sm:text-[2.88rem] lg:text-[3.28rem]" />
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Link
+                href="/signup"
+                className="label-caps inline-flex h-12 items-center rounded-full bg-white px-7 text-xs text-black transition hover:scale-[1.03]"
+              >
+                Set up your church
+              </Link>
+              <a
+                href="#how"
+                className="label-caps inline-flex h-12 items-center gap-2 rounded-full bg-white/12 px-6 text-xs text-white backdrop-blur transition hover:bg-white/20"
+              >
+                <Play size={14} className="fill-current" /> See it work
+              </a>
+            </div>
           </div>
         </div>
-        <div className="mt-16 sm:mt-20">
-          <HearDemo />
-        </div>
-        <ul className="mt-8 flex flex-wrap gap-x-8 gap-y-2 text-sm text-muted">
-          {["Spoken to screen in under a second", "Eleven Bible translations", "Works with vMix and OBS", "Chrome or Edge, any computer"].map((f) => (
-            <li key={f}>{f}</li>
-          ))}
-        </ul>
       </section>
 
-      {/* The three consoles. */}
-      <section id="consoles" className="mx-auto max-w-[64rem] scroll-mt-28 px-5 pt-32 sm:px-8 sm:pt-44">
-        <h2 className="max-w-2xl text-3xl leading-[1.08] font-medium tracking-[-0.03em] sm:text-[2.75rem]">One service, three consoles.</h2>
-        <p className="mt-4 max-w-xl text-lg text-muted">Scriptures for the sermon, Song Lyrics for worship, Slides for everything else. The media desk moves between them; the screen never notices.</p>
-        <div className="mt-16 space-y-24 sm:mt-24 sm:space-y-32">
-          {CONSOLES.map(({ name, title, body, points, Demo }, i) => (
-            // The demo takes the wider column, whichever side it's on.
-            <div key={name} className={`grid items-center gap-10 lg:gap-16 ${i % 2 ? "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]" : "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"}`}>
-              <div className={i % 2 ? "lg:order-2" : ""}>
-                <p className="text-sm font-semibold text-accent">{name}</p>
-                <h3 className="mt-3 text-2xl leading-tight font-medium tracking-[-0.02em] sm:text-3xl">{title}</h3>
-                <p className="mt-4 text-[17px] leading-snug text-muted">{body}</p>
-                <ul className="mt-6 space-y-2.5 border-t border-line pt-6 text-[15px] leading-snug">
-                  {points.map((p) => (
-                    <li key={p} className="flex gap-3">
-                      <span className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
-                      {p}
-                    </li>
-                  ))}
-                </ul>
+      <section id="how" className="relative mx-auto -mt-[15rem] max-w-[60rem] scroll-mt-28 px-3 sm:-mt-[18rem] sm:px-8">
+        {/* Three steps, first out of the hero. Sizes and spacing taken from
+            gettakecontrol.app's steps section (964 px wide, 24 px padding,
+            32 px corners, 34 px numbers, a 148 px illustration slot, 18/22 and
+            16/20 text). Each step has a 3D icon that floats gently, one after
+            another (step-float in globals.css). */}
+        <div className="mx-auto mt-12 max-w-[964px] lg:-mx-[34px]">
+          <div className="ml-[27px] inline-flex items-center gap-2.5 rounded-t-2xl bg-surface px-4 py-2">
+            <span className="grid h-4 w-4 place-items-center rounded-[4px] bg-accent-fill text-on-accent">
+              <BookOpen size={10} strokeWidth={2} />
+            </span>
+            <p className="text-sm leading-4 font-semibold tracking-[-0.14px] text-muted">
+              Up and running in <strong className="font-semibold text-ink">3 steps</strong> :
+            </p>
+          </div>
+          <ol className="grid drop-shadow-[0_6px_6px_rgba(18,18,17,0.04)] md:grid-cols-3">
+            {STEPS.map(({ title, body, art }, i) => (
+              <li
+                key={title}
+                className="flex flex-col bg-bg p-6 first:rounded-t-[32px] last:rounded-b-[32px] not-first:border-t-[0.8px] not-first:border-line md:first:rounded-l-[32px] md:first:rounded-tr-none md:last:rounded-r-[32px] md:last:rounded-bl-none md:not-first:border-t-0 md:not-first:border-l-[0.8px]"
+              >
+                <span className="mb-1 grid h-[34px] w-[34px] place-items-center rounded-full bg-surface-2 text-lg font-semibold tabular-nums">{i + 1}</span>
+                {/* The step's 3D icon, floating; each starts a beat after the last. */}
+                <div className="mb-4 flex h-28 items-center justify-center md:h-[148px]" aria-hidden>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a small fixed WebP, already sized */}
+                  <img
+                    src={art}
+                    alt=""
+                    width={160}
+                    height={160}
+                    loading="lazy"
+                    decoding="async"
+                    className="step-float h-[90px] w-[90px] object-contain drop-shadow-[0_18px_22px_rgba(18,18,17,0.18)] md:h-[118px] md:w-[118px]"
+                    style={{ animationDelay: `${i * -1.6}s` }}
+                  />
+                </div>
+                <h2 className="mb-3 text-lg leading-[22px] font-semibold tracking-[-0.18px]">{title}</h2>
+                <p className="text-base leading-5 font-medium text-muted">{body}</p>
+              </li>
+            ))}
+          </ol>
+          <ul className="mt-[34px] mb-28 flex flex-wrap justify-center gap-x-[30px] gap-y-3">
+            {FACTS.map(({ icon: Icon, label }) => (
+              <li key={label} className="inline-flex items-center gap-2 text-[15px] font-medium text-muted">
+                <Icon size={18} /> {label}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* One tool for the whole service. */}
+        <div className="mb-12 grid gap-3 sm:grid-cols-2">
+          {SIDES.map(({ art, name, lead, points }) => (
+            // The media-desk frame: a page-coloured 6 px frame round a grey card.
+            <div key={name} className="rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.04)]">
+              <div className="h-full rounded-2xl bg-surface p-6 sm:p-7">
+              <div className="flex items-center gap-3">
+                {/* 3D icon, still (only the steps above float). */}
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small fixed WebP, already sized */}
+                <img
+                  src={art}
+                  alt=""
+                  width={56}
+                  height={56}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-14 w-14 shrink-0 object-contain drop-shadow-[0_10px_12px_rgba(18,18,17,0.18)]"
+                />
+                <div>
+                  <h2 className="text-xl leading-tight font-bold">{name}</h2>
+                  <p className="text-sm text-muted">{lead}</p>
+                </div>
               </div>
-              <div className={i % 2 ? "lg:order-1" : ""}>
-                <Demo />
+              <ul className="mt-5 space-y-2.5">
+                {points.map((p) => (
+                  <li key={p} className="flex gap-2.5 text-[15px] leading-snug">
+                    <Check size={17} className="mt-0.5 shrink-0 text-accent" />
+                    {p}
+                  </li>
+                ))}
+              </ul>
               </div>
             </div>
           ))}
         </div>
+        <Features />
       </section>
 
-      {/* How it works. */}
-      <section id="how" className="mx-auto max-w-[64rem] scroll-mt-28 px-5 pt-32 sm:px-8 sm:pt-44">
-        <h2 className="text-3xl leading-[1.08] font-medium tracking-[-0.03em] sm:text-[2.75rem]">Up and running in three steps.</h2>
-        <ol className="mt-12 grid gap-10 border-t border-line pt-10 sm:grid-cols-3 sm:gap-8">
-          {STEPS.map(({ title, body }, i) => (
-            <li key={title}>
-              <span className="font-mono text-sm text-faint tabular-nums">0{i + 1}</span>
-              <h3 className="mt-3 text-xl leading-tight font-medium tracking-[-0.01em]">{title}</h3>
-              <p className="mt-2 text-[15px] leading-snug text-muted">{body}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {/* The rest, plainly. */}
-      <section className="mx-auto max-w-[64rem] px-5 pt-32 sm:px-8 sm:pt-44">
-        <h2 className="text-3xl leading-[1.08] font-medium tracking-[-0.03em] sm:text-[2.75rem]">And the rest.</h2>
-        <dl className="mt-12 grid gap-x-12 gap-y-8 border-t border-line pt-10 sm:grid-cols-2">
-          {MORE.map(([title, body]) => (
-            <div key={title}>
-              <dt className="text-[17px] font-medium">{title}</dt>
-              <dd className="mt-1 text-[15px] leading-snug text-muted">{body}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {/* Pricing, in one breath, and the close. */}
-      <section className="mx-auto max-w-[64rem] px-5 pt-32 pb-32 sm:px-8 sm:pt-44 sm:pb-44">
-        <div className="border-t border-line pt-10">
-          <p className="text-sm font-semibold text-muted">Pricing</p>
-          <p className="mt-3 max-w-2xl text-2xl leading-snug font-medium tracking-[-0.02em] sm:text-3xl">
-            Free for everything that puts words on screen. Paid, {formatPrice(DEFAULT_PRICE.monthly, "USD")} a month, for video slides and unlimited designs and presentations.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/signup" className={primary}>
-              Set up your church
-            </Link>
-            <Link href="/pricing" className={secondary}>
-              Compare plans
-            </Link>
+      {/* One rounded panel of soft tiles with hairline gaps, after
+          gettakecontrol.app's feature grid. */}
+      <section className="mx-auto max-w-[60rem] px-3 pt-48 sm:px-8">
+        <h2 className="mx-auto max-w-md text-center text-3xl leading-[1.15] font-medium tracking-[-0.02em] sm:text-[2.6rem]">
+          Made for the media desk.
+        </h2>
+        <p className="mx-auto mt-3 max-w-lg text-center text-lg text-muted">The small things that make Sunday calmer for the people at the back.</p>
+        <div className="mt-10 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.04)]">
+          <div className="grid gap-1 overflow-hidden rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
+            {HIGHLIGHTS.map(({ icon: Icon, title, body }) => (
+              <div key={title} className="flex flex-col gap-8 bg-surface p-6 transition-colors duration-200 hover:bg-surface-2">
+                <Icon size={19} className="text-ink" />
+                <div>
+                  <h3 className="text-lg leading-snug font-semibold">{title}</h3>
+                  <p className="mt-1.5 text-[15px] leading-snug text-muted">{body}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
+      </section>
+
+      <section className="mx-auto max-w-[60rem] px-5 py-48 text-center sm:px-8">
+        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Ready for Sunday?</h2>
+        <p className="mx-auto mt-3 max-w-md text-lg text-muted">Setting up takes a few minutes. You need a computer with Chrome or Edge, the sound desk feed, and a projector.</p>
+        <Link
+          href="/signup"
+          className="label-caps mt-8 inline-flex h-12 items-center rounded-full bg-accent-fill px-8 text-xs text-on-accent transition hover:scale-[1.03]"
+        >
+          Set up your church
+        </Link>
       </section>
 
       <SiteFooter home />
