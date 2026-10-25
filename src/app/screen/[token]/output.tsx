@@ -51,6 +51,8 @@ export function OutputScreen({
   const latest = useRef(0);
   // Updates already shown, so a repeat (or the saved copy of one) is ignored.
   const applied = useRef(new Set<string>());
+  // Pictures fetched ahead of their slide, so they're in the cache when it comes.
+  const preloaded = useRef(new Set<string>());
   const replacedRef = useRef(false);
 
   // Opened by "Present on projector": go fullscreen, by the console's request
@@ -120,6 +122,14 @@ export function OutputScreen({
       applied.current.add(p.id);
       if (applied.current.size > 200) applied.current.delete(applied.current.values().next().value!);
       latest.current = Math.max(latest.current, p.at);
+      // The console says which pictures are likely next: fetch them now, so
+      // a slow connection doesn't leave the screen black when one goes up.
+      for (const url of (Array.isArray(p.preload) ? p.preload : []).slice(0, 12)) {
+        if (!isOwnMedia(url) || preloaded.current.has(url)) continue;
+        preloaded.current.add(url);
+        if (preloaded.current.size > 100) preloaded.current.delete(preloaded.current.values().next().value!);
+        new Image().src = url;
+      }
       const kind = p.slide ? (p.slide.kind === "song" ? "song" : p.slide.kind === "text" || p.slide.kind === "image" || p.slide.kind === "video" ? "slide" : "scripture") : null;
       if (p.slide && ((only && kind !== only) || (noSlides && kind === "slide"))) {
         // The other kind went up: this output goes blank.

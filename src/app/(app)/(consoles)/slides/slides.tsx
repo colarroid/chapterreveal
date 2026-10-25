@@ -1,10 +1,13 @@
 "use client";
 
-import { ChevronLeft, Maximize, MonitorOff, MonitorUp, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, Type, X } from "lucide-react";
+import { ChevronLeft, Copy, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, Trash2, Type, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
 import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
+import { Dropdown } from "@/components/dropdown";
+import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
+import { shrinkPicture } from "@/lib/slides/pictures";
 import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
@@ -22,9 +25,16 @@ export interface SlideDeck {
   id: string;
   name: string;
   position: number;
+  /** The look its text slides wear: the church's scripture look (the default) or its songs look. */
+  look?: "scripture" | "songs";
 }
 
 const DECK_KEY = "reedark.slideDeck";
+const LOOP_KEY = "reedark.slideLoop";
+/** How long each slide stays up when a presentation plays on its own. */
+const LOOP_SECONDS = [5, 8, 10, 15, 20, 30];
+/** How many of the following slides' pictures the projector fetches ahead. */
+const PRELOAD_AHEAD = 3;
 
 export interface SavedSlide {
   /** The presentation it's in. */
@@ -41,6 +51,8 @@ export interface SavedSlide {
   expires_at?: string | null;
   /** Picture slides: full height (the default) or full width on screen. */
   fit?: "height" | "width";
+  /** Text slides: the title shows on screen as a heading above the lines. */
+  heading?: boolean;
 }
 
 const IMAGE_MAX = 8 * 1024 * 1024;
@@ -57,8 +69,11 @@ function expiresIn(iso: string): string {
 function toSlide(s: SavedSlide): Slide {
   return s.kind !== "text"
     ? { kind: s.kind, image: s.image_url ?? "", images: s.images?.map((i) => i.url), fit: s.fit === "width" ? "width" : "height", label: s.title, translation: "", lines: [] }
-    : { kind: "text", label: s.title, translation: "", lines: s.body.split("\n").filter((l) => l.trim()).map((text) => ({ verse: 0, text })) };
+    : { kind: "text", label: s.title, heading: s.heading && s.title.trim() ? s.title.trim() : undefined, translation: "", lines: s.body.split("\n").filter((l) => l.trim()).map((text) => ({ verse: 0, text })) };
 }
+
+/** The pictures of a slide, as the projector loads them. */
+const picturesOf = (s: SavedSlide): string[] => (s.kind === "image" ? (s.images?.length ? s.images.map((i) => i.url) : s.image_url ? [s.image_url] : []) : []);
 
 const nameOf = (s: SavedSlide) =>
   s.title || (s.kind === "image" ? "Picture" : s.kind === "video" ? "Video" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
@@ -173,16 +188,33 @@ export function Slides({
     window.addEventListener(SCREEN_TAKEN, onTaken);
     return () => window.removeEventListener(SCREEN_TAKEN, onTaken);
   }, []);
-  // Text slides wear the scripture look from Design.
+  // Text slides wear one of the church's looks from Design: scripture (the
+  // default) or songs, per presentation. A change while live redraws the screen.
+  const look = deck?.look === "songs" ? "songs" : "scripture";
+  const shownLook = useRef(look);
   useEffect(() => {
-    if (screen.current) screen.current.theme = display.scripture;
-  }, [display, token]);
+    if (!screen.current) return;
+    screen.current.theme = display[look];
+    if (shownLook.current === look) return;
+    shownLook.current = look;
+    const cur = currentRef.current;
+    if (liveRef.current && cur?.kind === "text") void screen.current.show(toSlide(cur));
+  }, [display, token, look]);
+
+  // The open presentation's slides, for what comes after the selected one.
+  const slidesRef = useRef<SavedSlide[]>([]);
+  /** The following slides' pictures, for the projector to fetch before they're up. */
+  const nextPictures = (s: SavedSlide): string[] => {
+    const list = slidesRef.current;
+    const i = list.findIndex((x) => x.id === s.id);
+    return list.slice(i + 1, i + 1 + PRELOAD_AHEAD).flatMap(picturesOf);
+  };
 
   /** Selects a slide; while live, it goes on screen too. */
   const select = useCallback((s: SavedSlide) => {
     currentRef.current = s; // at once, so Live switched on right after uses it
     setSelected(s.id);
-    if (liveRef.current) void screen.current?.show(toSlide(s));
+    if (liveRef.current) void screen.current?.show(toSlide(s), nextPictures(s));
   }, []);
   // The selected slide, read when Live is switched on.
   const currentRef = useRef<SavedSlide | null>(null);
@@ -190,7 +222,7 @@ export function Slides({
     liveRef.current = on;
     setIsLive(on);
     const cur = currentRef.current;
-    void screen.current?.show(on && cur ? toSlide(cur) : null);
+    void screen.current?.show(on && cur ? toSlide(cur) : null, on && cur ? nextPictures(cur) : undefined);
   }, []);
   // Going live asks first when another computer (or tab) has something on
   // the screen (lib/live/present-check.ts); going off never asks.
@@ -220,33 +252,79 @@ export function Slides({
     syncProjector();
   }
 
-  // Arrow keys step through the list (on screen too while live); L toggles
-  // Live; Esc turns it off.
+  // The keys a presenter remote sends (Page Down, Page Up; many send
+  // Space and B) and the usual ones: arrows step through the list (on screen
+  // too while live), Enter goes live with the selected slide, L toggles
+  // Live, Esc and B turn it off (a blank screen).
   useEffect(() => {
     // Only the console on screen answers the keyboard (see ../active.ts).
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (editing || e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, [contenteditable], [role=dialog], dialog")) return;
+      if (editing || e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, [contenteditable], [role=dialog], dialog, button[role=switch]")) return;
       const i = slides.findIndex((s) => s.id === selected);
-      if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+      if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
         const next = slides[Math.min(slides.length - 1, i + 1)];
         if (next) select(next);
-      } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+      } else if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "PageUp") {
         e.preventDefault();
         const prev = slides[Math.max(0, i - 1)];
         if (prev) select(prev);
+      } else if (e.key === "Enter") {
+        if (!liveRef.current && currentRef.current) {
+          e.preventDefault();
+          void liveOn();
+        }
       } else if (e.key === "l" || e.key === "L") {
         e.preventDefault();
         toggleLive();
-      } else if (e.key === "Escape") {
+      } else if (e.key === "Escape" || e.key === "b" || e.key === "B") {
         goLive(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, slides, selected, editing, select, goLive, toggleLive]);
+  }, [active, slides, selected, editing, select, goLive, toggleLive, liveOn]);
+
+  // ---- Playing a presentation on its own -----------------------------------------
+  // Announcements before the service: the slides go round, each up for a
+  // set time, while Live is on. Stops with Live, or when the presentation
+  // is closed.
+  const [looping, setLooping] = useState(false);
+  const [loopSeconds, setLoopSeconds] = useState(10);
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(LOOP_KEY));
+      if (LOOP_SECONDS.includes(saved)) setLoopSeconds(saved);
+    } catch {}
+  }, []);
+  const chooseLoopSeconds = (n: number) => {
+    setLoopSeconds(n);
+    try {
+      localStorage.setItem(LOOP_KEY, String(n));
+    } catch {}
+  };
+  useEffect(() => {
+    if (!isLive || !deckId) setLooping(false);
+  }, [isLive, deckId]);
+  useEffect(() => {
+    if (!looping || slides.length < 2) return;
+    const t = setInterval(() => {
+      const list = slidesRef.current;
+      const i = list.findIndex((x) => x.id === currentRef.current?.id);
+      const next = list[(i + 1) % list.length];
+      if (next) select(next);
+    }, loopSeconds * 1000);
+    return () => clearInterval(t);
+  }, [looping, loopSeconds, slides.length, select]);
+  const play = async () => {
+    if (!liveRef.current) {
+      await liveOn();
+      if (!liveRef.current) return;
+    }
+    setLooping(true);
+  };
 
   // ---- Saving -----------------------------------------------------------------
   const nextPosition = () => (slides.length ? Math.max(...slides.map((s) => s.position)) + 1 : 0);
@@ -266,16 +344,18 @@ export function Slides({
       : null;
   const decksFull = decks.length >= limits.decks;
 
-  async function saveText(title: string, body: string, existing: SavedSlide | null): Promise<string | void> {
+  async function saveText(title: string, body: string, heading: boolean, existing: SavedSlide | null): Promise<string | void> {
     const supabase = supabaseBrowser();
-    const row = { title: title.trim().slice(0, 120), body: body.trim().slice(0, 2000), updated_at: new Date().toISOString() };
+    const row = { title: title.trim().slice(0, 120), body: body.trim().slice(0, 2000), heading: heading && !!title.trim(), updated_at: new Date().toISOString() };
+    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading";
     const { data, error } = existing
-      ? await supabase.from("slides").update(row).eq("id", existing.id).select("id, kind, title, body, image_url, position, deck_id, fit").single()
+      ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
       : await supabase
           .from("slides")
           .insert({ ...row, church_id: churchId, kind: "text", position: nextPosition(), deck_id: deckId, created_by: userId })
-          .select("id, kind, title, body, image_url, position, deck_id, fit")
+          .select(columns)
           .single();
+    if (error?.message.includes("heading")) return "Headings on slides need migration 0039. Ask your admin to run it.";
     if (error || !data) return error?.message ?? "Couldn't save the slide.";
     const saved = data as SavedSlide;
     setSlides((all) => (existing ? all.map((s) => (s.id === saved.id ? saved : s)) : [...all, saved]));
@@ -284,6 +364,23 @@ export function Slides({
     setAdding(null);
     // Edited while on screen: the screen shows the new words.
     if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
+  }
+
+  /** A copy of a text slide at the end of the presentation. (Pictures aren't copied: each file is one slide's.) */
+  async function duplicate(s: SavedSlide) {
+    setError("");
+    const err = await saveText(s.title, s.body, !!s.heading, null);
+    if (err) setError(err);
+  }
+
+  /** The look the presentation's text slides wear; on screen at once if one is up. */
+  async function setLook(d: SlideDeck, next: "scripture" | "songs") {
+    setDecks((list) => list.map((x) => (x.id === d.id ? { ...x, look: next } : x)));
+    const { error: e } = await supabaseBrowser().from("slide_decks").update({ look: next, updated_at: new Date().toISOString() }).eq("id", d.id);
+    if (e) {
+      setDecks((list) => list.map((x) => (x.id === d.id ? d : x)));
+      setError(/look/.test(e.message) ? "Choosing a look needs migration 0039. Ask your admin to run it." : e.message);
+    }
   }
 
   /** Uploads one file to Cloudinary; returns its id there. `adding`: to an existing slide. */
@@ -336,13 +433,32 @@ export function Slides({
     return ids;
   }
 
+  /**
+   * Pictures made projector-sized here before they go up (a phone photo is
+   * far bigger than the screen needs), with a plain message for one the
+   * browser can't read. Videos go as they are.
+   */
+  async function prepare(files: File[]): Promise<File[] | null> {
+    try {
+      return await Promise.all(files.map((f) => (f.type.startsWith("video/") ? Promise.resolve(f) : shrinkPicture(f))));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That picture couldn't be read.");
+      return null;
+    }
+  }
+
   /** A new slide from the picked pictures (side by side) or video. */
-  async function upload(files: File[]) {
+  async function upload(picked: File[]) {
     setError("");
-    const problem = checkFiles(files, limits.slideImages) ?? (files[0]?.type.startsWith("video/") ? null : overDeck(files.length));
-    if (problem) return setError(problem);
-    const video = files[0].type.startsWith("video/");
     setUploading(0);
+    const files = await prepare(picked);
+    if (!files) return setUploading(null);
+    const problem = checkFiles(files, limits.slideImages) ?? (files[0]?.type.startsWith("video/") ? null : overDeck(files.length));
+    if (problem) {
+      setUploading(null);
+      return setError(problem);
+    }
+    const video = files[0].type.startsWith("video/");
     try {
       const ids = await uploadAll(files, false);
       const res = await fetch("/api/slides", {
@@ -385,12 +501,17 @@ export function Slides({
     }
   }
 
-  async function addPictures(s: SavedSlide, files: File[]) {
+  async function addPictures(s: SavedSlide, picked: File[]) {
     setError("");
+    setUploading(0);
+    const files = await prepare(picked);
+    if (!files) return setUploading(null);
     const have = s.images?.length ?? 1;
     const problem = checkFiles(files, limits.slideImages - have) ?? overDeck(files.length);
-    if (problem) return setError(problem);
-    setUploading(0);
+    if (problem) {
+      setUploading(null);
+      return setError(problem);
+    }
     try {
       const ids = await uploadAll(files, true);
       await setPictures(s, [...(s.images ?? []).map((i) => i.public_id), ...ids]);
@@ -476,11 +597,12 @@ export function Slides({
   // ---- Reordering: drag a slide onto another to put it there -----------------
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
-  async function move(id: string, before: string) {
+  /** Puts a slide before another (or, with null, at the end). */
+  async function move(id: string, before: string | null) {
     if (id === before) return;
     const order = slides.filter((s) => s.id !== id);
     const others = all.filter((x) => x.deck_id !== deckId);
-    const at = order.findIndex((s) => s.id === before);
+    const at = before === null ? order.length : order.findIndex((s) => s.id === before);
     const moved = slides.find((s) => s.id === id);
     if (!moved || at < 0) return;
     order.splice(at, 0, moved);
@@ -501,8 +623,12 @@ export function Slides({
   const current = slides.find((s) => s.id === selected) ?? null;
   // Opening a presentation selects its first slide.
   useEffect(() => {
+    slidesRef.current = slides;
     setSelected((cur) => (cur && slides.some((x) => x.id === cur) ? cur : (slides[0]?.id ?? null)));
   }, [slides]);
+  // Files dragged in from the desktop land as new slides.
+  const [droppingFiles, setDroppingFiles] = useState(false);
+  const hasFiles = (e: React.DragEvent) => !dragging && [...e.dataTransfer.types].includes("Files");
   useEffect(() => {
     currentRef.current = current;
   }, [current]);
@@ -531,6 +657,28 @@ export function Slides({
             <Kbd>L</Kbd>
             <SwitchTrack on={isLive} tone="live" />
           </button>
+          {/* Play the presentation round on its own (announcements before the service). */}
+          {deck && slides.length > 1 && (
+            <span className="inline-flex items-center gap-1">
+              <Button
+                size="sm"
+                variant={looping ? "secondary" : "outline"}
+                className="h-9!"
+                onClick={() => (looping ? setLooping(false) : void play())}
+                title={looping ? "Stop playing the slides round" : `Play the slides round, each up for ${loopSeconds} seconds, while Live is on`}
+              >
+                {looping ? <Square size={12} className="fill-current" /> : <Play size={13} className="fill-current" />}
+                {looping ? "Stop" : "Play"}
+              </Button>
+              <Dropdown
+                ariaLabel="Seconds a slide stays up"
+                value={String(loopSeconds)}
+                onChange={(v) => chooseLoopSeconds(Number(v))}
+                options={LOOP_SECONDS.map((n) => ({ value: String(n), label: `${n} s` }))}
+                className="h-9 w-20 text-sm font-semibold"
+              />
+            </span>
+          )}
           {/* The same height as the Live switch beside them. */}
           <div className="ml-auto flex flex-wrap items-center gap-1">
             {projectorOpen && !projectorFull && (
@@ -566,7 +714,7 @@ export function Slides({
             <>
               <div className={`overflow-hidden rounded-lg ${onAir === current.id ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
                 <div className="group relative aspect-video">
-                  <SlideView slide={toSlide(current)} theme={current.kind === "text" ? display.scripture : undefined} muted />
+                  <SlideView slide={toSlide(current)} theme={current.kind === "text" ? display[look] : undefined} muted />
                   {/* Picture slides: full height (the default) or full width. Always shown. */}
                   {current.kind === "image" && (
                     <button
@@ -585,9 +733,14 @@ export function Slides({
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 flex-1 truncate font-bold">{nameOf(current)}</p>
                 {current.kind === "text" && (
-                  <IconButton label="Edit" onClick={() => setEditing(current)}>
-                    <Pencil size={16} />
-                  </IconButton>
+                  <>
+                    <IconButton label="Edit" onClick={() => setEditing(current)}>
+                      <Pencil size={16} />
+                    </IconButton>
+                    <IconButton label="Duplicate this slide (a copy at the end)" onClick={() => void duplicate(current)} disabled={deckFull}>
+                      <Copy size={15} />
+                    </IconButton>
+                  </>
                 )}
                 <IconButton label="Delete" onClick={() => void remove(current)} className="hover:text-negative">
                   <Trash2 size={16} />
@@ -599,8 +752,8 @@ export function Slides({
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {(current.images ?? []).map((img) => (
                     <div key={img.public_id} className="group relative h-12 w-20 overflow-hidden rounded bg-black ring-1 ring-line">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of the church's own picture */}
-                      <img src={img.url} alt="" className="h-full w-full object-cover" />
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a small copy of the church's own picture */}
+                      <img src={thumbUrl(img.url)} alt="" className="h-full w-full object-cover" />
                       {(current.images?.length ?? 0) > 1 && (
                         <button
                           type="button"
@@ -630,7 +783,8 @@ export function Slides({
                 </div>
               )}
               <p className="mt-2 text-xs text-muted">
-                Click a slide or use the arrow keys to select it; while Live is on, it goes straight to the screen. Double-click a slide to go live with it.
+                Click a slide, or step with the arrow keys, Space, or a presenter remote (Page Down and Up); while Live is on, it goes straight to the screen. Enter or a
+                double-click goes live with a slide; B or Esc blanks the screen.
               </p>
             </>
           ) : deck && !slides.length && adding !== "text" ? (
@@ -754,8 +908,28 @@ export function Slides({
               )}
             </div>
 
+            {/* Which of the church's looks the presentation's text slides wear. */}
+            {slides.some((x) => x.kind === "text") && (
+              <div className="flex items-center gap-2 px-1 text-xs text-muted">
+                <span>Text slides look:</span>
+                <div className="inline-flex rounded-full bg-surface-2 p-0.5" role="group" aria-label="Look for text slides">
+                  {(["scripture", "songs"] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={look === v}
+                      onClick={() => void setLook(deck, v)}
+                      className={`h-7 rounded-full px-3 text-xs font-bold transition ${look === v ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`}
+                    >
+                      {v === "scripture" ? "Scripture" : "Songs"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {editing && (
-              <TextEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(title, body) => saveText(title, body, editing)} />
+              <TextEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(title, body, heading) => saveText(title, body, heading, editing)} />
             )}
 
             {/* The Free plan's allowance: pictures in this presentation; text is unlimited. */}
@@ -767,7 +941,24 @@ export function Slides({
               </p>
             )}
 
-            <ol className="-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto px-1">
+            <ol
+              className={`-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto rounded-lg px-1 transition ${droppingFiles ? "ring-2 ring-accent" : ""}`}
+              onDragOver={(e) => {
+                if (!hasFiles(e)) return;
+                e.preventDefault();
+                setDroppingFiles(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDroppingFiles(false);
+              }}
+              onDrop={(e) => {
+                if (!hasFiles(e)) return;
+                e.preventDefault();
+                setDroppingFiles(false);
+                const files = [...e.dataTransfer.files];
+                if (files.length && uploading === null) void upload(files);
+              }}
+            >
               {slides.map((s, i) => (
                 <li
                   key={s.id}
@@ -819,11 +1010,28 @@ export function Slides({
                 </li>
               ))}
 
+              {/* Dragging a slide past the last one puts it at the end. */}
+              {dragging && (
+                <li
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropOn("end");
+                  }}
+                  onDragLeave={() => setDropOn((cur) => (cur === "end" ? null : cur))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragging) void move(dragging, null);
+                    setDragging(null);
+                    setDropOn(null);
+                  }}
+                  className={`h-8 rounded-lg border-2 border-dashed ${dropOn === "end" ? "border-accent" : "border-line-strong"}`}
+                />
+              )}
               {/* The next slide: what is it? Then its words, or its file. */}
               {slides.length > 0 && (
                 <li className="pt-1">
                   {adding === "text" ? (
-                    <TextEditor key="new" existing={null} onCancel={() => setAdding(null)} onSave={(title, body) => saveText(title, body, null)} />
+                    <TextEditor key="new" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
                   ) : adding === "choose" || uploading !== null ? (
                     <AddSlideChoice
                       videoAllowed={limits.videoSlides}
@@ -850,7 +1058,7 @@ export function Slides({
               {/* The first slide's words, when Text was chosen in the preview. */}
               {!slides.length && adding === "text" && (
                 <li>
-                  <TextEditor key="first" existing={null} onCancel={() => setAdding(null)} onSave={(title, body) => saveText(title, body, null)} />
+                  <TextEditor key="first" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
                 </li>
               )}
               {!slides.length && adding !== "text" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
@@ -904,8 +1112,11 @@ function Thumb({ slide }: { slide?: SavedSlide }) {
   return (
     <span className="grid aspect-video w-20 shrink-0 place-items-center overflow-hidden rounded bg-black">
       {slide?.kind === "image" && slide.image_url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a thumbnail of the church's own picture
-        <img src={slide.image_url} alt="" className="h-full w-full object-cover" />
+        // eslint-disable-next-line @next/next/no-img-element -- a small copy of the church's own picture
+        <img src={thumbUrl(slide.image_url)} alt="" loading="lazy" className="h-full w-full object-cover" />
+      ) : slide?.kind === "video" && slide.image_url && videoPosterUrl(slide.image_url) ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the video's first frame, small
+        <img src={videoPosterUrl(slide.image_url)!} alt="" loading="lazy" className="h-full w-full object-cover" />
       ) : slide?.kind === "video" && slide.image_url ? (
         <video src={slide.image_url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
       ) : (
@@ -968,10 +1179,11 @@ function TextEditor({
 }: {
   existing: SavedSlide | null;
   onCancel: () => void;
-  onSave: (title: string, body: string) => Promise<string | void>;
+  onSave: (title: string, body: string, heading: boolean) => Promise<string | void>;
 }) {
   const [title, setTitle] = useState(existing?.title ?? "");
   const [body, setBody] = useState(existing?.body ?? "");
+  const [heading, setHeading] = useState(!!existing?.heading);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -981,7 +1193,7 @@ function TextEditor({
         e.preventDefault();
         if (!body.trim()) return setError("Write the words for the slide.");
         setSaving(true);
-        const err = await onSave(title, body);
+        const err = await onSave(title, body, heading);
         setSaving(false);
         if (err) setError(err);
       }}
@@ -999,6 +1211,10 @@ function TextEditor({
         placeholder="Name, for the list (e.g. Welcome)"
         className="inset-field h-10 w-full rounded-md bg-bg px-3 text-sm"
       />
+      <label className="flex items-center gap-2 px-0.5 text-sm">
+        <input type="checkbox" checked={heading} disabled={!title.trim()} onChange={(e) => setHeading(e.target.checked)} className="h-4 w-4 accent-[var(--accent-fill)]" />
+        <span className={title.trim() ? "" : "text-faint"}>Show the name on screen as a heading</span>
+      </label>
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}

@@ -18,6 +18,8 @@ export interface ScreenPayload {
   slide: Slide | null;
   /** The browser tab that sent it (see DEVICE). Missing from older consoles. */
   from?: string;
+  /** Pictures likely to go up next (the following slides), for the output to fetch ahead. */
+  preload?: string[];
 }
 
 /**
@@ -155,11 +157,12 @@ export class ScreenSender {
       });
   }
 
-  async show(slide: Slide | null): Promise<ScreenPayload> {
+  /** `preload`: pictures the output should fetch now, so the next slide shows the moment it's sent. */
+  async show(slide: Slide | null, preload?: string[]): Promise<ScreenPayload> {
     const themed = slide && !slide.theme && this.theme ? { ...slide, theme: this.theme } : slide;
     // The other consoles in this tab hear that this one took the screen.
     if (slide && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SCREEN_TAKEN, { detail: this }));
-    const payload: ScreenPayload = { id: crypto.randomUUID(), at: Date.now(), slide: themed, from: DEVICE };
+    const payload: ScreenPayload = { id: crypto.randomUUID(), at: Date.now(), slide: themed, from: DEVICE, ...(preload?.length ? { preload: preload.slice(0, 12) } : {}) };
     this.seen = payload;
     this.note(payload.id);
     // Fastest path first: a tab in this browser, then every other screen

@@ -204,7 +204,13 @@ export const SlideView = memo(function SlideView({
   const body =
     slide?.kind === "song" || slide?.kind === "text" ? (
       // Lyrics: one line per line, larger, nothing else but the credit.
+      // A text slide may carry a heading above its lines.
       <>
+        {slide.kind === "text" && slide.heading && (
+          <p className="mb-[0.5em] font-sans font-bold tracking-wide" style={{ color: accent, fontSize: sized(songSize(chars, slide.lines.length + 1, layout) * scale * 0.8), textShadow: words.textShadow }}>
+            {slide.heading}
+          </p>
+        )}
         <p className="leading-[1.25] text-balance" style={{ ...words, fontSize: sized(songSize(chars, slide.lines.length, layout) * scale) }}>
           {slide.lines.map((l, i) => (
             <span key={i} className="block">
@@ -258,10 +264,14 @@ export const SlideView = memo(function SlideView({
           {slide.kind === "video" ? (
             <SlideVideo src={slide.image} playing={on && !muted} muted={muted} />
           ) : (slide.images?.length ?? 0) > 1 ? (
-            // Several pictures: side by side on black, each filling its half the slide's way.
-            <div className="flex h-full w-full items-center gap-[1.2cqw] p-[1.2cqw]">
+            // Several pictures on black, each filling its cell the slide's
+            // way: side by side up to three, two rows from four.
+            <div
+              className={`h-full w-full gap-[1.2cqw] p-[1.2cqw] ${slide.images!.length >= 4 ? "grid" : "flex items-center"}`}
+              style={slide.images!.length >= 4 ? { gridTemplateColumns: `repeat(${Math.ceil(slide.images!.length / 2)}, minmax(0, 1fr))`, gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr)" } : undefined}
+            >
               {slide.images!.map((src, i) => (
-                <div key={`${i}-${src}`} className="flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden">
+                <div key={`${i}-${src}`} className="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element -- pictures from the church's own storage */}
                   <img src={src} alt="" className={pictureFit(slide.fit)} />
                 </div>

@@ -88,6 +88,8 @@ export interface Slide {
    * "video": a picture or video slide, `image` filling the screen.
    */
   kind?: "song" | "text" | "image" | "video";
+  /** Text slides: a heading above the lines ("Welcome"), when the slide shows one. */
+  heading?: string;
   /** Picture and video slides: the file (this app's own storage only). */
   image?: string;
   /** Picture slides with several pictures, side by side (the first is `image`). */
