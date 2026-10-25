@@ -6,9 +6,21 @@
 const IMAGE_FULL = "/image/upload/f_auto,q_auto,w_1920,c_limit/";
 const VIDEO_FULL = "/video/upload/q_auto,w_1920,c_limit/";
 
+/**
+ * Presentation files Cloudinary's Aspose add-on turns into a PDF, one page
+ * per slide. The converted PDF keeps the file's id, extension included, so
+ * these can appear in a page's address too.
+ */
+export const OFFICE_SLIDES = ["pptx", "ppt", "pps", "ppsx", "pptm", "ppsm", "potx", "pot", "potm"] as const;
+
 /** A 240-pixel copy of a picture for a thumbnail; the address as given when it isn't one of ours. */
 export function thumbUrl(url: string): string {
-  return url.replace(IMAGE_FULL, "/image/upload/f_auto,q_auto,w_240,c_limit/");
+  return (
+    url
+      .replace(IMAGE_FULL, "/image/upload/f_auto,q_auto,w_240,c_limit/")
+      // An imported presentation's page (lib/cloudinary.ts pageUrl) keeps its page.
+      .replace(/\/image\/upload\/(pg_\d+),q_auto,w_1920,c_limit\//, "/image/upload/$1,q_auto,w_240,c_limit/")
+  );
 }
 
 /** A video's first frame as a small picture, for a thumbnail; null for an address that isn't one of ours. */

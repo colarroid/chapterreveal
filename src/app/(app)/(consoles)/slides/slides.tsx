@@ -17,6 +17,7 @@ import { PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { AddSlideChoice } from "./add-slide";
+import { ImportPresentation } from "./import";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useConsoleActive } from "../active";
 import { SwitchTrack } from "@/components/motion";
@@ -129,7 +130,7 @@ export function Slides({
   const deck = decks.find((d) => d.id === deckId) ?? null;
   const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === deck.id) : []), [all, deck]);
   /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
-  const [adding, setAdding] = useState<null | "choose" | "text" | "timer">(null);
+  const [adding, setAdding] = useState<null | "choose" | "text" | "timer" | "import">(null);
   useEffect(() => setAdding(null), [deckId]);
   // Free plan pictures and videos leave the list the moment they expire
   // (the files go when the page is next opened).
@@ -157,7 +158,14 @@ export function Slides({
   const [editing, setEditing] = useState<SavedSlide | null>(null);
   const [error, setError] = useState("");
   /** "Video slides are Pro": shown when a Free church presses Video. */
-  const [upsell, setUpsell] = useState(false);
+  const [upsell, setUpsell] = useState<null | "video" | "import">(null);
+  /** "12 slides imported.", for a few seconds after an import. */
+  const [imported, setImported] = useState("");
+  useEffect(() => {
+    if (!imported) return;
+    const t = setTimeout(() => setImported(""), 6000);
+    return () => clearTimeout(t);
+  }, [imported]);
   const [uploading, setUploading] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const addInput = useRef<HTMLInputElement>(null);
@@ -661,7 +669,16 @@ export function Slides({
   const pickText = () => setAdding("text");
   const pickTimer = () => setAdding("timer");
   const pickPicture = () => fileInput.current?.click();
-  const pickVideo = () => (limits.videoSlides ? videoInput.current?.click() : setUpsell(true));
+  const pickVideo = () => (limits.videoSlides ? videoInput.current?.click() : setUpsell("video"));
+  // Importing a presentation is on the Paid plan.
+  const pickImport = () => (plan === "paid" ? setAdding("import") : setUpsell("import"));
+  /** An imported presentation's slides, at the end of the open one. */
+  const addImported = (added: SavedSlide[], note: string) => {
+    setSlides((all) => [...all, ...added]);
+    setAdding(null);
+    if (added[0]) select(added[0]);
+    setImported(note);
+  };
 
   // ---- Reordering: drag a slide (or a presentation) onto another to put it there -----------------
   const [dragging, setDragging] = useState<string | null>(null);
@@ -773,7 +790,7 @@ export function Slides({
 
         {upsell && (
           <Notice tone="info">
-            Video slides are a Pro feature, on the Paid plan.{" "}
+            {upsell === "import" ? "Importing PowerPoint, Google Slides and PDF presentations is a Pro feature, on the Paid plan." : "Video slides are a Pro feature, on the Paid plan."}{" "}
             {/* A new tab, so a service in progress here isn't left. */}
             <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
               See plans
@@ -781,6 +798,7 @@ export function Slides({
           </Notice>
         )}
         {error && <Notice tone="error">{error}</Notice>}
+        {imported && <Notice tone="ok">{imported}</Notice>}
 
         <div className="flex min-h-0 flex-1 flex-col card p-3">
           {current ? (
@@ -869,7 +887,7 @@ export function Slides({
               )}
               <p className="mt-2 text-xs text-muted">Arrow keys, Space or a presenter remote step through the slides. Enter or a double-click goes live with one; B or Esc blanks the screen.</p>
             </>
-          ) : deck && !slides.length && adding !== "text" ? (
+          ) : deck && !slides.length && adding !== "text" && adding !== "import" ? (
             <div className="grid flex-1 place-items-center p-4">
               <AddSlideChoice
                 big
@@ -881,6 +899,7 @@ export function Slides({
                 onPicture={pickPicture}
                 onVideo={pickVideo}
                 onTimer={pickTimer}
+                onImport={pickImport}
               />
             </div>
           ) : (
@@ -891,6 +910,8 @@ export function Slides({
                     ? "Write the slide's words on the right."
                     : adding === "timer"
                       ? "Set the countdown on the right."
+                      : adding === "import"
+                        ? "Choose the presentation on the right."
                       : "Pick a slide on the right."
                   : "Announcements, notices, welcome messages, flyers. Make a presentation, then add its slides: text, pictures or a video. They're kept for next week."}
               </p>
@@ -1163,6 +1184,8 @@ export function Slides({
                 <li className="pt-1">
                   {adding === "text" ? (
                     <TextEditor key="new" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
+                  ) : adding === "import" && deck ? (
+                    <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
                   ) : adding === "timer" ? (
                     <TimerEditor key="new-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
                   ) : adding === "choose" || uploading !== null ? (
@@ -1174,6 +1197,7 @@ export function Slides({
                       onPicture={pickPicture}
                       onVideo={pickVideo}
                       onTimer={pickTimer}
+                      onImport={pickImport}
                       onCancel={() => setAdding(null)}
                     />
                   ) : (
@@ -1200,7 +1224,12 @@ export function Slides({
                   <TimerEditor key="first-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
                 </li>
               )}
-              {!slides.length && adding !== "text" && adding !== "timer" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
+              {!slides.length && adding === "import" && (
+                <li>
+                  <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
+                </li>
+              )}
+              {!slides.length && adding !== "text" && adding !== "timer" && adding !== "import" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
             </ol>
           </>
         )}

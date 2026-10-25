@@ -3,6 +3,8 @@
 // churches.settings.display. A theme travels with every slide to the output
 // page, so the projector and vMix need nothing else to draw it.
 
+import { OFFICE_SLIDES } from "@/lib/media-urls";
+
 export type Background =
   | { type: "color"; color: string }
   /** `animate`: the colours drift slowly behind the words. */
@@ -151,8 +153,12 @@ export function isOwnMedia(url: unknown): url is string {
   const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
   if (typeof url !== "string" || !cloud) return false;
   // This account's Cloudinary, delivered from the backgrounds folder (after
-  // any size and quality settings in the path).
-  const root = new RegExp(`^https://res\\.cloudinary\\.com/${cloud.replace(/[^\w-]/g, "")}/(image|video)/upload/([\\w,]+/)?scriptures/backgrounds/[\\w-]+/[\\w-]+(\\.mp4)?$`);
+  // any size and quality settings in the path). An imported presentation's
+  // page ends in .jpg, after the PowerPoint's own extension when it was one
+  // (lib/cloudinary.ts pageUrl).
+  const root = new RegExp(
+    `^https://res\\.cloudinary\\.com/${cloud.replace(/[^\w-]/g, "")}/(image|video)/upload/([\\w,]+/)?scriptures/backgrounds/[\\w-]+/[\\w-]+(\\.mp4|(\\.(?:${OFFICE_SLIDES.join("|")}))?\\.jpg)?$`,
+  );
   return root.test(url);
 }
 

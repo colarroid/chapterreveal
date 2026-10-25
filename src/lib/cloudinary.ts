@@ -43,8 +43,49 @@ export function deliveryUrl(cloudName: string, kind: "image" | "video", publicId
   return `https://res.cloudinary.com/${cloudName}/${kind}/upload/${transform}/${publicId}${ext}`;
 }
 
+// Presentation files the Aspose add-on converts (it must be enabled on the
+// Cloudinary account). Listed with the browser-safe addresses.
+export { OFFICE_SLIDES } from "./media-urls";
+
+/**
+ * One page of an imported presentation (a PDF, or PowerPoint converted to
+ * one) as a projector-sized picture. Pages count from 1.
+ */
+export function pageUrl(cloudName: string, publicId: string, page: number): string {
+  return `https://res.cloudinary.com/${cloudName}/image/upload/pg_${page},q_auto,w_1920,c_limit/${publicId}.jpg`;
+}
+
+const adminAuth = (config: CloudinaryConfig) => `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString("base64")}`;
+
+/**
+ * A file's details from Cloudinary's Admin API, or null when it isn't
+ * there (yet: a PowerPoint is still being converted). `pages`: include how
+ * many pages a PDF has.
+ */
+export async function resourceInfo(config: CloudinaryConfig, kind: "image" | "raw", publicId: string, pages = false): Promise<Record<string, unknown> | null> {
+  const path = publicId.split("/").map(encodeURIComponent).join("/");
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/resources/${kind}/upload/${path}${pages ? "?pages=true" : ""}`, {
+    headers: { Authorization: adminAuth(config) },
+    cache: "no-store",
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Cloudinary answered ${res.status}`);
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/** Has Cloudinary fetch a file from an address and keep it as an image (a PDF from Google Slides). */
+export async function uploadFromUrl(config: CloudinaryConfig, url: string, params: Record<string, string | number>): Promise<Record<string, unknown>> {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signed = { ...params, timestamp };
+  const body = new URLSearchParams({ ...Object.fromEntries(Object.entries(signed).map(([k, v]) => [k, String(v)])), file: url, api_key: config.apiKey, signature: sign(signed, config.apiSecret) });
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`, { method: "POST", body });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown> & { error?: { message?: string } };
+  if (!res.ok) throw new Error(data.error?.message ?? `Cloudinary answered ${res.status}`);
+  return data;
+}
+
 /** Deletes a file from Cloudinary. Missing files count as deleted. */
-export async function destroy(config: CloudinaryConfig, kind: "image" | "video", publicId: string): Promise<boolean> {
+export async function destroy(config: CloudinaryConfig, kind: "image" | "video" | "raw", publicId: string): Promise<boolean> {
   const timestamp = Math.floor(Date.now() / 1000);
   const body = new URLSearchParams({
     public_id: publicId,

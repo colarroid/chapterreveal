@@ -1,0 +1,139 @@
+import { randomBytes } from "node:crypto";
+import { after, NextResponse } from "next/server";
+import { churchFolder, cloudinaryConfig, destroy, OFFICE_SLIDES, pageUrl, resourceInfo, sign, uploadFromUrl, type CloudinaryConfig } from "@/lib/cloudinary";
+import { supabaseServer } from "@/lib/supabase/server";
+import { ownPublicId } from "../media";
+import { churchMember } from "../member";
+
+export const dynamic = "force-dynamic";
+// Google can take a while to turn a long deck into a PDF.
+export const maxDuration = 60;
+
+const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading";
+/** A presentation longer than this comes in as its first this-many slides. */
+const MAX_PAGES = 200;
+
+// Importing a presentation (Paid plan): every slide becomes a picture
+// slide, exactly as it was designed. A PDF (what Google Slides, Keynote and
+// Canva export) is read by Cloudinary as it is; PowerPoint is converted to
+// one there first (the Aspose add-on), which takes a little while, so the
+// console asks again until it's ready. Each slide is a page of the one file.
+//
+//   { action: "sign", file: "Sunday.pptx" }  the signed upload for the browser
+//   { action: "add", public_id, deck_id, title }  the slides, once the file is ready
+//   { action: "link", url, deck_id }  a Google Slides link, fetched as a PDF
+
+type Body = { action?: unknown; file?: unknown; public_id?: unknown; deck_id?: unknown; title?: unknown; url?: unknown };
+
+const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
+const isOffice = (ext: string): boolean => (OFFICE_SLIDES as readonly string[]).includes(ext);
+const newId = (churchId: string) => `${churchFolder(churchId)}/imp_${randomBytes(9).toString("hex")}`;
+
+export async function POST(req: Request) {
+  const member = await churchMember();
+  if (member instanceof NextResponse) return member;
+  const config = cloudinaryConfig();
+  if (!config) return NextResponse.json({ error: "Uploads aren't set up yet (Cloudinary keys missing)." }, { status: 500 });
+  const supabase = await supabaseServer();
+  const { data: plan } = await supabase.rpc("church_plan", { p_church: member.churchId });
+  if (plan !== "paid") return NextResponse.json({ error: "Importing presentations is on the Paid plan.", upgrade: true }, { status: 402 });
+
+  const body = (await req.json().catch(() => ({}))) as Body;
+
+  if (body.action === "sign") {
+    const ext = extOf(typeof body.file === "string" ? body.file : "");
+    if (ext !== "pdf" && !isOffice(ext)) {
+      return NextResponse.json({ error: "Use a PowerPoint file (.pptx or .ppt) or a PDF. From Keynote or Canva, export as PDF first." }, { status: 400 });
+    }
+    const timestamp = Math.floor(Date.now() / 1000);
+    // PowerPoint goes up as a raw file and is converted to a PDF under the
+    // same id; a PDF goes up as an image (Cloudinary reads its pages).
+    const params: Record<string, string | number> = ext === "pdf" ? { public_id: newId(member.churchId), timestamp } : { public_id: `${newId(member.churchId)}.${ext}`, raw_convert: "aspose", timestamp };
+    return NextResponse.json({
+      url: `https://api.cloudinary.com/v1_1/${config.cloudName}/${ext === "pdf" ? "image" : "raw"}/upload`,
+      fields: { ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])), api_key: config.apiKey, signature: sign(params, config.apiSecret) },
+      public_id: params.public_id,
+    });
+  }
+
+  const deckId = typeof body.deck_id === "string" ? body.deck_id : "";
+  const { data: deck } = await supabase.from("slide_decks").select("id, name").eq("id", deckId).eq("church_id", member.churchId).maybeSingle();
+  if (!deck) return NextResponse.json({ error: "That presentation isn't this church's." }, { status: 400 });
+
+  if (body.action === "add") {
+    const publicId = ownPublicId(member.churchId, body.public_id);
+    if (!publicId) return NextResponse.json({ error: "That file doesn't belong to this church." }, { status: 400 });
+    const office = isOffice(extOf(publicId));
+    let info: Record<string, unknown> | null;
+    try {
+      info = await resourceInfo(config, "image", publicId, true);
+      if (!info && office) {
+        // Not converted yet: still going, or it failed.
+        const raw = await resourceInfo(config, "raw", publicId);
+        const status = (raw?.info as { raw_convert?: { aspose?: { status?: string } } } | undefined)?.raw_convert?.aspose?.status;
+        if (raw && status !== "failed") return NextResponse.json({ pending: true });
+        return NextResponse.json({ error: "Cloudinary couldn't convert this PowerPoint. Save it as a PDF in PowerPoint (File, Save As, PDF) and import that." }, { status: 422 });
+      }
+    } catch {
+      return NextResponse.json({ error: "Couldn't reach Cloudinary. Try again." }, { status: 502 });
+    }
+    if (!info) return NextResponse.json({ error: "The file didn't arrive. Try the import again." }, { status: 404 });
+    const title = typeof body.title === "string" ? body.title : "";
+    const result = await addSlides(config, supabase, member, deck.id, publicId, Number(info.pages) || 1, title);
+    // The PowerPoint itself is no longer needed: the slides show its PDF.
+    if (office && !("error" in result)) after(() => destroy(config, "raw", publicId).then(() => {}));
+    return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json(result);
+  }
+
+  if (body.action === "link") {
+    const id = (typeof body.url === "string" ? body.url : "").match(/docs\.google\.com\/presentation\/d\/([\w-]{20,})/)?.[1];
+    if (!id) return NextResponse.json({ error: "Paste the link to a Google Slides presentation (it starts with docs.google.com/presentation)." }, { status: 400 });
+    let uploaded: Record<string, unknown>;
+    try {
+      uploaded = await uploadFromUrl(config, `https://docs.google.com/presentation/d/${id}/export/pdf`, { public_id: newId(member.churchId) });
+    } catch {
+      return NextResponse.json(
+        { error: "Google didn't share that presentation. In Google Slides, click Share, set General access to “Anyone with the link”, then try again. Or download it as PDF (File, Download) and import the file." },
+        { status: 422 },
+      );
+    }
+    const publicId = String(uploaded.public_id ?? "");
+    const result = await addSlides(config, supabase, member, deck.id, publicId, Number(uploaded.pages) || 1, deck.name);
+    return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json(result);
+  }
+
+  return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+}
+
+/** One picture slide per page, after the presentation's last slide. */
+async function addSlides(
+  config: CloudinaryConfig,
+  supabase: Awaited<ReturnType<typeof supabaseServer>>,
+  member: { userId: string; churchId: string },
+  deckId: string,
+  publicId: string,
+  pages: number,
+  title: string,
+): Promise<{ slides: unknown[]; pages: number; capped: boolean } | { error: string }> {
+  const count = Math.min(pages, MAX_PAGES);
+  const { data: last } = await supabase.from("slides").select("position").eq("deck_id", deckId).order("position", { ascending: false }).limit(1).maybeSingle();
+  const start = (last?.position ?? -1) + 1;
+  const name = title.replace(/\.[a-z0-9]+$/i, "").trim().slice(0, 100) || "Imported";
+  const rows = Array.from({ length: count }, (_, i) => {
+    const url = pageUrl(config.cloudName, publicId, i + 1);
+    return {
+      church_id: member.churchId,
+      deck_id: deckId,
+      kind: "image",
+      title: count > 1 ? `${name} ${i + 1}` : name,
+      image_url: url,
+      public_id: publicId,
+      images: [{ url, public_id: publicId }],
+      position: start + i,
+      created_by: member.userId,
+    };
+  });
+  const { data, error } = await supabase.from("slides").insert(rows).select(COLUMNS).order("position");
+  if (error) return { error: error.message };
+  return { slides: data ?? [], pages, capped: pages > MAX_PAGES };
+}

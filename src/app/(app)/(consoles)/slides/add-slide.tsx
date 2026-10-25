@@ -1,9 +1,10 @@
 "use client";
 
-import { Film, ImagePlus, TimerIcon, Type, X } from "lucide-react";
+import { FileUp, Film, ImagePlus, TimerIcon, Type, X } from "lucide-react";
 
 // A new slide, before it's anything: what should it be? Text, a picture
-// (or two side by side), a video (Pro), or a countdown or clock. Shown as a card at the end of a
+// (or two side by side), a video (Pro), or a countdown or clock; or a whole
+// presentation imported (Pro). Shown as a card at the end of a
 // presentation's slides, and large in the preview for a presentation's
 // first slide.
 
@@ -17,6 +18,7 @@ export function AddSlideChoice({
   onPicture,
   onVideo,
   onTimer,
+  onImport,
   onCancel,
 }: {
   /** The large version, for the preview area. */
@@ -32,6 +34,8 @@ export function AddSlideChoice({
   onPicture: () => void;
   onVideo: () => void;
   onTimer: () => void;
+  /** A PowerPoint, PDF or Google Slides presentation, every slide as a picture. */
+  onImport: () => void;
   onCancel?: () => void;
 }) {
   const option = `flex flex-col items-center justify-center gap-1.5 rounded-lg bg-surface-2 font-bold transition hover:bg-surface-3 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${
@@ -64,6 +68,15 @@ export function AddSlideChoice({
           </button>
           <button type="button" onClick={onTimer} className={option} title="A countdown to the service, or a clock">
             <TimerIcon size={size} /> Countdown
+          </button>
+          <button
+            type="button"
+            onClick={onImport}
+            title="Every slide of a PowerPoint, PDF or Google Slides presentation, exactly as designed"
+            className={`col-span-4 flex items-center justify-center gap-2 rounded-lg bg-surface-2 font-bold transition hover:bg-surface-3 active:scale-[0.98] ${big ? "h-12 text-sm" : "h-10 text-xs"}`}
+          >
+            <FileUp size={big ? 18 : 15} /> Import PowerPoint, Google Slides or PDF
+            <span className="rounded-full bg-accent-fill px-1.5 py-px text-[9px] leading-tight font-bold tracking-wide text-on-accent">PRO</span>
           </button>
         </div>
       )}

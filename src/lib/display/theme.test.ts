@@ -22,6 +22,13 @@ describe("display themes", () => {
     expect(isOwnMedia(own.replace("demo-church", "someone-else"))).toBe(false);
     expect(isOwnMedia("https://res.cloudinary.com/demo-church/image/upload/other/x")).toBe(false);
     expect(isOwnMedia("https://res.cloudinary.com/demo-church/video/upload/q_auto,w_1920,c_limit/scriptures/backgrounds/church-1/clip.mp4")).toBe(true);
+    // Pages of an imported presentation: a PDF, or a PowerPoint converted to one.
+    const page = "https://res.cloudinary.com/demo-church/image/upload/pg_3,q_auto,w_1920,c_limit/scriptures/backgrounds/church-1/imp_ab12";
+    expect(isOwnMedia(`${page}.jpg`)).toBe(true);
+    expect(isOwnMedia(`${page}.pptx.jpg`)).toBe(true);
+    expect(isOwnMedia(`${page}.pptx`)).toBe(false);
+    expect(isOwnMedia(`${page}.exe.jpg`)).toBe(false);
+    expect(isOwnMedia(`${page}.pptx.jpg/x`)).toBe(false);
     const t = cleanTheme({ ...PRESETS[0].theme, background: { type: "image", url: "https://evil.example/x.jpg" } }, DEFAULT_DISPLAY.scripture);
     expect(t.background).toEqual(DEFAULT_DISPLAY.scripture.background);
   });

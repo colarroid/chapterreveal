@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cloudinaryConfig, destroy } from "@/lib/cloudinary";
 import { supabaseServer } from "@/lib/supabase/server";
-import { imageEntry, ownPublicId, type SlideImage } from "../media";
+import { filesInUse, imageEntry, ownPublicId, type SlideImage } from "../media";
 import { churchMember } from "../member";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const ids = (Array.isArray(body.public_ids) ? body.public_ids : []).map((v) => ownPublicId(member.churchId, v));
   if (!ids.length || ids.some((v) => !v)) return NextResponse.json({ error: "A picture slide needs at least one of this church's pictures." }, { status: 400 });
 
-  const images = ids.map((pid) => imageEntry(config.cloudName, pid!));
+  // Pictures already on the slide keep their address (an imported page's names its page).
+  const had = new Map(slide.images.map((i) => [i.public_id, i]));
+  const images = ids.map((pid) => had.get(pid!) ?? imageEntry(config.cloudName, pid!));
   const { data, error } = await supabase
     .from("slides")
     .update({ images, image_url: images[0].url, public_id: images[0].public_id, updated_at: new Date().toISOString() })
@@ -43,19 +45,22 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
   const kept = new Set(ids);
-  await Promise.allSettled(slide.images.filter((i) => !kept.has(i.public_id)).map((i) => destroy(config, "image", i.public_id)));
+  const used = await filesInUse(supabase, member.churchId, id);
+  await Promise.allSettled(slide.images.filter((i) => !kept.has(i.public_id) && !used.has(i.public_id)).map((i) => destroy(config, "image", i.public_id)));
   return NextResponse.json(data);
 }
 
-// Deletes a slide, and its pictures or video from Cloudinary.
+// Deletes a slide, and its pictures or video from Cloudinary (unless another slide shows them).
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const got = await loadSlide(id);
   if (got instanceof NextResponse) return got;
-  const { supabase, slide } = got;
-  if (slide.kind !== "text") {
+  const { member, supabase, slide } = got;
+  if (slide.kind === "image" || slide.kind === "video") {
     const config = cloudinaryConfig();
-    const files = slide.kind === "video" ? (slide.public_id ? [slide.public_id] : []) : slide.images.map((i) => i.public_id);
+    // Files no other slide shows (the other pages of an imported presentation share one).
+    const used = await filesInUse(supabase, member.churchId, id);
+    const files = [...new Set(slide.kind === "video" ? (slide.public_id ? [slide.public_id] : []) : slide.images.map((i) => i.public_id))].filter((f) => !used.has(f));
     if (config) {
       const results = await Promise.all(files.map((f) => destroy(config, slide.kind === "video" ? "video" : "image", f)));
       if (results.some((ok) => !ok)) return NextResponse.json({ error: "Cloudinary didn't delete everything. Try again." }, { status: 502 });
