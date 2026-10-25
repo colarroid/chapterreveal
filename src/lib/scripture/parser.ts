@@ -60,6 +60,9 @@ type Mode = "speech" | "search";
 
 const CHAPTER_KW = new Set(["chapter", "chapters", "chap", "chp"]);
 const VERSE_KW = new Set(["verse", "verses", "vs", "vss", "v", "vers", "ver", "vv"]);
+/** "read twenty three": a verse of the chapter in hand, offered on a card (see READ_CONFIDENCE). */
+const READ_KW = new Set(["read", "reading"]);
+const READ_CONFIDENCE = 0.75;
 const RANGE_KW = new Set(["to", "till", "until", "through", "thru", "-", "–", "—"]);
 const LIST_KW = new Set(["and", ","]);
 // Words a preacher puts between chapter and verse: "chapter 3 and verse 16",
@@ -496,6 +499,28 @@ export function detect(
         chapter = p.chapter;
         i = p.end;
         continue;
+      }
+    }
+
+    // 4b. "Can we read twenty three together?", "let's read from fourteen":
+    // a number after "read", with a chapter in hand, is one of its verses.
+    // Not as sure as "verse 23" (a card, not Auto): "read" also opens
+    // "read 1 Corinthians 13", which is a book's, so a number that starts a
+    // book name is left to it.
+    if (READ_KW.has(w) && mode === "speech" && book !== undefined && chapter !== undefined) {
+      const j = tokens[i + 1]?.text === "from" ? i + 2 : i + 1;
+      const v = num(tokens[j]);
+      if (v !== undefined && v >= 1 && v <= bible.verses(book, chapter) && !matchBook(tokens, j, mode, bible)) {
+        const seed: NumberParse = {
+          chapter, verses: [[v, v]], end: j + 1,
+          colon: false, verseKw: true, chapterKw: false, adjacent: false, clamped: false,
+        };
+        const p = finishVerses(tokens, seed, mode, bible, book);
+        if (p && p.verses.length > 0) {
+          out.push(...toDetections(p, book, tokens, i, READ_CONFIDENCE, "followup"));
+          i = p.end;
+          continue;
+        }
       }
     }
 

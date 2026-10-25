@@ -17,6 +17,10 @@ export interface HeardLine {
   text: string;
   /** The slide on screen when it was heard. */
   slide: number;
+  /** When it was heard (Date.now()). */
+  at?: number;
+  /** The song on screen was clearly what was being sung, by its own words or sounds learned before. */
+  sung?: boolean;
 }
 
 /** A line worth keeping for a song: how it was heard, on which slide. */
@@ -32,6 +36,16 @@ const MIN_WORDS = 4;
 export const MIN_SHOWN_MS = 30_000;
 /** The most lines kept from one performance. */
 const MAX_LINES = 60;
+/** …and from one slide of it: a slide is a few lines, not a sermon. */
+const MAX_PER_SLIDE = 8;
+/**
+ * A line is learned only this close to a line the song's own words (or
+ * sounds learned before) explained: singing, not the sermon that followed
+ * with the last slide still up. At a real service the words learned for a
+ * hymn's first slide were the preaching that came after it ("my sermon
+ * just changed right now", "the lust of the flesh").
+ */
+export const NEAR_SUNG_MS = 25_000;
 
 /**
  * The lines to learn for `songId` from one performance. `index` is the
@@ -39,18 +53,39 @@ const MAX_LINES = 60;
  * place in it.
  */
 export function pickSounds(lines: HeardLine[], songId: string, index: SongIndex, song: number): Sound[] {
+  // When the song itself was heard: the console's verdict per line, else
+  // the song's own words found in it here.
+  const sungAt: number[] = [];
+  const timed = lines.some((h) => h.at !== undefined);
+  const ownWords = (line: string) => !!index.match(line, null, { only: song })?.confident;
+  const explained = new Map<HeardLine, boolean>();
+  if (timed) {
+    for (const h of lines) {
+      if (h.at === undefined) continue;
+      const own = h.sung ?? ownWords(words(h.text).join(" "));
+      explained.set(h, own);
+      if (own) sungAt.push(h.at);
+    }
+  }
+  const nearSinging = (h: HeardLine) => !timed || h.at === undefined || sungAt.some((t) => Math.abs(t - h.at!) <= NEAR_SUNG_MS);
+
   const out = new Map<string, Sound>();
+  const perSlide = new Map<number, number>();
   for (const h of lines) {
     const w = words(h.text);
     if (w.length < MIN_WORDS) continue;
     const line = w.join(" ").slice(0, 300);
     if (out.has(line)) continue;
     // Already explained by this song's words (lyrics or sounds learned before).
-    const own = index.match(line, null, { only: song });
-    if (own?.confident) continue;
+    if (explained.get(h) ?? ownWords(line)) continue;
+    // Not sung: talk while the slide stayed up.
+    if (!nearSinging(h)) continue;
     // Clearly another song's: a shared chorus, or the wrong song left up.
     const any = index.match(line, null);
     if (any?.confident && index.songs[any.song]?.id !== songId) continue;
+    const n = perSlide.get(h.slide) ?? 0;
+    if (n >= MAX_PER_SLIDE) continue;
+    perSlide.set(h.slide, n + 1);
     out.set(line, { slide: h.slide, line });
     if (out.size >= MAX_LINES) break;
   }

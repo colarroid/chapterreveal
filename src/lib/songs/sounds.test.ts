@@ -53,6 +53,37 @@ describe("learning how a song is heard", () => {
     expect(picked.map((p) => p.line)).toEqual(["oh bah toga jew bogus one low"]);
   });
 
+  it("doesn't learn the talk that follows with the last slide still up", () => {
+    const picked = pickSounds(
+      [
+        { text: "oh bah toga jew bogus one low", slide: 0, at: 0, sung: false },
+        { text: "oba to ga ju gbogbo won lo olorun agbaye", slide: 0, at: 5000, sung: true },
+        { text: "all around agbaye all around", slide: 0, at: 9000, sung: false },
+        // Two minutes on, the slide still up: the sermon.
+        { text: "and now let us open our bibles to the book of genesis", slide: 1, at: 125_000, sung: false },
+        { text: "joseph was sold by his brothers into egypt", slide: 1, at: 130_000, sung: false },
+      ],
+      "oba",
+      library,
+      oba,
+    );
+    expect(picked.map((p) => p.line)).toEqual(["oh bah toga jew bogus one low", "all around agbaye all around"]);
+  });
+
+  it("tells singing from talk by the song's own words when the console gave no verdict", () => {
+    const picked = pickSounds(
+      [
+        { text: "oba to ga ju gbogbo won lo olorun agbaye", slide: 0, at: 5000 },
+        { text: "all around agbaye all around", slide: 0, at: 9000 },
+        { text: "joseph was sold by his brothers into egypt", slide: 1, at: 130_000 },
+      ],
+      "oba",
+      library,
+      oba,
+    );
+    expect(picked.map((p) => p.line)).toEqual(["all around agbaye all around"]);
+  });
+
   it("finds the song from its learned sounds next time, at the right slide", () => {
     const heard = soundsBySong([
       { song_id: "oba", slide: 0, line: "oh bah toga jew bogus one low" },

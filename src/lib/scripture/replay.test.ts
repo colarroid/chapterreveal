@@ -49,6 +49,17 @@ describe("scripture replay", () => {
     expect(r.unused.map((u) => u.label)).toEqual(["Romans 8:28"]);
   });
 
+  it("follows the chapter the operator put up, as the console did", () => {
+    const segs = [seg(1, 300_000, "Let us read verse fourteen together."), seg(2, 310_000, "Verse sixteen.")];
+    expect(replayTranscript(segs, bible).map((h) => h.label)).toEqual([]);
+    const shown = [verse("Genesis 41:1", 0, 41, 1, "search", 295_000)];
+    expect(replayTranscript(segs, bible, shown, at(0)).map((h) => h.label)).toEqual(["Genesis 41:14", "Genesis 41:16"]);
+    // …so neither counts as a miss on the check.
+    const r = replayScripture(segs, [...shown, verse("Genesis 41:14", 0, 41, 14, "detected", 302_000)], at(0), bible);
+    expect(r.lost).toEqual([]);
+    expect(r.unused.map((u) => u.label)).toEqual(["Genesis 41:16"]);
+  });
+
   it("reports a verse shown from hearing that today's parser no longer hears", () => {
     const shown = [verse("Hebrews 11:1", 57, 11, 1, "detected", 30_000)];
     const r = replayScripture(segments, shown, at(0), bible);

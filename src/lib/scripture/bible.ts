@@ -222,6 +222,18 @@ async function fetchBible(url: string): Promise<Response> {
 }
 
 /**
+ * Puts a translation's file in the offline store without reading it, so
+ * switching to it later is instant. Nothing to do when it's already there.
+ */
+export async function warmTranslation(info: TranslationInfo): Promise<void> {
+  if (typeof caches === "undefined" || cache.has(info.url)) return;
+  const store = await caches.open(BIBLE_CACHE).catch(() => null);
+  if (!store || (await store.match(info.url))) return;
+  const res = await fetch(info.url);
+  if (res.ok) await store.put(info.url, res);
+}
+
+/**
  * Fetches a translation once per page load, and keeps it for offline use.
  * Its name and credit line come from the list, so editing them on the admin site
  * doesn't need a new upload.

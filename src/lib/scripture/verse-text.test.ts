@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Translation } from "./bible";
-import { VerseTextIndex } from "./verse-text";
+import { quoteConfidence, quotePlaces, VerseTextIndex, type VerseHit } from "./verse-text";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const PSALMS = 18;
@@ -51,5 +51,37 @@ describe("scripture quoted without a reference (same service)", () => {
   it("finds nothing in ordinary preaching", () => {
     const hit = index.match("I want you to know that God has heard you and I want you to say father I thank you");
     expect(hit?.confident ?? false).toBe(false);
+  });
+});
+
+describe("what to do with a verse recognised from its words", () => {
+  const GENESIS = 0;
+  const hit = (chapter: number, verse: number, phrases: number, book = GENESIS): VerseHit => ({ book, chapter, verse, score: 3, phrases, confident: true });
+  const nothing = { current: null, named: null, recent: [] };
+
+  it("reads on from the verse on screen", () => {
+    const places = { current: { book: GENESIS, chapter: 41, verse: 33 }, named: { book: GENESIS, chapter: 41 }, recent: [] };
+    expect(quoteConfidence(hit(41, 34, 3), places)).toBe(0.9);
+    expect(quoteConfidence(hit(41, 35, 3), places)).toBe(0.9);
+  });
+
+  it("needs most of a verse before jumping within the chapter (verse 44 over 41, from 'Then Pharaoh said to Joseph, I am…')", () => {
+    const places = { current: { book: GENESIS, chapter: 41, verse: 41 }, named: { book: GENESIS, chapter: 41 }, recent: [] };
+    expect(quoteConfidence(hit(41, 44, 3), places)).toBe(0.7);
+    expect(quoteConfidence(hit(41, 44, 7), places)).toBe(0.9);
+    expect(quoteConfidence(hit(41, 15, 3), places)).toBe(0.7);
+  });
+
+  it("goes back to a chapter that was up lately, on enough of a verse (Genesis 41 under Psalm 105)", () => {
+    const places = { current: { book: PSALMS, chapter: 105, verse: 15 }, named: { book: PSALMS, chapter: 105 }, recent: [{ book: PSALMS, chapter: 105 }, { book: GENESIS, chapter: 41 }] };
+    expect(quoteConfidence(hit(41, 15, 5), places)).toBe(0.9);
+    expect(quoteConfidence(hit(41, 15, 2), places)).toBe(0.7);
+    // Looked for there too, after the passage in hand.
+    expect(quotePlaces(places)).toEqual([{ book: PSALMS, chapter: 105, verse: 15 }, { book: GENESIS, chapter: 41 }]);
+  });
+
+  it("takes any verse of the chapter named with nothing up yet, and suggests the rest", () => {
+    expect(quoteConfidence(hit(2, 7, 3, 52), { ...nothing, named: { book: 52, chapter: 2 } })).toBe(0.9);
+    expect(quoteConfidence(hit(2, 7, 9, 52), nothing)).toBe(0.7);
   });
 });

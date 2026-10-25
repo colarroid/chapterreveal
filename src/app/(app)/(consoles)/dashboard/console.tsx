@@ -40,7 +40,7 @@ import { lastSpokenTranslation, matchSpokenTranslation } from "@/lib/scripture/s
 import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scripture/translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
-import { buildSlides, loadTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
+import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
@@ -52,6 +52,8 @@ const AUTO_KEY = "scripture.autoMode";
 /** Words heard this recently still count as the verse being read. */
 const READING_HOLD_MS = 4000;
 const TRANSLATION_KEY = "scripture.translation";
+/** How long a chapter that was on screen stays a place a reading may go back to. */
+const RECENT_PASSAGE_MS = 6 * 60_000;
 
 interface Props {
   churchId: string;
@@ -136,7 +138,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const lines = sel.slides[sel.index]?.lines ?? [];
     return { book: sel.ref.book, chapter: sel.ref.chapter, verse: lines[lines.length - 1]?.verse ?? sel.ref.verseStart ?? 1 };
   }, []);
-  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse });
+  // The chapters on screen lately, so a reading that goes back to one of
+  // them (the sermon's text, after a verse quoted from elsewhere) is
+  // followed there and not mistaken for the chapter up now.
+  const recentRef = useRef<{ book: number; chapter: number; at: number }[]>([]);
+  const recentPassages = useCallback(() => {
+    const since = Date.now() - RECENT_PASSAGE_MS;
+    recentRef.current = recentRef.current.filter((r) => r.at >= since);
+    return recentRef.current.map(({ book, chapter }) => ({ book, chapter }));
+  }, []);
+  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages });
 
   // ---- Translation ----------------------------------------------------------
   // The church's default (Settings), unless this computer has picked another.
@@ -168,6 +179,35 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       cancelled = true;
     };
   }, [translation, translations]);
+  // The other translations this church reaches for (starred, its default,
+  // the ones it showed verses in lately): fetched into the offline store in
+  // the background, so "give me the NLT" mid-sermon is a switch and not a
+  // download. (A real service waited minutes for one on church wifi.)
+  const warmed = useRef(false);
+  useEffect(() => {
+    if (!bible || warmed.current || typeof navigator !== "undefined" && !navigator.onLine) return;
+    warmed.current = true;
+    let live = true;
+    const run = async () => {
+      const { data } = await supabaseBrowser().from("verses_shown").select("translation").eq("church_id", churchId).order("shown_at", { ascending: false }).limit(400);
+      if (!live) return;
+      const used = new Set<string>((data ?? []).map((r) => r.translation as string));
+      const ids = [...stars, translationId, ...used].filter((id, i, all) => id !== bible.id && all.indexOf(id) === i).slice(0, 4);
+      for (const id of ids) {
+        const info = translations.find((t) => t.id === id);
+        if (!info || !live) continue;
+        await warmTranslation(info).catch(() => {});
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    };
+    const t = setTimeout(() => void run(), 8000);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // Once, after the first Bible is up: the lists at that moment are what counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bible]);
   // Stars: per user, saved to their account so they follow them to any computer.
   const [stars, setStars] = useState<ReadonlySet<string>>(() => new Set(initialStars));
   const pickerList = useMemo(() => starredFirst(translations, stars), [translations, stars]);
@@ -328,6 +368,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       setSelection(sel);
       // Follow-ups like "verse 17" now mean this chapter.
       live.ctxRef.current = { book: sel.ref.book, chapter: sel.ref.chapter };
+      const { book, chapter } = sel.ref;
+      recentRef.current = [{ book, chapter, at: Date.now() }, ...recentRef.current.filter((r) => r.book !== book || r.chapter !== chapter)].slice(0, 6);
     },
     [logShown, live.ctxRef, markCleared, wentUp],
   );
@@ -591,10 +633,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     };
   }, [translations]);
   useEffect(() => {
-    if (!asked) return;
+    // While the translation is still downloading, the note stays up.
+    if (!asked || (asked.switched && switching)) return;
     const t = setTimeout(() => setAsked(null), asked.switched ? 6000 : 15000);
     return () => clearTimeout(t);
-  }, [asked]);
+  }, [asked, switching]);
 
   // ---- Manual search ------------------------------------------------------
 
@@ -953,7 +996,19 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             <p className="flex items-center gap-2 rounded-lg bg-accent-fill/10 px-3 py-2 text-sm">
               <AudioLines size={15} className="shrink-0 text-accent" />
               <span>
-                Heard <b>{asked.short}</b>, switched to it.
+                {bibleError ? (
+                  <>
+                    Heard <b>{asked.short}</b>, but it could not be loaded. Still on {bible?.short ?? "the current one"}.
+                  </>
+                ) : switching ? (
+                  <>
+                    Heard <b>{asked.short}</b>, loading it…
+                  </>
+                ) : (
+                  <>
+                    Heard <b>{asked.short}</b>, switched to it.
+                  </>
+                )}
               </span>
             </p>
           ) : asked.id ? (

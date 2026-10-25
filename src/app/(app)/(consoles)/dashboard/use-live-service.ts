@@ -6,7 +6,7 @@ import { outbox } from "@/lib/live/outbox";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
-import { VerseTextIndex, type VerseHit } from "@/lib/scripture/verse-text";
+import { quoteConfidence, quotePlaces, VerseTextIndex, type QuotePlaces, type VerseHit } from "@/lib/scripture/verse-text";
 import { BUILT_IN_TRANSLATIONS, findTranslation } from "@/lib/scripture/translations";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
@@ -130,9 +130,11 @@ interface Options {
   session?: () => SessionRequest;
   /** The verse on screen now, so a reading aloud is followed from it. */
   currentVerse?: () => { book: number; chapter: number; verse: number } | null;
+  /** Chapters on screen in the last few minutes, latest first: a reading can go back to one. */
+  recentPassages?: () => { book: number; chapter: number }[];
 }
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages }: Options) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<TranscriberStatus>("closed");
   const [error, setError] = useState("");
@@ -164,6 +166,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const lastFinal = useRef("");
   const lastQuote = useRef({ key: "", at: 0 });
   const currentVerseRef = useRef(currentVerse);
+  const recentPassagesRef = useRef(recentPassages);
   // Audio seconds from earlier parts of a reopened service.
   const audioBaseRef = useRef(0);
   const seqRef = useRef(0);
@@ -188,11 +191,12 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   useEffect(() => {
     bibleRef.current = bible;
     currentVerseRef.current = currentVerse;
+    recentPassagesRef.current = recentPassages;
     onHeardRef.current = onHeard;
     onCommandRef.current = onCommand;
     onTextRef.current = onText;
     sessionRef.current = session;
-  }, [bible, onHeard, onCommand, onText, session, currentVerse]);
+  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages]);
 
   // Index the translation's words for recognising verses from what's said,
   // and the KJV's when another translation is on screen. Built in the
@@ -218,31 +222,43 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   /**
    * A verse recognised from its words, when the text named no reference:
-   * a reading aloud (followed from the verse on screen, or the chapter last
-   * named) goes up by itself; a quotation from anywhere else is suggested.
+   * a reading aloud (followed from the verse on screen, the chapter last
+   * named, or a chapter that was up in the last few minutes) goes up by
+   * itself; a quotation from anywhere else is suggested. The decision is
+   * quoteConfidence() in lib/scripture/verse-text.
+   *
+   * Run on partial transcripts too, so the screen follows a reading
+   * within a second of the words rather than at the end of the line (the
+   * operator was typing verse numbers faster than the console moved).
+   * Only a finished line marks the verse as found, so the finished line
+   * still carries its detection to the log and the cards.
    */
-  const quoteDetection = useCallback((text: string): Detection | null => {
+  const quoteDetection = useCallback((text: string, final: boolean): Detection | null => {
     if (!verseIndexes.current.length) return null;
     const ctx = ctxRef.current;
-    const near = currentVerseRef.current?.() ?? (ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null);
+    const places: QuotePlaces = {
+      current: currentVerseRef.current?.() ?? null,
+      named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null,
+      recent: recentPassagesRef.current?.() ?? [],
+    };
     const heard = `${lastFinal.current} ${text}`;
     let hit: VerseHit | null = null;
     for (const index of verseIndexes.current) {
-      const h = index.match(heard, near);
-      if (h?.confident && (!hit || h.score > hit.score)) hit = h;
+      for (const place of quotePlaces(places)) {
+        const h = index.match(heard, place);
+        if (h?.confident && (!hit || h.score > hit.score)) hit = h;
+      }
     }
     if (!hit) return null;
     const key = `${hit.book}:${hit.chapter}:${hit.verse}`;
     const now = Date.now();
     if (lastQuote.current.key === key && now - lastQuote.current.at < 30_000) return null;
-    lastQuote.current = { key, at: now };
-    const inPassage = near !== null && near.book === hit.book && near.chapter === hit.chapter;
+    if (final) lastQuote.current = { key, at: now };
     return {
       ref: { book: hit.book, chapter: hit.chapter, verseStart: hit.verse },
       start: 0,
       end: text.length,
-      // Following the passage in hand: safe to show. Anywhere else: a suggestion.
-      confidence: inPassage ? 0.9 : 0.7,
+      confidence: quoteConfidence(hit, places),
       kind: "quote",
     };
   }, []);
@@ -403,11 +419,15 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     lastSpeech.current = Date.now();
     fireCommands(text);
     onTextRef.current?.(text, false, lagMs);
-    const dets = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections : [];
+    let dets = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections : [];
+    if (b && !dets.length) {
+      const quote = quoteDetection(text, false);
+      if (quote) dets = [quote];
+    }
     // Auto mode acts before React renders anything.
     if (dets.length) onHeardRef.current?.(dets, text, false, lagMs);
     setPartial({ text, detections: dets });
-  }, []);
+  }, [quoteDetection]);
 
   const onFinal = useCallback(
     (text: string, lagMs: number) => {
@@ -422,7 +442,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const res = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current) : { detections: [], context: ctxRef.current, missing: [] };
       // No reference named: maybe scripture read or quoted from memory.
       if (b && !res.detections.length) {
-        const quote = quoteDetection(text);
+        const quote = quoteDetection(text, true);
         if (quote) res.detections = [quote];
       }
       ctxRef.current = res.context;

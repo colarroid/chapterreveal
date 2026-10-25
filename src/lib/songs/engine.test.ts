@@ -163,3 +163,44 @@ describe("FollowEngine, a song's sung order", () => {
     expect(o).toMatchObject({ decision: "early", show: { id: "river", slide: 2 } });
   });
 });
+
+describe("FollowEngine, a slide the operator put up", () => {
+  // A hymn whose verses open alike: "Take my…" starts three slides.
+  const hymns = new SongIndex([
+    {
+      id: "hymn",
+      title: "Take My Life",
+      slides: [
+        { text: "Take my life and let it be\nConsecrated Lord to thee" },
+        { text: "Take my moments and my days\nLet them flow in ceaseless praise" },
+        { text: "Take my love my Lord I pour\nAt thy feet its treasure store" },
+      ],
+    },
+  ]);
+  const hymn = () => {
+    const e = new FollowEngine();
+    e.library = hymns;
+    e.shown("hymn", null, 0, true, 0);
+    return e;
+  };
+  const sung = (recent: string, now: number) => heard(recent, { current: { id: "hymn", slide: 0, next: 1 }, now });
+
+  it("stays put for a while, even when the words open another slide too", () => {
+    const e = hymn();
+    expect(e.hear(sung("take my love my lord i pour at thy feet", 1000)).show).toBeNull();
+    // Long enough after, the singing decides again.
+    expect(e.hear(sung("take my love my lord i pour at thy feet", 12_000)).show).toMatchObject({ id: "hymn", slide: 2 });
+  });
+
+  it("still goes on to the next slide", () => {
+    const e = hymn();
+    expect(e.hear(sung("take my moments and my days let them flow", 1000)).show).toMatchObject({ id: "hymn", slide: 1 });
+  });
+
+  it("doesn't hold a slide following put up", () => {
+    const e = new FollowEngine();
+    e.library = hymns;
+    e.shown("hymn", null, 0);
+    expect(e.hear(sung("take my love my lord i pour at thy feet", 1000)).show).toMatchObject({ id: "hymn", slide: 2 });
+  });
+});

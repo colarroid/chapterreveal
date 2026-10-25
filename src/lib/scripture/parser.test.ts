@@ -324,6 +324,20 @@ describe("phrasings from the pulpit", () => {
     expect(refs("verse 5 in chapter 3", afterJohn1)).toEqual(["John 3:5"]);
   });
 
+  it("offers 'read twenty three' as a verse of the chapter in hand, on a card", () => {
+    const inGenesis40 = detect("Genesis chapter forty verse fourteen", bible).context;
+    const r = detect("Hallelujah. Can we read twenty three together? One, go.", bible, inGenesis40);
+    expect(r.detections.map((d) => formatRef(d.ref))).toEqual(["Genesis 40:23"]);
+    expect(r.detections[0].confidence).toBeLessThan(0.85);
+    expect(refs("let's read from seventeen", inGenesis40)).toEqual(["Genesis 40:17"]);
+    // A book's own numbers stay the book's.
+    expect(refs("let's read 1 Corinthians 13", inGenesis40)).toEqual(["1 Corinthians 13"]);
+    // No chapter in hand: just a number.
+    expect(refs("can we read twenty three together")).toEqual([]);
+    // Past the chapter's end: not a verse of it.
+    expect(refs("read ninety nine together", inGenesis40)).toEqual([]);
+  });
+
   it("reads chapters listed after the word 'chapter' as chapters", () => {
     // The Sermon on the Mount, not Matthew 5:6-7.
     expect(refs("Matthew chapter five, six and seven")).toEqual(["Matthew 5"]);

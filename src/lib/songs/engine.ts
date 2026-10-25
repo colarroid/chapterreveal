@@ -23,6 +23,14 @@ export const NEW_SONG = { lines: 2, reach: 6 };
 export const NEW_SONG_PLANNED = { lines: 1, reach: 4 };
 /** A song the operator said was wrong isn't put up or suggested again for this long. */
 export const REJECT_MS = 2 * 60_000;
+/**
+ * After the operator picks a slide, following doesn't move the same song
+ * to another slide for this long, except on to the next one. A verse's
+ * first line is often sung again ("Take my life" opens five slides): at a
+ * real service Auto and the operator took turns putting up slide 12 and
+ * slide 0, seven changes in six seconds.
+ */
+export const HAND_HOLD_MS = 10_000;
 
 /** A song detection thinks it could be, at the slide it's up to. */
 export interface Suggested {
@@ -54,6 +62,8 @@ export interface Outcome {
   /** For the detection log. */
   candidates: Suggested[];
   chosen: { id: string; slide: number } | null;
+  /** The song on screen is clearly what's being sung. */
+  sung: boolean;
   locked: boolean;
   playlist: boolean;
 }
@@ -70,6 +80,8 @@ export class FollowEngine {
   private newSong = { id: "", lines: 0 };
   /** Songs the operator said were wrong, until when. */
   private rejected = new Map<string, number>();
+  /** The slide the operator put up last, and when. */
+  private byHand: { id: string; slide: number; at: number } | null = null;
   private positions = new WeakMap<SongIndex, Map<string, number>>();
 
   private pos(idx: SongIndex, id: string): number {
@@ -89,11 +101,16 @@ export class FollowEngine {
     this.newSong = { id: "", lines: 0 };
   }
 
-  /** A slide went on screen (by any route): a new song is followed from now on. */
-  shown(id: string, before: { id: string } | null, now = Date.now()) {
+  /**
+   * A slide went on screen (by any route): a new song is followed from now
+   * on. `byHand`: the operator put it there, so following holds that slide
+   * for a while (HAND_HOLD_MS) rather than moving it straight back.
+   */
+  shown(id: string, before: { id: string } | null, now = Date.now(), byHand = false, slide?: number) {
     // Picked by hand after all: the operator knows best.
     this.rejected.delete(id);
     if (before?.id !== id) this.follower.lockTo(id, false, now);
+    this.byHand = byHand && slide !== undefined ? { id, slide, at: now } : null;
   }
 
   hear({ recent, final, current, follow, now }: Heard): Outcome {
@@ -137,6 +154,7 @@ export class FollowEngine {
     const base = {
       candidates: m?.candidates ?? [],
       chosen: chosen ? { id: chosen.id, slide: chosen.slide } : null,
+      sung: !!chosen?.confident && chosen.id === current?.id,
       locked: !!f.lock,
       playlist: !!inSet,
     };
@@ -151,6 +169,13 @@ export class FollowEngine {
     }
     // Still finishing the line the screen already moved on from.
     if (f.holdsBack(chosen.id, chosen.slide, now)) return out("hold", []);
+    // The operator just put a slide of this song up: it stays, unless the
+    // singing has moved on to the slide after it.
+    const hand = this.byHand;
+    if (hand && current && hand.id === current.id && hand.slide === current.slide && chosen.id === current.id && chosen.slide !== current.slide && now - hand.at < HAND_HOLD_MS) {
+      const next = current.next ?? current.slide + 1;
+      if (chosen.slide !== next) return out("hold", []);
+    }
     // Move only when the same slide wins twice in a row (or the line is
     // finished), so a half-heard phrase doesn't flick the screen.
     const key = `${chosen.id}:${chosen.slide}`;

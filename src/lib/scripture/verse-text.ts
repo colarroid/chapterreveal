@@ -184,3 +184,61 @@ export class VerseTextIndex {
     return { ...at, score: Math.round(best.s * 100) / 100, phrases: count, confident };
   }
 }
+
+// ---------------------------------------------------------------------------
+// What to do with a verse recognised from its words: the console's decision,
+// kept here so it can be tested on real services.
+
+export interface Passage {
+  book: number;
+  chapter: number;
+}
+
+/** Where the words may be from, as the console knows it. */
+export interface QuotePlaces {
+  /** The verse on screen. */
+  current: (Passage & { verse: number }) | null;
+  /** The chapter last named, with nothing (or something else) on screen. */
+  named: Passage | null;
+  /** Chapters on screen in the last few minutes, latest first. */
+  recent: Passage[];
+}
+
+/** Reading on from the verse on screen: how far ahead the next line read may be. */
+export const READ_ON_VERSES = 2;
+/** A jump within the chapter on screen (back, or further ahead) goes up unasked only with this much of the verse heard. */
+export const QUOTE_JUMP_PHRASES = 6;
+/** Back to a chapter that was up in the last few minutes: this much of the verse heard. */
+export const QUOTE_BACK_PHRASES = 4;
+
+const samePlace = (a: Passage | null | undefined, b: Passage) => !!a && a.book === b.book && a.chapter === b.chapter;
+
+/** The places to look first, nearest first: the passage in hand, then the chapters up lately (at most four). */
+export function quotePlaces({ current, named, recent }: QuotePlaces): (Passage & { verse?: number })[] {
+  const out: (Passage & { verse?: number })[] = [];
+  for (const p of [current, named, ...recent]) {
+    if (p && !out.some((o) => samePlace(o, p)) && out.length < 4) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * How sure the console may be that a recognised verse is what's being
+ * read, as a confidence: 0.9 goes up by itself in Auto, 0.7 is a card.
+ *
+ * Reading on from the verse on screen is the common case and the safe
+ * one. A jump further into the chapter, or back, on a few phrases is more
+ * often a garbled line than a jump (at a real service, "Then Pharaoh said
+ * to Joseph, I am about to…" put verse 44 up over 41), so that needs more
+ * of the verse heard; so does going back to a chapter that was up earlier
+ * (the sermon's text, after a verse quoted from elsewhere). The chapter
+ * named with nothing up yet is being turned to: any verse of it.
+ */
+export function quoteConfidence(hit: VerseHit, { current, named, recent }: QuotePlaces): 0.9 | 0.7 {
+  if (current && samePlace(current, hit)) {
+    const on = hit.verse > current.verse && hit.verse <= current.verse + READ_ON_VERSES;
+    return on || hit.phrases >= QUOTE_JUMP_PHRASES ? 0.9 : 0.7;
+  }
+  if (samePlace(named, hit)) return 0.9;
+  return recent.some((r) => samePlace(r, hit)) && hit.phrases >= QUOTE_BACK_PHRASES ? 0.9 : 0.7;
+}

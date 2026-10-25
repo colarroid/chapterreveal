@@ -65,12 +65,22 @@ const AFTER_MS = 60_000;
 /** How much of the transcript to show as "what was said" before a verse found by hand. */
 const HEARD_WORDS = 40;
 
-/** Everything heard, read line by line with the carry-over and follow-up context the console uses. */
-export function replayTranscript(segments: ReplaySegment[], bible: BibleShape): HeardRef[] {
+/**
+ * Everything heard, read line by line with the carry-over and follow-up
+ * context the console uses. `shown` (with the service's start) replays the
+ * operator's part in that context too: a verse they put up by search or a
+ * card makes its chapter the one "verse 17" means, as it did live.
+ */
+export function replayTranscript(segments: ReplaySegment[], bible: BibleShape, shown: ShownVerse[] = [], startedAt?: string | number): HeardRef[] {
   const out: HeardRef[] = [];
   let ctx: ParseContext = {};
   let carry: string | null = null;
+  const t0 = startedAt === undefined ? NaN : typeof startedAt === "number" ? startedAt : Date.parse(startedAt);
+  const ups = Number.isFinite(t0) ? [...shown].map((v) => ({ at: Date.parse(v.shown_at) - t0, book: v.book, chapter: v.chapter })).sort((a, b) => a.at - b.at) : [];
+  let up = 0;
   for (const s of [...segments].sort((a, b) => a.seq - b.seq)) {
+    // What went on screen before this line was spoken.
+    for (; up < ups.length && ups[up].at <= s.start_ms; up++) ctx = { ...ctx, book: ups[up].book, chapter: ups[up].chapter };
     const res = detectWithCarry(s.text, bible, ctx, carry);
     ctx = res.context;
     carry = unfinishedTail(carry ? `${carry} ${s.text}` : s.text);
@@ -105,7 +115,7 @@ const lastWords = (text: string, n: number) => text.trim().split(/\s+/).slice(-n
  */
 export function replayScripture(segments: ReplaySegment[], shown: ShownVerse[], startedAt: string | number, bible: BibleShape): ScriptureReplay {
   const t0 = typeof startedAt === "number" ? startedAt : Date.parse(startedAt);
-  const heard = replayTranscript(segments, bible);
+  const heard = replayTranscript(segments, bible, shown, t0);
   const ordered = [...segments].sort((a, b) => a.seq - b.seq);
   const said = (before: number) =>
     lastWords(ordered.filter((s) => s.start_ms <= before && s.start_ms >= before - BEFORE_MS).map((s) => s.text).join(" "), HEARD_WORDS);

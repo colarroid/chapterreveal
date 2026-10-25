@@ -585,7 +585,7 @@ export function Worship({
       }
       path.current.steps.push({ slide: i, at: Date.now() });
     }
-    engine.current.shown(id, before);
+    engine.current.shown(id, before, Date.now(), how === "operator", i);
     syncLock.current?.();
     // A song detection found in ReedArk's library joins this church's when it goes up.
     if (liveRef.current && !song.inLibrary) {
@@ -714,10 +714,12 @@ export function Worship({
       if (final) sung.current = recent.split(/\s+/).slice(-24).join(" ");
       setHeard(recent.split(/\s+/).slice(-14).join(" "));
       const cur = currentRef.current;
-      // How this song is heard, for learning (while it's on the screen).
-      if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 200) path.current.lines.push({ text, slide: cur.slide });
-      const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current, now: Date.now() });
+      const now = Date.now();
+      const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current, now });
       syncLock.current?.();
+      // How this song is heard, for learning (while it's on the screen), and
+      // whether this line was clearly the song itself (see lib/songs/sounds.ts).
+      if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 400) path.current.lines.push({ text, slide: cur.slide, at: now, sung: o.sung });
       setSuggestions(o.suggestions);
       if (o.show) putUp(o.show.id, o.show.slide, o.show.how);
       // One log line per finished line of singing.
