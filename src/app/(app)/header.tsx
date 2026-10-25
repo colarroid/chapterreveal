@@ -187,7 +187,7 @@ export function AppHeader({ churchName, email, firstName, lastName }: { churchNa
             >
               <span className="relative inline-flex items-center gap-2">
                 <NavIcon icon={icon} />
-                <span className="hidden sm:inline">{label}</span>
+                <span className="sr-only sm:not-sr-only">{label}</span>
               </span>
             </Link>
           );

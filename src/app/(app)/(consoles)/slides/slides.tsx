@@ -748,7 +748,7 @@ export function Slides({
                 value={String(loopSeconds)}
                 onChange={(v) => chooseLoopSeconds(Number(v))}
                 options={LOOP_SECONDS.map((n) => ({ value: String(n), label: `${n} s` }))}
-                className="h-9 w-20 text-sm font-semibold"
+                className="h-9 w-24 text-sm font-semibold"
               />
             </span>
           )}
@@ -804,7 +804,7 @@ export function Slides({
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 truncate font-bold">{nameOf(current)}</p>
+                <p className="min-w-0 basis-full truncate font-bold sm:flex-1 sm:basis-auto">{nameOf(current)}</p>
                 {!isMedia(current) && (
                   <>
                     <IconButton label="Edit" onClick={() => setEditing(current)}>
@@ -867,10 +867,7 @@ export function Slides({
                   </span>
                 </div>
               )}
-              <p className="mt-2 text-xs text-muted">
-                Click a slide, or step with the arrow keys, Space, or a presenter remote (Page Down and Up); while Live is on, it goes straight to the screen. Enter or a
-                double-click goes live with a slide; B or Esc blanks the screen.
-              </p>
+              <p className="mt-2 text-xs text-muted">Arrow keys, Space or a presenter remote step through the slides. Enter or a double-click goes live with one; B or Esc blanks the screen.</p>
             </>
           ) : deck && !slides.length && adding !== "text" ? (
             <div className="grid flex-1 place-items-center p-4">

@@ -1132,7 +1132,7 @@ export function Worship({
                           }`}
                         >
                           {state === "locked" ? <LockIcon size={13} /> : <LockOpen size={13} />}
-                          {state === "locked" ? "Locked" : state === "following" ? "Following" : "Lock"}
+                          <span className="hidden sm:inline">{state === "locked" ? "Locked" : state === "following" ? "Following" : "Lock"}</span>
                         </button>
                       );
                     })()}
@@ -1144,7 +1144,7 @@ export function Worship({
                       title="Wrong song: take it off the screen and stop following it (W)"
                       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-negative/10 hover:text-negative active:scale-[0.97]"
                     >
-                      <X size={13} /> Wrong song
+                      <X size={13} /> <span className="hidden sm:inline">Wrong song</span>
                     </button>
                   )}
                   {currentSong && sounds.has(currentSong.id) && (
@@ -1264,35 +1264,42 @@ export function Worship({
           {/* On screen */}
           <section className="flex min-h-0 flex-col card">
             <div className="flex h-14 shrink-0 items-center gap-3 px-4">
-              <h2 className="font-bold">On screen</h2>
+              <h2 className="font-bold whitespace-nowrap">On screen</h2>
               {isLive ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-negative">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
-                  {cleared && <span className="font-semibold text-faint">· words cleared, Enter to show</span>}
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
+                  <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-negative" /> Live
+                  {cleared && <span className="truncate font-semibold text-faint">· words cleared, Enter to show</span>}
                 </span>
               ) : (
-                <span className="text-xs font-bold text-faint">{elsewhere ? "Not live · another computer is projecting" : "Not live · screen blank"}</span>
+                <span className="min-w-0 truncate text-xs font-bold text-faint">{elsewhere ? "Not live · another computer is projecting" : "Not live · screen blank"}</span>
               )}
               <button
                 type="button"
                 role="switch"
                 aria-checked={isLive}
                 onClick={toggleLive}
-                className="ml-auto inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3"
+                className="ml-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3"
               >
                 Live
                 <Kbd>L</Kbd>
                 <SwitchTrack on={isLive} tone="live" />
               </button>
             </div>
+            {/* The preview fills the panel at 16:9; the stepper and buttons sit
+                under it, outside the box sized to it (as in the Scriptures console),
+                so on a narrow screen they wrap below instead of pushing it up. */}
             <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
-              <div className="flex h-[60vw] items-center justify-center [container-type:size] lg:h-auto lg:min-h-[150px] lg:flex-1">
-                <div className="flex w-[min(100cqw,calc((100cqh-50px)*16/9))] flex-col gap-2.5">
-                  <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
-                    <SlideView slide={selectedSlide} theme={display.songs} />
-                    {!selectedSlide && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>}
+              <div className="flex min-h-0 flex-col lg:flex-1">
+                <div className="flex h-[60vw] items-center justify-center [container-type:size] lg:h-auto lg:min-h-[150px] lg:flex-1">
+                  <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
+                    <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
+                      <SlideView slide={selectedSlide} theme={display.songs} />
+                      {!selectedSlide && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>}
+                    </div>
                   </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                </div>
+              </div>
+              <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2">
                     <div className="inline-flex h-10 items-center rounded-full bg-surface-2 p-0.5">
                       <IconButton label="Previous slide (←)" onClick={() => step(-1)} disabled={!current} className="h-9 w-9 text-ink hover:bg-surface-3">
                         <ChevronLeft size={18} />
@@ -1333,8 +1340,6 @@ export function Worship({
                         {canEditDisplay && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} />}
                       </div>
                     )}
-                  </div>
-                </div>
               </div>
             </div>
           </section>
