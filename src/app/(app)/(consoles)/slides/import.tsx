@@ -76,7 +76,8 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
           if (xhr.status >= 200 && xhr.status < 300) return resolve();
           const message = String(JSON.parse(xhr.responseText || "{}").error?.message ?? "");
           // The account's PowerPoint conversion (Cloudinary's Aspose add-on) isn't switched on.
-          if (/aspose|raw_convert|add-?on/i.test(message)) reject(new Error("PowerPoint files can't be imported right now. Save it as a PDF (File, Save As, PDF) and import that."));
+          // Cloudinary's own words go at the end, for whoever sets the account up.
+          if (/aspose|raw_convert|add-?on/i.test(message)) reject(new Error(`PowerPoint files can't be imported right now. Save it as a PDF (File, Save As, PDF) and import that. (Cloudinary: ${message})`));
           else reject(new Error(message ? `Upload failed: ${message}` : "Upload failed."));
         };
         xhr.onerror = () => reject(new Error("Upload failed. Check the connection and try again."));
