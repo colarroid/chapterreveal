@@ -5,6 +5,7 @@ import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 import { Notice } from "@/components/ui";
 import { APP_NAME } from "@/lib/brand";
 import { ConsoleActive, isConsolePath, type ConsolePath } from "./active";
+import { DeskOnly, useWideScreen } from "./desk-only";
 import type { ConsoleBase, ScriptureData, SlidesData, SongsData } from "./data";
 import { Console } from "./dashboard/console";
 import { ConsoleSkeleton } from "./skeleton";
@@ -34,6 +35,17 @@ export function Workspace({
   const active = isConsolePath(path) ? path : null;
   const [opened, setOpened] = useState<ConsolePath[]>(active ? [active] : []);
   if (active && !opened.includes(active)) setOpened([...opened, active]);
+  // A phone: no console at all (see desk-only.tsx), so nothing listens or
+  // loads there. Decided once the page is on screen (the server can't know
+  // the width, and the first client render must match it), and never
+  // reversed: a console already open keeps running if the window is
+  // squeezed for a moment. A tablet turned on its side gets the console.
+  const wide = useWideScreen();
+  const [deskOnly, setDeskOnly] = useState<boolean | null>(null);
+  useEffect(() => setDeskOnly(!window.matchMedia("(min-width: 1024px)").matches), []);
+  useEffect(() => {
+    if (wide) setDeskOnly(false);
+  }, [wide]);
 
   // A tab switch doesn't load a page, so the title follows here.
   useEffect(() => {
@@ -48,6 +60,9 @@ export function Workspace({
         </div>
       </ConsoleActive.Provider>
     );
+
+  if (deskOnly === null) return <ConsoleSkeleton />;
+  if (deskOnly) return <DeskOnly />;
 
   return (
     <>
