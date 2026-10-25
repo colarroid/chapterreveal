@@ -347,7 +347,7 @@ export function Settings(p: Props) {
                 );
               }}
             >
-              <Field label="Church name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} />
+              <Field label="Church name" value={name} onChange={(e) => setName(e.target.value)} required minLength={3} maxLength={120} />
               <ChurchAddressFields value={address} onChange={setAddress} />
               <div>
                 <span className="text-sm font-bold">Default translation</span>

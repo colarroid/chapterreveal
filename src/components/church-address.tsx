@@ -75,6 +75,8 @@ export function ChurchAddressFields({ value, onChange }: { value: ChurchAddress;
         name="street-address"
         autoComplete="street-address"
         placeholder="e.g. 12 Admiralty Way, Lekki Phase 1"
+        required
+        minLength={5}
         maxLength={200}
         value={value.street}
         onChange={(e) => onChange({ ...value, street: e.target.value })}

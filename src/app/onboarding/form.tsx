@@ -51,10 +51,11 @@ export function OnboardingForm({ invite }: { invite: string }) {
             <AuthField
               label="Church name"
               required
-              minLength={2}
+              minLength={3}
               maxLength={120}
               autoFocus
-              placeholder="e.g. Grace Assembly, Lekki"
+              placeholder="e.g. RCCG Jesus House, Lekki"
+              hint="Include your branch, parish or area, so your church can't be mistaken for another with the same name."
               value={name}
               onChange={(e) => setName(e.target.value)}
             />

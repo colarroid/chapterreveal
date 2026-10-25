@@ -144,7 +144,7 @@ export function AuthFlow({
         title="Check your email"
         subtitle={
           <>
-            Click the link we sent to <span className="font-medium text-ink">{email}</span> to verify your account.
+            Click the link we sent to <span className="font-medium text-ink">{email}</span> to verify your account. An account that isn&apos;t verified within 24 hours is removed, and you can sign up again.
           </>
         }
         footer={
