@@ -199,7 +199,7 @@ export function Settings(p: Props) {
                   }}
                 >
                   <p className="text-sm font-bold">Your own address</p>
-                  <p className="mt-0.5 text-xs text-muted">A name that stays the same, easy to type into vMix: letters, numbers and hyphens.</p>
+                  <p className="mt-0.5 text-xs text-muted">A name that stays the same, easy to type into vMix: 6 to 40 letters, numbers and hyphens.</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <span className="flex h-11 min-w-0 flex-1 items-center rounded-full bg-bg pl-4 font-mono text-xs text-muted inset-field">
                       <span className="shrink-0">{origin}/screen/</span>
@@ -211,7 +211,7 @@ export function Settings(p: Props) {
                         className="h-full min-w-0 flex-1 bg-transparent pr-4 text-ink outline-none"
                       />
                     </span>
-                    <Button type="submit" variant="secondary" loading={busy === "address"} disabled={busy !== null || screenAddress.length < 3 || screenAddress === p.screenToken}>
+                    <Button type="submit" variant="secondary" loading={busy === "address"} disabled={busy !== null || screenAddress.length < 6 || screenAddress === p.screenToken}>
                       Save address
                     </Button>
                   </div>

@@ -85,7 +85,7 @@ admin site's pages and routes. Then the fixes below, each checked with
 
 ## Skipped, and why
 
-- **Output addresses can be 3 characters** (`set_screen_address`). A short
+- ~~**Output addresses can be 3 characters**~~ Done 25 October: 6 minimum (migration 0039). (`set_screen_address`). A short
   custom address is guessable, and anyone who guesses it sees what's on the
   church's screen (the same words projected to the room). **Needs
   confirmation** whether to raise the minimum to 6.
