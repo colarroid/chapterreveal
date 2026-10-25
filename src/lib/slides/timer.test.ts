@@ -31,3 +31,14 @@ describe("countdown slides", () => {
     expect(formatClock(new Date(2026, 9, 25, 9, 41).getTime())).toBe("9:41 am");
   });
 });
+
+describe("a countdown counts as words on screen", () => {
+  it("is drawn although it has no lines, unlike a cleared slide", async () => {
+    const { hasWords } = await import("@/lib/scripture/bible");
+    expect(hasWords({ kind: "countdown", label: "", translation: "", lines: [], until: 1 })).toBe(true);
+    expect(hasWords({ kind: "clock", label: "", translation: "", lines: [] })).toBe(true);
+    expect(hasWords({ kind: "text", label: "", translation: "", lines: [] })).toBe(false);
+    expect(hasWords({ label: "John 3:16", translation: "KJV", lines: [{ verse: 16, text: "For God" }] })).toBe(true);
+    expect(hasWords(null)).toBe(false);
+  });
+});

@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, type Background, type DisplayTheme } from "@/lib/display/theme";
-import type { Slide } from "@/lib/scripture/bible";
+import { hasWords, type Slide } from "@/lib/scripture/bible";
 
 /**
  * "full": the whole screen, in the church's look. "lower": a lower third on
@@ -113,8 +113,9 @@ export const SlideView = memo(function SlideView({
   const chars = slide ? slide.lines.reduce((n, l) => n + l.text.length, 0) : 0;
   const many = (slide?.lines.length ?? 0) > 1;
   const on = visible && !!slide;
-  // The words, which can go while the background stays.
-  const text = on && showWords && (slide?.lines.length ?? 0) > 0;
+  // The words, which can go while the background stays. A countdown or
+  // clock has no lines but draws its numbers live: it counts as words.
+  const text = on && showWords && hasWords(slide);
 
   // The lower third keeps its own look: white words on a dark band (or, on
   // green, on nothing).

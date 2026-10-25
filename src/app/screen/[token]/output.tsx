@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SlideView, type SlideLayout } from "@/components/slide-view";
 import { CHROMA_GREEN, cleanTheme, DEFAULT_DISPLAY, isOwnMedia } from "@/lib/display/theme";
-import type { Slide } from "@/lib/scripture/bible";
+import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { localScreenChannel, SCREEN_EVENT, screenTopic, type ScreenPayload } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -143,7 +143,8 @@ export function OutputScreen({
         const image = (p.slide.kind === "image" || p.slide.kind === "video") && isOwnMedia(p.slide.image) ? p.slide.image : undefined;
         const images = p.slide.kind === "image" && Array.isArray(p.slide.images) ? p.slide.images.filter((u) => isOwnMedia(u)).slice(0, 6) : undefined;
         const next = { ...p.slide, image, images, theme: cleanTheme(p.slide.theme, base) };
-        const bare = !next.lines?.length && !image;
+        // Nothing to draw (no lines, no picture, not a countdown): the words were cleared.
+        const bare = !hasWords(next) && !image;
         // Words cleared, background kept: the old words stay underneath so
         // they can fade out, drawn in the new look.
         setSlide((prev) => (bare && prev?.lines.length && (prev.kind === "song") === (next.kind === "song") ? { ...prev, theme: next.theme } : next));

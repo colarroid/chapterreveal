@@ -105,6 +105,9 @@ export interface Slide {
   theme?: DisplayTheme;
 }
 
+/** Whether a slide has words to draw: lines, or numbers drawn live (a countdown or clock). A slide with none is "words cleared". */
+export const hasWords = (slide: Slide | null | undefined): boolean => !!slide && ((slide.lines?.length ?? 0) > 0 || slide.kind === "countdown" || slide.kind === "clock");
+
 /** Roughly what stays readable at projector size on a 16:9 screen. */
 export const SLIDE_CHARS = 280;
 
