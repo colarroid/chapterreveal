@@ -3,6 +3,7 @@
 import {
   AudioLines,
   ChevronLeft,
+  EarOff,
   ChevronRight,
   ExternalLink,
   ListOrdered,
@@ -41,6 +42,7 @@ import { outbox } from "@/lib/live/outbox";
 import { FollowEngine, usageLift, type Suggested } from "@/lib/songs/engine";
 import { SongIndex } from "@/lib/songs/matcher";
 import { cleanOrder, learnOrder, nextPosition, partStarts, positionOf, sameWords, writtenOrder, type Order, type OrderSource } from "@/lib/songs/order";
+import { MIN_SHOWN_MS, pickSounds, soundsBySong, type HeardLine } from "@/lib/songs/sounds";
 import { fetchAllSongs, keepSongs, songsAreFresh, songsInMemory, storedSongs, type FullSong } from "@/lib/songs/store";
 import { firstLine, songBody } from "@/lib/songs/songs";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -182,19 +184,35 @@ export function Worship({
   // responsive), and only when a song's words change. A flag changing on a
   // song (it joined the church's library) keeps the index as it is.
   const [index, setLibraryIndex] = useState<SongIndex | null>(null);
-  const indexed = useRef<FullSong[] | null>(null);
+  const indexRef = useRef<SongIndex | null>(null);
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
+  // How the transcriber hears each song, learned in this church's services
+  // (lib/songs/sounds.ts, migration 0040): indexed beside the lyrics.
+  const [sounds, setSounds] = useState<Map<string, { slide: number; text: string }[]>>(() => new Map());
+  useEffect(() => {
+    // Missing before migration 0040: then songs are found from their lyrics alone.
+    void supabaseBrowser()
+      .from("song_sounds")
+      .select("song_id, slide, line")
+      .order("services", { ascending: false })
+      .limit(5000)
+      .then(({ data }) => setSounds(soundsBySong((data ?? []) as { song_id: string; slide: number; line: string }[])));
+  }, [churchId]);
+  const indexed = useRef<{ songs: FullSong[]; sounds: typeof sounds } | null>(null);
   const building = useRef(0);
   useEffect(() => {
     if (!songs) return;
     const last = indexed.current;
-    if (last && last.length === songs.length && last.every((s, i) => s.id === songs[i].id && s.title === songs[i].title && s.slides === songs[i].slides)) return;
-    indexed.current = songs;
+    if (last && last.sounds === sounds && last.songs.length === songs.length && last.songs.every((s, i) => s.id === songs[i].id && s.title === songs[i].title && s.slides === songs[i].slides)) return;
+    indexed.current = { songs, sounds };
     const token = ++building.current;
-    void SongIndex.build(songs).then((idx) => {
+    void SongIndex.build(songs.map((s) => (sounds.has(s.id) ? { ...s, heard: sounds.get(s.id) } : s))).then((idx) => {
       // A newer build is on its way: this one is out of date.
       if (building.current === token) setLibraryIndex(idx);
     });
-  }, [songs]);
+  }, [songs, sounds]);
 
   // ---- Setlists --------------------------------------------------------------
   // The chosen setlist's songs are listened for first; songs outside it are
@@ -391,12 +409,34 @@ export function Worship({
 
   // What went on screen during a service, song by song: when a song is
   // finished, the order it was sung in is kept (unless arranged by hand).
-  const path = useRef<{ id: string; steps: { slide: number; at: number }[] } | null>(null);
+  const path = useRef<{ id: string; steps: { slide: number; at: number }[]; lines: HeardLine[] } | null>(null);
   const serviceRef = useRef<string | null>(null);
+  /** Keeps how the song was heard this service, for next time (see lib/songs/sounds.ts). */
+  const learnSounds = useCallback((p: NonNullable<typeof path.current>, service: string) => {
+    const idx = indexRef.current;
+    const at = idx ? idx.songs.findIndex((x) => x.id === p.id) : -1;
+    if (!idx || at < 0 || !p.lines.length || Date.now() - (p.steps[0]?.at ?? Date.now()) < MIN_SHOWN_MS || !/^[0-9a-f-]{36}$/i.test(p.id)) return;
+    const picked = pickSounds(p.lines, p.id, idx, at);
+    if (!picked.length) return;
+    void supabaseBrowser()
+      .rpc("learn_song_sounds", { p_song: p.id, p_service: service, p_lines: picked })
+      .then(({ error }) => {
+        if (error) return; // before migration 0040
+        // Into this console's index too, without waiting for a reload.
+        setSounds((m) => {
+          const next = new Map(m);
+          const have = next.get(p.id) ?? [];
+          const known = new Set(have.map((h) => h.text));
+          next.set(p.id, [...have, ...picked.filter((x) => !known.has(x.line)).map((x) => ({ slide: x.slide, text: x.line }))]);
+          return next;
+        });
+      });
+  }, []);
   const finishSong = useCallback(() => {
     const p = path.current;
     path.current = null;
     if (!p || !serviceRef.current) return;
+    learnSounds(p, serviceRef.current);
     const learned = learnOrder(p.steps, Date.now());
     if (!learned) return;
     // Every performance improves the public song's shared profile (copies
@@ -406,7 +446,7 @@ export function Worship({
     const own = ordersRef.current.get(p.id);
     if (own?.source === "arranged" || (own && own.slides.join() === learned.join())) return;
     void saveOrder(p.id, learned, "sung");
-  }, [saveOrder]);
+  }, [saveOrder, learnSounds]);
 
   const [token, setToken] = useState(screenToken);
   const [display, setDisplay] = useState(initialDisplay);
@@ -541,7 +581,7 @@ export function Worship({
       // Remembered, to learn the order it's sung in once it's over.
       if (path.current?.id !== id) {
         finishSong();
-        path.current = { id, steps: [] };
+        path.current = { id, steps: [], lines: [] };
       }
       path.current.steps.push({ slide: i, at: Date.now() });
     }
@@ -600,6 +640,23 @@ export function Worship({
     syncLock.current?.();
   }, [clear]);
 
+  /** Drops what was learned about how a song is heard (it learns again from the next service). */
+  async function forgetSounds(id: string) {
+    const ok = await confirmDialog({
+      title: "Forget how this song is heard?",
+      body: "The sounds learned for it in your services are removed. It's learned again the next time it's sung with the song on screen.",
+      confirmLabel: "Forget",
+    });
+    if (!ok) return;
+    const { error } = await supabaseBrowser().from("song_sounds").delete().eq("church_id", churchId).eq("song_id", id);
+    if (error) return;
+    setSounds((m) => {
+      const next = new Map(m);
+      next.delete(id);
+      return next;
+    });
+  }
+
   const rejectSong = useCallback(() => {
     const cur = currentRef.current;
     if (!cur) return;
@@ -657,6 +714,8 @@ export function Worship({
       if (final) sung.current = recent.split(/\s+/).slice(-24).join(" ");
       setHeard(recent.split(/\s+/).slice(-14).join(" "));
       const cur = currentRef.current;
+      // How this song is heard, for learning (while it's on the screen).
+      if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 200) path.current.lines.push({ text, slide: cur.slide });
       const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current, now: Date.now() });
       syncLock.current?.();
       setSuggestions(o.suggestions);
@@ -1087,6 +1146,15 @@ export function Worship({
                     >
                       <X size={13} /> Wrong song
                     </button>
+                  )}
+                  {currentSong && sounds.has(currentSong.id) && (
+                    <IconButton
+                      label={`Learned how this song is heard (${sounds.get(currentSong.id)!.length} lines from your services). Click to forget.`}
+                      onClick={() => void forgetSounds(currentSong.id)}
+                      className="text-accent"
+                    >
+                      <EarOff size={16} />
+                    </IconButton>
                   )}
                   {currentSong && (
                     <IconButton label="Close this song (its words come off the screen if they're up)" onClick={closeSong}>

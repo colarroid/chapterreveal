@@ -19,6 +19,14 @@ export interface IndexedSong {
   id: string;
   title: string;
   slides: SongSlide[];
+  /**
+   * How the transcriber hears this song, learned from services where it was
+   * on screen (lib/songs/sounds.ts): lines the lyrics don't explain, each
+   * with the slide that was up. A Yoruba or Igbo song comes back from the
+   * English transcriber as the same odd words every time, so those words
+   * find the song where its real lyrics can't.
+   */
+  heard?: { slide: number; text: string }[];
 }
 
 /** A song that could be the one being sung, at the slide it's up to. */
@@ -197,6 +205,23 @@ class Builder {
       }
       carry = w.slice(-2);
     });
+    // Learned lines: their phrases point at their slide like lyrics do.
+    // Triples only (pairs of odd words would be noise), each once per slide.
+    const learned = new Map<number, Set<number>>();
+    for (const h of song.heard ?? []) {
+      if (h.slide < 0 || h.slide >= slideWords.length) continue;
+      const w = words(h.text);
+      let set = learned.get(h.slide);
+      if (!set) learned.set(h.slide, (set = new Set()));
+      for (let i = 0; i + 2 < w.length; i++) set.add(triple(w[i], w[i + 1], w[i + 2]));
+    }
+    for (const [slide, set] of learned) {
+      const posting = pack(si, slide);
+      for (const g of set) {
+        this.hashes.push(g);
+        this.posts.push(posting);
+      }
+    }
   }
 
   finish(): Packed {
