@@ -5,7 +5,7 @@ import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 import { Notice } from "@/components/ui";
 import { APP_NAME } from "@/lib/brand";
 import { ConsoleActive, isConsolePath, type ConsolePath } from "./active";
-import { DeskOnly, useWideScreen } from "./desk-only";
+import { DeskOnly, WIDE_SCREEN } from "./desk-only";
 import type { ConsoleBase, ScriptureData, SlidesData, SongsData } from "./data";
 import { Console } from "./dashboard/console";
 import { ConsoleSkeleton } from "./skeleton";
@@ -40,12 +40,17 @@ export function Workspace({
   // the width, and the first client render must match it), and never
   // reversed: a console already open keeps running if the window is
   // squeezed for a moment. A tablet turned on its side gets the console.
-  const wide = useWideScreen();
   const [deskOnly, setDeskOnly] = useState<boolean | null>(null);
-  useEffect(() => setDeskOnly(!window.matchMedia("(min-width: 1024px)").matches), []);
   useEffect(() => {
-    if (wide) setDeskOnly(false);
-  }, [wide]);
+    const mq = window.matchMedia(WIDE_SCREEN);
+    setDeskOnly(!mq.matches);
+    // Only ever towards the console: a tablet turned on its side.
+    const onChange = () => {
+      if (mq.matches) setDeskOnly(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   // A tab switch doesn't load a page, so the title follows here.
   useEffect(() => {

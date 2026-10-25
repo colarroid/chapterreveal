@@ -2,7 +2,6 @@
 
 import { History, MonitorSmartphone, Settings } from "lucide-react";
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
 import { APP_NAME } from "@/lib/brand";
 
 // The consoles are media-desk tools: a laptop or desktop with the projector
@@ -13,17 +12,8 @@ import { APP_NAME } from "@/lib/brand";
 // which the console drops to one column), not by guessing the device, so
 // a tablet on its side still gets the console.
 
-const WIDE = "(min-width: 1024px)";
-const subscribe = (onChange: () => void) => {
-  const mq = window.matchMedia(WIDE);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-};
-
-/** Whether the screen is wide enough for a console. True on the server, so a desktop never flashes the notice. */
-export function useWideScreen(): boolean {
-  return useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches, () => true);
-}
+/** Wide enough for a console: the width at which it has its two columns. Read on the client only, once the page is up (workspace.tsx). */
+export const WIDE_SCREEN = "(min-width: 1024px)";
 
 export function DeskOnly() {
   return (
