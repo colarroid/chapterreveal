@@ -65,21 +65,26 @@ admin site's pages and routes. Then the fixes below, each checked with
   are ignored; only `.env.example` is tracked. The Deepgram, Cloudinary and
   Anthropic keys are read on the server only.
 
+## Follow-up, 25 October 2026
+
+- **Sign-up email pre-check dropped.** The form no longer looks an email up
+  before asking for the rest (it let anyone find out which emails have
+  accounts). An address that already has one is reported when the account is
+  created. Migration `0038_drop_email_check.sql` removes `email_has_account()`.
+- **Next 16** (16.4.3) in both repos: `npm audit` now reports 0
+  vulnerabilities. `middleware.ts` is `proxy.ts` (the new name), ESLint uses
+  Next's flat config directly, and `tsconfig.json` has the settings Next 16
+  requires (`jsx: react-jsx`, the dev types folder).
+- **New lint rules kept as warnings.** React Hooks lint 7 adds rules for the
+  React Compiler (`set-state-in-effect`, `immutability`, `refs`, `purity`,
+  `preserve-manual-memoization`): 53 spots in this app, 8 on the admin site.
+  What they flag works today (reading `location.origin` after mount, setting
+  `document.title`); rewriting them all at once across the live consoles
+  would be a large change for no change in behaviour. To clean up gradually,
+  then turn them back to errors.
+
 ## Skipped, and why
 
-- **`email_has_account()` is callable without signing in**
-  (`supabase/migrations/0003`). It tells the sign-up form whether an address
-  already has an account, which also lets anyone check whether an email is
-  registered. Supabase's own `signUp` reveals the same (a user with no
-  identities), so closing this alone wouldn't help, and the sign-up flow
-  depends on it. **Needs confirmation**: accept it, or drop the pre-check and
-  rely on `signUp`'s answer (one more step for people who already have an
-  account).
-- **`npm audit`: `next` depends on a `postcss` with build-time advisories**
-  (`sourceMappingURL` file reads, `</style>` escaping). They apply to
-  processing untrusted CSS at build time, which this project never does. The
-  fix is Next 16, a breaking upgrade: not done on a live product without a
-  deliberate upgrade pass.
 - **Output addresses can be 3 characters** (`set_screen_address`). A short
   custom address is guessable, and anyone who guesses it sees what's on the
   church's screen (the same words projected to the room). **Needs
