@@ -46,7 +46,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useConsoleActive } from "../active";
 import { SwitchTrack, Tooltip } from "@/components/motion";
-import { useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
+import { isListening, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
 
 const AUTO_KEY = "scripture.autoMode";
 /** Words heard this recently still count as the verse being read. */
@@ -204,7 +204,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         if (!info || !live) continue;
         if (!navigator.onLine) return;
         await warmTranslation(info).catch(() => {});
-        await new Promise((r) => setTimeout(r, 500));
+        // Further apart while a service is being listened to.
+        await new Promise((r) => setTimeout(r, isListening() ? 5000 : 500));
       }
     };
     const t = setTimeout(() => void run(), 3000);

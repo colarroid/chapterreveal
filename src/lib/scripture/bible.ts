@@ -242,7 +242,8 @@ export async function warmTranslation(info: TranslationInfo): Promise<void> {
   if (typeof caches === "undefined" || cache.has(info.url)) return;
   const store = await caches.open(BIBLE_CACHE).catch(() => null);
   if (!store || (await store.match(info.url))) return;
-  const res = await fetch(info.url);
+  // Low priority: anything the console needs now goes first on a slow connection.
+  const res = await fetch(info.url, { priority: "low" } as RequestInit);
   if (res.ok) await store.put(info.url, res);
 }
 
