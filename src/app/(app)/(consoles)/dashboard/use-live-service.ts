@@ -538,6 +538,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       svc = data;
     }
 
+    // One service at a time: one still running from another computer ends
+    // here, and that computer stops listening (below). ("replaced" needs
+    // migration 0047; before it, "abandoned".)
+    const others = () => supabase.from("services").update({ ended_at: new Date().toISOString(), end_reason: "replaced" }).eq("church_id", churchId).is("ended_at", null).neq("id", svc.id);
+    const { error: replaceErr } = await others();
+    if (replaceErr) await supabase.from("services").update({ ended_at: new Date().toISOString(), end_reason: "abandoned" }).eq("church_id", churchId).is("ended_at", null).neq("id", svc.id);
+
     serviceRef.current = svc.id;
     rememberRunning(churchId, svc.id);
     // Times in the transcript count from the service's first start.
@@ -662,6 +669,28 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   useEffect(() => {
     suspendFn.current = suspend;
   });
+
+  // This computer's service was ended by another computer starting one:
+  // stop here without touching the service (it's ended already).
+  const stopReplacedRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    stopReplacedRef.current = () => {
+      capture.current?.stop();
+      capture.current = null;
+      transcriber.current?.stop();
+      transcriber.current = null;
+      rememberRunning(churchId, null);
+      serviceRef.current = null;
+      setServiceId(null);
+      setStartedAt(null);
+      levelRef.current = { rms: 0, peak: 0 };
+      setSilent(false);
+      setClipping(false);
+      setPartial({ text: "", detections: [] });
+      setPhase("idle");
+      setError("Another computer started the service, so this one stopped listening. Press Start to listen here instead.");
+    };
+  });
   // Registered while listening, for the other console's Start.
   useEffect(() => {
     if (phase !== "live") return;
@@ -685,6 +714,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         .update({ audio_seconds: Math.round(audioBaseRef.current + transcriber.current.audioSeconds) })
         .eq("id", service)
         .then(() => {});
+      // Another computer started a service, which ended this one: stop
+      // listening here, so the two never transcribe the same service.
+      void supabaseBrowser()
+        .from("services")
+        .select("end_reason")
+        .eq("id", service)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.end_reason === "replaced" && serviceRef.current === service) stopReplacedRef.current();
+        });
     }, 30_000);
     const silence = setInterval(() => {
       if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) void endRef.current("silence");

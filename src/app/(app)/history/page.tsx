@@ -58,6 +58,7 @@ export default async function HistoryPage() {
                     <p className="text-sm text-muted">
                       {d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {formatDuration(s.started_at, s.ended_at)}
                       {s.end_reason === "silence" && " · ended after silence"}
+                      {s.end_reason === "replaced" && " · another computer took over"}
                     </p>
                   </div>
                   <Chip tone={count ? "ok" : "neutral"}>
