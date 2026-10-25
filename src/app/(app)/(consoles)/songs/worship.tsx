@@ -44,7 +44,8 @@ import { SongIndex } from "@/lib/songs/matcher";
 import { cleanOrder, learnOrder, nextPosition, partStarts, positionOf, sameWords, writtenOrder, type Order, type OrderSource } from "@/lib/songs/order";
 import { MIN_SHOWN_MS, pickSounds, soundsBySong, type HeardLine } from "@/lib/songs/sounds";
 import { fetchAllSongs, keepSongs, songsAreFresh, songsInMemory, storedSongs, type FullSong } from "@/lib/songs/store";
-import { firstLine, songBody } from "@/lib/songs/songs";
+import { firstLine, songBody, textToSlides } from "@/lib/songs/songs";
+import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelMeter } from "../dashboard/console";
 import { useLiveService } from "../dashboard/use-live-service";
@@ -728,6 +729,11 @@ export function Worship({
   // Songs it could be, best first, while detection isn't sure enough to show one.
   const [suggestions, setSuggestions] = useState<Suggested[]>([]);
   const picksRef = useRef<Suggested[]>([]);
+  // A song being sung that isn't in ReedArk (lib/songs/unknown.ts): offered
+  // to add, with the words heard. Dismissed, it stays quiet for a while.
+  const unknown = useRef(new UnknownSinging());
+  const [unknownHeard, setUnknownHeard] = useState(false);
+  const unknownQuietUntil = useRef(0);
 
   const onText = useCallback(
     (text: string, final: boolean) => {
@@ -743,6 +749,12 @@ export function Worship({
       if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 400) path.current.lines.push({ text, slide: cur.slide, at: now, sung: o.sung });
       setSuggestions(o.suggestions);
       if (o.show) putUp(o.show.id, o.show.slide, o.show.how);
+      // Lines that match no song, repeating like singing: a song nobody has added.
+      if (final) {
+        const matched = o.sung || o.decision === "auto" || o.decision === "early" || o.decision === "stay" || (o.candidates[0]?.score ?? 0) >= WEAK_SCORE;
+        unknown.current.hear(text, matched, now);
+        setUnknownHeard(now >= unknownQuietUntil.current && unknown.current.likely(now));
+      }
       // One log line per finished line of singing.
       if (final) {
         logDetection.current?.({
@@ -885,6 +897,12 @@ export function Worship({
   // ---- Library and editing --------------------------------------------------
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<FullSong | "new" | null>(null);
+  /** A new song's starting words (heard during worship), for the song form. */
+  const [draft, setDraft] = useState<SongFields | null>(null);
+  // Gone once the form closes, saved or not.
+  useEffect(() => {
+    if (!editing) setDraft(null);
+  }, [editing]);
   // The song list: the church's own, or the ReedArk library to add from.
   const [browse, setBrowse] = useState<"mine" | "public">("mine");
   // Library songs already in this church's library.
@@ -1234,6 +1252,37 @@ export function Worship({
                   </div>
                 )}
 
+                {/* Singing that matches no song in ReedArk: add it, with the words heard. */}
+                {unknownHeard && (
+                  <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
+                    <AudioLines size={15} className="shrink-0 text-muted" />
+                    <span className="min-w-0 flex-1">Sounds like a song that isn&apos;t in ReedArk.</span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setDraft({ title: "", author: "", copyright: "", ccli_number: "", slides: textToSlides(unknown.current.draft()) });
+                        setEditing("new");
+                        setUnknownHeard(false);
+                        unknown.current.reset();
+                      }}
+                    >
+                      <Plus size={13} /> Add it
+                    </Button>
+                    <IconButton
+                      label="Not a song: dismiss"
+                      onClick={() => {
+                        setUnknownHeard(false);
+                        unknown.current.reset();
+                        unknownQuietUntil.current = Date.now() + 2 * 60_000;
+                      }}
+                      className="h-8 w-8"
+                    >
+                      <X size={14} />
+                    </IconButton>
+                  </div>
+                )}
+
                 {/* Heard, but not sure enough (or Follow is off): the songs it
                     could be, best first. One click (or Alt+1, 2, 3) puts one up. */}
                 {picks.length > 0 && (
@@ -1406,9 +1455,12 @@ export function Worship({
         <aside className="flex min-h-[460px] flex-col overflow-hidden card lg:min-h-0">
           <SongEditor
             key={editing === "new" ? "new" : editing.id}
-            initial={editing === "new" ? null : editing}
+            initial={editing === "new" ? draft : editing}
             heading={editing === "new" ? "Add a song" : "Edit song"}
-            onCancel={() => setEditing(null)}
+            onCancel={() => {
+              setEditing(null);
+              setDraft(null);
+            }}
             onSave={(f) => save(f, editing === "new" ? null : editing)}
           />
         </aside>
