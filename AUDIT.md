@@ -70,7 +70,7 @@ admin site's pages and routes. Then the fixes below, each checked with
 - **Sign-up email pre-check dropped.** The form no longer looks an email up
   before asking for the rest (it let anyone find out which emails have
   accounts). An address that already has one is reported when the account is
-  created. Migration `0038_drop_email_check.sql` removes `email_has_account()`.
+  created. Migration `0042_drop_email_check.sql` removes `email_has_account()`.
 - **Next 16** (16.4.3) in both repos: `npm audit` now reports 0
   vulnerabilities. `middleware.ts` is `proxy.ts` (the new name), ESLint uses
   Next's flat config directly, and `tsconfig.json` has the settings Next 16
@@ -85,7 +85,7 @@ admin site's pages and routes. Then the fixes below, each checked with
 
 ## Skipped, and why
 
-- ~~**Output addresses can be 3 characters**~~ Done 25 October: 6 minimum (migration 0039). (`set_screen_address`). A short
+- ~~**Output addresses can be 3 characters**~~ Done 25 October: 6 minimum (migration 0043). (`set_screen_address`). A short
   custom address is guessable, and anyone who guesses it sees what's on the
   church's screen (the same words projected to the room). **Needs
   confirmation** whether to raise the minimum to 6.
