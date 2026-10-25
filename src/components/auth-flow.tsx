@@ -14,9 +14,6 @@ import { Notice } from "./ui";
 
 type Mode = "signin" | "signup";
 
-/** Past this, the email check gives way and the flow carries on. */
-const CHECK_TIMEOUT_MS = 3000;
-
 const COPY = {
   signin: {
     title: "Sign in",
@@ -62,7 +59,6 @@ export function AuthFlow({
   const [resent, setResent] = useState(false);
   const [sent, setSent] = useState(false);
   const [exists, setExists] = useState(false);
-  const [checking, setChecking] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (mode === "signin" && initialEmail) passwordRef.current?.focus();
@@ -111,38 +107,18 @@ export function AuthFlow({
     setSent(true);
   }
 
-  /**
-   * Whether the email has an account: true, false, or null when the check
-   * couldn't run (offline, slow, or the database function missing). Null
-   * lets the flow carry on; the sign in or sign up itself still reports a
-   * wrong email, so nobody is ever stuck on this step.
-   */
-  async function hasAccount(address: string): Promise<boolean | null> {
-    const check = supabaseBrowser()
-      .rpc("email_has_account", { p_email: address })
-      .then(({ data, error }) => (error || typeof data !== "boolean" ? null : data));
-    const timeout = new Promise<null>((r) => setTimeout(() => r(null), CHECK_TIMEOUT_MS));
-    return Promise.race([check, timeout]);
-  }
-
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     // Sign in: one request. A wrong email and a wrong password get the same
-    // answer, so sign in never reveals which emails have accounts.
+    // answer, so sign in never reveals which emails have accounts. Sign up
+    // doesn't look the email up first either: an address that already has
+    // an account is reported when the account is created (see finish).
     if (oneStep || step !== "email") {
       void finish();
       return;
     }
-    // Sign up: confirm the email is free before asking for anything else.
-    setChecking(true);
     setExists(false);
     setError("");
-    const found = await hasAccount(email);
-    setChecking(false);
-    if (found === true) {
-      setExists(true);
-      return;
-    }
     // The name field is first on the next step and focuses itself.
     setStep("password");
   }
@@ -323,9 +299,9 @@ export function AuthFlow({
           </Notice>
         )}
 
-        <AuthButton type="submit" disabled={busy || checking} aria-busy={busy || checking}>
-          {busy || checking ? (
-            <LoaderCircle size={20} className="animate-spin" aria-label={checking ? "Checking email" : mode === "signin" ? "Signing in" : "Creating account"} />
+        <AuthButton type="submit" disabled={busy} aria-busy={busy}>
+          {busy ? (
+            <LoaderCircle size={20} className="animate-spin" aria-label={mode === "signin" ? "Signing in" : "Creating account"} />
           ) : oneStep ? (
             "Sign in"
           ) : onPassword ? (
