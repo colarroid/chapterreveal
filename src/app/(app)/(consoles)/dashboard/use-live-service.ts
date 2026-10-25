@@ -176,6 +176,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const capture = useRef<Capture | null>(null);
   const lastSpeech = useRef(0);
   const segStart = useRef(0);
+  const segOpen = useRef(false);
   const quietSince = useRef<number | null>(null);
   const clipSince = useRef<number | null>(null);
   const lastClip = useRef(0);
@@ -250,6 +251,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }
     }
     if (!hit) return null;
+    const confidence = quoteConfidence(hit, places);
+    if (confidence === null) return null;
     const key = `${hit.book}:${hit.chapter}:${hit.verse}`;
     const now = Date.now();
     if (lastQuote.current.key === key && now - lastQuote.current.at < 30_000) return null;
@@ -258,7 +261,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       ref: { book: hit.book, chapter: hit.chapter, verseStart: hit.verse },
       start: 0,
       end: text.length,
-      confidence: quoteConfidence(hit, places),
+      confidence,
       kind: "quote",
     };
   }, []);
@@ -413,9 +416,15 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const b = bibleRef.current;
     if (!text) {
       setPartial({ text: "", detections: [] });
+      // The transcriber cleared what it had: a finished line follows, or
+      // nothing does (it heard noise). Either way the next words start a
+      // new line; without this, a line's start was the first noise heard
+      // minutes before (History showed "Okay." as five minutes long).
+      segOpen.current = false;
       return;
     }
-    if (segStart.current === 0) segStart.current = Date.now();
+    if (segStart.current === 0 || !segOpen.current) segStart.current = Date.now();
+    segOpen.current = true;
     lastSpeech.current = Date.now();
     fireCommands(text);
     onTextRef.current?.(text, false, lagMs);

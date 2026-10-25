@@ -25,6 +25,8 @@ export interface VerseHit {
   score: number;
   /** Matching phrases, not counting repeats. */
   phrases: number;
+  /** …of which made only of everyday words ("come to an end"): they could be anyone talking. */
+  plain: number;
   /** Clearly this verse, and clearly not another one. */
   confident: boolean;
 }
@@ -60,6 +62,18 @@ function norm(w: string): string {
 }
 
 const verseWords = (text: string) => words(text).map(norm);
+
+// Everyday English, as norm() leaves it. A phrase of only these words says
+// little that a sermon about anything wouldn't ("come to an end", "write it
+// down"), however rare it is in the Bible.
+const EVERYDAY = new Set(
+  ("~ a an the and or but if so as at by for from in into of on onto to up down out off over with without about after before " +
+    "is are was were be been being am do doe did done have ha had will would shall should can could may might must " +
+    "not no yes all any some every each one two thing way time day year month week end come go going get got make made take " +
+    "give put say said see look know think want let just now then there here this that what which who when where why how " +
+    "more most much many very well good new old first last long little right too also only even still back again")
+    .split(" "),
+);
 
 const triples = (w: string[]) => {
   const out: number[] = [];
@@ -142,16 +156,23 @@ export class VerseTextIndex {
 
     const scores = new Map<number, number>();
     const phrases = new Map<number, number>();
-    for (const h of new Set(triples(w))) {
+    const plains = new Map<number, number>();
+    const seen = new Set<number>();
+    for (let t = 0; t + 2 < w.length; t++) {
+      const h = hash(`${w[t]} ${w[t + 1]} ${w[t + 2]}`);
+      if (seen.has(h)) continue;
+      seen.add(h);
       const from = this.lowerBound(h * ID_SPACE);
       const to = this.lowerBound((h + 1) * ID_SPACE);
       const n = to - from;
       if (!n || n > TOO_COMMON) continue;
       const weight = 1 / Math.log2(2 + n);
+      const plain = EVERYDAY.has(w[t]) && EVERYDAY.has(w[t + 1]) && EVERYDAY.has(w[t + 2]);
       for (let i = from; i < to; i++) {
         const id = this.entries[i] - h * ID_SPACE;
         scores.set(id, (scores.get(id) ?? 0) + weight);
         phrases.set(id, (phrases.get(id) ?? 0) + 1);
+        if (plain) plains.set(id, (plains.get(id) ?? 0) + 1);
       }
     }
     if (!scores.size) return null;
@@ -181,7 +202,7 @@ export class VerseTextIndex {
     }
     const count = phrases.get(best.id) ?? 0;
     const confident = count >= 3 && best.s >= 1.2 && best.s >= runnerUp * 1.5;
-    return { ...at, score: Math.round(best.s * 100) / 100, phrases: count, confident };
+    return { ...at, score: Math.round(best.s * 100) / 100, phrases: count, plain: plains.get(best.id) ?? 0, confident };
   }
 }
 
@@ -210,6 +231,12 @@ export const READ_ON_VERSES = 2;
 export const QUOTE_JUMP_PHRASES = 6;
 /** Back to a chapter that was up in the last few minutes: this much of the verse heard. */
 export const QUOTE_BACK_PHRASES = 4;
+/**
+ * A verse from anywhere else is offered only with this many of its phrases
+ * heard that aren't everyday English. "…before the month of November come
+ * to an end" offered Psalm 7:9 during an offering, and it was clicked.
+ */
+export const QUOTE_ELSEWHERE_PHRASES = 2;
 
 const samePlace = (a: Passage | null | undefined, b: Passage) => !!a && a.book === b.book && a.chapter === b.chapter;
 
@@ -224,7 +251,8 @@ export function quotePlaces({ current, named, recent }: QuotePlaces): (Passage &
 
 /**
  * How sure the console may be that a recognised verse is what's being
- * read, as a confidence: 0.9 goes up by itself in Auto, 0.7 is a card.
+ * read, as a confidence: 0.9 goes up by itself in Auto, 0.7 is a card,
+ * null is not worth offering.
  *
  * Reading on from the verse on screen is the common case and the safe
  * one. A jump further into the chapter, or back, on a few phrases is more
@@ -234,11 +262,14 @@ export function quotePlaces({ current, named, recent }: QuotePlaces): (Passage &
  * (the sermon's text, after a verse quoted from elsewhere). The chapter
  * named with nothing up yet is being turned to: any verse of it.
  */
-export function quoteConfidence(hit: VerseHit, { current, named, recent }: QuotePlaces): 0.9 | 0.7 {
+export function quoteConfidence(hit: VerseHit, { current, named, recent }: QuotePlaces): 0.9 | 0.7 | null {
   if (current && samePlace(current, hit)) {
     const on = hit.verse > current.verse && hit.verse <= current.verse + READ_ON_VERSES;
     return on || hit.phrases >= QUOTE_JUMP_PHRASES ? 0.9 : 0.7;
   }
   if (samePlace(named, hit)) return 0.9;
-  return recent.some((r) => samePlace(r, hit)) && hit.phrases >= QUOTE_BACK_PHRASES ? 0.9 : 0.7;
+  const back = recent.some((r) => samePlace(r, hit));
+  if (back && hit.phrases >= QUOTE_BACK_PHRASES) return 0.9;
+  // Not offered at all: too little of a verse from nowhere near.
+  return back || hit.phrases - hit.plain >= QUOTE_ELSEWHERE_PHRASES ? 0.7 : null;
 }

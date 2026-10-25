@@ -55,3 +55,23 @@ export function isReading(verse: Set<number>, heard: string): boolean {
   for (const p of new Set(phrasesOf(recent))) if (verse.has(p) && ++shared >= READING_PHRASES) return true;
   return false;
 }
+
+/** After a verse came off by itself, how long "look at the screen" brings it back. */
+export const BRING_BACK_MS = 5 * 60_000;
+
+// The preacher pointing people at the screen, or asking where the verse
+// went. At a real service the verse came off while the ushers collected the
+// offering; the preacher came back to it with "Where is this, sir?… Can you
+// look at screen?" and waited two minutes for it.
+const SCREEN_CUES = [
+  /\blook(?:ing)? at (?:the |your |that |this |our )?screens?\b/i,
+  /\b(?:on|at) (?:the|your|that|this|our) screens?\b/i,
+  /\bwhere (?:is|has) (?:it|this|that|the (?:verse|scripture|bible verse))(?: gone)?\b/i,
+  /\b(?:is|it's|its|it is) not (?:showing|shown|on (?:the )?screen)\b/i,
+  /\b(?:put|bring|show) (?:it|that|the verse|the scripture) (?:back|up|again)\b/i,
+];
+
+/** Whether the words ask for the verse back on the screen. */
+export function asksForScreen(text: string): boolean {
+  return SCREEN_CUES.some((re) => re.test(text));
+}

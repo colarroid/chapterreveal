@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTakeDown, isReading, versePhrases } from "./take-down";
+import { asksForScreen, cleanTakeDown, isReading, versePhrases } from "./take-down";
 
 const john316 = versePhrases([
   { text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life." },
@@ -40,4 +40,16 @@ describe("cleanTakeDown", () => {
     expect(cleanTakeDown({ take_down: "manual", take_down_seconds: 2 })).toEqual({ mode: "manual", seconds: 10 });
     expect(cleanTakeDown({ take_down_seconds: 5000 }).seconds).toBe(600);
   });
+});
+
+describe("the preacher asking for the verse back", () => {
+  it.each([
+    "Where is this, sir?",
+    "Alright. Please, can you look at screen?",
+    "Look at the screen, church",
+    "It's not showing",
+    "Media, put it back up",
+  ])("%s", (line) => expect(asksForScreen(line)).toBe(true));
+
+  it.each(["Write the amount, write your phone number.", "Where is your faith?", "I saw it on TV"])("not: %s", (line) => expect(asksForScreen(line)).toBe(false));
 });

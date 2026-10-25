@@ -37,12 +37,13 @@ describe("following a reading (Psalm 91 at a real service)", () => {
   });
 });
 
+const QUOTES: [string, string][] = [
+  ["The Bible says the blood of Jesus speaketh better things than the blood of Abel", "57:12:24"], // Hebrews 12:24
+  ["have not given you the spirit of fear. But the power of love and a sound mind.", "54:1:7"], // 2 Timothy 1:7
+  ["Far above principalities and powers. Above every name that has been named not only in this world, but that is to come", "48:1:21"], // Ephesians 1:21
+];
+
 describe("scripture quoted without a reference (same service)", () => {
-  const QUOTES: [string, string][] = [
-    ["The Bible says the blood of Jesus speaketh better things than the blood of Abel", "57:12:24"], // Hebrews 12:24
-    ["have not given you the spirit of fear. But the power of love and a sound mind.", "54:1:7"], // 2 Timothy 1:7
-    ["Far above principalities and powers. Above every name that has been named not only in this world, but that is to come", "48:1:21"], // Ephesians 1:21
-  ];
   it.each(QUOTES)("%s", (line, want) => {
     const hit = index.match(line);
     expect(ref(hit)).toBe(want);
@@ -56,7 +57,7 @@ describe("scripture quoted without a reference (same service)", () => {
 
 describe("what to do with a verse recognised from its words", () => {
   const GENESIS = 0;
-  const hit = (chapter: number, verse: number, phrases: number, book = GENESIS): VerseHit => ({ book, chapter, verse, score: 3, phrases, confident: true });
+  const hit = (chapter: number, verse: number, phrases: number, book = GENESIS): VerseHit => ({ book, chapter, verse, score: 3, phrases, plain: 0, confident: true });
   const nothing = { current: null, named: null, recent: [] };
 
   it("reads on from the verse on screen", () => {
@@ -83,5 +84,12 @@ describe("what to do with a verse recognised from its words", () => {
   it("takes any verse of the chapter named with nothing up yet, and suggests the rest", () => {
     expect(quoteConfidence(hit(2, 7, 3, 52), { ...nothing, named: { book: 52, chapter: 2 } })).toBe(0.9);
     expect(quoteConfidence(hit(2, 7, 9, 52), nothing)).toBe(0.7);
+  });
+
+  it("doesn't offer a verse from nowhere near on a common phrase", () => {
+    const offering = index.match("I know the redemption date is going to be before the month of November come to an end. But if you have it now, write the amount, envelope it,");
+    expect(offering && quoteConfidence(offering, nothing)).toBeNull();
+    // The quotations above still are.
+    for (const [line] of QUOTES) expect(quoteConfidence(index.match(line)!, nothing)).toBe(0.7);
   });
 });

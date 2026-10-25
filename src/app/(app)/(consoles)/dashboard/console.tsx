@@ -35,7 +35,7 @@ import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
 import { AutoShow } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
-import { isReading, versePhrases, type TakeDown } from "@/lib/live/take-down";
+import { asksForScreen, BRING_BACK_MS, isReading, versePhrases, type TakeDown } from "@/lib/live/take-down";
 import { lastSpokenTranslation, matchSpokenTranslation } from "@/lib/scripture/spoken-translations";
 import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scripture/translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
@@ -127,9 +127,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const textRef = useRef<((text: string) => void) | null>(null);
   // …and to tell whether the verse on screen is being read.
   const readRef = useRef<((text: string) => void) | null>(null);
+  // The verse that came off by itself (take-down, not Esc), for bringing it
+  // back when the preacher asks for it: "look at the screen", "where is it?".
+  const takenDown = useRef<{ at: number; sel: Selection | null } | null>(null);
+  const backRef = useRef<((text: string) => void) | null>(null);
   const onText = useCallback((text: string) => {
     textRef.current?.(text);
     readRef.current?.(text);
+    backRef.current?.(text);
   }, []);
   // The last verse on screen, so a passage read aloud is followed from it.
   const currentVerse = useCallback(() => {
@@ -663,6 +668,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (isReading(onScreen.current.phrases, text)) onScreen.current.readAt = Date.now();
     };
   }, []);
+  useEffect(() => {
+    backRef.current = (text) => {
+      const t = takenDown.current;
+      if (!t?.sel || !autoRef.current || !clearedRef.current || Date.now() - t.at > BRING_BACK_MS) return;
+      // Only the verse that came off, if nothing else was picked since.
+      if (selectionRef.current !== t.sel || !asksForScreen(text)) return;
+      takenDown.current = null;
+      putUp(t.sel, "detected");
+    };
+  }, [putUp]);
   const armed = takeDown.mode !== "manual" && auto && !!onAir && !kept;
   const [takeDownLeft, setTakeDownLeft] = useState<number | null>(null);
   const [reading, setReading] = useState(false);
@@ -679,8 +694,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       // Words matching in the last few seconds: still being read.
       setReading(follow && now - readAt < READING_HOLD_MS);
       const left = takeDown.seconds - (now - (follow ? Math.max(since, readAt) : since)) / 1000;
-      if (left <= 0) clear();
-      else setTakeDownLeft(Math.ceil(left));
+      if (left <= 0) {
+        clear();
+        takenDown.current = { at: now, sel: selectionRef.current };
+      } else setTakeDownLeft(Math.ceil(left));
     };
     tick();
     const t = setInterval(tick, 250);
