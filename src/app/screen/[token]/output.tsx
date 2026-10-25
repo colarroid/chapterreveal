@@ -130,7 +130,8 @@ export function OutputScreen({
         if (preloaded.current.size > 100) preloaded.current.delete(preloaded.current.values().next().value!);
         new Image().src = url;
       }
-      const kind = p.slide ? (p.slide.kind === "song" ? "song" : p.slide.kind === "text" || p.slide.kind === "image" || p.slide.kind === "video" ? "slide" : "scripture") : null;
+      // Scripture carries no kind; a song is lyrics; everything else (text, pictures, video, a countdown) is a slide.
+      const kind = p.slide ? (p.slide.kind === "song" ? "song" : p.slide.kind ? "slide" : "scripture") : null;
       if (p.slide && ((only && kind !== only) || (noSlides && kind === "slide"))) {
         // The other kind went up: this output goes blank.
         setVisible(false);

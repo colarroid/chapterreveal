@@ -26,7 +26,7 @@ export async function POST(req: Request) {
       .from("slides")
       .select("id", { count: "exact", head: true })
       .eq("church_id", member.churchId)
-      .neq("kind", "text")
+      .in("kind", ["image", "video"])
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
   ]);
   const limits = PLAN_LIMITS[plan as Plan] ?? PLAN_LIMITS.free;

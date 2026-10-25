@@ -87,9 +87,14 @@ export interface Slide {
    * "text": a text slide (announcement), lines as written. "image" and
    * "video": a picture or video slide, `image` filling the screen.
    */
-  kind?: "song" | "text" | "image" | "video";
+  kind?: "song" | "text" | "image" | "video" | "countdown" | "clock";
   /** Text slides: a heading above the lines ("Welcome"), when the slide shows one. */
   heading?: string;
+  /** Countdown slides: the instant counted down to (ms since the epoch). */
+  until?: number;
+  /** Countdown and clock slides: the words above the numbers, and (countdown) once it reaches zero. */
+  message?: string;
+  after?: string;
   /** Picture and video slides: the file (this app's own storage only). */
   image?: string;
   /** Picture slides with several pictures, side by side (the first is `image`). */

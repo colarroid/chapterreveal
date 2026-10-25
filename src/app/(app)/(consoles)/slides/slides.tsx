@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Copy, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, Trash2, Type, X } from "lucide-react";
+import { ChevronLeft, Clock, Copy, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
@@ -8,6 +8,7 @@ import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
 import { Dropdown } from "@/components/dropdown";
 import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
 import { shrinkPicture } from "@/lib/slides/pictures";
+import { DEFAULT_TIMER, parseTimer, serializeTimer, timerUntil, type TimerKind, type TimerSettings } from "@/lib/slides/timer";
 import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
@@ -40,7 +41,7 @@ export interface SavedSlide {
   /** The presentation it's in. */
   deck_id: string | null;
   id: string;
-  kind: "text" | "image" | "video";
+  kind: "text" | "image" | "video" | "countdown" | "clock";
   title: string;
   body: string;
   image_url: string | null;
@@ -65,18 +66,27 @@ function expiresIn(iso: string): string {
   return days <= 1 ? "Deletes within a day" : `Deletes in ${days} days`;
 }
 
-/** What goes to the screen for a saved slide. */
+/** Slides with a file: they count against the Free plan and expire on it. */
+const isMedia = (s: SavedSlide) => s.kind === "image" || s.kind === "video";
+const isTimer = (s: SavedSlide) => s.kind === "countdown" || s.kind === "clock";
+
+/** What goes to the screen for a saved slide. A countdown counts to an instant worked out now. */
 function toSlide(s: SavedSlide): Slide {
-  return s.kind !== "text"
-    ? { kind: s.kind, image: s.image_url ?? "", images: s.images?.map((i) => i.url), fit: s.fit === "width" ? "width" : "height", label: s.title, translation: "", lines: [] }
-    : { kind: "text", label: s.title, heading: s.heading && s.title.trim() ? s.title.trim() : undefined, translation: "", lines: s.body.split("\n").filter((l) => l.trim()).map((text) => ({ verse: 0, text })) };
+  if (isMedia(s)) {
+    return { kind: s.kind, image: s.image_url ?? "", images: s.images?.map((i) => i.url), fit: s.fit === "width" ? "width" : "height", label: s.title, translation: "", lines: [] };
+  }
+  if (isTimer(s)) {
+    const t = parseTimer(s.body);
+    return { kind: s.kind, label: s.title, translation: "", lines: [], message: t.message, after: t.after, until: s.kind === "countdown" ? timerUntil(t) : undefined };
+  }
+  return { kind: "text", label: s.title, heading: s.heading && s.title.trim() ? s.title.trim() : undefined, translation: "", lines: s.body.split("\n").filter((l) => l.trim()).map((text) => ({ verse: 0, text })) };
 }
 
 /** The pictures of a slide, as the projector loads them. */
 const picturesOf = (s: SavedSlide): string[] => (s.kind === "image" ? (s.images?.length ? s.images.map((i) => i.url) : s.image_url ? [s.image_url] : []) : []);
 
 const nameOf = (s: SavedSlide) =>
-  s.title || (s.kind === "image" ? "Picture" : s.kind === "video" ? "Video" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
+  s.title || (s.kind === "image" ? "Picture" : s.kind === "video" ? "Video" : s.kind === "countdown" ? "Countdown" : s.kind === "clock" ? "Clock" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
 
 export function Slides({
   churchId,
@@ -118,8 +128,8 @@ export function Slides({
   }, []);
   const deck = decks.find((d) => d.id === deckId) ?? null;
   const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === deck.id) : []), [all, deck]);
-  /** A new slide being made: choosing what it is, or writing its words. */
-  const [adding, setAdding] = useState<null | "choose" | "text">(null);
+  /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
+  const [adding, setAdding] = useState<null | "choose" | "text" | "timer">(null);
   useEffect(() => setAdding(null), [deckId]);
   // Free plan pictures and videos leave the list the moment they expire
   // (the files go when the page is next opened).
@@ -133,7 +143,7 @@ export function Slides({
   // The Free plan's allowance: picture and video slides kept at a time.
   const limits = PLAN_LIMITS[plan];
   const limit = limits.slide;
-  const mediaCount = all.filter((s) => s.kind !== "text").length;
+  const mediaCount = all.filter(isMedia).length;
   const full = mediaCount >= limit;
   const [selected, setSelected] = useState<string | null>(null);
   // Live, as in the other consoles: while on, the selected slide is on
@@ -198,7 +208,7 @@ export function Slides({
     if (shownLook.current === look) return;
     shownLook.current = look;
     const cur = currentRef.current;
-    if (liveRef.current && cur?.kind === "text") void screen.current.show(toSlide(cur));
+    if (liveRef.current && cur && !isMedia(cur)) void screen.current.show(toSlide(cur));
   }, [display, token, look]);
 
   // The open presentation's slides, for what comes after the selected one.
@@ -366,11 +376,69 @@ export function Slides({
     if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
   }
 
-  /** A copy of a text slide at the end of the presentation. (Pictures aren't copied: each file is one slide's.) */
+  /** A countdown or clock slide: its settings in the body. */
+  async function saveTimer(kind: TimerKind, title: string, t: TimerSettings, existing: SavedSlide | null): Promise<string | void> {
+    const supabase = supabaseBrowser();
+    const row = { kind, title: title.trim().slice(0, 120), body: serializeTimer(t), updated_at: new Date().toISOString() };
+    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading";
+    const { data, error } = existing
+      ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
+      : await supabase
+          .from("slides")
+          .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: deckId, created_by: userId })
+          .select(columns)
+          .single();
+    if (error?.message.includes("slides_kind_check") || error?.message.includes("slides_media_check")) return "Countdown and clock slides need migration 0041. Ask your admin to run it.";
+    if (error || !data) return error?.message ?? "Couldn't save the slide.";
+    const saved = data as SavedSlide;
+    setSlides((all) => (existing ? all.map((s) => (s.id === saved.id ? saved : s)) : [...all, saved]));
+    setSelected(saved.id);
+    setEditing(null);
+    setAdding(null);
+    currentRef.current = saved;
+    if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
+  }
+
+  /** A copy of a text, countdown or clock slide at the end of the presentation. (Pictures aren't copied: each file is one slide's.) */
   async function duplicate(s: SavedSlide) {
     setError("");
-    const err = await saveText(s.title, s.body, !!s.heading, null);
+    const err = isTimer(s) ? await saveTimer(s.kind as TimerKind, s.title, parseTimer(s.body), null) : await saveText(s.title, s.body, !!s.heading, null);
     if (err) setError(err);
+  }
+
+  /** Puts a slide at the end of another presentation. The database checks that presentation's room. */
+  async function moveToDeck(s: SavedSlide, targetId: string) {
+    setError("");
+    const target = decks.find((d) => d.id === targetId);
+    if (!target || targetId === s.deck_id) return;
+    const inTarget = all.filter((x) => x.deck_id === targetId);
+    if (inTarget.length >= limits.deckSlides) return setError(`"${target.name}" has ${limits.deckSlides} slides, the most on the ${planName(plan)} plan.`);
+    const position = inTarget.length ? Math.max(...inTarget.map((x) => x.position)) + 1 : 0;
+    const { error: e } = await supabaseBrowser().from("slides").update({ deck_id: targetId, position, updated_at: new Date().toISOString() }).eq("id", s.id);
+    if (e) return setError(e.message);
+    if (liveRef.current && selected === s.id) void screen.current?.show(null);
+    setSlides((list) => list.map((x) => (x.id === s.id ? { ...x, deck_id: targetId, position } : x)));
+  }
+
+  /** Puts a presentation before another (or, with null, last), and saves the new places. */
+  async function moveDeck(id: string, before: string | null) {
+    if (id === before) return;
+    const order = decks.filter((d) => d.id !== id);
+    const moved = decks.find((d) => d.id === id);
+    const at = before === null ? order.length : order.findIndex((d) => d.id === before);
+    if (!moved || at < 0) return;
+    order.splice(at, 0, moved);
+    const next = order.map((d, position) => ({ ...d, position }));
+    const previous = decks;
+    setDecks(next);
+    const changed = next.filter((d) => previous.find((o) => o.id === d.id)?.position !== d.position);
+    const supabase = supabaseBrowser();
+    const results = await Promise.all(changed.map((d) => supabase.from("slide_decks").update({ position: d.position }).eq("id", d.id)));
+    const failed = results.find((r) => r.error);
+    if (failed) {
+      setDecks(previous);
+      setError(failed.error!.message);
+    }
   }
 
   /** The look the presentation's text slides wear; on screen at once if one is up. */
@@ -576,7 +644,7 @@ export function Slides({
     if (!ok) return;
     // Pictures and videos through the server, so their files are deleted too.
     // If one can't be deleted, stop: the presentation stays, so nothing is left behind in storage.
-    for (const x of inIt.filter((x) => x.kind !== "text")) {
+    for (const x of inIt.filter(isMedia)) {
       const res = await fetch(`/api/slides/${x.id}`, { method: "DELETE" });
       if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Couldn't delete "${nameOf(x)}". Try again.`);
       setSlides((list) => list.filter((y) => y.id !== x.id));
@@ -591,12 +659,15 @@ export function Slides({
 
   // Choosing what a new slide is.
   const pickText = () => setAdding("text");
+  const pickTimer = () => setAdding("timer");
   const pickPicture = () => fileInput.current?.click();
   const pickVideo = () => (limits.videoSlides ? videoInput.current?.click() : setUpsell(true));
 
-  // ---- Reordering: drag a slide onto another to put it there -----------------
+  // ---- Reordering: drag a slide (or a presentation) onto another to put it there -----------------
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
+  const [draggingDeck, setDraggingDeck] = useState<string | null>(null);
+  const [dropOnDeck, setDropOnDeck] = useState<string | null>(null);
   /** Puts a slide before another (or, with null, at the end). */
   async function move(id: string, before: string | null) {
     if (id === before) return;
@@ -621,6 +692,8 @@ export function Slides({
   }
 
   const current = slides.find((s) => s.id === selected) ?? null;
+  // Worked out once per selection, so a countdown "for 10 minutes" doesn't restart on every render.
+  const previewSlide = useMemo(() => (current ? toSlide(current) : null), [current]);
   // Opening a presentation selects its first slide.
   useEffect(() => {
     slidesRef.current = slides;
@@ -714,7 +787,7 @@ export function Slides({
             <>
               <div className={`overflow-hidden rounded-lg ${onAir === current.id ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
                 <div className="group relative aspect-video">
-                  <SlideView slide={toSlide(current)} theme={current.kind === "text" ? display[look] : undefined} muted />
+                  <SlideView slide={previewSlide} theme={!isMedia(current) ? display[look] : undefined} muted />
                   {/* Picture slides: full height (the default) or full width. Always shown. */}
                   {current.kind === "image" && (
                     <button
@@ -732,7 +805,7 @@ export function Slides({
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 flex-1 truncate font-bold">{nameOf(current)}</p>
-                {current.kind === "text" && (
+                {!isMedia(current) && (
                   <>
                     <IconButton label="Edit" onClick={() => setEditing(current)}>
                       <Pencil size={16} />
@@ -741,6 +814,18 @@ export function Slides({
                       <Copy size={15} />
                     </IconButton>
                   </>
+                )}
+                {decks.length > 1 && (
+                  <Dropdown
+                    ariaLabel="Move to another presentation"
+                    value=""
+                    onChange={(v) => void moveToDeck(current, v)}
+                    placeholder="Move to…"
+                    options={decks.filter((d) => d.id !== deckId).map((d) => ({ value: d.id, label: d.name }))}
+                    icon={<FolderInput size={14} className="text-muted" />}
+                    className="h-9 w-36 text-xs font-semibold"
+                    align="right"
+                  />
                 )}
                 <IconButton label="Delete" onClick={() => void remove(current)} className="hover:text-negative">
                   <Trash2 size={16} />
@@ -798,6 +883,7 @@ export function Slides({
                 onText={pickText}
                 onPicture={pickPicture}
                 onVideo={pickVideo}
+                onTimer={pickTimer}
               />
             </div>
           ) : (
@@ -806,7 +892,9 @@ export function Slides({
                 {deck
                   ? adding === "text"
                     ? "Write the slide's words on the right."
-                    : "Pick a slide on the right."
+                    : adding === "timer"
+                      ? "Set the countdown on the right."
+                      : "Pick a slide on the right."
                   : "Announcements, notices, welcome messages, flyers. Make a presentation, then add its slides: text, pictures or a video. They're kept for next week."}
               </p>
             </div>
@@ -853,7 +941,32 @@ export function Slides({
               {decks.map((d) => {
                 const inIt = all.filter((x) => x.deck_id === d.id).sort((x, y) => x.position - y.position);
                 return (
-                  <li key={d.id} className="group flex items-center gap-1 rounded-lg transition hover:bg-surface-2">
+                  <li
+                    key={d.id}
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggingDeck(d.id);
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragOver={(e) => {
+                      if (!draggingDeck) return;
+                      e.preventDefault();
+                      setDropOnDeck(d.id);
+                    }}
+                    onDragLeave={() => setDropOnDeck((cur) => (cur === d.id ? null : cur))}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggingDeck) void moveDeck(draggingDeck, d.id);
+                      setDraggingDeck(null);
+                      setDropOnDeck(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingDeck(null);
+                      setDropOnDeck(null);
+                    }}
+                    className={`group flex cursor-grab items-center gap-1 rounded-lg transition hover:bg-surface-2 active:cursor-grabbing ${dropOnDeck === d.id && draggingDeck !== d.id ? "ring-2 ring-accent" : ""} ${draggingDeck === d.id ? "opacity-40" : ""}`}
+                    title="Drag to reorder"
+                  >
                     <button type="button" onClick={() => openDeck(d.id)} className="flex min-w-0 flex-1 items-center gap-3 p-2 text-left">
                       <Thumb slide={inIt[0]} />
                       <span className="min-w-0 flex-1">
@@ -869,6 +982,22 @@ export function Slides({
                   </li>
                 );
               })}
+              {draggingDeck && (
+                <li
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropOnDeck("end");
+                  }}
+                  onDragLeave={() => setDropOnDeck((cur) => (cur === "end" ? null : cur))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (draggingDeck) void moveDeck(draggingDeck, null);
+                    setDraggingDeck(null);
+                    setDropOnDeck(null);
+                  }}
+                  className={`h-8 rounded-lg border-2 border-dashed ${dropOnDeck === "end" ? "border-accent" : "border-line-strong"}`}
+                />
+              )}
               {!decks.length && naming !== "new" && (
                 <li className="px-4 py-10 text-center">
                   <p className="text-sm text-muted">No presentations yet.</p>
@@ -928,7 +1057,10 @@ export function Slides({
               </div>
             )}
 
-            {editing && (
+            {editing && isTimer(editing) && (
+              <TimerEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, editing)} />
+            )}
+            {editing && !isTimer(editing) && (
               <TextEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(title, body, heading) => saveText(title, body, heading, editing)} />
             )}
 
@@ -1001,6 +1133,8 @@ export function Slides({
                       <span className="block truncate text-sm font-semibold">{nameOf(s)}</span>
                       {s.kind === "text" ? (
                         <span className="block truncate text-xs text-muted">{s.body.split("\n").filter(Boolean).join(" · ")}</span>
+                      ) : isTimer(s) ? (
+                        <span className="block truncate text-xs text-muted">{timerSummary(s)}</span>
                       ) : (
                         s.expires_at && <span className="block text-xs text-warning">{expiresIn(s.expires_at)}</span>
                       )}
@@ -1032,6 +1166,8 @@ export function Slides({
                 <li className="pt-1">
                   {adding === "text" ? (
                     <TextEditor key="new" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
+                  ) : adding === "timer" ? (
+                    <TimerEditor key="new-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
                   ) : adding === "choose" || uploading !== null ? (
                     <AddSlideChoice
                       videoAllowed={limits.videoSlides}
@@ -1040,6 +1176,7 @@ export function Slides({
                       onText={pickText}
                       onPicture={pickPicture}
                       onVideo={pickVideo}
+                      onTimer={pickTimer}
                       onCancel={() => setAdding(null)}
                     />
                   ) : (
@@ -1055,13 +1192,18 @@ export function Slides({
                   )}
                 </li>
               )}
-              {/* The first slide's words, when Text was chosen in the preview. */}
+              {/* The first slide's words (or countdown), when chosen in the preview. */}
               {!slides.length && adding === "text" && (
                 <li>
                   <TextEditor key="first" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
                 </li>
               )}
-              {!slides.length && adding !== "text" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
+              {!slides.length && adding === "timer" && (
+                <li>
+                  <TimerEditor key="first-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
+                </li>
+              )}
+              {!slides.length && adding !== "text" && adding !== "timer" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
             </ol>
           </>
         )}
@@ -1119,6 +1261,10 @@ function Thumb({ slide }: { slide?: SavedSlide }) {
         <img src={videoPosterUrl(slide.image_url)!} alt="" loading="lazy" className="h-full w-full object-cover" />
       ) : slide?.kind === "video" && slide.image_url ? (
         <video src={slide.image_url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+      ) : slide?.kind === "countdown" ? (
+        <TimerIcon size={16} className="text-white/60" />
+      ) : slide?.kind === "clock" ? (
+        <Clock size={16} className="text-white/60" />
       ) : (
         <Type size={16} className="text-white/60" />
       )}
@@ -1168,6 +1314,109 @@ function DeckName({ initial = "", onSave, onCancel }: { initial?: string; onSave
         </IconButton>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
+    </form>
+  );
+}
+
+/** "Counts down to 9:00 am", "10 minutes from when it goes up", "The time now". */
+function timerSummary(s: SavedSlide): string {
+  if (s.kind === "clock") return "The time now";
+  const t = parseTimer(s.body);
+  if (t.mode === "in") return `${t.minutes} minutes from when it goes up`;
+  const [h, m] = t.time.split(":").map(Number);
+  return `Counts down to ${new Date(2000, 0, 1, h, m).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit", hour12: true }).toLowerCase()}`;
+}
+
+/** A countdown (to a time, or for so many minutes) or a clock, with its words. */
+function TimerEditor({
+  existing,
+  onCancel,
+  onSave,
+}: {
+  existing: SavedSlide | null;
+  onCancel: () => void;
+  onSave: (kind: TimerKind, title: string, t: TimerSettings) => Promise<string | void>;
+}) {
+  const [kind, setKind] = useState<TimerKind>(existing?.kind === "clock" ? "clock" : "countdown");
+  const [title, setTitle] = useState(existing?.title ?? "");
+  const [t, setT] = useState<TimerSettings>(() => (existing ? parseTimer(existing.body) : DEFAULT_TIMER));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const pill = (on: boolean) => `h-8 rounded-full px-3 text-xs font-bold transition ${on ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`;
+  const field = "inset-field h-10 w-full rounded-md bg-bg px-3 text-sm";
+  return (
+    <form
+      className="space-y-3 rounded-lg bg-surface-2 p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setError("");
+        const err = await onSave(kind, title, t);
+        setSaving(false);
+        if (err) setError(err);
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-bold">{existing ? "Edit countdown" : "New countdown"}</p>
+        <IconButton label="Cancel" onClick={onCancel} className="h-8 w-8">
+          <X size={15} />
+        </IconButton>
+      </div>
+      <div className="inline-flex rounded-full bg-surface-3 p-0.5" role="group" aria-label="What it shows">
+        {(
+          [
+            ["countdown", "Countdown"],
+            ["clock", "Clock"],
+          ] as const
+        ).map(([v, label]) => (
+          <button key={v} type="button" aria-pressed={kind === v} onClick={() => setKind(v)} className={pill(kind === v)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {kind === "countdown" && (
+        <>
+          <div className="inline-flex rounded-full bg-surface-3 p-0.5" role="group" aria-label="Counts down">
+            <button type="button" aria-pressed={t.mode === "at"} onClick={() => setT({ ...t, mode: "at" })} className={pill(t.mode === "at")}>
+              To a time
+            </button>
+            <button type="button" aria-pressed={t.mode === "in"} onClick={() => setT({ ...t, mode: "in" })} className={pill(t.mode === "in")}>
+              For minutes
+            </button>
+          </div>
+          {t.mode === "at" ? (
+            <label className="block">
+              <span className="text-xs font-bold text-muted">Counts down to</span>
+              <input type="time" required value={t.time} onChange={(e) => setT({ ...t, time: e.target.value })} className={`${field} mt-1`} />
+            </label>
+          ) : (
+            <label className="block">
+              <span className="text-xs font-bold text-muted">Minutes, from when it goes on screen</span>
+              <input type="number" min={1} max={600} required value={t.minutes} onChange={(e) => setT({ ...t, minutes: Number(e.target.value) })} className={`${field} mt-1`} />
+            </label>
+          )}
+        </>
+      )}
+      <label className="block">
+        <span className="text-xs font-bold text-muted">Words above the numbers</span>
+        <input value={t.message} onChange={(e) => setT({ ...t, message: e.target.value })} maxLength={120} placeholder={kind === "clock" ? "e.g. The time is" : "e.g. Service starts in"} className={`${field} mt-1`} />
+      </label>
+      {kind === "countdown" && (
+        <label className="block">
+          <span className="text-xs font-bold text-muted">When it reaches zero</span>
+          <input value={t.after} onChange={(e) => setT({ ...t, after: e.target.value })} maxLength={120} placeholder="e.g. Welcome! (empty keeps 0:00)" className={`${field} mt-1`} />
+        </label>
+      )}
+      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Name, for the list (optional)" className={field} />
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" loading={saving}>
+          {saving ? null : <Plus size={13} />} {existing ? "Save" : "Add slide"}
+        </Button>
+      </div>
     </form>
   );
 }

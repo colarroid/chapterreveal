@@ -1,9 +1,9 @@
 "use client";
 
-import { Film, ImagePlus, Type, X } from "lucide-react";
+import { Film, ImagePlus, TimerIcon, Type, X } from "lucide-react";
 
 // A new slide, before it's anything: what should it be? Text, a picture
-// (or two side by side), or a video (Pro). Shown as a card at the end of a
+// (or two side by side), a video (Pro), or a countdown or clock. Shown as a card at the end of a
 // presentation's slides, and large in the preview for a presentation's
 // first slide.
 
@@ -16,6 +16,7 @@ export function AddSlideChoice({
   onText,
   onPicture,
   onVideo,
+  onTimer,
   onCancel,
 }: {
   /** The large version, for the preview area. */
@@ -30,6 +31,7 @@ export function AddSlideChoice({
   onText: () => void;
   onPicture: () => void;
   onVideo: () => void;
+  onTimer: () => void;
   onCancel?: () => void;
 }) {
   const option = `flex flex-col items-center justify-center gap-1.5 rounded-lg bg-surface-2 font-bold transition hover:bg-surface-3 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${
@@ -49,7 +51,7 @@ export function AddSlideChoice({
       {uploading !== null ? (
         <div className={`grid place-items-center rounded-lg bg-surface-2 text-sm font-bold ${big ? "h-32" : "h-20"}`}>Uploading {Math.round(uploading * 100)}%</div>
       ) : (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           <button type="button" onClick={onText} className={option}>
             <Type size={size} /> Text
           </button>
@@ -59,6 +61,9 @@ export function AddSlideChoice({
           <button type="button" onClick={onVideo} disabled={videoAllowed && mediaFull} className={`${option} relative`} title={videoAllowed ? "A video" : "Video slides are on the Paid plan"}>
             <Film size={size} /> Video
             <span className="absolute top-1.5 right-1.5 rounded-full bg-accent-fill px-1.5 py-px text-[9px] leading-tight font-bold tracking-wide text-on-accent">PRO</span>
+          </button>
+          <button type="button" onClick={onTimer} className={option} title="A countdown to the service, or a clock">
+            <TimerIcon size={size} /> Countdown
           </button>
         </div>
       )}

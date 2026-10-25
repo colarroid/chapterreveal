@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, type Background, type DisplayTheme } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
 
@@ -202,7 +203,9 @@ export const SlideView = memo(function SlideView({
   const small = (n: number) => sized(lower ? n * 0.75 : n);
 
   const body =
-    slide?.kind === "song" || slide?.kind === "text" ? (
+    slide?.kind === "countdown" || slide?.kind === "clock" ? (
+      <TimerBody slide={slide} words={words} accent={accent} size={sized} scale={scale} />
+    ) : slide?.kind === "song" || slide?.kind === "text" ? (
       // Lyrics: one line per line, larger, nothing else but the credit.
       // A text slide may carry a heading above its lines.
       <>
@@ -361,6 +364,42 @@ export const SlideView = memo(function SlideView({
     </div>
   );
 });
+
+/**
+ * A countdown or clock, ticking once a second: the message above, the
+ * numbers large, and (a countdown at zero) its closing words instead.
+ */
+function TimerBody({ slide, words, accent, size, scale }: { slide: Slide; words: CSSProperties; accent: string; size: (cqw: number) => string; scale: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    // On the second, so the digits change together on every screen.
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      setNow(Date.now());
+      t = setTimeout(tick, 1000 - (Date.now() % 1000));
+    };
+    tick();
+    return () => clearTimeout(t);
+  }, []);
+  const countdown = slide.kind === "countdown";
+  const left = countdown ? (slide.until ?? now) - now : 0;
+  const done = countdown && left <= 0;
+  const big = done ? slide.after || "0:00" : countdown ? formatRemaining(left) : formatClock(now);
+  // Closing words are sentences, not digits: a little smaller, and allowed to wrap.
+  const digits = !done || !slide.after;
+  return (
+    <>
+      {slide.message && !done && (
+        <p className="mb-[0.6em] font-sans font-bold tracking-wide" style={{ color: accent, fontSize: size(3.4 * scale), textShadow: words.textShadow }}>
+          {slide.message}
+        </p>
+      )}
+      <p className={`leading-none ${digits ? "tabular-nums" : "leading-[1.15] text-balance"}`} style={{ ...words, fontSize: size((digits ? 15 : 7) * scale) }}>
+        {big}
+      </p>
+    </>
+  );
+}
 
 /**
  * A video slide on the output: plays once from the start, with sound when
