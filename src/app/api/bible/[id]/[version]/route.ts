@@ -1,4 +1,5 @@
 import { createCipheriv, randomBytes } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { NextResponse } from "next/server";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 // network, and the copy the console keeps for offline use, is unreadable
 // without it. The console decrypts it in memory (lib/scripture/bible-crypto).
 // The file itself is in a private bucket: nobody can download it directly.
+// It's compressed before it's encrypted (encrypted data doesn't compress):
+// about a third of the download, said by the X-Bible-Encoding header.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; version: string }> }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -27,10 +30,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv);
-  const body = Buffer.concat([iv, cipher.update(Buffer.from(await file.data.arrayBuffer())), cipher.final(), cipher.getAuthTag()]);
+  const packed = gzipSync(Buffer.from(await file.data.arrayBuffer()));
+  const body = Buffer.concat([iv, cipher.update(packed), cipher.final(), cipher.getAuthTag()]);
   return new NextResponse(body, {
     headers: {
       "Content-Type": "application/octet-stream",
+      "X-Bible-Encoding": "gzip",
       // Only this browser may keep it: it's this church's encryption.
       "Cache-Control": "private, max-age=86400",
     },

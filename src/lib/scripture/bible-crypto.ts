@@ -60,11 +60,16 @@ export function bibleKey(): Promise<CryptoKey> {
   return current;
 }
 
-/** Decrypts what /api/bible sent: 12-byte IV, then the ciphertext and tag. */
-export async function decryptBible(data: ArrayBuffer): Promise<string> {
+/**
+ * Decrypts what /api/bible sent: 12-byte IV, then the ciphertext and tag.
+ * `gzip`: it was compressed before it was encrypted (the X-Bible-Encoding
+ * header); copies kept from before that aren't.
+ */
+export async function decryptBible(data: ArrayBuffer, gzip = false): Promise<string> {
   const key = await bibleKey();
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, key, data.slice(12));
-  return new TextDecoder().decode(plain);
+  if (!gzip) return new TextDecoder().decode(plain);
+  return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
 }
 
 /** On sign out: the key leaves this browser. */

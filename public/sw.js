@@ -1,9 +1,11 @@
 // Keeps scripture available through network drops (registered in production
 // by src/components/offline.tsx).
 //
-//  - Bibles: served from the browser's copy at once, refreshed in the
-//    background. The console also stores each one it loads (bible.ts), so
-//    they're here even from before this worker took over.
+//  - Bibles: served from the browser's copy, downloaded only when there
+//    isn't one. A Bible's file never changes under the same address (a
+//    licensed one re-uploaded gets a new version), so there's nothing to
+//    refresh. The console stores each one it loads, and the others in the
+//    background (bible.ts), so they're here even from before this worker.
 //  - The app's code (/_next/static): never changes under the same name, so
 //    the stored copy is always right.
 //  - The console pages and the projector page: from the network when it
@@ -50,26 +52,19 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  if (isBible(url)) return event.respondWith(staleWhileRevalidate(event, BIBLES, req.url));
+  if (isBible(url)) return event.respondWith(keptFirst(BIBLES, req.url));
   if (url.origin === self.location.origin && url.pathname.startsWith("/_next/static/")) return event.respondWith(cacheFirst(STATIC, req));
   if (req.mode === "navigate" && isOfflinePage(url)) return event.respondWith(networkThenCache(PAGES, req, url.origin + url.pathname));
 });
 
-async function staleWhileRevalidate(event, cacheName, key) {
+async function keptFirst(cacheName, key) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(key);
+  if (hit) return hit;
   // Same site: the sign-in cookie goes along, which /api/bible needs.
-  const fresh = fetch(key, { credentials: "same-origin" })
-    .then((res) => {
-      if (res.ok) void cache.put(key, res.clone()).then(() => dropOldVersions(cache, key));
-      return res;
-    })
-    .catch(() => null);
-  if (hit) {
-    event.waitUntil(fresh);
-    return hit;
-  }
-  return (await fresh) ?? Response.error();
+  const res = await fetch(key, { credentials: "same-origin" }).catch(() => null);
+  if (res?.ok) await cache.put(key, res.clone()).then(() => dropOldVersions(cache, key));
+  return res ?? Response.error();
 }
 
 // Each new release brings new code files under new names, and the old ones

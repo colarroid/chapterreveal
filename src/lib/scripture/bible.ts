@@ -213,12 +213,16 @@ async function forgetPlainLicensedCopies() {
 export const BIBLE_CACHE = "scripture-bibles";
 
 /**
- * The file from the network, kept in the offline store; or, when the network
- * fails, the stored copy. (Once the service worker runs, it answers from the
- * store first and this fetch never waits on the network.)
+ * The stored copy when there is one; otherwise the file from the network,
+ * kept in the offline store for next time.
  */
 async function fetchBible(url: string): Promise<Response> {
   const store = typeof caches === "undefined" ? null : await caches.open(BIBLE_CACHE).catch(() => null);
+  // Kept already: used straight away. A Bible's file never changes under
+  // the same address (a licensed one re-uploaded gets a new version), so
+  // there's nothing to check the internet for.
+  const kept = await store?.match(url).catch(() => undefined);
+  if (kept) return kept;
   try {
     const res = await fetch(url);
     if (res.ok && store) void store.put(url, res.clone()).catch(() => {});
@@ -255,7 +259,7 @@ export function loadTranslation(info: TranslationInfo): Promise<Translation> {
       .then(async (r) => {
         if (!r.ok) throw new Error(`Could not load ${info.id}`);
         // Licensed text arrives (and is kept offline) encrypted for this church.
-        if (info.encrypted) return JSON.parse(await decryptBible(await r.arrayBuffer())) as Translation;
+        if (info.encrypted) return JSON.parse(await decryptBible(await r.arrayBuffer(), r.headers.get("x-bible-encoding") === "gzip")) as Translation;
         return r.json() as Promise<Translation>;
       })
       .then((t) => ({ ...t, id: info.id, short: info.short, copyright: info.copyright }));

@@ -184,10 +184,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       cancelled = true;
     };
   }, [translation, translations]);
-  // The other translations this church reaches for (starred, its default,
-  // the ones it showed verses in lately): fetched into the offline store in
-  // the background, so "give me the NLT" mid-sermon is a switch and not a
-  // download. (A real service waited minutes for one on church wifi.)
+  // Every translation the church can pick, fetched into the offline store
+  // in the background, so "give me the TPT" mid-sermon is a switch and not
+  // a download. The ones it reaches for first (starred, its default, the
+  // ones it showed verses in lately), then the rest, one at a time. Each is
+  // downloaded once per computer; after that it's already there.
   const warmed = useRef(false);
   useEffect(() => {
     if (!bible || warmed.current || typeof navigator !== "undefined" && !navigator.onLine) return;
@@ -197,15 +198,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const { data } = await supabaseBrowser().from("verses_shown").select("translation").eq("church_id", churchId).order("shown_at", { ascending: false }).limit(400);
       if (!live) return;
       const used = new Set<string>((data ?? []).map((r) => r.translation as string));
-      const ids = [...stars, translationId, ...used].filter((id, i, all) => id !== bible.id && all.indexOf(id) === i).slice(0, 4);
+      const ids = [...stars, translationId, ...used, ...translations.map((t) => t.id)].filter((id, i, all) => id !== bible.id && all.indexOf(id) === i);
       for (const id of ids) {
         const info = translations.find((t) => t.id === id);
         if (!info || !live) continue;
+        if (!navigator.onLine) return;
         await warmTranslation(info).catch(() => {});
-        await new Promise((r) => setTimeout(r, 3000));
+        await new Promise((r) => setTimeout(r, 500));
       }
     };
-    const t = setTimeout(() => void run(), 8000);
+    const t = setTimeout(() => void run(), 3000);
     return () => {
       live = false;
       clearTimeout(t);
