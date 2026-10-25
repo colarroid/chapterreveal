@@ -1010,6 +1010,7 @@ export function Slides({
                 big
                 first
                 videoAllowed={limits.videoSlides}
+                pro={plan === "paid"}
                 mediaFull={picturesFull}
                 uploading={uploading}
                 onText={pickText}
@@ -1316,6 +1317,7 @@ export function Slides({
                   ) : adding === "choose" || uploading !== null ? (
                     <AddSlideChoice
                       videoAllowed={limits.videoSlides}
+                pro={plan === "paid"}
                       mediaFull={picturesFull}
                       uploading={uploading}
                       onText={pickText}

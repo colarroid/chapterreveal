@@ -9,7 +9,7 @@ export default async function SettingsPage() {
   const supabase = await supabaseServer();
   const isAdmin = m.role === "admin";
 
-  const [{ data: members }, { data: invites }, { data: profile }, translations] = await Promise.all([
+  const [{ data: members }, { data: invites }, { data: profile }, translations, { data: planRow }] = await Promise.all([
     supabase.rpc("church_member_list"),
     isAdmin
       ? supabase
@@ -22,7 +22,10 @@ export default async function SettingsPage() {
       : Promise.resolve({ data: [] }),
     supabase.from("profiles").select("first_name, last_name, phone").eq("id", m.userId).maybeSingle(),
     getTranslations(),
+    // The plan and when a Paid plan ends (migration 0045; before it, just the plan).
+    supabase.from("church_plans").select("*").eq("church_id", m.churchId).maybeSingle(),
   ]);
+  const row = planRow as { plan?: string; paid_until?: string | null } | null;
 
   return (
     <Settings
@@ -38,6 +41,7 @@ export default async function SettingsPage() {
       settings={m.settings}
       translations={translations}
       weeklySummary={!!process.env.ANTHROPIC_API_KEY}
+      plan={{ paid: row?.plan === "paid", until: row?.paid_until ?? null }}
     />
   );
 }

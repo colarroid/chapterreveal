@@ -12,6 +12,7 @@ export function AddSlideChoice({
   big = false,
   first = false,
   videoAllowed,
+  pro = false,
   mediaFull,
   uploading,
   onText,
@@ -26,6 +27,8 @@ export function AddSlideChoice({
   /** The presentation's first slide. */
   first?: boolean;
   videoAllowed: boolean;
+  /** On an active Paid plan: the Pro features need no PRO tag. */
+  pro?: boolean;
   /** The plan's picture and video slides are all used. */
   mediaFull: boolean;
   /** Upload progress, 0 to 1, while one is going. */
@@ -64,7 +67,7 @@ export function AddSlideChoice({
           </button>
           <button type="button" onClick={onVideo} disabled={videoAllowed && mediaFull} className={`${option} relative`} title={videoAllowed ? "A video" : "Video slides are on the Paid plan"}>
             <Film size={size} /> Video
-            <span className="absolute top-1.5 right-1.5 rounded-full bg-accent-fill px-1.5 py-px text-[9px] leading-tight font-bold tracking-wide text-on-accent">PRO</span>
+            {!pro && <span className="absolute top-1.5 right-1.5 rounded-full bg-accent-fill px-1.5 py-px text-[9px] leading-tight font-bold tracking-wide text-on-accent">PRO</span>}
           </button>
           <button type="button" onClick={onTimer} className={option} title="A countdown to the service, or a clock">
             <TimerIcon size={size} /> Countdown
@@ -76,7 +79,7 @@ export function AddSlideChoice({
             className={`col-span-4 flex items-center justify-center gap-2 rounded-lg bg-surface-2 font-bold transition hover:bg-surface-3 active:scale-[0.98] ${big ? "h-12 text-sm" : "h-10 text-xs"}`}
           >
             <FileUp size={big ? 18 : 15} /> Import PowerPoint, Google Slides or PDF
-            <span className="rounded-full bg-accent-fill px-1.5 py-px text-[9px] leading-tight font-bold tracking-wide text-on-accent">PRO</span>
+            {!pro && <span className="rounded-full bg-accent-fill px-1.5 py-px text-[9px] leading-tight font-bold tracking-wide text-on-accent">PRO</span>}
           </button>
         </div>
       )}

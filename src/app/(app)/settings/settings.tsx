@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, Copy, Link2, LoaderCircle, Mail, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
+import { BadgeCheck, Check, ChevronRight, Copy, Link2, LoaderCircle, Mail, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -42,9 +42,11 @@ interface Props {
    * then nothing about it shows on this page.
    */
   weeklySummary: boolean;
+  /** On Paid (as set on the admin site) and when that ends; null: no end. */
+  plan: { paid: boolean; until: string | null };
 }
 
-function Section({ icon: Icon, title, description, children }: { icon: typeof Users; title: string; description?: string; children: React.ReactNode }) {
+function Section({ icon: Icon, title, description, children }: { icon: typeof Users; title: string; description?: string; children?: React.ReactNode }) {
   return (
     <section className="card p-5 sm:p-6">
       <div className="flex items-start gap-3">
@@ -56,8 +58,38 @@ function Section({ icon: Icon, title, description, children }: { icon: typeof Us
           {description && <p className="text-sm leading-snug text-muted">{description}</p>}
         </div>
       </div>
-      <div className="mt-5 space-y-4">{children}</div>
+      {children && <div className="mt-5 space-y-4">{children}</div>}
     </section>
+  );
+}
+
+const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+/** The church's plan: Paid and until when, Free, or a Paid plan that has ended. */
+function PlanSection({ plan }: { plan: { paid: boolean; until: string | null } }) {
+  const ended = plan.paid && !!plan.until && new Date(plan.until).getTime() <= Date.now();
+  const active = plan.paid && !ended;
+  return (
+    <Section
+      icon={BadgeCheck}
+      title={active ? "Paid plan" : "Free plan"}
+      description={
+        active
+          ? plan.until
+            ? `Every Pro feature, until ${longDate(plan.until)}.`
+            : "Every Pro feature."
+          : ended
+            ? `Your Paid plan ended on ${longDate(plan.until!)}. Everything you made is kept; adding beyond the Free plan needs Paid again.`
+            : "Scripture, lyrics and slides on the projector and livestream. Pro features, like video slides and importing presentations, are on Paid."
+      }
+    >
+      {!active && (
+        // A new tab, so a service in progress isn't left.
+        <a href="/pricing" target="_blank" rel="noopener" className="text-sm font-semibold text-accent hover:underline">
+          See plans
+        </a>
+      )}
+    </Section>
   );
 }
 
@@ -281,6 +313,8 @@ export function Settings(p: Props) {
             <p className="text-muted">Loading</p>
           )}
         </Section>
+
+        {p.isAdmin && <PlanSection plan={p.plan} />}
 
         {p.isAdmin && (
           <Section icon={ShieldCheck} title="Church" description="Your church's name and address, its Bible, and how verses come off the screen.">
