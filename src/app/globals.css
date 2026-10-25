@@ -215,6 +215,21 @@ body {
   will-change: transform;
 }
 
+/* Picture slides (an imported presentation, flyers): the next one fades in
+   over the last, as PowerPoint's Fade transition. Like the gradients, not
+   stopped by reduced-motion: it's what the room sees on the projector. */
+@keyframes slide-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-slide-fade {
+  animation: slide-fade-in 450ms ease-out both;
+}
+
 /* App panels, in the landing page's card style: the grey surface in a
    white frame with a soft shadow, on the off-white page (#f7f7f6). The frame
    is a box-shadow, so panels keep their size; gaps between them leave room. */

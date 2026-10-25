@@ -75,6 +75,30 @@ export const Backdrop = memo(function Backdrop({ background, dim }: { background
  */
 const pictureFit = (fit?: "height" | "width") => (fit === "width" ? "w-full h-auto max-h-none" : "h-full w-auto max-w-none");
 
+/** A picture slide's pictures, filling the screen the slide's way. */
+function Pictures({ slide }: { slide: Slide }) {
+  return (slide.images?.length ?? 0) > 1 ? (
+    // Several pictures on black, each filling its cell the slide's
+    // way: side by side up to three, two rows from four.
+    <div
+      className={`h-full w-full gap-[1.2cqw] p-[1.2cqw] ${slide.images!.length >= 4 ? "grid" : "flex items-center"}`}
+      style={slide.images!.length >= 4 ? { gridTemplateColumns: `repeat(${Math.ceil(slide.images!.length / 2)}, minmax(0, 1fr))`, gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr)" } : undefined}
+    >
+      {slide.images!.map((src, i) => (
+        <div key={`${i}-${src}`} className="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element -- pictures from the church's own storage */}
+          <img src={src} alt="" className={pictureFit(slide.fit)} />
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="flex h-full w-full items-center justify-center overflow-hidden">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a full-screen picture from the church's own storage */}
+      <img src={slide.image} alt="" className={pictureFit(slide.fit)} />
+    </div>
+  );
+}
+
 // Memoised: the console re-renders on every partial transcript, the slide
 // only when the operator changes it.
 export const SlideView = memo(function SlideView({
@@ -116,6 +140,15 @@ export const SlideView = memo(function SlideView({
   // The words, which can go while the background stays. A countdown or
   // clock has no lines but draws its numbers live: it counts as words.
   const text = on && showWords && hasWords(slide);
+
+  // Picture slides fade from one to the next (an imported presentation's
+  // slides, as PowerPoint's Fade): the last stays underneath while the new
+  // one fades in over it, then goes. The first after anything else fades
+  // in from black.
+  const picture = slide?.kind === "image" && slide.image ? slide : null;
+  const pictureKey = picture ? `${picture.image}|${picture.images?.join(",") ?? ""}|${picture.fit ?? ""}` : "";
+  const [pictures, setPictures] = useState<{ key: string; current: Slide | null; previous: Slide | null }>({ key: pictureKey, current: picture, previous: null });
+  if (pictures.key !== pictureKey) setPictures({ key: pictureKey, current: picture, previous: pictures.current });
 
   // The lower third keeps its own look: white words on a dark band (or, on
   // green, on nothing).
@@ -267,25 +300,17 @@ export const SlideView = memo(function SlideView({
         <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
           {slide.kind === "video" ? (
             <SlideVideo src={slide.image} playing={on && !muted} muted={muted} />
-          ) : (slide.images?.length ?? 0) > 1 ? (
-            // Several pictures on black, each filling its cell the slide's
-            // way: side by side up to three, two rows from four.
-            <div
-              className={`h-full w-full gap-[1.2cqw] p-[1.2cqw] ${slide.images!.length >= 4 ? "grid" : "flex items-center"}`}
-              style={slide.images!.length >= 4 ? { gridTemplateColumns: `repeat(${Math.ceil(slide.images!.length / 2)}, minmax(0, 1fr))`, gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr)" } : undefined}
-            >
-              {slide.images!.map((src, i) => (
-                <div key={`${i}-${src}`} className="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- pictures from the church's own storage */}
-                  <img src={src} alt="" className={pictureFit(slide.fit)} />
-                </div>
-              ))}
-            </div>
           ) : (
-            <div className="flex h-full w-full items-center justify-center overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a full-screen picture from the church's own storage */}
-              <img src={slide.image} alt="" className={pictureFit(slide.fit)} />
-            </div>
+            <>
+              {pictures.previous && (
+                <div className="absolute inset-0">
+                  <Pictures slide={pictures.previous} />
+                </div>
+              )}
+              <div key={pictureKey} className="animate-slide-fade absolute inset-0" onAnimationEnd={() => setPictures((p) => (p.previous ? { ...p, previous: null } : p))}>
+                <Pictures slide={slide} />
+              </div>
+            </>
           )}
         </div>
       </div>
