@@ -78,8 +78,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Couldn't reach Cloudinary. Try again." }, { status: 502 });
     }
     if (!info) return NextResponse.json({ error: "The file didn't arrive. Try the import again." }, { status: 404 });
+    // Just converted, Cloudinary may not have counted the pages or be able
+    // to make them into pictures yet: a slide added then has the wrong
+    // count and a broken picture. Wait until both are there.
+    const pages = Number(info.pages);
+    if (office && !(pages > 0)) return NextResponse.json({ pending: true });
+    if (office && !(await pageReady(config, publicId))) return NextResponse.json({ pending: true });
     const title = typeof body.title === "string" ? body.title : "";
-    const result = await addSlides(config, supabase, member, deck.id, publicId, Number(info.pages) || 1, title);
+    const result = await addSlides(config, supabase, member, deck.id, publicId, pages > 0 ? pages : 1, title);
     // The PowerPoint itself is no longer needed: the slides show its PDF.
     if (office && !("error" in result)) after(() => destroy(config, "raw", publicId).then(() => {}));
     return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json(result);
@@ -103,6 +109,16 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+}
+
+/** Whether the first page loads as a picture (it also warms Cloudinary's copy for the console). */
+async function pageReady(config: CloudinaryConfig, publicId: string): Promise<boolean> {
+  try {
+    const res = await fetch(pageUrl(config.cloudName, publicId, 1), { method: "HEAD", cache: "no-store" });
+    return res.ok && (res.headers.get("content-type") ?? "").startsWith("image/");
+  } catch {
+    return false;
+  }
 }
 
 /** One picture slide per page, after the presentation's last slide. */
