@@ -108,7 +108,7 @@ describe("FollowEngine", () => {
     expect(f.hear(heard("down by the river of mercy")).show).toBeNull();
   });
 
-  it("with no playlist, puts up the church's own songs and only suggests the rest", () => {
+  it("with no playlist, listens to the church's own songs first, and still to every song", () => {
     const line = "down by the river of mercy i lay my burdens down";
     const line2 = "every morning brand new your kindness follows me";
     // Their library has River of Mercy: it goes up as usual, after two lines.
@@ -116,13 +116,19 @@ describe("FollowEngine", () => {
     e.own = new SongIndex([library.songs[0]]);
     e.hear(heard(line, { now: 0 }));
     expect(e.hear(heard(line2, { now: 4000 })).show).toMatchObject({ id: "river", how: "auto" });
-    // Their library doesn't have it: heard and suggested, never put up by itself.
+    // Their library doesn't have it: clearly sung, it still goes up.
     const f = engine();
     f.own = new SongIndex([library.songs[1]]);
     f.hear(heard(line, { now: 0 }));
-    const o = f.hear(heard(line2, { now: 4000 }));
-    expect(o.show).toBeNull();
-    expect(o.suggestions[0]?.id).toBe("river");
+    expect(f.hear(heard(line2, { now: 4000 })).show).toMatchObject({ id: "river", how: "auto" });
+  });
+
+  it("takes the church's own song over one from beyond its library that only shares a line", () => {
+    // "Down by the river of mercy" opens both River of Mercy and Valley Song.
+    const e = engine();
+    e.own = new SongIndex([library.songs[2]]);
+    const o = e.hear(heard("down by the river of mercy"));
+    expect(o.chosen?.id ?? o.suggestions[0]?.id).toBe("valley");
   });
 
   it("keeps songs outside the playlist to suggestions", () => {

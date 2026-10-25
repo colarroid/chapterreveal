@@ -31,6 +31,8 @@ export const REJECT_MS = 2 * 60_000;
  * slide 0, seven changes in six seconds.
  */
 export const HAND_HOLD_MS = 10_000;
+/** A song from beyond the church's library must score this much more than its best own song to be taken instead. */
+export const OWN_LEAD = 1.25;
 
 /** A song detection thinks it could be, at the slide it's up to. */
 export interface Suggested {
@@ -76,11 +78,11 @@ export class FollowEngine {
   playlist: SongIndex | null = null;
   /**
    * The church's own library. With no playlist chosen it's listened for
-   * before the rest of ReedArk's library, and only its songs go up on their
-   * own: the rest is still heard and suggested, never put up by itself. (At
-   * a real service every song projected was the church's own, and songs
-   * from the wider library split the lead on almost every line, so nothing
-   * went up on its own.)
+   * before the rest of ReedArk's library, which a song from beyond it must
+   * clearly beat (OWN_LEAD). Every song can still go up on its own. (At a
+   * real service every song projected was the church's own, and songs from
+   * the wider library split the lead on almost every line, so nothing went
+   * up on its own.)
    */
   own: SongIndex | null = null;
   /** Song id to a small lift (1 to 1.35) for songs sung widely or recently here. */
@@ -144,15 +146,18 @@ export class FollowEngine {
     let m = pick(inSet);
     // Clearly one of the playlist's songs (not just the library's best guess).
     const planned = !!m?.confident;
-    // No playlist: the church's own songs next.
+    // No playlist: the church's own songs next, then everything, where a
+    // song from beyond its library has to clearly beat its own best.
     const own = inSet ? null : this.own;
+    let mine: typeof m = null;
     if (!m?.confident && own) {
-      const mine = pick(own);
+      mine = pick(own);
       if (mine && (!m || mine.score > m.score)) m = mine;
     }
     if (!m?.confident) {
       const all = pick(this.library);
-      if (all && (!m || all.score > m.score)) m = inSet || own ? { ...all, confident: false } : all;
+      const beats = all && (!m || all.score > m.score * (mine && m === mine ? OWN_LEAD : 1));
+      if (all && beats) m = inSet ? { ...all, confident: false } : all;
     }
     // Songs the operator turned down are out of the running for now.
     const turnedDown = (id: string) => (this.rejected.get(id) ?? 0) > now;
