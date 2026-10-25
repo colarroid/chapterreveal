@@ -122,6 +122,31 @@ describe("song matching", () => {
     expect(single.atLastLine(0, 0, "holy is the lamb")).toBe(false);
   });
 
+  it("treats a song and a medley that contains it as the same words, and follows the medley in any order", () => {
+    const river = [
+      { text: "Down by the river of mercy\nI lay my burdens down" },
+      { text: "Every morning brand new\nYour kindness follows me" },
+    ];
+    const mountain = [
+      { text: "High on the mountain of glory\nThe trumpets sound for you" },
+      { text: "Stars are singing over Zion\nHeaven echoes with your praise" },
+    ];
+    const idx = new SongIndex([
+      { id: "river", title: "River of Mercy", slides: river },
+      { id: "mountain", title: "Mountain Song", slides: mountain },
+      // A praise sheet: both songs pasted into one.
+      { id: "medley", title: "Praise 25.10.26", slides: [...river, ...mountain] },
+    ]);
+    const line = "every morning brand new your kindness follows me";
+    // Nothing on screen: the song and the medley aren't rivals, so it's clear.
+    expect(idx.match(line)?.confident).toBe(true);
+    // The medley on screen, at the second song: singing goes back to the first, and it follows.
+    const m = idx.match(line, { song: 2, slide: 2 });
+    expect(m).toMatchObject({ song: 2, slide: 1, confident: true });
+    // The song on its own on screen stays put, though the medley has the line too.
+    expect(idx.match(line, { song: 0, slide: 0 })).toMatchObject({ song: 0, slide: 1, confident: true });
+  });
+
   it("ignores speech that matches nothing", () => {
     expect(LIBRARY.match("please be seated and turn to your neighbour")).toBeNull();
   });

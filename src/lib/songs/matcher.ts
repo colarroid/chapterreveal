@@ -365,9 +365,12 @@ export class SongIndex {
     // Libraries often hold the same song twice (a new title, a line split
     // differently). Copies count as one: offered once, and not as a rival
     // that keeps the song from ever being clear.
+    // A song and a medley it's pasted into are the same words too: not
+    // rivals either. Whichever is on screen leads (it's boosted above), so a
+    // medley on screen is followed through its songs in any order.
     const distinct: Candidate[] = [];
     for (const c of scored) {
-      if (!distinct.some((d) => this.copies(d.song, c.song))) distinct.push(c);
+      if (!distinct.some((d) => this.copies(d.song, c.song) || this.within(d.song, c.song))) distinct.push(c);
       if (distinct.length === 3) break;
     }
     const candidates = distinct.slice(0, 3).map(round);
@@ -392,6 +395,22 @@ export class SongIndex {
    * share most of their words ("Lord", "holy", "worthy"), and two different
    * songs with the same chorus must stay rivals, or one goes up as if sure.
    */
+  /**
+   * Whether one song is (nearly all) inside the other: a song and a medley
+   * or praise sheet it's pasted into. Unlike copies, sizes can differ.
+   */
+  private within(a: number, b: number): boolean {
+    if (a === b) return true;
+    const [x, y] = [this.phrases[a], this.phrases[b]];
+    if (!x?.size || !y?.size) return false;
+    const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+    // A line or two in common is a shared chorus, not a song inside another.
+    if (small.size < 6) return false;
+    let both = 0;
+    for (const w of small) if (big.has(w)) both++;
+    return both / small.size >= 0.8;
+  }
+
   private copies(a: number, b: number): boolean {
     if (a === b) return true;
     const [x, y] = [this.phrases[a], this.phrases[b]];
