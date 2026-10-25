@@ -1000,24 +1000,55 @@ export function Worship({
     open(id);
   }
 
+  /**
+   * Deletes a song (migration 0046). One this church added that no other
+   * church has goes from ReedArk completely; any other only leaves this
+   * church's library, staying in ReedArk for the others (and for detection).
+   */
   async function remove(song: FullSong) {
-    const ok = await confirmDialog({
-      title: `Take "${song.title}" out of your library?`,
-      body: song.edited
-        ? "Your church's changes to it go too. The song stays in the ReedArk library, and you can add it again."
-        : "It stays in the ReedArk library, and you can add it again.",
-      confirmLabel: "Take it out",
-      danger: true,
-    });
+    const supabase = supabaseBrowser();
+    const check = await supabase.rpc("song_is_ours", { p_song: song.id });
+    const ours = !check.error && check.data === true;
+    const ok = await confirmDialog(
+      ours
+        ? {
+            title: `Delete "${song.title}"?`,
+            body: "It's deleted from ReedArk completely: your library, All songs and song detection, and it leaves your playlists. Services it was sung in keep its name. This can't be undone.",
+            confirmLabel: "Delete",
+            danger: true,
+          }
+        : {
+            title: `Take "${song.title}" out of your library?`,
+            body: song.edited
+              ? "Your church's changes to it go too. The song stays in the ReedArk library (other churches use it), and you can add it again."
+              : "It stays in the ReedArk library (other churches use it, or it came from there), and you can add it again.",
+            confirmLabel: "Take it out",
+            danger: true,
+          },
+    );
     if (!ok) return;
-    if (song.edited) await supabaseBrowser().rpc("reset_song", { p_song: song.id });
-    await supabaseBrowser().from("church_songs").delete().eq("church_id", churchId).eq("song_id", song.id);
+    let gone = false;
+    if (check.error) {
+      // Before migration 0046: out of this library, as before.
+      if (song.edited) await supabase.rpc("reset_song", { p_song: song.id });
+      await supabase.from("church_songs").delete().eq("church_id", churchId).eq("song_id", song.id);
+    } else {
+      const { data, error } = await supabase.rpc("delete_song", { p_song: song.id });
+      if (error) {
+        setSaved("");
+        await confirmDialog({ title: "Couldn't delete it", body: error.message, confirmLabel: "OK", cancelLabel: "Close" });
+        return;
+      }
+      gone = data === "deleted";
+    }
     if (currentRef.current?.id === song.id) {
       currentRef.current = null;
       setCurrent(null);
     }
-    setSongs((list) => list?.filter((x) => x.id !== song.id) ?? list);
+    // Deleted: gone from everything here. Taken out: still listened for, just not in the library.
+    setSongs((list) => (gone ? list?.filter((x) => x.id !== song.id) : list?.map((x) => (x.id === song.id ? { ...x, inLibrary: false, edited: false } : x))) ?? list);
     setQueue((q) => q.filter((x) => x !== song.id));
+    if (gone) setSetlists((all) => all.map((s) => ({ ...s, song_ids: s.song_ids.filter((x) => x !== song.id) })));
     router.refresh();
   }
 
@@ -1504,7 +1535,7 @@ const LibraryRow = memo(function LibraryRow({
             </IconButton>
           )}
           {onRemove && (
-            <IconButton label="Take out of your library" onClick={() => onRemove(song.id)} className="h-8 w-8 hover:bg-ink/10! hover:text-negative">
+            <IconButton label="Delete (a song from the ReedArk library only leaves your library)" onClick={() => onRemove(song.id)} className="h-8 w-8 hover:bg-ink/10! hover:text-negative">
               <Trash2 size={14} />
             </IconButton>
           )}
