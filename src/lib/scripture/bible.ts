@@ -85,9 +85,13 @@ export interface Slide {
   /**
    * What it is; scripture when unset. "song": lyrics, lines as written.
    * "text": a text slide (announcement), lines as written. "image" and
-   * "video": a picture or video slide, `image` filling the screen.
+   * "video": a picture or video slide, `image` filling the screen. "word":
+   * a Hebrew or Greek word behind a verse's English (`word`), its meaning
+   * as the one line and the English word as the heading.
    */
-  kind?: "song" | "text" | "image" | "video" | "countdown" | "clock";
+  kind?: "song" | "text" | "image" | "video" | "countdown" | "clock" | "word";
+  /** Word slides: the word as written, how it's said, its Strong's number and language. */
+  word?: { lemma: string; xlit: string; strong: string; gloss: string; lang: "hebrew" | "greek" };
   /** Text slides: a heading above the lines ("Welcome"), when the slide shows one. */
   heading?: string;
   /** Countdown slides: the instant counted down to (ms since the epoch). */
@@ -216,7 +220,7 @@ export const BIBLE_CACHE = "scripture-bibles";
  * The stored copy when there is one; otherwise the file from the network,
  * kept in the offline store for next time.
  */
-async function fetchBible(url: string): Promise<Response> {
+export async function fetchBible(url: string): Promise<Response> {
   const store = typeof caches === "undefined" ? null : await caches.open(BIBLE_CACHE).catch(() => null);
   // Kept already: used straight away. A Bible's file never changes under
   // the same address (a licensed one re-uploaded gets a new version), so

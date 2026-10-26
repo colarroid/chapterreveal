@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties 
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
+import { wordKey } from "@/lib/scripture/words";
 import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
 
 /**
@@ -111,6 +112,7 @@ export const SlideView = memo(function SlideView({
   chroma,
   muted = false,
   look = false,
+  study,
 }: {
   slide: Slide | null;
   layout?: SlideLayout;
@@ -132,6 +134,11 @@ export const SlideView = memo(function SlideView({
    * capitals, alignment) instead of the lower third's plain words.
    */
   look?: boolean;
+  /**
+   * The console preview, for word study: the verse's words that can be
+   * looked up become buttons. Never on an output.
+   */
+  study?: WordLinks;
 }) {
   const t = themeFor(slide, theme);
   const font = FONTS.find((f) => f.key === t.font) ?? FONTS[0];
@@ -183,7 +190,7 @@ export const SlideView = memo(function SlideView({
   // off the bottom.
   const full = layout === "full";
   const box = useRef<HTMLDivElement>(null);
-  const fitKey = (lower || full) && slide ? `${slide.label}|${slide.lines.map((l) => l.text).join("|")}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}` : "";
+  const fitKey = (lower || full) && slide ? `${slide.label}|${slide.heading ?? ""}|${slide.lines.map((l) => l.text).join("|")}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}` : "";
   useLayoutEffect(() => {
     const el = box.current;
     if (!(lower || full) || !el) return;
@@ -240,6 +247,39 @@ export const SlideView = memo(function SlideView({
   const body =
     slide?.kind === "countdown" || slide?.kind === "clock" ? (
       <TimerBody slide={slide} words={words} accent={accent} size={sized} scale={scale} />
+    ) : slide?.kind === "word" && slide.word ? (
+      // A Hebrew or Greek word: the English word and its verse, the word as
+      // written (large), how it's said, then what it means.
+      <>
+        <p className="font-sans font-bold tracking-wide" style={{ color: accent, fontSize: small(2.2), textShadow: words.textShadow }}>
+          {slide.heading} <span className={`ml-[0.6em] font-medium ${chroma ? "" : "opacity-60"}`} style={{ color: textColor }}>{slide.label}</span>
+        </p>
+        <p
+          lang={slide.word.lang === "hebrew" ? "he" : "el"}
+          dir={slide.word.lang === "hebrew" ? "rtl" : "ltr"}
+          className="mt-[0.1em] leading-[1.35]"
+          style={{
+            ...words,
+            textTransform: undefined,
+            fontFamily: slide.word.lang === "hebrew" ? "var(--font-hebrew-face), 'Times New Roman', serif" : "var(--font-greek-face), 'Times New Roman', serif",
+            fontWeight: 500,
+            fontSize: sized(lower ? LOWER_MAX * 1.5 : 9 * scale),
+          }}
+        >
+          {slide.word.lemma}
+        </p>
+        <p className="font-sans" style={{ fontSize: small(2.2), opacity: chroma ? 1 : 0.7, textShadow: words.textShadow }}>
+          <i>{slide.word.xlit}</i> · {slide.word.lang === "hebrew" ? "Hebrew" : "Greek"}
+        </p>
+        <p className="mt-[0.5em] leading-[1.3] text-balance" style={{ ...words, fontSize: sized(textSize(chars, layout) * scale * 0.85) }}>
+          {slide.lines[0]?.text}
+        </p>
+        {slide.copyright && (
+          <p className="mt-[1.6cqw] font-sans" style={{ fontSize: small(1.1), opacity: chroma ? 1 : 0.45, textShadow: chroma ? chromaEdge : undefined }}>
+            {slide.copyright}
+          </p>
+        )}
+      </>
     ) : slide?.kind === "song" || slide?.kind === "text" ? (
       // Lyrics: one line per line, larger, nothing else but the credit.
       // A text slide may carry a heading above its lines.
@@ -273,7 +313,7 @@ export const SlideView = memo(function SlideView({
                     {l.verse}
                   </sup>
                 )}
-                {l.text}{" "}
+                {study ? <StudyWords text={l.text} verse={l.verse} study={study} /> : l.text}{" "}
               </span>
             ))}
           </p>
@@ -403,6 +443,33 @@ export const SlideView = memo(function SlideView({
     </div>
   );
 });
+
+/** Word study in the console's preview: the words of each verse that can be looked up, and what a click does. */
+export interface WordLinks {
+  words: (verse: number) => ReadonlyMap<string, string>;
+  onWord: (english: string, verse: number, strong: string) => void;
+}
+
+/** A verse's text with its looked-up-able words as buttons, dotted underneath. */
+function StudyWords({ text, verse, study }: { text: string; verse: number; study: WordLinks }) {
+  const words = study.words(verse);
+  return text.split(/([A-Za-z]+(?:['’][A-Za-z]+)?)/).map((part, i) => {
+    const strong = i % 2 ? words.get(wordKey(part)) : undefined;
+    return strong ? (
+      <button
+        key={i}
+        type="button"
+        onClick={() => study.onWord(part, verse, strong)}
+        title={`Look up “${part}” in the ${strong.startsWith("H") ? "Hebrew" : "Greek"}`}
+        className="cursor-pointer rounded-[0.12em] underline decoration-dotted decoration-[0.06em] underline-offset-[0.22em] transition-colors hover:bg-white/15"
+      >
+        {part}
+      </button>
+    ) : (
+      part
+    );
+  });
+}
 
 /**
  * A countdown or clock, ticking once a second: the message above, the

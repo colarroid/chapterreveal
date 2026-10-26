@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Montserrat, Playfair_Display, Source_Serif_4 } from "next/font/google";
+import { Geist, Geist_Mono, Montserrat, Noto_Serif, Noto_Serif_Hebrew, Playfair_Display, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@/components/analytics";
 import { ConfirmHost } from "@/components/confirm";
 import { OfflineSupport } from "@/components/offline";
@@ -26,6 +26,10 @@ const serif = Source_Serif_4({ variable: "--font-serif-face", subsets: ["latin"]
 // output screens and the theme editor use them.
 const bold = Montserrat({ variable: "--font-bold-face", subsets: ["latin", "latin-ext"], weight: ["700", "800"], preload: false });
 const elegant = Playfair_Display({ variable: "--font-elegant-face", subsets: ["latin", "latin-ext"], weight: ["500", "600"], preload: false });
+// Word study slides: Hebrew with its vowel points, and Greek with its accents
+// (polytonic, in greek-ext). Not preloaded either.
+const hebrew = Noto_Serif_Hebrew({ variable: "--font-hebrew-face", subsets: ["hebrew"], weight: ["500"], preload: false });
+const greek = Noto_Serif({ variable: "--font-greek-face", subsets: ["greek", "greek-ext"], weight: ["500"], preload: false });
 
 // Search engines and link previews. Pages add their own title (and
 // description where it matters); the share image is app/opengraph-image.png.
@@ -71,7 +75,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* Tells people on browsers too old for the app what to use instead. */}
         <script dangerouslySetInnerHTML={{ __html: compatScript }} />
       </head>
-      <body className={`${ui.variable} ${mono.variable} ${serif.variable} ${bold.variable} ${elegant.variable} antialiased`}>
+      <body className={`${ui.variable} ${mono.variable} ${serif.variable} ${bold.variable} ${elegant.variable} ${hebrew.variable} ${greek.variable} antialiased`}>
         {children}
         <ConfirmHost />
         <Analytics />

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "bible:kjv": "node scripts/build-kjv.mjs",
     "test:live": "LIVE_DEEPGRAM=1 vitest run scripts/deepgram-live.test.ts",
-    "bible:all": "node scripts/build-kjv.mjs && node scripts/build-bibles.mjs"
+    "bible:words": "node scripts/build-word-study.mjs",
+    "bible:all": "node scripts/build-kjv.mjs && node scripts/build-bibles.mjs && node scripts/build-word-study.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

@@ -19,6 +19,7 @@ import {
   Square,
   TriangleAlert,
   Undo2,
+  Languages,
   WifiOff,
   Timer,
   X,
@@ -31,7 +32,7 @@ import { confirmDialog } from "@/components/confirm";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { DisplayQuick } from "@/components/display-quick";
 import { Dropdown } from "@/components/dropdown";
-import { SlideView } from "@/components/slide-view";
+import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
 import { AutoShow } from "@/lib/live/auto-show";
@@ -43,6 +44,7 @@ import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOp
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
+import { loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useConsoleActive } from "../active";
@@ -218,6 +220,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         // Further apart while a service is being listened to.
         await new Promise((r) => setTimeout(r, isListening() ? 5000 : 500));
       }
+      // And the Hebrew and Greek for word study, so it works offline too.
+      if (live && navigator.onLine) await warmWordStudy().catch(() => {});
     };
     const t = setTimeout(() => void run(), 3000);
     return () => {
@@ -339,7 +343,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const lastLogged = useRef({ key: "", at: 0 });
   const logShown = useCallback(
     (slide: Slide, ref: VerseRef, source: ShowSource, s?: Suggestion) => {
-      if (!live.serviceId || !bible) return;
+      // History lists verses; a word from one isn't another verse.
+      if (!live.serviceId || !bible || slide.kind === "word") return;
       const key = `${slide.label}|${bible.id}`;
       if (lastLogged.current.key === key && Date.now() - lastLogged.current.at < 15_000) return;
       lastLogged.current = { key, at: Date.now() };
@@ -434,6 +439,40 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       putUp({ ref: next, slides, index: dir === 1 ? 0 : slides.length - 1 }, "step");
     },
     [bible, selection, putUp],
+  );
+
+  // ---- Word study ----------------------------------------------------------
+  // On, the preview's words that have a Hebrew or Greek word behind them
+  // (dotted underneath) can be clicked: the word's card goes up like a verse,
+  // and Back (Backspace) returns to the verse.
+  const [studyOn, setStudyOn] = useState(false);
+  const [study, setStudy] = useState<WordStudy | null>(null);
+  const [studyError, setStudyError] = useState(false);
+  const toggleStudy = useCallback(() => {
+    setStudyOn((on) => !on);
+    setStudyError(false);
+    if (!study) loadWordStudy().then(setStudy, () => setStudyError(true));
+  }, [study]);
+  const showWord = useCallback(
+    (english: string, verse: number, strong: string) => {
+      const was = selectionRef.current;
+      const e = study?.entry(strong);
+      if (!was || !study || !e) return;
+      const { book, chapter } = was.ref;
+      putUp({ ref: was.ref, slides: [wordSlide(e, english, book, chapter, verse, study.credit)], index: 0 }, "step");
+      // Back goes to the verse the word came from.
+      previousRef.current = was;
+      setPrevious(was);
+    },
+    [study, putUp],
+  );
+  const studyRef = selection?.ref;
+  const wordLinks = useMemo<WordLinks | undefined>(
+    () =>
+      studyOn && study && studyRef
+        ? { words: (verse) => study.wordsIn(studyRef.book, studyRef.chapter, verse), onWord: showWord }
+        : undefined,
+    [studyOn, study, studyRef, showWord],
   );
 
   const goLive = useCallback(
@@ -780,6 +819,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   const warnings: { icon: typeof TriangleAlert; text: string }[] = [];
   if (bibleError) warnings.push({ icon: TriangleAlert, text: bibleError });
+  if (studyOn && studyError) warnings.push({ icon: TriangleAlert, text: "Could not load word study. Check the connection and try Words again." });
   if (presentBlocked)
     warnings.push({
       icon: TriangleAlert,
@@ -888,7 +928,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       onAir ? "ring-2 ring-negative" : "ring-1 ring-line"
                     }`}
                   >
-                    <SlideView slide={selectedSlide} theme={display.scripture} />
+                    <SlideView slide={selectedSlide} theme={display.scripture} study={wordLinks} />
                     {!selectedSlide && (
                       <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>
                     )}
@@ -946,6 +986,19 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       </IconButton>
                     </Tooltip>
                   )}
+                  <Tooltip label={studyOn ? "Word study on: click a dotted word in the preview to show its Hebrew or Greek" : "Word study: the Hebrew or Greek behind the verse's words"}>
+                    <button
+                      type="button"
+                      aria-pressed={studyOn}
+                      onClick={toggleStudy}
+                      className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition ${
+                        studyOn ? "bg-accent-fill/15 text-accent" : "text-muted hover:bg-surface-2 hover:text-ink"
+                      }`}
+                    >
+                      {studyOn && !study && !studyError ? <LoaderCircle size={15} className="animate-spin" /> : <Languages size={15} />}
+                      <span className={BUTTON_LABEL}>Words</span>
+                    </button>
+                  </Tooltip>
                   {autoKey !== null && autoKey === onAirKey && (
                     <Chip>
                       <Zap size={12} className="fill-current" /> Auto
