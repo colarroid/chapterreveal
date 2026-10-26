@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
-import { APP_NAME } from "@/lib/brand";
+import { APP_NAME, LEGAL } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
-import { DEFAULT_PRICE, formatPrice, priceFor } from "@/lib/plans";
+import { DEFAULT_PRICE, formatPrice, limitText, PLAN_LIMITS, priceFor } from "@/lib/plans";
 import { getSessionUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -16,22 +16,55 @@ export const metadata = pageMetadata({
   path: "/pricing",
 });
 
+const free = PLAN_LIMITS.free;
 const FAQ: [string, string][] = [
   [
     "Do we need a card to start?",
-    `No. Every church starts on Free, with no card. Sign up, name your church and ${APP_NAME} is ready for Sunday.`,
+    `No. Every church starts on Free, with no card. Sign up, add your church and ${APP_NAME} is ready for Sunday.`,
   ],
   [
-    "What's the same on both plans?",
-    "Everything that puts words on screen: hearing the preacher and the singing, every Bible translation we offer, the song library, playlists, text and picture slides, the projector and livestream outputs, history and offline Bibles.",
+    "What do both plans include?",
+    "Everything that puts words on screen: verses detected as they're preached, lyrics that follow the singing, every Bible translation we offer, the song library and playlists, text and picture slides, projector and livestream outputs, service history and Bibles that work offline.",
   ],
   [
-    "What changes on Paid?",
-    "You get video slides, importing PowerPoint, Google Slides and PDF presentations, unlimited presentations, and instant access to new features and updates as soon as they're released.",
+    "What does Paid add?",
+    "Video slides, importing PowerPoint, Google Slides and PDF presentations, unlimited presentations, slides and uploads, and new features as soon as they're released.",
   ],
   [
-    "Can we switch back to Free?",
-    "Yes. Everything you made stays; you just can't add beyond the Free allowance until you upgrade again.",
+    "What are the limits on Free?",
+    `${free.decks} presentations of up to ${free.deckSlides} slides, with ${free.deckImages} pictures in each (${free.slideImages} on a slide), and ${limitText("image", free.image)} and ${limitText("video", free.video)} as backgrounds. Picture slides are kept for 7 days. Text slides, songs and verses have no limit.`,
+  ],
+  [
+    "Is there a limit on people or screens?",
+    "No. Invite your whole media team, and open the output on as many projectors, TVs and livestream computers as you need, on either plan.",
+  ],
+  [
+    "What do we need to run it?",
+    `A computer with a current web browser, such as Chrome or Edge, and a microphone or a feed from your sound desk. There's nothing to install. ${APP_NAME} works alongside vMix and OBS for livestreams.`,
+  ],
+  [
+    "What if the internet drops during service?",
+    "Bibles are kept on the computer, so you can still find and show verses. Listening reconnects on its own when the connection returns and catches up on what was said, and nothing in the transcript is lost.",
+  ],
+  [
+    "Do you record our services?",
+    `No. ${APP_NAME} turns what it hears into text and keeps only the transcript, never the audio. It listens only after someone starts the service.`,
+  ],
+  [
+    "Why is the price different in my country?",
+    "We set prices in local currency for some countries, such as Nigeria and Canada, instead of following exchange rates. Everywhere else pays in US dollars.",
+  ],
+  [
+    "Monthly or annual?",
+    "Either. Annual costs less than paying monthly for a year; the saving shows on the plans above.",
+  ],
+  [
+    "Can we go back to Free?",
+    "Yes. Everything you made stays; you just can't add beyond the Free limits until you upgrade again.",
+  ],
+  [
+    "Is it for one church or many?",
+    `Each church has its own account, members and settings. If you run more than one branch, set each up as its own church, or email ${LEGAL.supportEmail} and we'll help.`,
   ],
 ];
 
@@ -83,7 +116,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           </div>
         </Reveal>
         <Reveal className="mx-auto max-w-[80rem] px-5 pb-28 sm:px-12 sm:pb-32">
-          <div className="reveal-fade" style={{ "--delay": "0.3s" } as CSSProperties}>
+          {/* The plans at their width before the redesign (a 60rem column). */}
+          <div className="reveal-fade mx-auto max-w-[56rem]" style={{ "--delay": "0.3s" } as CSSProperties}>
             <PricingPlans price={price} />
           </div>
         </Reveal>
