@@ -1,5 +1,6 @@
 "use client";
 
+import { ScreenReceipts } from "@/components/screen-receipts";
 import {
   ArrowUp,
   AudioLines,
@@ -192,21 +193,23 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [translation, translations]);
   // Every translation the church can pick, fetched into the offline store
   // in the background, so "give me the TPT" mid-sermon is a switch and not
-  // a download. The ones it reaches for first (starred, its default, the
-  // ones it showed verses in lately), then the rest, one at a time. Each is
-  // downloaded once per computer; after that it's already there.
+  // a download. Only the likely ones, so a church with many translations
+  // doesn't fill the computer or slow the console: this person's starred
+  // ones, then the first 10 in the order the admin set. Anything else loads
+  // when it's first asked for, and stays. One at a time; each is downloaded
+  // once per computer, after that it's already there.
   // Stars: per user, saved to their account so they follow them to any computer.
   const [stars, setStars] = useState<ReadonlySet<string>>(() => new Set(initialStars));
+  /** How many of the admin's list are fetched ahead, besides the starred ones. */
+  const WARM_FIRST = 10;
   const warmed = useRef(false);
   useEffect(() => {
     if (!bible || warmed.current || typeof navigator !== "undefined" && !navigator.onLine) return;
     warmed.current = true;
     let live = true;
     const run = async () => {
-      const { data } = await supabaseBrowser().from("verses_shown").select("translation").eq("church_id", churchId).order("shown_at", { ascending: false }).limit(400);
-      if (!live) return;
-      const used = new Set<string>((data ?? []).map((r) => r.translation as string));
-      const ids = [...stars, translationId, ...used, ...translations.map((t) => t.id)].filter((id, i, all) => id !== bible.id && all.indexOf(id) === i);
+      // The list arrives in the admin's order (hidden ones left out).
+      const ids = [...stars, translationId, ...translations.slice(0, WARM_FIRST).map((t) => t.id)].filter((id, i, all) => id !== bible.id && all.indexOf(id) === i);
       for (const id of ids) {
         const info = translations.find((t) => t.id === id);
         if (!info || !live) continue;
@@ -855,6 +858,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               ) : (
                 <span className="min-w-0 truncate text-xs font-bold text-faint">{elsewhere ? "Not live · another computer is projecting" : "Not live · screen blank"}</span>
               )}
+              {/* The screens following the output, and how quickly. */}
+              <ScreenReceipts token={token} />
               <div className="ml-auto flex items-center gap-2">
                 <button
                   type="button"

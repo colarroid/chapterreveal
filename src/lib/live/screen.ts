@@ -46,6 +46,30 @@ export type ConsoleMessage = { type: "screen-token"; token: string } | { type: "
 /** Fired on window when a console puts something on the screen; detail is its ScreenSender. */
 export const SCREEN_TAKEN = "reedark:screen-taken";
 
+// Receipts: each output page says what it showed, so the console can tell
+// the media desk how quickly its screens are following, and warn when one is
+// only catching up from the saved copy or has stopped answering. Outputs
+// aren't signed in, so they post receipts on a channel of their own
+// (migration 0049); only the church's members can read it.
+export const receiptTopic = (token: string) => `screen-ack:${token}`;
+/** Receipts from an output in this same browser, in about a millisecond. */
+export const localReceiptChannel = (token: string) => `scripture-screen-ack:${token}`;
+export const RECEIPT_EVENT = "seen";
+
+export interface ScreenReceipt {
+  /** This output page (each load is new). */
+  screen: string;
+  /** What it is, for the console: "Projector", "vMix lower third"... */
+  label: string;
+  /** The update it showed. */
+  id: string;
+  /** How it got it: live, from a console in this browser, or from the saved copy. */
+  via: "live" | "local" | "saved";
+}
+
+/** Fired on window as an update leaves this console; detail: { id, at } (performance.now()). */
+export const SCREEN_SENT = "reedark:screen-sent";
+
 export class ScreenSender {
   private channel: RealtimeChannel;
   private local: BroadcastChannel | null;
@@ -168,6 +192,7 @@ export class ScreenSender {
     // Fastest path first: a tab in this browser, then every other screen
     // (vMix, a projector PC) over realtime. The save can trail behind.
     this.last = payload;
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SCREEN_SENT, { detail: { id: payload.id, at: performance.now() } }));
     this.local?.postMessage(payload);
     void this.channel.send({ type: "broadcast", event: SCREEN_EVENT, payload });
     this.persist(payload);

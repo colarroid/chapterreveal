@@ -1,5 +1,6 @@
 "use client";
 
+import { ScreenReceipts } from "@/components/screen-receipts";
 import { ChevronLeft, Clock, Copy, Film, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
@@ -850,6 +851,7 @@ export function Slides({
           ) : (
             <span className="text-xs font-bold text-faint">{elsewhere ? "Not live · another computer is projecting" : "Not live · screen blank"}</span>
           )}
+          <ScreenReceipts token={token} />
           <button
             type="button"
             role="switch"

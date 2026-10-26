@@ -6,13 +6,25 @@ import { CHROMA_GREEN, cleanTheme, DEFAULT_DISPLAY, isOwnMedia } from "@/lib/dis
 import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
-import { localScreenChannel, SCREEN_EVENT, screenTopic, type ScreenPayload } from "@/lib/live/screen";
+import { localReceiptChannel, localScreenChannel, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, type ScreenPayload, type ScreenReceipt } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // The page vMix loads as a browser input and the projector shows full
 // screen. No login: the token in the URL is the key. It listens on the
-// church's realtime channel, and re-reads the saved state whenever the
-// socket (re)connects and every 15 s, so it heals after any network blip.
+// church's realtime channel and re-reads the saved state whenever the
+// socket (re)connects. While the socket is up it also re-reads every 15 s;
+// while it's down, every second, and it keeps reconnecting (1 s, then
+// longer, up to 10 s), so a blocked or dropped connection costs a second at
+// most, not a verse. Each update it shows is acknowledged to the consoles.
+
+/** What this output is, for the console's list of screens. */
+function describe(layout: SlideLayout, online: boolean, only?: string): string {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const app = /vMix/i.test(ua) ? "vMix" : /OBS/i.test(ua) ? "OBS" : "";
+  const kind = online ? "livestream" : only === "song" ? "lyrics" : only === "scripture" ? "scripture" : layout === "lower" ? "lower third" : layout === "frame" ? "frame" : "";
+  if (app) return kind ? `${app} ${kind}` : app;
+  return kind ? `Screen (${kind})` : "Projector";
+}
 
 
 export function OutputScreen({
@@ -116,11 +128,12 @@ export function OutputScreen({
     // laptops' clocks can disagree by seconds). Otherwise the saved copy,
     // read on load and every 15 s: only when it's new and not older than
     // what's up, so a save running behind never rolls the screen back.
-    const apply = (p: ScreenPayload | null, live = true) => {
+    const apply = (p: ScreenPayload | null, via: ScreenReceipt["via"] = "live") => {
       // A replaced link stays blank, even if an old console still sends to it.
       if (replacedRef.current) return;
-      if (!p || applied.current.has(p.id) || (!live && p.at <= latest.current)) return;
+      if (!p || applied.current.has(p.id) || (via === "saved" && p.at <= latest.current)) return;
       applied.current.add(p.id);
+      receipt(p.id, via);
       if (applied.current.size > 200) applied.current.delete(applied.current.values().next().value!);
       latest.current = Math.max(latest.current, p.at);
       // The console says which pictures are likely next: fetch them now, so
@@ -166,7 +179,7 @@ export function OutputScreen({
       if (error) {
         // Before migration 0004 there is no screen_state: use the older call.
         const old = await supabase.rpc("get_screen", { p_token: token });
-        if (!old.error) apply(old.data as ScreenPayload | null, false);
+        if (!old.error) apply(old.data as ScreenPayload | null, "saved");
         return;
       }
       // No row: an admin replaced this link. Go blank so a leaked or old link
@@ -179,38 +192,80 @@ export function OutputScreen({
       }
       replacedRef.current = false;
       setReplaced(false);
-      apply((data as { payload: ScreenPayload | null }).payload, false);
+      apply((data as { payload: ScreenPayload | null }).payload, "saved");
     };
 
     // Private channel: anyone may receive (this page isn't signed in), only
-    // the church's members may send (migration 0019).
-    const channel = supabase
-      .channel(screenTopic(token), { config: { private: true } })
-      .on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => apply(payload as ScreenPayload))
-      .subscribe((status) => {
+    // the church's members may send (migration 0019). Rebuilt whenever it
+    // fails or closes, waiting a little longer each time (up to 10 s).
+    let stopped = false;
+    let up = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let backoff = 1000;
+    const connect = () => {
+      if (stopped) return;
+      const ch = supabase.channel(screenTopic(token), { config: { private: true } });
+      channel = ch;
+      ch.on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => apply(payload as ScreenPayload, "live")).subscribe((status) => {
+        if (stopped || channel !== ch) return;
         if (status === "SUBSCRIBED") {
+          up = true;
+          backoff = 1000;
           setLost(false);
           void refresh();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          up = false;
           setLost(true);
+          channel = null;
+          void supabase.removeChannel(ch);
+          if (retry) clearTimeout(retry);
+          retry = setTimeout(connect, backoff);
+          backoff = Math.min(backoff * 2, 10_000);
         }
       });
+    };
+
+    // Receipts for the consoles: over the network (sent as a plain request,
+    // so they get through even when the socket can't), and straight across
+    // to a console in this same browser.
+    const screenId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random());
+    const label = describe(layout, online, only);
+    const receipts = supabase.channel(receiptTopic(token), { config: { private: true } });
+    const localReceipts = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localReceiptChannel(token));
+    function receipt(id: string, via: ScreenReceipt["via"]) {
+      const r: ScreenReceipt = { screen: screenId, label, id, via };
+      localReceipts?.postMessage(r);
+      if (via !== "local") void receipts.send({ type: "broadcast", event: RECEIPT_EVENT, payload: r }).catch(() => {});
+    }
+    connect();
 
     // When this page runs in the operator's own browser (projector on a
     // second monitor), updates arrive here first, in about a millisecond.
     const local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localScreenChannel(token));
-    if (local) local.onmessage = (e: MessageEvent<ScreenPayload>) => apply(e.data);
+    if (local) local.onmessage = (e: MessageEvent<ScreenPayload>) => apply(e.data, "local");
     // Videos played from the computer come the same way, file and all.
     const stopVideos = listenLocalVideos(token);
 
-    const poll = setInterval(refresh, 15000);
+    // The saved copy: every 15 s while the socket is up, every second while it's down.
+    let lastRead = Date.now();
+    const poll = setInterval(() => {
+      if (!up || Date.now() - lastRead >= 15_000) {
+        lastRead = Date.now();
+        void refresh();
+      }
+    }, 1000);
     return () => {
+      stopped = true;
       stopVideos();
       local?.close();
+      localReceipts?.close();
       clearInterval(poll);
-      void supabase.removeChannel(channel);
+      if (retry) clearTimeout(retry);
+      if (channel) void supabase.removeChannel(channel);
+      void supabase.removeChannel(receipts);
     };
-  }, [token, only, noSlides]);
+  }, [token, only, noSlides, layout, online]);
 
   return (
     <div className="fixed inset-0">

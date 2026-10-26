@@ -1,5 +1,6 @@
 "use client";
 
+import { ScreenReceipts } from "@/components/screen-receipts";
 import {
   AudioLines,
   ChevronLeft,
@@ -1384,6 +1385,7 @@ export function Worship({
               ) : (
                 <span className="min-w-0 truncate text-xs font-bold text-faint">{elsewhere ? "Not live · another computer is projecting" : "Not live · screen blank"}</span>
               )}
+              <ScreenReceipts token={token} />
               <button
                 type="button"
                 role="switch"
