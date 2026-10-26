@@ -29,7 +29,7 @@ export default async function ContactPage() {
           <Reveal className="relative mx-auto grid max-w-[80rem] gap-12 px-5 pt-32 pb-20 sm:px-12 sm:pt-40 lg:grid-cols-12 lg:gap-x-5 lg:pt-48 lg:pb-32">
             <div className="lg:col-span-5">
               <h1 className="type-display">
-                <Words text="Talk to the team behind your Sunday screen." />
+                <Words text="We want to hear from you." />
               </h1>
               <p className="reveal-fade mt-6 max-w-[28rem] type-body text-white/70" style={{ "--delay": "0.6s" } as CSSProperties}>
                 A demo for your media team, a question about plans, or help on a Sunday morning. Send a message, or email{" "}
