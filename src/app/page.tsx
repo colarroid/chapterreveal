@@ -79,6 +79,7 @@ const STRUCTURED_DATA = {
       featureList: [
         "Bible verses detected as they're preached and put on screen automatically",
         "Bible translation switched when the preacher asks",
+        "Hebrew and Greek word study on screen",
         "Worship lyrics that follow the singing, line by line",
         "PowerPoint, Google Slides and PDF import",
         "Text, picture, video and countdown slides",

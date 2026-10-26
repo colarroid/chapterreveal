@@ -1,4 +1,5 @@
 import {
+  BookA,
   AudioLines,
   Blend,
   FileUp,
@@ -105,6 +106,7 @@ const GROUPS: Group[] = [
       { icon: Languages, title: "Switch on request", body: "“Give me the NKJV” or “the New Living Translation”: it switches there and then." },
       { icon: BookOpen, title: "Popular translations", body: "KJV, NKJV, NLT, ASV, BSB, Young's Literal and more, with each publisher's credit line shown." },
       { icon: Star, title: "Favourites first", body: "Star the translations your church uses and they stay at the top of the list." },
+      { icon: BookA, title: "Hebrew and Greek words", body: "Click a word in the verse to put its Hebrew or Greek on screen: the word as written, how it's said and what it means." },
       { icon: Download, title: "Works without internet", body: "Each translation is kept on the computer after first use, so a weak connection never stops the verses." },
     ],
   },
