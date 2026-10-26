@@ -477,7 +477,7 @@ body {
 .auth-card .auth-field input {
   margin-top: 0;
   height: 52px;
-  border-radius: 0;
+  border-radius: 4px;
   border: 0.8px solid var(--line-strong);
   background: var(--bg);
   padding: 0 16px;

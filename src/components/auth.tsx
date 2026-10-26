@@ -81,7 +81,7 @@ export function AuthButton({ variant = "primary", className = "", ...props }: Bu
   return (
     <button
       {...props}
-      className={`inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full text-[15px] font-semibold transition active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50 in-[.auth-card]:h-[52px] in-[.auth-card]:rounded-none in-[.auth-card]:text-sm in-[.auth-card]:font-normal ${styles} ${className}`}
+      className={`inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full text-[15px] font-semibold transition active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50 in-[.auth-card]:h-[52px] in-[.auth-card]:rounded-[4px] in-[.auth-card]:text-sm in-[.auth-card]:font-normal ${styles} ${className}`}
     />
   );
 }
