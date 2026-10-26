@@ -19,10 +19,6 @@ export const metadata = pageMetadata({
 const free = PLAN_LIMITS.free;
 const FAQ: [string, string][] = [
   [
-    "Do we need a card to start?",
-    `No. Every church starts on Free, with no card. Sign up, add your church and ${APP_NAME} is ready for Sunday.`,
-  ],
-  [
     "What do both plans include?",
     "Everything that puts words on screen: verses detected as they're preached, lyrics that follow the singing, every Bible translation we offer, the song library and playlists, text and picture slides, projector and livestream outputs, service history and Bibles that work offline.",
   ],
@@ -116,8 +112,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           </div>
         </Reveal>
         <Reveal className="mx-auto max-w-[80rem] px-5 pb-28 sm:px-12 sm:pb-32">
-          {/* The plans at their width before the redesign (a 60rem column). */}
-          <div className="reveal-fade mx-auto max-w-[56rem]" style={{ "--delay": "0.3s" } as CSSProperties}>
+          {/* The plans at their width before the redesign, lined up with the headline. */}
+          <div className="reveal-fade max-w-[56rem]" style={{ "--delay": "0.3s" } as CSSProperties}>
             <PricingPlans price={price} />
           </div>
         </Reveal>
