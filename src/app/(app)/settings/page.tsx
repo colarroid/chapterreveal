@@ -9,7 +9,7 @@ export default async function SettingsPage() {
   const supabase = await supabaseServer();
   const isAdmin = m.role === "admin";
 
-  const [{ data: members }, { data: invites }, { data: profile }, translations, { data: planRow }] = await Promise.all([
+  const [{ data: members }, { data: invites }, { data: profile }, translations, { data: planRow }, { data: time }] = await Promise.all([
     supabase.rpc("church_member_list"),
     isAdmin
       ? supabase
@@ -22,8 +22,10 @@ export default async function SettingsPage() {
       : Promise.resolve({ data: [] }),
     supabase.from("profiles").select("first_name, last_name, phone").eq("id", m.userId).maybeSingle(),
     getTranslations(),
-    // The plan and when a Paid plan ends (migration 0045; before it, just the plan).
+    // The plan and when a Pro plan ends (migration 0045; before it, just the plan).
     supabase.from("church_plans").select("*").eq("church_id", m.churchId).maybeSingle(),
+    // Service time used (migration 0050; before it, nothing shows).
+    supabase.rpc("service_time"),
   ]);
   const row = planRow as { plan?: string; paid_until?: string | null } | null;
 
@@ -41,7 +43,7 @@ export default async function SettingsPage() {
       settings={m.settings}
       translations={translations}
       weeklySummary={!!process.env.ANTHROPIC_API_KEY}
-      plan={{ paid: row?.plan === "paid", until: row?.paid_until ?? null }}
+      plan={{ paid: row?.plan === "paid", until: row?.paid_until ?? null, usedSeconds: typeof time?.used === "number" ? time.used : null }}
     />
   );
 }

@@ -13,7 +13,7 @@ import { DEFAULT_COUNTRY } from "@/lib/geo";
 import { DEFAULT_TRANSLATION, type TranslationInfo } from "@/lib/scripture/translations";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
 import { cleanTakeDown, TAKE_DOWN_MAX, TAKE_DOWN_MIN, TAKE_DOWN_MODES, type TakeDownMode } from "@/lib/live/take-down";
-import { planEnded } from "@/lib/plans";
+import { formatServiceTime, FREE_SERVICE_HOURS, FREE_SERVICE_SECONDS, planEnded } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useOrigin } from "@/lib/use-origin";
 
@@ -44,8 +44,8 @@ interface Props {
    * then nothing about it shows on this page.
    */
   weeklySummary: boolean;
-  /** On Paid (as set on the admin site) and when that ends; null: no end. */
-  plan: { paid: boolean; until: string | null };
+  /** On Pro (as set on the admin site) and when that ends (null: no end), and the service time used (null: not known). */
+  plan: { paid: boolean; until: string | null; usedSeconds: number | null };
 }
 
 function Section({ icon: Icon, title, description, children }: { icon: typeof Users; title: string; description?: string; children?: React.ReactNode }) {
@@ -67,24 +67,41 @@ function Section({ icon: Icon, title, description, children }: { icon: typeof Us
 
 const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-/** The church's plan: Paid and until when, Free, or a Paid plan that has ended. */
-function PlanSection({ plan }: { plan: { paid: boolean; until: string | null } }) {
+/** The church's plan: Pro and until when, Free and its service time, or a Pro plan that has ended. */
+function PlanSection({ plan }: { plan: { paid: boolean; until: string | null; usedSeconds: number | null } }) {
   const ended = plan.paid && planEnded(plan.until);
   const active = plan.paid && !ended;
+  const used = plan.usedSeconds;
+  const share = used === null ? 0 : Math.min(1, used / FREE_SERVICE_SECONDS);
   return (
     <Section
       icon={BadgeCheck}
-      title={active ? "Paid plan" : "Free plan"}
+      title={active ? "Pro plan" : "Free plan"}
       description={
         active
           ? plan.until
-            ? `Every Pro feature, until ${longDate(plan.until)}.`
-            : "Every Pro feature."
+            ? `Every feature and unlimited service time, until ${longDate(plan.until)}.`
+            : "Every feature and unlimited service time."
           : ended
-            ? `Your Paid plan ended on ${longDate(plan.until!)}. Everything you made is kept; adding beyond the Free plan needs Paid again.`
-            : "Scripture, lyrics and slides on the projector and livestream. Pro features, like video slides and importing presentations, are on Paid."
+            ? `Your Pro plan ended on ${longDate(plan.until!)}. Everything you made is kept, and every feature still works, with the Free plan's ${FREE_SERVICE_HOURS} hours of service time.`
+            : `Every feature, with ${FREE_SERVICE_HOURS} hours of service time in all. Pro has unlimited service time.`
       }
     >
+      {!active && used !== null && (
+        // How much of Free's service time is used: the time ReedArk listened.
+        <div>
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="font-semibold">Service time</span>
+            <span className={share >= 1 ? "font-semibold text-warning" : "text-muted"}>
+              {formatServiceTime(used)} of {FREE_SERVICE_HOURS} h used
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label="Service time used">
+            <div className={`h-full rounded-full ${share >= 1 ? "bg-warning" : "bg-accent-fill"}`} style={{ width: `${share * 100}%` }} />
+          </div>
+          {share >= 1 && <p className="mt-2 text-sm text-muted">All {FREE_SERVICE_HOURS} hours are used. Upgrade to Pro to keep listening; typing verses and showing slides by hand still work.</p>}
+        </div>
+      )}
       {!active && (
         // A new tab, so a service in progress isn't left.
         <a href="/pricing" target="_blank" rel="noopener" className="text-sm font-semibold text-accent hover:underline">

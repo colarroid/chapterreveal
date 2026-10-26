@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { FREE_SERVICE_HOURS, serviceTimeUp } from "@/lib/plans";
 import { transcriptionKeyterms } from "@/lib/scripture/books";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 
@@ -28,6 +29,8 @@ function cleanKeyterms(raw: unknown): string[] {
   return [...out];
 }
 
+const SERVICE_TIME_UP = `Your church has used the Free plan's ${FREE_SERVICE_HOURS} hours of service time. Upgrade to Pro for unlimited service time; typing verses and showing slides by hand still work.`;
+
 export async function POST(req: Request) {
   const request = (await req.json().catch(() => ({}))) as { mode?: unknown; keyterms?: unknown };
   const worship = request.mode === "worship";
@@ -40,8 +43,10 @@ export async function POST(req: Request) {
   // The membership check and the token request don't depend on each other,
   // so they run side by side: Start service waits for one round trip, not two.
   const supabase = await supabaseServer();
-  const [{ data: member }, res] = await Promise.all([
+  const [{ data: member }, { data: time }, res] = await Promise.all([
     supabase.from("church_members").select("church_id").eq("user_id", user.id).maybeSingle(),
+    // Free's service time (migration 0050; before it, no limit).
+    supabase.rpc("service_time"),
     fetch("https://api.deepgram.com/v1/auth/grant", {
       method: "POST",
       headers: { Authorization: `Token ${key}`, "Content-Type": "application/json" },
@@ -52,6 +57,9 @@ export async function POST(req: Request) {
     }),
   ]);
   if (!member) return NextResponse.json({ error: "No church" }, { status: 403 });
+  // Free's hours used up before this service: no listening. A service that
+  // started within them carries on, reconnects and all, to its end.
+  if (serviceTimeUp(time, "used_before_open")) return NextResponse.json({ error: SERVICE_TIME_UP, upgrade: true }, { status: 402 });
   if (!res.ok) {
     console.error("Deepgram grant failed", res.status, await res.text());
     // Say what's wrong in words the person setting it up can act on.

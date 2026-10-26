@@ -219,6 +219,20 @@ body {
 .animate-lyric-word {
   animation: lyric-word 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+/* On a key colour (the livestream's green): the same drop, no blur. */
+@keyframes lyric-word-sharp {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-lyric-word-sharp {
+  animation: lyric-word-sharp 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
 @keyframes lyric-float {
   0%,
   100% {

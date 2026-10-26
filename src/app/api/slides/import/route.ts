@@ -13,7 +13,7 @@ const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at,
 /** A presentation longer than this comes in as its first this-many slides. */
 const MAX_PAGES = 200;
 
-// Importing a presentation (Paid plan): every slide becomes a picture
+// Importing a presentation: every slide becomes a picture
 // slide, exactly as it was designed. A PDF (what Google Slides, Keynote and
 // Canva export) is read by Cloudinary as it is; PowerPoint is converted to
 // one there first (the Aspose add-on), which takes a little while, so the
@@ -34,9 +34,8 @@ export async function POST(req: Request) {
   if (member instanceof NextResponse) return member;
   const config = cloudinaryConfig();
   if (!config) return NextResponse.json({ error: "Uploads aren't set up yet (Cloudinary keys missing)." }, { status: 500 });
+  // Every plan imports (since 2026-10-26, plans differ only in service time).
   const supabase = await supabaseServer();
-  const { data: plan } = await supabase.rpc("church_plan", { p_church: member.churchId });
-  if (plan !== "paid") return NextResponse.json({ error: "Importing presentations is on the Paid plan.", upgrade: true }, { status: 402 });
 
   const body = (await req.json().catch(() => ({}))) as Body;
 

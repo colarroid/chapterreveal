@@ -1,15 +1,19 @@
-// What each plan includes. The database enforces the same numbers
-// (supabase/migrations 0016, 0021, 0023, 0033 and 0035, plan_limit); keep them in step. Only
-// a church's own uploads, saved gradients and picture/video slides count:
-// the shared library from the admin site is free for everyone.
+// What each plan includes. Since 2026-10-26 both plans have every feature;
+// Free has 8 hours of service time in all, Pro ("paid" in the database)
+// unlimited. The database enforces the same (supabase/migrations 0050:
+// plan_limit and service_time); keep them in step.
 
 export type Plan = "free" | "paid";
+
+/** Free's service time, in seconds of listening (services.audio_seconds), in all. */
+export const FREE_SERVICE_SECONDS = 8 * 3600;
+export const FREE_SERVICE_HOURS = FREE_SERVICE_SECONDS / 3600;
 
 export interface Limits {
   image: number;
   video: number;
   gradient: number;
-  /** Picture and video slides kept at a time (each kept 7 days on Free). */
+  /** Picture and video slides kept at a time. */
   slide: number;
   /** Pictures on one picture slide, shown side by side. */
   slideImages: number;
@@ -23,14 +27,40 @@ export interface Limits {
   deckImages: number;
 }
 
-export const PLAN_LIMITS: Record<Plan, Limits> = {
-  free: { image: 5, video: 2, gradient: 10, slide: 10, slideImages: 2, videoSlides: false, decks: 2, deckSlides: 10, deckImages: 4 },
-  paid: { image: Infinity, video: Infinity, gradient: Infinity, slide: Infinity, slideImages: 6, videoSlides: true, decks: Infinity, deckSlides: Infinity, deckImages: Infinity },
-};
+const UNLIMITED: Limits = { image: Infinity, video: Infinity, gradient: Infinity, slide: Infinity, slideImages: 6, videoSlides: true, decks: Infinity, deckSlides: Infinity, deckImages: Infinity };
+export const PLAN_LIMITS: Record<Plan, Limits> = { free: UNLIMITED, paid: UNLIMITED };
 
-export const planName = (plan: Plan) => (plan === "paid" ? "Paid" : "Free");
+export const planName = (plan: Plan) => (plan === "paid" ? "Pro" : "Free");
 
-/** Whether a Paid plan's end (church_plans.paid_until, migration 0045) has passed; no end never has. */
+/** The church's service time, as public.service_time() returns it (migration 0050). */
+export interface ServiceTime {
+  plan: string;
+  /** Seconds; null on Pro. */
+  limit: number | null;
+  used: number;
+  /** Used before the service open now (all of it when none is). */
+  used_before_open: number;
+}
+
+/**
+ * Whether Free's hours are used up, counting `used` (everything) or
+ * `used_before_open` (before the service running now). Not known (an
+ * error, or before migration 0050): no limit.
+ */
+export function serviceTimeUp(time: unknown, count: "used" | "used_before_open" = "used"): boolean {
+  const t = time as Partial<ServiceTime> | null;
+  return !!t && typeof t.limit === "number" && typeof t[count] === "number" && t[count]! >= t.limit;
+}
+
+/** "7 h 45 min", "40 min", "8 h": service time as people say it. */
+export function formatServiceTime(seconds: number): string {
+  const m = Math.max(0, Math.floor(seconds / 60));
+  const h = Math.floor(m / 60);
+  if (!h) return `${m} min`;
+  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+}
+
+/** Whether a Pro plan's end (church_plans.paid_until, migration 0045) has passed; no end never has. */
 export const planEnded = (until: string | null | undefined): boolean => !!until && new Date(until).getTime() <= Date.now();
 
 /** "5 pictures", "2 videos", "10 gradients". */
@@ -40,7 +70,7 @@ export function limitText(kind: "image" | "video" | "gradient" | "slide", n: num
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-/** The Paid plan's price in one currency. */
+/** The Pro plan's price in one currency. */
 export interface Price {
   currency: "USD" | "NGN" | "CAD";
   monthly: number;
@@ -56,7 +86,7 @@ const LOCAL_PRICES: Record<string, Price> = {
   CA: { currency: "CAD", monthly: 14, yearly: 110 },
 };
 
-/** The Paid price for a visitor's country (from the request; US dollars when unknown). */
+/** The Pro price for a visitor's country (from the request; US dollars when unknown). */
 export const priceFor = (country?: string | null): Price => LOCAL_PRICES[(country ?? "").toUpperCase()] ?? DEFAULT_PRICE;
 
 /** "$10", "₦13,000", "CA$14", "$6.67". */

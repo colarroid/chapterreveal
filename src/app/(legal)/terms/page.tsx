@@ -92,20 +92,21 @@ export default function TermsPage() {
       <Clause n={6} title="Plans, payment and refunds">
         <ul>
           <li>
-            Every church starts on the Free plan. Its limits (such as how many pictures and videos you can upload and how long picture and video slides are
-            kept) are shown in the app and on the <Link href="/pricing">Pricing</Link> page.
+            Every church starts on the Free plan, which includes every feature with a limited amount of service time (the time {APP_NAME} listens during
+            services). The limit and how much is used are shown in the app and on the <Link href="/pricing">Pricing</Link> page. When it’s used up, a
+            service already running carries on to its end, and {APP_NAME} won’t start listening again until the church upgrades.
           </li>
           <li>
-            A Paid plan runs for the period agreed when it starts. Prices are shown before you pay, may differ by country, and include or exclude taxes as
+            A Pro plan runs for the period agreed when it starts. Prices are shown before you pay, may differ by country, and include or exclude taxes as
             stated there. You’re responsible for any bank or transfer charges.
           </li>
           <li>
-            When a Paid plan ends without being renewed, the church moves back to the Free plan. Its content stays, but Free limits apply again: you may not be
-            able to add more until you’re within them, and Free-plan rules such as the time limit on picture and video slides may apply to what’s over them.
+            When a Pro plan ends without being renewed, the church moves back to the Free plan. Its content stays, and its service time counts toward the Free
+            plan’s limit again.
           </li>
           <li>
             We may change prices or what each plan includes. We’ll give at least 30 days’ notice of a price rise, and it won’t affect a period you’ve already
-            paid for. We won’t remove a paid feature during a period you’ve paid for.
+            paid for. We won’t remove a Pro feature during a period you’ve paid for.
           </li>
           <li>
             Payments aren’t refundable once a paid period has started, except where the law requires a refund or we end the service early without cause, in

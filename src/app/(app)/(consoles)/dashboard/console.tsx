@@ -45,6 +45,7 @@ import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type Cons
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
+import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findWordRequest } from "@/lib/live/word-request";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
@@ -450,6 +451,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     },
     [bible, selection, putUp],
   );
+
+  // Free's service time used up: the console still works by hand, once asked.
+  const [byHand, setByHand] = useState(false);
 
   // ---- Word study ----------------------------------------------------------
   // On, the preview's words that have a Hebrew or Greek word behind them
@@ -898,7 +902,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   
         <EndServiceButton live={live} />
         <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          {(live.phase === "idle" || live.phase === "starting") && <StartOverlay live={live} ready={!!bible} />}
+          {(live.phase === "idle" || live.phase === "starting") && !(byHand && live.timeUp) && <StartOverlay live={live} ready={!!bible} onByHand={() => setByHand(true)} />}
           {/* Suggestions */}
           <section className="flex min-h-0 flex-col card">
             <PanelTitle title="Heard references" right={<span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>} />
@@ -1374,14 +1378,43 @@ export function StartOverlay({
   notReadyLabel = "Loading Bible",
   title = "Ready when the service starts",
   action = "Start service",
+  onByHand,
 }: {
   live: ReturnType<typeof useLiveService>;
   ready: boolean;
   notReadyLabel?: string;
   title?: string;
   action?: string;
+  /** Free's service time used up: put the overlay away and work by hand. */
+  onByHand?: () => void;
 }) {
   const starting = live.phase === "starting";
+  // On Free: the service time left, or (used up) why listening won't start.
+  const time = live.serviceTime;
+  const left = time && typeof time.limit === "number" ? time.limit - time.used_before_open : null;
+  if (live.timeUp)
+    return (
+      <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
+        <div role="dialog" aria-modal="false" aria-labelledby="start-title" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
+            <Timer size={24} />
+          </span>
+          <h2 id="start-title" className="mt-4 text-lg font-bold">Free service time used</h2>
+          <p className="mt-0.5 text-sm leading-snug text-muted">
+            Your church has used the Free plan&apos;s {FREE_SERVICE_HOURS} hours. Upgrade to Pro for unlimited service time, or keep going by hand: search verses and show them yourself.
+          </p>
+          {/* A new tab, so nothing here is lost. */}
+          <a href="/pricing" target="_blank" rel="noopener" className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-full bg-accent-fill text-sm font-semibold text-on-accent transition hover:brightness-105">
+            See Pro
+          </a>
+          {onByHand && (
+            <button type="button" onClick={onByHand} className="mt-2 h-10 w-full rounded-full text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-ink">
+              Show verses by hand
+            </button>
+          )}
+        </div>
+      </div>
+    );
   return (
     <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
       <div role="dialog" aria-modal="false" aria-labelledby="start-title" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
@@ -1394,6 +1427,14 @@ export function StartOverlay({
           {!starting && <Play size={15} className="fill-current" />}
           {starting ? "Connecting" : ready ? action : notReadyLabel}
         </Button>
+        {left !== null && (
+          <p className="mt-3 text-xs text-faint">
+            {formatServiceTime(left)} of free service time left.{" "}
+            <a href="/pricing" target="_blank" rel="noopener" className="font-semibold text-accent hover:underline">
+              Pro is unlimited
+            </a>
+          </p>
+        )}
       </div>
     </div>
   );

@@ -3,25 +3,20 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { formatPrice, limitText, PLAN_LIMITS, type Price } from "@/lib/plans";
+import { formatPrice, FREE_SERVICE_HOURS, type Price } from "@/lib/plans";
 
-const free = PLAN_LIMITS.free;
-const FREE_FEATURES = [
-  "Projects verses automatically in less than a second",
-  "Detects and projects worship lyrics automatically",
-  `${limitText("image", free.image)} and ${limitText("video", free.video)} as custom backgrounds`,
-  `${free.decks} slide presentations, each with up to ${free.deckImages} pictures (${free.slideImages} on a slide) and text slides`,
+// Both plans have every feature; they differ only in service time.
+const FEATURES = [
+  "Verses on screen in less than a second, as they're preached",
+  "Worship lyrics that follow the singing",
+  "Hebrew and Greek word study on screen",
   "Every Bible translation we offer",
   "Shared song library, your own songs and playlists",
-  "Projector and green-screen livestream outputs",
+  "Slides, videos and imported PowerPoint, Google Slides and PDF",
+  "Projector, lower third and green-screen livestream outputs",
   "Service history, and Bibles that work offline",
 ];
-const PAID_EXTRAS = [
-  "Video slides, uploaded or played straight from the computer",
-  "Import PowerPoint, Google Slides and PDF presentations",
-  "Unlimited presentations and slides",
-  "Instant access to future releases and updates",
-];
+const PRO_EXTRAS = ["Unlimited service time, every Sunday and midweek", "New features as soon as they're released"];
 
 export function PricingPlans({ price }: { price: Price }) {
   const [yearly, setYearly] = useState(false);
@@ -65,27 +60,27 @@ export function PricingPlans({ price }: { price: Price }) {
         <div className="rounded-[10px] bg-surface p-7 sm:p-10">
           <div className="flex h-full flex-col">
             <h2 className="type-eyebrow text-muted">Free</h2>
-            <p className="mt-6 type-body text-muted">Everything a church needs to start, for good.</p>
+            <p className="mt-6 type-body text-muted">Every feature, to try on real services.</p>
             <p className="mt-8 flex items-baseline gap-2">
               <span className="type-display tabular-nums">{money(0)}</span>
               <span className="type-small text-muted">forever</span>
             </p>
-            <p className="mt-4 type-small text-muted">No card needed.</p>
+            <p className="mt-4 type-small text-muted">{FREE_SERVICE_HOURS} hours of service time. No card needed.</p>
             <Link href="/signup" className={`${cta} bg-ink text-bg hover:opacity-90`}>
               Start free
             </Link>
-            <Features title="Includes" items={FREE_FEATURES} />
+            <Features title="Includes" items={[`${FREE_SERVICE_HOURS} hours of service time`, ...FEATURES]} />
           </div>
         </div>
 
-        {/* Paid */}
+        {/* Pro */}
         <div className="rounded-[10px] bg-surface p-7 ring-2 ring-accent-fill sm:p-10">
           <div className="flex h-full flex-col">
             <div className="flex items-center gap-2">
-              <h2 className="type-eyebrow text-muted">Paid</h2>
-              <span className="-my-1 rounded-sm bg-accent-fill px-1.5 py-1 type-micro text-on-accent uppercase">No limits</span>
+              <h2 className="type-eyebrow text-muted">Pro</h2>
+              <span className="-my-1 rounded-sm bg-accent-fill px-1.5 py-1 type-micro text-on-accent uppercase">Unlimited</span>
             </div>
-            <p className="mt-6 type-body text-muted">For churches that make the screen their own.</p>
+            <p className="mt-6 type-body text-muted">For every service, all year round.</p>
             <p className="mt-8 flex items-baseline gap-2">
               <span className="type-display tabular-nums">{money(yearly ? price.yearly : price.monthly)}</span>
               <span className="type-small text-muted">{yearly ? "per year" : "per month"}</span>
@@ -98,7 +93,7 @@ export function PricingPlans({ price }: { price: Price }) {
             <Link href="/signup" className={`${cta} bg-accent-fill text-on-accent hover:brightness-105`}>
               Start free, upgrade anytime
             </Link>
-            <Features title="Everything in Free, plus" items={PAID_EXTRAS} />
+            <Features title="Everything in Free, plus" items={PRO_EXTRAS} />
           </div>
         </div>
       </div>

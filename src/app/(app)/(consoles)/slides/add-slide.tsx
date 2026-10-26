@@ -27,7 +27,7 @@ export function AddSlideChoice({
   /** The presentation's first slide. */
   first?: boolean;
   videoAllowed: boolean;
-  /** On an active Paid plan: the Pro features need no PRO tag. */
+  /** Pro features unlocked (every plan, since 2026-10-26): no PRO tag. */
   pro?: boolean;
   /** The plan's picture and video slides are all used. */
   mediaFull: boolean;
@@ -65,7 +65,7 @@ export function AddSlideChoice({
           <button type="button" onClick={onPicture} disabled={mediaFull} className={option} title={mediaFull ? "Your plan's picture slides are all used" : "One picture, or two side by side"}>
             <ImagePlus size={size} /> Picture
           </button>
-          <button type="button" onClick={onVideo} disabled={videoAllowed && mediaFull} className={`${option} relative`} title={videoAllowed ? "A video" : "Video slides are on the Paid plan"}>
+          <button type="button" onClick={onVideo} disabled={videoAllowed && mediaFull} className={`${option} relative`} title={videoAllowed ? "A video" : "Video slides are on the Pro plan"}>
             <Film size={size} /> Video
             {!pro && <span className="absolute top-1.5 right-1.5 rounded-full bg-accent-fill px-1.5 py-px text-[9px] leading-tight font-bold tracking-wide text-on-accent">PRO</span>}
           </button>

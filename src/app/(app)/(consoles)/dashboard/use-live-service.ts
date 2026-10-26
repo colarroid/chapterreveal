@@ -8,6 +8,7 @@ import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bibl
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { quoteConfidence, quotePlaces, VerseTextIndex, type QuotePlaces, type VerseHit } from "@/lib/scripture/verse-text";
 import { BUILT_IN_TRANSLATIONS, findTranslation } from "@/lib/scripture/translations";
+import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
@@ -486,10 +487,35 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     [addSuggestions, addNotFound, churchId, quoteDetection],
   );
 
+  // ---- Service time ---------------------------------------------------------
+  // On Free: 8 hours of listening in all (migration 0050). Read when the
+  // console opens and again after each service. Used up, a new service
+  // doesn't start listening (the server refuses too); one already running
+  // always goes on to its end.
+  const [serviceTime, setServiceTime] = useState<ServiceTime | null>(null);
+  useEffect(() => {
+    if (phase !== "idle") return;
+    let live = true;
+    void supabaseBrowser()
+      .rpc("service_time")
+      .then(({ data }) => {
+        if (live && data && typeof (data as ServiceTime).used === "number") setServiceTime(data as ServiceTime);
+      });
+    return () => {
+      live = false;
+    };
+  }, [phase, churchId]);
+  // Before the service open now: a page reloaded mid-service picks it back up.
+  const timeUp = serviceTimeUp(serviceTime, "used_before_open");
+
   // ---- Start and end -------------------------------------------------------
 
   const start = useCallback(async () => {
     if (phase !== "idle") return;
+    if (timeUp) {
+      setError(`Your church has used the Free plan's ${FREE_SERVICE_HOURS} hours of service time. Upgrade to Pro for unlimited service time; typing verses and showing slides by hand still work.`);
+      return;
+    }
     stopTest();
     setError("");
     setPhase("starting");
@@ -603,7 +629,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setError((e as Error).message || "Could not start listening.");
       setPhase("idle");
     }
-  }, [phase, churchId, userId, deviceId, onPartial, onFinal, stopTest]);
+  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, stopTest]);
 
   const end = useCallback(
     async (reason: "operator" | "silence") => {
@@ -793,6 +819,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     toggleTest,
     start,
     end,
+    /** The church's service time (null until known, or before migration 0050), and whether Free's is used up. */
+    serviceTime,
+    timeUp,
     updateSession,
     setContext,
     context,

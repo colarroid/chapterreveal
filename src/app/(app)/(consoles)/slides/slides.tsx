@@ -535,7 +535,7 @@ export function Slides({
   function checkFiles(files: File[], room: number): string | null {
     const videos = files.filter((f) => f.type.startsWith("video/"));
     if (files.some((f) => !/^(image\/(jpeg|png|webp)|video\/(mp4|webm|quicktime))$/.test(f.type))) return "Use JPG, PNG or WebP pictures, or an MP4, MOV or WebM video.";
-    if (videos.length && !limits.videoSlides) return "Video slides are on the Paid plan. Upload pictures instead, or upgrade.";
+    if (videos.length && !limits.videoSlides) return "Video slides are on the Pro plan. Upload pictures instead, or upgrade.";
     if (videos.length && files.length > 1) return "A video slide is one video on its own. Pick just the video.";
     if (files.some((f) => !f.type.startsWith("video/") && f.size > IMAGE_MAX)) return "A picture is over 8 MB. Save a smaller copy (1920 pixels wide is plenty).";
     if (videos.some((f) => f.size > VIDEO_MAX)) return "That video is over 80 MB. Export it at 1080p, or at a lower bitrate.";
@@ -787,8 +787,8 @@ export function Slides({
     const { error: e } = await supabaseBrowser().from("slides").update({ body: next.body, updated_at: new Date().toISOString() }).eq("id", s.id);
     if (e) setError(e.message);
   }
-  // Importing a presentation is on the Paid plan.
-  const pickImport = () => (plan === "paid" ? setAdding("import") : setUpsell("import"));
+  // Every plan imports presentations (plans differ only in service time).
+  const pickImport = () => setAdding("import");
   /** An imported presentation's slides, at the end of the open one. */
   const addImported = (added: SavedSlide[], note: string) => {
     setSlides((all) => [...all, ...added]);
@@ -907,7 +907,7 @@ export function Slides({
 
         {upsell && (
           <Notice tone="info">
-            {upsell === "import" ? "Importing PowerPoint, Google Slides and PDF presentations is a Pro feature, on the Paid plan." : "Video slides are a Pro feature, on the Paid plan."}{" "}
+            {upsell === "import" ? "Importing PowerPoint, Google Slides and PDF presentations is on the Pro plan." : "Video slides are on the Pro plan."}{" "}
             {/* A new tab, so a service in progress here isn't left. */}
             <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
               See plans
@@ -1023,7 +1023,7 @@ export function Slides({
                 big
                 first
                 videoAllowed={limits.videoSlides}
-                pro={plan === "paid"}
+                pro
                 mediaFull={picturesFull}
                 uploading={uploading}
                 onText={pickText}
@@ -1074,7 +1074,7 @@ export function Slides({
             {naming === "new" && <DeckName onCancel={() => setNaming(null)} onSave={saveDeck} />}
             {deckUpsell && decksFull && (
               <Notice tone="info">
-                You have {limits.decks} presentations, the most on the {planName(plan)} plan. To make another, delete one you no longer need, or upgrade to Paid for
+                You have {limits.decks} presentations, the most on the {planName(plan)} plan. To make another, delete one you no longer need, or upgrade to Pro for
                 unlimited presentations.{" "}
                 {/* A new tab, so a service in progress here isn't left. */}
                 <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
@@ -1330,7 +1330,7 @@ export function Slides({
                   ) : adding === "choose" || uploading !== null ? (
                     <AddSlideChoice
                       videoAllowed={limits.videoSlides}
-                pro={plan === "paid"}
+                pro
                       mediaFull={picturesFull}
                       uploading={uploading}
                       onText={pickText}

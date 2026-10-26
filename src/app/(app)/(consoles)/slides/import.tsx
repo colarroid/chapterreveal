@@ -6,7 +6,7 @@ import { Button, Notice } from "@/components/ui";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
-// Importing a presentation into the open one (Paid plan): a PowerPoint
+// Importing a presentation into the open one: a PowerPoint
 // file, a PDF (what Google Slides, Keynote and Canva export), or a Google
 // Slides link. Every slide comes in as a picture slide, exactly as it was
 // designed (app/api/slides/import). PowerPoint is converted by Cloudinary

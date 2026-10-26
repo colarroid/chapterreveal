@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   ]);
   const limits = PLAN_LIMITS[plan as Plan] ?? PLAN_LIMITS.free;
   if (video && !limits.videoSlides) {
-    return NextResponse.json({ error: "Video slides are on the Paid plan. Upload pictures instead, or upgrade." }, { status: 402 });
+    return NextResponse.json({ error: "Video slides are on the Pro plan. Upload pictures instead, or upgrade." }, { status: 402 });
   }
   // Adding a picture to an existing slide doesn't make another slide.
   const limit = limits.slide;

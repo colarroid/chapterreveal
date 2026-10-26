@@ -2,33 +2,37 @@ import { headers } from "next/headers";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { APP_NAME, LEGAL } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
-import { DEFAULT_PRICE, formatPrice, limitText, PLAN_LIMITS, priceFor } from "@/lib/plans";
+import { DEFAULT_PRICE, formatPrice, FREE_SERVICE_HOURS, priceFor } from "@/lib/plans";
 import { getSessionUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { Faq } from "@/components/landing/faq";
+import { Haze } from "@/components/landing/haze";
 import { PricingPlans } from "./plans";
 
 export const metadata = pageMetadata({
   title: "Pricing: free church presentation software",
-  description: `Start free with automatic scripture and lyrics projection. Paid is ${formatPrice(DEFAULT_PRICE.monthly, "USD")} a month or ${formatPrice(DEFAULT_PRICE.yearly, "USD")} a year, for video slides, PowerPoint imports and unlimited presentations.`,
+  description: `Every feature on every plan. Start free with ${FREE_SERVICE_HOURS} hours of service time; Pro is unlimited, for ${formatPrice(DEFAULT_PRICE.monthly, "USD")} a month or ${formatPrice(DEFAULT_PRICE.yearly, "USD")} a year.`,
   path: "/pricing",
 });
 
-const free = PLAN_LIMITS.free;
 const FAQ: [string, string][] = [
   [
-    "What do both plans include?",
-    "Everything that puts words on screen: verses detected as they're preached, lyrics that follow the singing, every Bible translation we offer, the song library and playlists, text and picture slides, projector and livestream outputs, service history and Bibles that work offline.",
+    "What is service time?",
+    `The time ${APP_NAME} spends listening to your services, from Start service until the service ends. Searching for verses, showing them by hand, slides and the projector don't count.`,
   ],
   [
-    "What does Paid add?",
-    "Video slides, importing PowerPoint, Google Slides and PDF presentations, unlimited presentations, slides and uploads, and new features as soon as they're released.",
+    "Is anything missing from Free?",
+    `No. Every feature is on both plans: verses as they're preached, lyrics that follow the singing, Hebrew and Greek word study, every Bible translation we offer, slides and imported presentations, videos, and every projector and livestream output. Free includes ${FREE_SERVICE_HOURS} hours of service time; Pro is unlimited.`,
   ],
   [
-    "What are the limits on Free?",
-    `${free.decks} presentations of up to ${free.deckSlides} slides, with ${free.deckImages} pictures in each (${free.slideImages} on a slide), and ${limitText("image", free.image)} and ${limitText("video", free.video)} as backgrounds. Picture slides are kept for 7 days. Text slides, songs and verses have no limit.`,
+    `What happens when our ${FREE_SERVICE_HOURS} hours are used?`,
+    `A service that's running always carries on to its end. After that, ${APP_NAME} won't start listening again until you upgrade to Pro. Everything you made stays, and you can still show verses, songs and slides by hand.`,
+  ],
+  [
+    "Do we need a card to start?",
+    "No. Every church starts on Free, with no card.",
   ],
   [
     "Is there a limit on people or screens?",
@@ -56,7 +60,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "Can we go back to Free?",
-    "Yes. Everything you made stays; you just can't add beyond the Free limits until you upgrade again.",
+    `Yes. Everything you made stays, and your service time counts toward Free's ${FREE_SERVICE_HOURS} hours again.`,
   ],
   [
     "Is it for one church or many?",
@@ -82,36 +86,35 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           mainEntity: FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
         }}
       />
-      <SiteHeader signedIn={signedIn} light />
+      <SiteHeader signedIn={signedIn} />
       <main>
-        {/* The page's hero, as on the Features page (after parloa.com's "big
-            hero"): a label and a large serif headline on the left, the line
-            and two buttons on the right; then the plans. */}
-        <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
-          <div className="lg:col-span-7">
-            <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
-              Pricing
-            </p>
-            <h1 className="type-hero">
-              <Words text="Simple pricing for every church." />
+        {/* The header, after parloa.com's pricing page: a dark band, full
+            width, with light drifting behind (ours green); the large serif
+            headline at the bottom left and the line beside it on the right,
+            both sitting on the same baseline. */}
+        <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
+          <Haze />
+          <Reveal className="relative mx-auto grid max-w-[80rem] px-5 pt-40 pb-16 sm:px-12 lg:grid-cols-12 lg:items-end lg:gap-x-5 lg:pt-[279px] lg:pb-[86px]">
+            <h1 className="type-hero lg:col-span-7">
+              <Words text="Every feature, on every plan." />
             </h1>
-          </div>
-          <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-[18px]" style={{ "--delay": "0.6s" } as CSSProperties}>
-            <p className="type-body">
-              Start free, with everything that puts scripture and lyrics on screen. Upgrade when your church needs more room. No card needed, and every
-              church begins on Free.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-2.5">
-              <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-ink text-bg hover:opacity-90`}>
-                {signedIn ? "Open console" : "Set up your church"}
-              </Link>
-              <Link href="/features" className={`${button} bg-surface text-ink hover:bg-surface-2`}>
-                See features
-              </Link>
+            <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-0" style={{ "--delay": "0.6s" } as CSSProperties}>
+              <p className="type-body text-white/80">
+                Start free with everything {APP_NAME} does, and {FREE_SERVICE_HOURS} hours of service time. When your church is ready for every Sunday, Pro
+                makes service time unlimited.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-2.5">
+                <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-[#1ed760] text-black hover:brightness-105`}>
+                  {signedIn ? "Open console" : "Set up your church"}
+                </Link>
+                <Link href="/features" className={`${button} bg-white/10 text-white ring-1 ring-white/15 backdrop-blur hover:bg-white/18`}>
+                  See features
+                </Link>
+              </div>
             </div>
-          </div>
-        </Reveal>
-        <Reveal className="mx-auto max-w-[80rem] px-5 pb-28 sm:px-12 sm:pb-32">
+          </Reveal>
+        </section>
+        <Reveal className="mx-auto max-w-[80rem] px-5 pt-16 pb-28 sm:px-12 sm:pt-20 sm:pb-32">
           {/* The plans at their width before the redesign, lined up with the headline. */}
           <div className="reveal-fade max-w-[56rem]" style={{ "--delay": "0.3s" } as CSSProperties}>
             <PricingPlans price={price} />

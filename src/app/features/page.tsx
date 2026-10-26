@@ -44,7 +44,7 @@ import { ConsoleDemo } from "@/components/landing/console-demo";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { FREE_SERVICE_HOURS, PLAN_LIMITS } from "@/lib/plans";
 import { getSessionUser } from "@/lib/supabase/server";
 
 export const metadata = pageMetadata({
@@ -57,8 +57,6 @@ interface Feature {
   icon: LucideIcon;
   title: string;
   body: string;
-  /** Only on the Paid plan. */
-  paid?: boolean;
 }
 
 interface Group {
@@ -71,8 +69,6 @@ interface Group {
   features: Feature[];
 }
 
-const free = PLAN_LIMITS.free;
-const paid = PLAN_LIMITS.paid;
 
 const GROUPS: Group[] = [
   {
@@ -135,16 +131,14 @@ const GROUPS: Group[] = [
         icon: FileUp,
         title: "Import presentations",
         body: "Bring in a PowerPoint, a Google Slides deck or a PDF. Each page becomes a slide, ready to put up.",
-        paid: true,
       },
       { icon: Type, title: "Text slides", body: "Announcements and notices, shown in your lyrics style." },
-      { icon: Images, title: "Picture slides", body: `Up to ${free.slideImages} pictures side by side on one slide (${paid.slideImages} on Paid). On Free, pictures are kept 7 days.` },
+      { icon: Images, title: "Picture slides", body: `Up to ${PLAN_LIMITS.free.slideImages} pictures side by side on one slide, kept as long as you need them.` },
       { icon: Blend, title: "Smooth fades", body: "Picture slides fade from one to the next, like PowerPoint's Fade transition." },
       {
         icon: Video,
         title: "Video slides",
         body: "Upload a video, or play one straight from this computer with nothing uploaded. Play, pause, restart, sound on or off, and choose what happens at the end.",
-        paid: true,
       },
       { icon: Timer, title: "Countdowns and clocks", body: "Count down to the start of the service, or show the time, on the screen." },
       { icon: Layers, title: "Organised by service", body: "Keep each service's slides together in a presentation. Delete a single slide, an import or a whole presentation." },
@@ -163,7 +157,7 @@ const GROUPS: Group[] = [
       { icon: KeyRound, title: "Your own address", body: "Give your output a fixed, private address, so vMix and the projector never need setting up again." },
       { icon: MonitorOff, title: "Blank in one key", body: "L goes live, Esc blanks the screen. The preview shows exactly what the room sees." },
       { icon: Palette, title: "Design your screen", body: "Fonts, colours, size and position. Pictures, videos or moving gradients behind the words, separately for scripture and lyrics." },
-      { icon: Images, title: "Background library", body: `Ready-made backgrounds to use straight away, plus your own: ${free.image} pictures and ${free.video} videos on Free, unlimited on Paid.` },
+      { icon: Images, title: "Background library", body: "Ready-made backgrounds to use straight away, plus as many pictures and videos of your own as you like." },
     ],
   },
   {
@@ -206,7 +200,7 @@ export default async function FeaturesPage() {
         </div>
         <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-[18px]" style={{ "--delay": "0.6s" } as CSSProperties}>
           <p className="type-body">
-            Scripture, lyrics, slides and every screen, run from one console. Almost all of it is on the Free plan. Paid adds video slides and more room.
+            Scripture, lyrics, slides and every screen, run from one console. Every feature is on every plan: Free includes {FREE_SERVICE_HOURS} hours of service time, and Pro is unlimited.
           </p>
           <div className="mt-8 flex flex-wrap gap-2.5">
             <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-ink text-bg hover:opacity-90`}>
@@ -247,11 +241,10 @@ export default async function FeaturesPage() {
             {/* One rounded panel of soft tiles with hairline gaps, as on the home page. */}
             <div className="reveal-fade mt-12 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.06)] ring-1 ring-line" style={{ "--delay": "0.4s" } as CSSProperties}>
               <div className="grid gap-1 overflow-hidden rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
-                {features.map(({ icon: FIcon, title: ft, body, paid: isPaid }) => (
+                {features.map(({ icon: FIcon, title: ft, body }) => (
                   <div key={ft} className="flex flex-col gap-8 bg-surface p-6 transition-colors duration-200 hover:bg-surface-2">
                     <div className="flex items-center justify-between">
                       <FIcon size={19} className="text-ink" />
-                      {isPaid && <span className="rounded-md bg-accent-fill px-2 py-1 type-micro text-on-accent uppercase">Paid</span>}
                     </div>
                     <div>
                       <h3 className="type-title">{ft}</h3>
