@@ -305,7 +305,7 @@ export default async function Home() {
             {[
               { value: <>&lt; 500ms</>, label: "from the spoken reference to the screen", name: "Time to screen" },
               { value: "3X", label: "easier for any volunteer to use", name: "Ease of use" },
-              { value: "24/7", label: "coverage with zero wait times", name: "Coverage" },
+              { value: "24/7", label: "coverage, with instant support", name: "Coverage" },
             ].map((m) => (
               <div key={m.name} className="relative flex flex-col gap-4 pl-4">
                 {/* The thin line down its left side. */}

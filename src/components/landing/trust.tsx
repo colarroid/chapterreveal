@@ -49,7 +49,7 @@ const QUOTES: Quote[] = [
   {
     // His own words (punctuation only).
     text: "Using ReedArk is mind-blowing. They have features we use every week, and migrating was seamless.",
-    name: "Agbede",
+    name: "Michael",
     role: "Media department",
     church: "The Habitat Church",
     logo: { src: "/landing/churches/habitat.webp", width: 97 },
