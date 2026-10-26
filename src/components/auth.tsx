@@ -31,9 +31,9 @@ export function AuthShell({
       <div className="auth-card w-full max-w-[400px] bg-bg px-6 pt-7 pb-7 sm:px-10 sm:pt-10 sm:pb-10">
         <Logo variant="header" className="h-6" />
         <h1 className="mt-[18px] text-[21px] leading-normal font-normal">{title}</h1>
-        {subtitle && <p className="mt-2 text-sm leading-normal text-muted">{subtitle}</p>}
-        {/* 24 px logo to title, 8 to the line, 39 to the form. */}
-        <div className="mt-[39px]">{children}</div>
+        {subtitle && <p className="mt-1.5 text-sm leading-normal text-muted">{subtitle}</p>}
+        {/* 24 px logo to title, 6 to the line, 51 to the form. */}
+        <div className="mt-[51px]">{children}</div>
         {footer && <div className="mt-8 text-center text-sm text-muted">{footer}</div>}
       </div>
       <div className="mt-6 flex w-full max-w-[400px] items-center justify-between px-1 text-sm text-muted">
