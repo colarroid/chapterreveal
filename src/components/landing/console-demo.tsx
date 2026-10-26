@@ -20,10 +20,11 @@ import { usePlayback } from "./use-playback";
 // animated gradients: plain CSS, nothing extra to download.
 //
 // All the text is public domain: the KJV, the BSB (since 2023) and John
-// Newton's 1779 hymn.
+// Newton's 1779 hymn. The Greek word's meaning is STEPBible.org's (CC BY),
+// credited on the card as in the app.
 
 type Part = "sermon" | "worship";
-type Action = { verse: "KJV" | "BSB" } | { lyric: number };
+type Action = { verse: "KJV" | "BSB" } | { word: true } | { lyric: number };
 interface Line {
   part: Part;
   text: string;
@@ -36,7 +37,9 @@ const SCRIPT: Line[] = [
   { part: "sermon", text: "So this morning, turn with me to Romans chapter eight verse twenty eight.", cue: "Romans chapter eight verse twenty eight", action: { verse: "KJV" } },
   { part: "sermon", text: "And we know that all things work together for good." },
   { part: "sermon", text: "Let's read that again in the Berean Standard Bible.", cue: "Berean Standard Bible", action: { verse: "BSB" } },
-  { part: "sermon", text: "God works all things together for the good of those who love Him. Let's stand and worship." },
+  { part: "sermon", text: "God works all things together for the good of those who love Him." },
+  { part: "sermon", text: "That word together, in the Greek it's sunergeo. It's where we get synergy.", cue: "word together, in the Greek", action: { word: true } },
+  { part: "sermon", text: "God is working it all together for your good. Let's stand and worship." },
   { part: "worship", text: "Amazing grace how sweet the sound that saved a wretch like me", cue: "Amazing grace how sweet the sound", action: { lyric: 0 } },
   { part: "worship", text: "I once was lost but now am found was blind but now I see", cue: "I once was lost but now am found", action: { lyric: 1 } },
 ];
@@ -44,6 +47,16 @@ const SCRIPT: Line[] = [
 const ROM_8_28 = {
   KJV: "And we know that all things work together for good to them that love God, to them who are the called according to his purpose.",
   BSB: "And we know that God works all things together for the good of those who love Him, who are called according to His purpose.",
+};
+/** "Together" in Romans 8:28, as word study puts it up (lib/scripture/words.ts). */
+const TOGETHER: Slide = {
+  kind: "word",
+  label: "Romans 8:28",
+  heading: "together",
+  lines: [{ verse: 28, text: "to work together; to cause to work together" }],
+  translation: "",
+  copyright: "Hebrew and Greek: STEPBible.org (CC BY)",
+  word: { lemma: "συνεργέω", xlit: "sunergeō", strong: "G4903", gloss: "to work with", lang: "greek" },
 };
 const LYRICS = ["Amazing grace, how sweet the sound\nThat saved a wretch like me", "I once was lost, but now am found\nWas blind, but now I see"];
 
@@ -180,7 +193,9 @@ export function ConsoleDemo() {
     ? null
     : "verse" in now
       ? { label: "Romans 8:28", lines: [{ verse: 28, text: ROM_8_28[now.verse] }], translation: now.verse }
-      : { kind: "song", label: "Amazing Grace", lines: LYRICS[now.lyric].split("\n").map((text) => ({ verse: 0, text })), translation: "" };
+      : "word" in now
+        ? TOGETHER
+        : { kind: "song", label: "Amazing Grace", lines: LYRICS[now.lyric].split("\n").map((text) => ({ verse: 0, text })), translation: "" };
   const onAir = !!slide;
   const screenPart: Part = now && "lyric" in now ? "worship" : "sermon";
   // For lyrics: how many words of the slide have been sung (the slide's words
@@ -255,7 +270,7 @@ export function ConsoleDemo() {
                 </span>
                 <span className={`min-w-28 px-2 text-center text-sm font-bold tabular-nums ${onAir ? "text-ink" : "text-faint"}`}>
                   {slide?.label ?? "No verse yet"}
-                  {now && <span className="ml-1.5 font-semibold text-muted">{"verse" in now ? now.verse : `${now.lyric + 1} / ${LYRICS.length}`}</span>}
+                  {now && <span className="ml-1.5 font-semibold text-muted">{"verse" in now ? now.verse : "word" in now ? "Greek" : `${now.lyric + 1} / ${LYRICS.length}`}</span>}
                 </span>
                 <span className="grid h-9 w-9 place-items-center text-ink">
                   <ChevronRight size={18} />

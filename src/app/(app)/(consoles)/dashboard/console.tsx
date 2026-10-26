@@ -45,12 +45,19 @@ import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type Cons
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
+import { findWordRequest } from "@/lib/live/word-request";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useConsoleActive } from "../active";
 import { SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
 import { isListening, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
+
+/**
+ * What's on screen, for Auto: the verse, or a word card from it (another
+ * key, so the verse itself can come back when it's read again).
+ */
+const shownKey = (sel: Selection, slide: Slide) => (slide.kind === "word" ? `word:${refKey(sel.ref)}` : refKey(sel.ref));
 
 const AUTO_KEY = "scripture.autoMode";
 /** Words heard this recently still count as the verse being read. */
@@ -137,10 +144,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // back when the preacher asks for it: "look at the screen", "where is it?".
   const takenDown = useRef<{ at: number; sel: Selection | null } | null>(null);
   const backRef = useRef<((text: string) => void) | null>(null);
+  // …and for "what does this word mean in the Hebrew?".
+  const wordRef = useRef<((text: string) => void) | null>(null);
   const onText = useCallback((text: string) => {
     textRef.current?.(text);
     readRef.current?.(text);
     backRef.current?.(text);
+    wordRef.current?.(text);
   }, []);
   // The last verse on screen, so a passage read aloud is followed from it.
   const currentVerse = useCallback(() => {
@@ -389,7 +399,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         void screen.current?.show(slide);
         markCleared(false);
         wentUp(slide);
-        shownRef.current = { key: refKey(sel.ref), ref: sel.ref };
+        shownRef.current = { key: shownKey(sel, slide), ref: sel.ref };
         logShown(slide, sel.ref, source, s);
       }
       selectionRef.current = sel;
@@ -459,13 +469,49 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const e = study?.entry(strong);
       if (!was || !study || !e) return;
       const { book, chapter } = was.ref;
+      // From another word's card, Back still goes to the verse.
+      const verseSel = was.slides[was.index]?.kind === "word" ? previousRef.current : was;
       putUp({ ref: was.ref, slides: [wordSlide(e, english, book, chapter, verse, study.credit)], index: 0 }, "step");
       // Back goes to the verse the word came from.
-      previousRef.current = was;
-      setPrevious(was);
+      if (verseSel) {
+        previousRef.current = verseSel;
+        setPrevious(verseSel);
+      }
     },
     [study, putUp],
   );
+  // Asked for aloud ("what does hunger mean in the Hebrew?"), about a word
+  // of the verse on screen: with Auto on, its card goes up; with Auto off, a
+  // note offers it. Needs the data, loaded once a service is being listened to.
+  const [wordAsked, setWordAsked] = useState<{ english: string; strong: string; verse: number; lang: string } | null>(null);
+  const lastWordAsked = useRef({ strong: "", at: 0 });
+  useEffect(() => {
+    if (live.phase === "live" && !study) loadWordStudy().then(setStudy, () => {});
+  }, [live.phase, study]);
+  useEffect(() => {
+    wordRef.current = (text) => {
+      const sel = selectionRef.current;
+      const slide = sel?.slides[sel.index];
+      if (!study || !sel || !slide) return;
+      const verses = slide.lines.map((l) => ({ verse: l.verse, words: study.wordsIn(sel.ref.book, sel.ref.chapter, l.verse) }));
+      const req = findWordRequest(text, verses, study.entry);
+      if (!req) return;
+      // A partial transcript repeats itself as it grows: act once per request.
+      const now = Date.now();
+      if (lastWordAsked.current.strong === req.strong && now - lastWordAsked.current.at < 20_000) return;
+      lastWordAsked.current = { strong: req.strong, at: now };
+      if (autoRef.current) {
+        showWord(req.english, req.verse, req.strong);
+        setWordAsked(null);
+      } else setWordAsked({ ...req, lang: req.strong.startsWith("H") ? "Hebrew" : "Greek" });
+    };
+  }, [study, showWord]);
+  useEffect(() => {
+    if (!wordAsked) return;
+    const t = setTimeout(() => setWordAsked(null), 20_000);
+    return () => clearTimeout(t);
+  }, [wordAsked]);
+
   const studyRef = selection?.ref;
   const wordLinks = useMemo<WordLinks | undefined>(
     () =>
@@ -492,7 +538,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       void screen.current?.show(slide);
       if (sel && slide) {
         wentUp(slide);
-        shownRef.current = { key: refKey(sel.ref), ref: sel.ref };
+        shownRef.current = { key: shownKey(sel, slide), ref: sel.ref };
         logShown(slide, sel.ref, "step");
       }
     },
@@ -857,6 +903,22 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           <section className="flex min-h-0 flex-col card">
             <PanelTitle title="Heard references" right={<span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>} />
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
+              {wordAsked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    showWord(wordAsked.english, wordAsked.verse, wordAsked.strong);
+                    setWordAsked(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg bg-accent-fill/10 px-3 py-2.5 text-left text-sm transition hover:bg-accent-fill/20"
+                >
+                  <Languages size={15} className="shrink-0 text-accent" />
+                  <span className="flex-1">
+                    Preacher asked about <b>{wordAsked.english}</b> in the {wordAsked.lang}
+                  </span>
+                  <span className="text-xs font-bold text-accent">Show</span>
+                </button>
+              )}
               {live.notFound.map((n) => (
                 <NotFoundCard key={n.key} n={n} onDismiss={live.dismissNotFound} />
               ))}

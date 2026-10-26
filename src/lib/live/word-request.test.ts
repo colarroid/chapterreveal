@@ -1,0 +1,46 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { studyFrom, type WordData } from "@/lib/scripture/words";
+import { findWordRequest } from "./word-request";
+
+const data: WordData = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/words-1.json"), "utf8"));
+const study = studyFrom(data);
+const entry = (s: string) => study.entry(s);
+const DEUTERONOMY = 4;
+const JOHN = 42;
+const FIRST_CORINTHIANS = 45;
+const deut83 = [{ verse: 3, words: study.wordsIn(DEUTERONOMY, 8, 3) }];
+const ask = (text: string, verses = deut83) => findWordRequest(text, verses, entry);
+
+describe("hearing a preacher ask about a word", () => {
+  it("finds the word asked about", () => {
+    expect(ask("what does hunger mean in the Hebrew")).toEqual({ english: "hunger", strong: "H7456", verse: 3 });
+    expect(ask("now the word humbled here, in the original")).toMatchObject({ english: "humbled", strong: "H6031" });
+    expect(ask("In the Hebrew, the word for bread is lechem")).toMatchObject({ english: "bread", strong: "H3899" });
+  });
+
+  it("needs Hebrew, Greek or the original said", () => {
+    expect(ask("what does hunger mean to you this morning")).toBeNull();
+    expect(ask("man shall not live by bread alone")).toBeNull();
+  });
+
+  it("only takes words from the verse on screen", () => {
+    expect(ask("what does grace mean in the Hebrew")).toBeNull();
+    expect(ask("the Hebrew word in this verse is beautiful")).toBeNull();
+  });
+
+  it("takes the latest request", () => {
+    expect(ask("we saw manna in the Hebrew. Now what does bread mean in the Hebrew")).toMatchObject({ english: "bread" });
+  });
+
+  it("hears the Greek word said aloud", () => {
+    const cor = [{ verse: 4, words: study.wordsIn(FIRST_CORINTHIANS, 13, 4) }];
+    expect(ask("the Greek word there is agape", cor)).toMatchObject({ english: "charity", strong: "G26" });
+  });
+
+  it("asks about the Word in John 1", () => {
+    const john = [{ verse: 1, words: study.wordsIn(JOHN, 1, 1) }];
+    expect(ask("what is the Word in the Greek", john)).toMatchObject({ strong: "G3056" });
+  });
+});
