@@ -55,8 +55,7 @@ export function ServiceMoment() {
   return (
     <div ref={ref} className="w-full max-w-[22rem] space-y-2 text-white">
       <div className="rounded-md bg-white/[0.07] p-4 ring-1 ring-white/12 backdrop-blur-md">
-        <p className="type-micro text-white/55">Preacher</p>
-        <p className="mt-1.5 min-h-[5.6em] space-y-1.5 type-small">
+        <p className="min-h-[5.6em] space-y-1.5 type-small">
           <Spoken line={LINE_1} cue={REF_1} from={LINE_1_FROM} t={t} dim={t >= LINE_2_FROM} />
           {t >= LINE_2_FROM && <Spoken line={LINE_2} cue={REF_2} from={LINE_2_FROM} t={t} />}
         </p>
