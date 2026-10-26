@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { APP_NAME } from "@/lib/brand";
+import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 import { DEFAULT_PRICE, formatPrice, priceFor } from "@/lib/plans";
 import { getSessionUser } from "@/lib/supabase/server";
 import Link from "next/link";
@@ -9,11 +10,11 @@ import { Reveal, Words } from "@/components/landing/reveal";
 import { Faq } from "@/components/landing/faq";
 import { PricingPlans } from "./plans";
 
-export const metadata = {
-  title: "Pricing",
-  description: `${APP_NAME} is free to start. Paid is ${formatPrice(DEFAULT_PRICE.monthly, "USD")} a month, or ${formatPrice(DEFAULT_PRICE.yearly, "USD")} a year, for unlimited backgrounds, designs and slides.`,
-  alternates: { canonical: "/pricing" },
-};
+export const metadata = pageMetadata({
+  title: "Pricing: free church presentation software",
+  description: `Start free with automatic scripture and lyrics projection. Paid is ${formatPrice(DEFAULT_PRICE.monthly, "USD")} a month or ${formatPrice(DEFAULT_PRICE.yearly, "USD")} a year, for video slides, PowerPoint imports and unlimited presentations.`,
+  path: "/pricing",
+});
 
 const FAQ: [string, string][] = [
   [
@@ -43,6 +44,15 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   return (
     <div className="min-h-dvh bg-bg">
+      <JsonLd data={breadcrumbs({ name: "Pricing", path: "/pricing" })} />
+      {/* The questions below, for search results. */}
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+        }}
+      />
       <SiteHeader signedIn={signedIn} light />
       <main>
         {/* The page's hero, as on the Features page (after parloa.com's "big

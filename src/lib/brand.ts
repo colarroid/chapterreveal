@@ -5,18 +5,24 @@ export const APP_NAME = "ReedArk";
 export const SITE_URL = "https://reedark.com";
 
 /** Search engines and link previews. */
-export const SITE_TITLE = `${APP_NAME}: Bible verses and song lyrics on your church screen, automatically`;
+export const SITE_TITLE = `${APP_NAME}: AI church presentation software for verses and lyrics`;
 export const SITE_DESCRIPTION =
-  "ReedArk listens to the sermon and the singing, then puts the Bible verse and song lyrics on your projector and livestream as they're preached and sung. Built for church media teams, and works with vMix.";
+  "ReedArk is AI church presentation software. It hears the sermon and worship, and puts Bible verses and lyrics on your projector and livestream. Free to start.";
 export const SITE_KEYWORDS = [
   "church presentation software",
+  "AI church presentation software",
   "church projection software",
-  "Bible verse projection",
+  "automatic Bible verse projection",
+  "Bible verse detection",
   "worship lyrics software",
   "song lyrics projector",
   "sermon scripture display",
+  "church slides software",
+  "PowerPoint for church",
   "church media team",
   "vMix church",
+  "OBS church lower third",
+  "free church presentation software",
   "VideoPsalm alternative",
   "EasyWorship alternative",
   "ProPresenter alternative",

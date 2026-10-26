@@ -42,15 +42,15 @@ import type { CSSProperties } from "react";
 import { ConsoleDemo } from "@/components/landing/console-demo";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
-import { APP_NAME } from "@/lib/brand";
+import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { getSessionUser } from "@/lib/supabase/server";
 
-export const metadata = {
-  title: "Features",
-  description: `Everything ${APP_NAME} does for the media desk: scripture that follows the sermon, lyrics that follow the singing, slides, projector and livestream outputs, and your church's service history.`,
-  alternates: { canonical: "/features" },
-};
+export const metadata = pageMetadata({
+  title: "Features: automatic scripture, lyrics and slides for churches",
+  description: `Verses on screen as they're preached, translations switched on request, lyrics that follow the singing, PowerPoint imports, and projector, vMix and OBS outputs.`,
+  path: "/features",
+});
 
 interface Feature {
   icon: LucideIcon;
@@ -187,6 +187,7 @@ export default async function FeaturesPage() {
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   return (
     <div className="min-h-dvh bg-bg">
+      <JsonLd data={breadcrumbs({ name: "Features", path: "/features" })} />
       <SiteHeader signedIn={signedIn} light />
 
       {/* The page's hero, after parloa.com's "big hero": a label and a large

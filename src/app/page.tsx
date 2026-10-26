@@ -7,7 +7,9 @@ import { ServiceMoment } from "@/components/landing/hero";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { TrustSlider } from "@/components/landing/trust";
-import { APP_NAME, SITE_DESCRIPTION, SITE_URL } from "@/lib/brand";
+import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/brand";
+import { DEFAULT_PRICE } from "@/lib/plans";
+import { JsonLd } from "@/lib/seo";
 import { getSessionUser } from "@/lib/supabase/server";
 
 // The home page, laid out after parloa.com in ReedArk's own design system: a
@@ -41,7 +43,11 @@ const HIGHLIGHTS = [
   { icon: AudioLines, title: "Follows the singing", body: "It listens and moves the lyrics line by line. Or let it only suggest, and you decide." },
 ]
 
-export const metadata = { alternates: { canonical: "/" } };
+export const metadata = {
+  title: { absolute: SITE_TITLE },
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
+};
 
 // What search engines read about the product (schema.org), alongside the page.
 const STRUCTURED_DATA = {
@@ -51,21 +57,55 @@ const STRUCTURED_DATA = {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: APP_NAME,
+      // Tells it apart from other brands with a similar name.
+      alternateName: `${APP_NAME} church presentation software`,
       url: SITE_URL,
       logo: `${SITE_URL}/brand/app-icon-512.png`,
+      description: SITE_DESCRIPTION,
+      parentOrganization: { "@type": "Organization", name: LEGAL.operator },
+      contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: LEGAL.supportEmail },
     },
     {
       "@type": "SoftwareApplication",
+      "@id": `${SITE_URL}/#software`,
       name: APP_NAME,
       url: SITE_URL,
       description: SITE_DESCRIPTION,
+      image: `${SITE_URL}/opengraph-image.png`,
       applicationCategory: "MultimediaApplication",
       applicationSubCategory: "Church presentation software",
-      operatingSystem: "Windows, macOS, ChromeOS (web browser)",
-      offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free plan" },
+      operatingSystem: "Any (web browser)",
+      browserRequirements: "A current web browser, such as Chrome or Edge",
+      featureList: [
+        "Bible verses detected as they're preached and put on screen automatically",
+        "Bible translation switched when the preacher asks",
+        "Worship lyrics that follow the singing, line by line",
+        "PowerPoint, Google Slides and PDF import",
+        "Text, picture, video and countdown slides",
+        "Projector, vMix and OBS outputs, full screen or lower third",
+        "Service history and weekly summaries",
+        "Keeps working when the internet drops",
+      ],
+      offers: [
+        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", url: `${SITE_URL}/pricing` },
+        {
+          "@type": "Offer",
+          name: "Paid",
+          price: String(DEFAULT_PRICE.monthly),
+          priceCurrency: "USD",
+          url: `${SITE_URL}/pricing`,
+          priceSpecification: { "@type": "UnitPriceSpecification", price: DEFAULT_PRICE.monthly, priceCurrency: "USD", unitText: "MONTH" },
+        },
+      ],
       publisher: { "@id": `${SITE_URL}/#organization` },
     },
-    { "@type": "WebSite", name: APP_NAME, url: SITE_URL, publisher: { "@id": `${SITE_URL}/#organization` } },
+    {
+      "@type": "WebSite",
+      name: APP_NAME,
+      alternateName: `${APP_NAME} church presentation software`,
+      url: SITE_URL,
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
   ],
 };
 
@@ -99,7 +139,7 @@ export default async function Home() {
   return (
     <div className="min-h-dvh bg-surface">
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
+      <JsonLd data={STRUCTURED_DATA} />
       <SiteHeader home signedIn={signedIn} />
 
       {/* Hero: always dark, whatever the theme. */}

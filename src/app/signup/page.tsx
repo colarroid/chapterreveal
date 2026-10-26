@@ -1,12 +1,13 @@
 import { redirect } from "next/navigation";
 import { AuthFlow } from "@/components/auth-flow";
+import { pageMetadata } from "@/lib/seo";
 import { getSessionUser } from "@/lib/supabase/server";
 
-export const metadata = {
+export const metadata = pageMetadata({
   title: "Create your account",
-  description: "Set up ReedArk for your church in a few minutes: scripture and song lyrics on your projector and livestream as they're preached and sung.",
-  alternates: { canonical: "/signup" },
-};
+  description: "Set up ReedArk for your church in minutes. Free to start, no card needed: scripture and lyrics on your projector and livestream as they're preached and sung.",
+  path: "/signup",
+});
 
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ invite?: string; email?: string }> }) {
   const { invite, email } = await searchParams;

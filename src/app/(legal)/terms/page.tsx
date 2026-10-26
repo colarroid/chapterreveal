@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { Clause, ContactEmail, Fill, LegalPage } from "@/components/legal";
 import { APP_NAME, LEGAL } from "@/lib/brand";
+import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMetadata({
   title: "Terms of Use",
-  description: "The terms for using ReedArk, the scripture, song lyrics and slides projection service for churches.",
-  alternates: { canonical: "/terms" },
-};
+  description: "The terms for using ReedArk, church presentation software: accounts, plans and payment, licences, Bible translations and the shared song library.",
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (
+    <>
+    <JsonLd data={breadcrumbs({ name: "Terms of Use", path: "/terms" })} />
     <LegalPage
       title="Terms of Use"
       intro={
@@ -339,5 +342,6 @@ export default function TermsPage() {
         </p>
       </Clause>
     </LegalPage>
+    </>
   );
 }

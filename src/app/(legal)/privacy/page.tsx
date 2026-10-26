@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { Clause, ContactEmail, Fill, LegalPage } from "@/components/legal";
 import { APP_NAME, LEGAL } from "@/lib/brand";
+import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMetadata({
   title: "Privacy Policy",
-  description: "How ReedArk handles personal data, service audio and church content.",
-  alternates: { canonical: "/privacy" },
-};
+  description: "How ReedArk handles personal data, service audio and transcripts, and church content: what we collect, why, who we share it with and your rights.",
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (
+    <>
+    <JsonLd data={breadcrumbs({ name: "Privacy Policy", path: "/privacy" })} />
     <LegalPage
       title="Privacy Policy"
       intro={
@@ -202,5 +205,6 @@ export default function PrivacyPage() {
         </p>
       </Clause>
     </LegalPage>
+    </>
   );
 }
