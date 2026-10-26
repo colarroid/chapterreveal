@@ -246,6 +246,21 @@ body {
   animation: lyric-float 7s ease-in-out infinite;
 }
 
+/* The contact page's quotes: each slides in from the right. */
+@keyframes quote-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-quote-in {
+  animation: quote-in 600ms var(--ease-soft) both;
+}
+
 /* App panels, in the landing page's card style: the grey surface in a
    white frame with a soft shadow, on the off-white page (#f7f7f6). The frame
    is a box-shadow, so panels keep their size; gaps between them leave room. */

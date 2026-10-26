@@ -104,6 +104,58 @@ const TINTS = [
 
 const shown = QUOTES.filter((q) => !q.pending || process.env.NODE_ENV !== "production");
 
+/**
+ * The quotes one at a time, for the contact page (after parloa.com's): a
+ * quote mark, the words, then who said it, the next sliding in every few
+ * seconds. Hovering or focusing holds it; with reduced motion it still
+ * moves on, without sliding.
+ */
+export function QuoteRotator() {
+  const [i, setI] = useState(0);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (held || shown.length < 2) return;
+    const t = setTimeout(() => setI((n) => (n + 1) % shown.length), 7000);
+    return () => clearTimeout(t);
+  }, [i, held]);
+  if (shown.length === 0) return null;
+  const q = shown[i];
+  return (
+    <figure
+      className="max-w-[26rem]"
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+      aria-live="polite"
+    >
+      <span aria-hidden className="block font-serif text-[40px] leading-none text-white/80">&ldquo;</span>
+      {/* Keyed by the quote, so each one slides in afresh. */}
+      <div key={i} className="animate-quote-in motion-reduce:animate-none">
+        <blockquote className="mt-3 type-small text-white/90">{q.text}</blockquote>
+        <figcaption className="mt-5 type-caption text-white/60">
+          <span className="block text-white/85">{q.name}</span>
+          {q.role}, {q.church}
+        </figcaption>
+      </div>
+      {shown.length > 1 && (
+        <div className="mt-6 flex gap-1.5">
+          {shown.map((s, n) => (
+            <button
+              key={s.name}
+              type="button"
+              onClick={() => setI(n)}
+              aria-label={`Quote from ${s.name}, ${s.church}`}
+              aria-current={n === i}
+              className={`h-1 rounded-full transition-all duration-[var(--speed-md)] ${n === i ? "w-6 bg-white" : "w-3 bg-white/30 hover:bg-white/50"}`}
+            />
+          ))}
+        </div>
+      )}
+    </figure>
+  );
+}
+
 export function TrustSlider() {
   const track = useRef<HTMLUListElement>(null);
   const [index, setIndex] = useState(0);

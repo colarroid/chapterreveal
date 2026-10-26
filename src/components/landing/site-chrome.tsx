@@ -30,6 +30,7 @@ const COLUMNS = (home: boolean) => [
   {
     title: "Contact",
     links: [
+      { href: "/contact", label: "Contact us" },
       { href: `mailto:${LEGAL.contactEmail}`, label: LEGAL.contactEmail },
       { href: `mailto:${LEGAL.supportEmail}`, label: LEGAL.supportEmail },
     ],

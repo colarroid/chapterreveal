@@ -16,7 +16,7 @@ const LINKS = [
   { href: "/features", label: "Features" },
   { href: "/#platform", label: "How it works" },
   { href: "/pricing", label: "Pricing" },
-  { href: "/privacy", label: "Privacy" },
+  { href: "/contact", label: "Contact" },
 ];
 
 /** `light`: the page starts on white (no dark hero), so the bar's words are dark from the top. */
