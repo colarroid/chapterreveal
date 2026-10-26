@@ -169,35 +169,6 @@ body {
   animation: shimmer 2.4s linear infinite;
 }
 
-/* Landing hero: preacher phrases typing themselves into the margins. */
-@keyframes fragment-type {
-  0% {
-    width: 0;
-    opacity: 0;
-  }
-  4% {
-    opacity: 1;
-  }
-  32% {
-    width: calc(var(--chars) * 1ch);
-  }
-  78% {
-    width: calc(var(--chars) * 1ch);
-    opacity: 1;
-  }
-  92%,
-  100% {
-    width: calc(var(--chars) * 1ch);
-    opacity: 0;
-  }
-}
-.ambient-fragment {
-  width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  animation: fragment-type 9s steps(28, end) infinite both;
-}
-
 /* Animated gradient backgrounds (Settings → Display). Slow on purpose: it
    should feel alive without pulling eyes off the words. Not stopped by
    reduced-motion: it's what the church chose to show, and projector PCs often
@@ -272,16 +243,365 @@ body {
   animation: tooltip-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* ---------------------------------------------------------------------------
+   Public site motion, after parloa.com's reveal system, in our own tokens.
+   One soft ease-out for almost everything and four speeds. Sections reveal
+   once as they scroll in (components/landing/reveal.tsx adds .is-in): words
+   of a headline sharpen out of a blur one after another, text rises a little
+   and fades in after the headline, items of a group cascade in, divider
+   lines draw. All of it is skipped under reduced motion. */
+:root {
+  --ease-soft: cubic-bezier(0.14, 0.875, 0.33, 0.915);
+  --ease-swap: cubic-bezier(0.77, 0, 0.175, 1);
+  --speed-sm: 110ms;
+  --speed-md: 260ms;
+  --speed-lg: 480ms;
+  --speed-xl: 920ms;
+  --speed-reveal: 1100ms;
+}
+
+@keyframes words-in {
+  0% {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.75rem, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes line-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.reveal .reveal-words > span,
+.reveal .reveal-fade,
+.reveal .reveal-cascade > *,
+.reveal .reveal-line {
+  animation-fill-mode: both;
+  animation-play-state: paused;
+  animation-timing-function: var(--ease-soft);
+}
+.reveal.is-in .reveal-words > span,
+.reveal.is-in .reveal-fade,
+.reveal.is-in .reveal-cascade > *,
+.reveal.is-in .reveal-line {
+  animation-play-state: running;
+}
+.reveal .reveal-words > span {
+  display: inline-block;
+  animation-name: words-in;
+  animation-duration: 1.5s;
+  animation-timing-function: ease-out;
+  animation-delay: calc(var(--i, 0) * 75ms + var(--delay, 0s));
+}
+.reveal .reveal-fade {
+  animation-name: rise-in;
+  animation-duration: var(--speed-reveal);
+  animation-delay: var(--delay, 0.6s);
+}
+.reveal .reveal-cascade > * {
+  animation-name: rise-in;
+  animation-duration: var(--speed-reveal);
+  animation-delay: calc(var(--i, 0) * 120ms + var(--delay, 0.2s));
+}
+.reveal .reveal-cascade > :nth-child(2) { --i: 1; }
+.reveal .reveal-cascade > :nth-child(3) { --i: 2; }
+.reveal .reveal-cascade > :nth-child(4) { --i: 3; }
+.reveal .reveal-cascade > :nth-child(5) { --i: 4; }
+.reveal .reveal-cascade > :nth-child(6) { --i: 5; }
+.reveal .reveal-cascade > :nth-child(7) { --i: 6; }
+.reveal .reveal-cascade > :nth-child(8) { --i: 7; }
+.reveal .reveal-line {
+  transform-origin: 0 50%;
+  animation-name: line-in;
+  animation-duration: var(--speed-reveal);
+  animation-delay: var(--delay, 0.1s);
+}
+
+/* Public site type scale, after parloa.com: a light serif for headlines,
+   Geist at 300 for reading, 500 for titles and buttons, and Geist Mono for
+   small labels, all in sentence case. Headlines scale with the screen
+   between their phone and desktop sizes. Like parloa.com, text boxes are
+   trimmed to the capitals and the baseline (text-box), so spacing is
+   measured from the letters themselves; browsers without it keep the
+   usual line spacing. */
+/* The biggest headline: a page's own hero (parloa.com's "big hero", 74 px). */
+@utility type-hero {
+  text-box: cap alphabetic;
+  font-family: var(--font-serif-face), Georgia, serif;
+  font-size: clamp(2.75rem, 1.4rem + 3.6vw, 4.625rem);
+  line-height: 1.05;
+  font-weight: 440;
+  letter-spacing: -0.01em;
+  font-optical-sizing: auto;
+  text-wrap: balance;
+}
+@utility type-display {
+  text-box: cap alphabetic;
+  font-family: var(--font-serif-face), Georgia, serif;
+  font-size: clamp(2.25rem, 1.5rem + 2.1vw, 3.375rem);
+  line-height: 1.05;
+  font-weight: 440;
+  letter-spacing: -0.01em;
+  font-optical-sizing: auto;
+  text-wrap: balance;
+}
+@utility type-display-sm {
+  text-box: cap alphabetic;
+  font-family: var(--font-serif-face), Georgia, serif;
+  font-size: clamp(2rem, 1.5rem + 1.25vw, 2.625rem);
+  line-height: 1.1;
+  font-weight: 440;
+  letter-spacing: -0.01em;
+  font-optical-sizing: auto;
+  text-wrap: balance;
+}
+@utility type-title {
+  text-box: cap alphabetic;
+  font-size: 1rem;
+  line-height: 1.4;
+  font-weight: 500;
+}
+@utility type-body {
+  text-box: cap alphabetic;
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 300;
+}
+@utility type-small {
+  text-box: cap alphabetic;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 300;
+}
+@utility type-button {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+}
+@utility type-eyebrow {
+  text-box: cap alphabetic;
+  font-family: var(--font-mono-face), ui-monospace, monospace;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+}
+@utility type-caption {
+  text-box: cap alphabetic;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  font-weight: 300;
+}
+@utility type-micro {
+  text-box: cap alphabetic;
+  font-family: var(--font-mono-face), ui-monospace, monospace;
+  font-size: 0.5625rem;
+  line-height: 1.2;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+}
+
+/* Sign-in card fields (components/auth.tsx), after parloa.com's: the label
+   rests inside the field like a placeholder and, once the field is focused
+   or filled, slides up into the outline, a little smaller; the outline
+   darkens and thickens on focus. Only inside .auth-card, so the same field
+   elsewhere (Settings) keeps its own look. */
+.auth-card .auth-field {
+  position: relative;
+}
+.auth-card .auth-field input {
+  margin-top: 0;
+  height: 52px;
+  border-radius: 0;
+  border: 0.8px solid var(--line-strong);
+  background: var(--bg);
+  padding: 0 16px;
+  font-size: 16px;
+  box-shadow: none;
+  transition:
+    box-shadow 0.15s ease-in-out,
+    border-color 0.15s ease-in-out;
+}
+.auth-card .auth-field input:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+/* The label is the placeholder until the field is focused. */
+.auth-card .auth-field input::placeholder {
+  color: transparent;
+  transition: color 0.15s ease-in-out;
+}
+.auth-card .auth-field input:focus::placeholder {
+  color: var(--faint);
+}
+.auth-card .auth-field-label {
+  position: absolute;
+  left: 16px;
+  top: 26px;
+  z-index: 1;
+  translate: 0 -50%;
+  transform-origin: 0;
+  padding: 1px 6px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  transition:
+    top 0.15s ease-in-out,
+    translate 0.15s ease-in-out,
+    scale 0.15s ease-in-out,
+    color 0.15s ease-in-out;
+}
+.auth-card .auth-field:focus-within .auth-field-label,
+.auth-card .auth-field:has(input:not(:placeholder-shown)) .auth-field-label {
+  top: -2px;
+  scale: 0.88;
+  translate: -8px -58%;
+  color: var(--ink);
+}
+/* Filled by the browser or a password manager: up out of the way too. */
+.auth-card .auth-field:has(input:autofill) .auth-field-label {
+  top: -2px;
+  scale: 0.88;
+  translate: -8px -58%;
+  color: var(--ink);
+}
+.auth-card .auth-field:has(input:-webkit-autofill) .auth-field-label {
+  top: -2px;
+  scale: 0.88;
+  translate: -8px -58%;
+  color: var(--ink);
+}
+/* The field's link ("Forgot password?"): in the outline at the right. */
+.auth-card .auth-field-action {
+  position: absolute;
+  right: 12px;
+  top: 0;
+  z-index: 1;
+  translate: 0 -50%;
+  padding: 0 4px;
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 1;
+}
 @media (prefers-reduced-motion: reduce) {
+  .auth-card .auth-field-label,
+  .auth-card .auth-field input {
+    transition: none;
+  }
+}
+
+/* "The difference" cards (components/landing/difference-cards.tsx): a status
+   line that swaps (the old one rises and blurs away, the new one rises into
+   place), a light sweeping across its words, and a glass progress bar with
+   a highlight running along its fill. */
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+    filter: blur(1.5px);
+  }
+}
+@keyframes line-out {
+  to {
+    opacity: 0;
+    transform: translateY(-7px);
+    filter: blur(1.5px);
+  }
+}
+@keyframes sheen {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.text-sheen {
+  color: rgb(255 255 255 / 0.6);
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.6) 0 40%, #fff 50%, rgb(255 255 255 / 0.6) 60% 100%) 0 0 / 250% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: sheen 2.2s linear infinite;
+}
+@keyframes bar-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
+}
+.bar-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 25%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.9), transparent);
+  opacity: 0.6;
+  animation: bar-sweep 2.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .text-sheen,
+  .bar-sweep::after {
+    animation: none;
+  }
+}
+
+/* The home page hero: deep green light drifting slowly behind the words. */
+@keyframes haze-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-4%, 3%, 0) scale(1.08);
+  }
+}
+.hero-haze {
+  animation: haze-drift 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal .reveal-words > span,
+  .reveal .reveal-fade,
+  .reveal .reveal-cascade > *,
+  .reveal .reveal-line {
+    animation: none;
+  }
+  .hero-haze {
+    animation: none;
+  }
   .step-float {
     animation: none;
   }
   .tooltip-in {
     animation: none;
-  }
-  .ambient-fragment {
-    animation: none;
-    width: auto;
   }
   .pixel-grid > span,
   .text-shimmer {

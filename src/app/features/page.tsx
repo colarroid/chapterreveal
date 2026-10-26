@@ -1,5 +1,8 @@
 import {
   AudioLines,
+  Blend,
+  FileUp,
+  Layers,
   BookOpen,
   Cast,
   CircleOff,
@@ -35,8 +38,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { heroBackground } from "@/components/landing/gradient";
-import { TypedHeadline } from "@/components/landing/hero";
+import type { CSSProperties } from "react";
+import { ConsoleDemo } from "@/components/landing/console-demo";
+import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { APP_NAME } from "@/lib/brand";
 import { PLAN_LIMITS } from "@/lib/plans";
@@ -122,13 +126,27 @@ const GROUPS: Group[] = [
     id: "slides",
     short: "Slides",
     icon: Presentation,
-    title: "Slides",
-    lead: "Announcements, pictures and videos in the same place.",
+    title: "Presentations",
+    lead: "Announcements, pictures, videos and whole presentations in the same place.",
     features: [
+      {
+        icon: FileUp,
+        title: "Import presentations",
+        body: "Bring in a PowerPoint, a Google Slides deck or a PDF. Each page becomes a slide, ready to put up.",
+        paid: true,
+      },
       { icon: Type, title: "Text slides", body: "Announcements and notices, shown in your lyrics style." },
       { icon: Images, title: "Picture slides", body: `Up to ${free.slideImages} pictures side by side on one slide (${paid.slideImages} on Paid). On Free, pictures are kept 7 days.` },
-      { icon: Video, title: "Video slides", body: "Play a video once, with sound, on the projector.", paid: true },
-      { icon: SlidersHorizontal, title: "Order and go live", body: "Drag slides into order. Double-click one to put it up; the Live switch blanks the screen." },
+      { icon: Blend, title: "Smooth fades", body: "Picture slides fade from one to the next, like PowerPoint's Fade transition." },
+      {
+        icon: Video,
+        title: "Video slides",
+        body: "Upload a video, or play one straight from this computer with nothing uploaded. Play, pause, restart, sound on or off, and choose what happens at the end.",
+        paid: true,
+      },
+      { icon: Timer, title: "Countdowns and clocks", body: "Count down to the start of the service, or show the time, on the screen." },
+      { icon: Layers, title: "Organised by service", body: "Keep each service's slides together in a presentation. Delete a single slide, an import or a whole presentation." },
+      { icon: SlidersHorizontal, title: "Order and go live", body: "Drag slides into order. Double-click one to put it up, or play them round on a timer; the Live switch blanks the screen." },
     ],
   },
   {
@@ -166,87 +184,103 @@ const GROUPS: Group[] = [
 
 export default async function FeaturesPage() {
   const signedIn = !!(await getSessionUser());
+  const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   return (
-    // Green peak just under the jump links.
-    <div className="min-h-dvh [--hero-h:850px] sm:[--hero-h:820px]" style={heroBackground}>
-      <SiteHeader signedIn={signedIn} />
-      <section>
-        {/* Room for the floating header (24 px + 54 px) above the headline,
-            and for the green peak below the jump links. */}
-        <div className="mx-auto max-w-[60rem] px-5 pt-36 pb-[10rem] sm:px-8 sm:pt-44">
-          <div className="text-white">
-            <TypedHeadline lines={["Everything it does,", "for every service."]} />
-            <p className="mt-10 max-w-[33rem] text-base leading-[1.35] font-medium tracking-[-0.01em] sm:mt-14">
-              <strong className="text-white/90">Scripture, lyrics, slides and every screen, run from one console.</strong>{" "}
-              <span className="text-white/75">Almost all of it is on the Free plan. Paid adds video slides and more room.</span>
-            </p>
-          </div>
-          {/* Jump to a group. */}
-          <nav aria-label="Feature groups" className="mt-10 flex flex-wrap gap-2">
-            {GROUPS.map(({ id, icon: Icon, short }) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-black/35 px-4 text-sm font-semibold text-white ring-1 ring-white/15 backdrop-blur transition hover:bg-black/50"
-              >
-                <Icon size={15} /> {short}
-              </a>
-            ))}
-          </nav>
-        </div>
-      </section>
+    <div className="min-h-dvh bg-bg">
+      <SiteHeader signedIn={signedIn} light />
 
-      <main className="mx-auto max-w-[60rem] space-y-24 px-3 pb-24 sm:px-8">
-        {GROUPS.map(({ id, icon: Icon, title, lead, features }) => (
-          <section key={id} id={id} className="scroll-mt-28">
-            <div className="flex items-center gap-3 px-2 sm:px-0">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent-fill text-on-accent">
-                <Icon size={20} />
-              </span>
-              <div>
-                <h2 className="text-2xl leading-tight font-semibold tracking-[-0.02em] sm:text-[1.75rem]">{title}</h2>
-                <p className="text-muted">{lead}</p>
-              </div>
+      {/* The page's hero, after parloa.com's "big hero": a label and a large
+          serif headline across seven columns; the line and two buttons on
+          the right; then the product in action below. */}
+      <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
+        <div className="lg:col-span-7">
+          <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
+            Features
+          </p>
+          <h1 className="type-hero">
+            <Words text="Everything it does, for every service." />
+          </h1>
+        </div>
+        <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-[18px]" style={{ "--delay": "0.6s" } as CSSProperties}>
+          <p className="type-body">
+            Scripture, lyrics, slides and every screen, run from one console. Almost all of it is on the Free plan. Paid adds video slides and more room.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-2.5">
+            <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-ink text-bg hover:opacity-90`}>
+              {signedIn ? "Open console" : "Set up your church"}
+            </Link>
+            <Link href="/pricing" className={`${button} bg-surface text-ink hover:bg-surface-2`}>
+              See pricing
+            </Link>
+          </div>
+        </div>
+      </Reveal>
+      <Reveal className="mx-auto max-w-[80rem] px-5 sm:px-12">
+        <div className="reveal-fade" style={{ "--delay": "0.3s" } as CSSProperties}>
+          <ConsoleDemo />
+        </div>
+        {/* Jump to a group. */}
+        <nav aria-label="Feature groups" className="reveal-cascade mt-10 flex flex-wrap gap-2" style={{ "--delay": "0.5s" } as CSSProperties}>
+          {GROUPS.map(({ id, icon: Icon, short }) => (
+            <a key={id} href={`#${id}`} className={`${button} gap-2 bg-surface text-ink hover:bg-surface-2`}>
+              <Icon size={15} /> {short}
+            </a>
+          ))}
+        </nav>
+      </Reveal>
+
+      <main className="mx-auto max-w-[80rem] space-y-28 px-5 pt-28 pb-28 sm:px-12 sm:space-y-32 sm:pt-32">
+        {GROUPS.map(({ id, short, title, lead, features }) => (
+          <Reveal as="section" key={id} id={id} className="scroll-mt-24">
+            <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
+              {short}
+            </p>
+            <div className="grid gap-6 lg:grid-cols-12 lg:gap-x-5">
+              <h2 className="type-display-sm lg:col-span-7">
+                <Words text={`${title}.`} />
+              </h2>
+              <p className="reveal-fade type-body text-muted lg:col-span-4 lg:col-start-9 lg:self-end">{lead}</p>
             </div>
             {/* One rounded panel of soft tiles with hairline gaps, as on the home page. */}
-            <div className="mt-6 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.04)]">
+            <div className="reveal-fade mt-12 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.06)] ring-1 ring-line" style={{ "--delay": "0.4s" } as CSSProperties}>
               <div className="grid gap-1 overflow-hidden rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
                 {features.map(({ icon: FIcon, title: ft, body, paid: isPaid }) => (
-                  <div key={ft} className="flex flex-col gap-6 bg-surface p-6 transition-colors duration-200 hover:bg-surface-2">
+                  <div key={ft} className="flex flex-col gap-8 bg-surface p-6 transition-colors duration-200 hover:bg-surface-2">
                     <div className="flex items-center justify-between">
                       <FIcon size={19} className="text-ink" />
-                      {isPaid && (
-                        <span className="rounded-full bg-accent-fill px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-on-accent uppercase">Paid</span>
-                      )}
+                      {isPaid && <span className="rounded-md bg-accent-fill px-2 py-1 type-micro text-on-accent uppercase">Paid</span>}
                     </div>
                     <div>
-                      <h3 className="text-lg leading-snug font-semibold">{ft}</h3>
-                      <p className="mt-1.5 text-[15px] leading-snug text-muted">{body}</p>
+                      <h3 className="type-title">{ft}</h3>
+                      <p className="mt-3 type-body text-muted">{body}</p>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
-          </section>
+          </Reveal>
         ))}
 
-        <section className="py-24 text-center">
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Ready for Sunday?</h2>
-          <p className="mx-auto mt-3 max-w-md text-lg text-muted">Start free. You need a computer with Chrome or Edge, the sound desk feed, and a projector.</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link
-              href={signedIn ? "/dashboard" : "/signup"}
-              className="label-caps inline-flex h-12 items-center rounded-full bg-accent-fill px-8 text-xs text-on-accent transition hover:scale-[1.03]"
-            >
-              {signedIn ? "Open console" : "Set up your church"}
-            </Link>
-            <Link href="/pricing" className="label-caps inline-flex h-12 items-center rounded-full bg-surface-2 px-8 text-xs transition hover:bg-surface-3">
-              See pricing
-            </Link>
+        <Reveal as="section" className="grid gap-6 border-t border-line pt-24 lg:grid-cols-12 lg:gap-x-5">
+          <h2 className="type-display lg:col-span-7">
+            <Words text="Ready for Sunday?" />
+          </h2>
+          <div className="reveal-fade lg:col-span-4 lg:col-start-9 lg:self-end" style={{ "--delay": "0.5s" } as CSSProperties}>
+            <p className="type-body text-muted">Start free. You need a computer with Chrome or Edge, the sound desk feed, and a projector.</p>
+            <div className="mt-8 flex flex-wrap gap-2.5">
+              <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-ink text-bg hover:opacity-90`}>
+                {signedIn ? "Open console" : "Set up your church"}
+              </Link>
+              <Link href="/pricing" className={`${button} bg-surface text-ink hover:bg-surface-2`}>
+                See pricing
+              </Link>
+            </div>
           </div>
-        </section>
+        </Reveal>
       </main>
-      <SiteFooter />
+      <div className="border-t border-line">
+        <SiteFooter />
+      </div>
     </div>
   );
 }

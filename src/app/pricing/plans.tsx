@@ -11,13 +11,17 @@ const FREE_FEATURES = [
   "Detects and projects worship lyrics automatically",
   `${limitText("image", free.image)} and ${limitText("video", free.video)} as custom backgrounds`,
   `${free.decks} slide presentations, each with up to ${free.deckImages} pictures (${free.slideImages} on a slide) and text slides`,
-  "Popular translations",
   "Every Bible translation we offer",
   "Shared song library, your own songs and playlists",
   "Projector and green-screen livestream outputs",
   "Service history, and Bibles that work offline",
 ];
-const PAID_EXTRAS = ["Video slides", "Unlimited presentations and slides", "Instant access to future releases and updates"];
+const PAID_EXTRAS = [
+  "Video slides, uploaded or played straight from the computer",
+  "Import PowerPoint, Google Slides and PDF presentations",
+  "Unlimited presentations and slides",
+  "Instant access to future releases and updates",
+];
 
 export function PricingPlans({ price }: { price: Price }) {
   const [yearly, setYearly] = useState(false);
@@ -27,11 +31,14 @@ export function PricingPlans({ price }: { price: Price }) {
   const perMonth = price.yearly / 12;
   const perMonthText = money(price.currency === "NGN" ? Math.round(perMonth) : Math.round(perMonth * 100) / 100);
 
+  // In the site's type (after parloa.com): plan names as small mono labels,
+  // prices in the serif, Geist light for the words, square buttons.
+  const cta = "type-button mt-8 flex h-11 items-center justify-center rounded-md transition-[opacity,filter] duration-[var(--speed-md)]";
   return (
-    <div className="mt-10 sm:mt-12">
-      {/* Monthly / Annual, on the dark top of the gradient. */}
+    <div>
+      {/* Monthly / Annual. */}
       <div className="flex">
-        <div role="radiogroup" aria-label="Billing" className="inline-flex items-center rounded-full bg-white/10 p-1 ring-1 ring-white/15">
+        <div role="radiogroup" aria-label="Billing" className="inline-flex items-center rounded-md bg-surface p-1">
           {([
             [false, "Monthly"],
             [true, "Annual"],
@@ -42,27 +49,29 @@ export function PricingPlans({ price }: { price: Price }) {
               role="radio"
               aria-checked={yearly === value}
               onClick={() => setYearly(value)}
-              className={`flex h-9 items-center gap-2 rounded-full px-5 text-sm transition ${yearly === value ? "bg-white font-bold text-black" : "text-white/75 hover:text-white"}`}
+              className={`type-button flex h-9 items-center gap-2 rounded-[4px] px-4 transition-colors duration-[var(--speed-md)] ${
+                yearly === value ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"
+              }`}
             >
               {label}
-              {value && <span className="rounded-full bg-accent-fill px-2 py-0.5 text-[11px] font-bold text-on-accent">Save {saving}%</span>}
+              {value && <span className="rounded-sm bg-accent-fill px-1.5 py-1 type-micro text-on-accent">Save {saving}%</span>}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
+      <div className="mt-8 grid gap-5 md:grid-cols-2">
         {/* Free */}
-        <div className="rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.04)] ring-1 ring-line">
-          <div className="flex h-full flex-col rounded-2xl bg-surface p-6 sm:p-8">
-            <h2 className="text-lg font-bold">Free</h2>
-            <p className="mt-1 text-sm text-muted">Everything a church needs to start, for good.</p>
-            <p className="mt-6 flex items-baseline gap-1.5">
-              <span className="text-5xl font-semibold tracking-[-0.03em] tabular-nums">{money(0)}</span>
-              <span className="text-muted">forever</span>
+        <div className="rounded-[10px] bg-surface p-7 sm:p-10">
+          <div className="flex h-full flex-col">
+            <h2 className="type-eyebrow text-muted">Free</h2>
+            <p className="mt-6 type-body text-muted">Everything a church needs to start, for good.</p>
+            <p className="mt-8 flex items-baseline gap-2">
+              <span className="type-display tabular-nums">{money(0)}</span>
+              <span className="type-small text-muted">forever</span>
             </p>
-            <p className="mt-1 text-sm text-faint">No card needed.</p>
-            <Link href="/signup" className="mt-6 flex h-12 items-center justify-center rounded-full bg-ink text-sm font-bold text-bg transition hover:opacity-85">
+            <p className="mt-4 type-small text-muted">No card needed.</p>
+            <Link href="/signup" className={`${cta} bg-ink text-bg hover:opacity-90`}>
               Start free
             </Link>
             <Features title="Includes" items={FREE_FEATURES} />
@@ -70,33 +79,30 @@ export function PricingPlans({ price }: { price: Price }) {
         </div>
 
         {/* Paid */}
-        <div className="rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.08)] ring-2 ring-accent-fill">
-          <div className="flex h-full flex-col rounded-2xl bg-surface p-6 sm:p-8">
+        <div className="rounded-[10px] bg-surface p-7 ring-2 ring-accent-fill sm:p-10">
+          <div className="flex h-full flex-col">
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold">Paid</h2>
-              <span className="rounded-full bg-accent-fill px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-on-accent uppercase">No limits</span>
+              <h2 className="type-eyebrow text-muted">Paid</h2>
+              <span className="-my-1 rounded-sm bg-accent-fill px-1.5 py-1 type-micro text-on-accent uppercase">No limits</span>
             </div>
-            <p className="mt-1 text-sm text-muted">For churches that make the screen their own.</p>
-            <p className="mt-6 flex items-baseline gap-1.5">
-              <span className="text-5xl font-semibold tracking-[-0.03em] tabular-nums">{money(yearly ? price.yearly : price.monthly)}</span>
-              <span className="text-muted">{yearly ? "per year" : "per month"}</span>
+            <p className="mt-6 type-body text-muted">For churches that make the screen their own.</p>
+            <p className="mt-8 flex items-baseline gap-2">
+              <span className="type-display tabular-nums">{money(yearly ? price.yearly : price.monthly)}</span>
+              <span className="type-small text-muted">{yearly ? "per year" : "per month"}</span>
             </p>
-            <p className="mt-1 text-sm text-faint">
+            <p className="mt-4 type-small text-muted">
               {yearly
                 ? `${perMonthText} a month, billed yearly. You save ${money(price.monthly * 12 - price.yearly)}.`
                 : `Or ${money(price.yearly)} a year: save ${saving}%.`}
             </p>
-            <Link
-              href="/signup"
-              className="mt-6 flex h-12 items-center justify-center rounded-full bg-accent-fill text-sm font-bold text-on-accent transition hover:brightness-105"
-            >
+            <Link href="/signup" className={`${cta} bg-accent-fill text-on-accent hover:brightness-105`}>
               Start free, upgrade anytime
             </Link>
             <Features title="Everything in Free, plus" items={PAID_EXTRAS} />
           </div>
         </div>
       </div>
-      <p className="mt-6 text-center text-sm text-ink/60">
+      <p className="mt-6 type-small text-muted">
         Every church starts on Free. Prices in {price.currency === "NGN" ? "Nigerian naira" : price.currency === "CAD" ? "Canadian dollars" : "US dollars"}.
       </p>
     </div>
@@ -105,11 +111,11 @@ export function PricingPlans({ price }: { price: Price }) {
 
 function Features({ title, items, muted = false }: { title: string; items: string[]; muted?: boolean }) {
   return (
-    <div className="mt-8">
-      <p className="text-xs font-bold tracking-wide text-faint uppercase">{title}</p>
-      <ul className="mt-3 space-y-2.5">
+    <div className="mt-10 border-t border-line pt-8">
+      <p className="type-eyebrow text-muted">{title}</p>
+      <ul className="mt-6 space-y-3">
         {items.map((f) => (
-          <li key={f} className={`flex gap-2.5 text-[15px] leading-snug ${muted ? "text-muted" : ""}`}>
+          <li key={f} className={`flex gap-2.5 text-base leading-snug font-light ${muted ? "text-muted" : ""}`}>
             <Check size={17} className="mt-0.5 shrink-0 text-accent" />
             {f}
           </li>

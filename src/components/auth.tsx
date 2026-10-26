@@ -5,9 +5,12 @@ import { APP_NAME } from "@/lib/brand";
 import { ThemeToggle } from "./theme";
 import { Logo } from "./ui";
 
-// Auth pages after terms.so: no card, a narrow column on the page itself,
-// the logo mark, a medium-weight title, filled pill fields and full-width
-// pill buttons. Colours stay Spotify (green primary, achromatic surfaces).
+// Auth pages laid out after parloa.com's sign-in: a white card 400 px wide
+// with square corners on a plain page (no background picture), the logo
+// small at the top left, a light title, outlined fields with their label
+// sitting in the outline, and full-width square buttons, 52 px tall.
+// The fields and buttons take that look only inside the card (.auth-card),
+// so the same pieces elsewhere (Settings) keep theirs.
 
 export function AuthShell({
   title,
@@ -23,20 +26,21 @@ export function AuthShell({
   head?: ReactNode;
 }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center px-6 py-12">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-surface px-4 py-12">
       {head}
-      <div className="w-full max-w-[360px]">
-        <Logo className="h-[101px]" />
-        <h1 className="mt-7 text-[26px] leading-tight font-medium tracking-[-0.02em]">{title}</h1>
-        {subtitle && <p className="mt-2 text-[15px] text-muted">{subtitle}</p>}
-        <div className="mt-8">{children}</div>
-        {footer && <div className="mt-6 text-center text-[15px] text-muted">{footer}</div>}
-        <div className="mt-12 flex items-center justify-between text-sm text-muted">
-          <Link href="/" className="inline-flex items-center gap-1.5 hover:text-ink">
-            <ArrowLeft size={15} /> {APP_NAME}
-          </Link>
-          <ThemeToggle />
-        </div>
+      <div className="auth-card w-full max-w-[400px] bg-bg px-6 pt-7 pb-7 sm:px-10 sm:pt-10 sm:pb-10">
+        <Logo variant="header" className="h-6" />
+        <h1 className="mt-[18px] text-[21px] leading-normal font-normal">{title}</h1>
+        {subtitle && <p className="mt-4 text-sm leading-normal text-muted">{subtitle}</p>}
+        {/* Parloa's spacing: 24 px logo to title, 16 to the line, 26 to the form. */}
+        <div className="mt-[26px]">{children}</div>
+        {footer && <div className="mt-8 text-center text-sm text-muted">{footer}</div>}
+      </div>
+      <div className="mt-6 flex w-full max-w-[400px] items-center justify-between px-1 text-sm text-muted">
+        <Link href="/" className="inline-flex items-center gap-1.5 hover:text-ink">
+          <ArrowLeft size={15} /> {APP_NAME}
+        </Link>
+        <ThemeToggle />
       </div>
     </main>
   );
@@ -50,13 +54,17 @@ export function AuthField({
   ...props
 }: React.ComponentProps<"input"> & { label: string; hint?: string; action?: ReactNode }) {
   return (
-    <label className="block">
+    // In the sign-in card the label rests inside the field and floats up into
+    // its outline on focus (globals.css, .auth-field); elsewhere it sits above.
+    <label className="auth-field block">
       <span className="flex items-baseline justify-between">
-        <span className="text-[15px] font-medium">{label}</span>
-        {action}
+        <span className="auth-field-label text-[15px] font-medium">{label}</span>
+        {action && <span className="auth-field-action">{action}</span>}
       </span>
       <input
         {...props}
+        // A placeholder is needed to tell an empty field from a filled one.
+        placeholder={props.placeholder ?? " "}
         className={`mt-2 block h-12 w-full rounded-full bg-surface-2 px-5 text-[15px] text-ink outline-none transition placeholder:text-faint focus:ring-2 focus:ring-ink/80 ${className}`}
       />
       {hint && <span className="mt-2 block px-1 text-xs text-muted">{hint}</span>}
@@ -65,11 +73,15 @@ export function AuthField({
 }
 
 export function AuthButton({ variant = "primary", className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" }) {
-  const styles = variant === "primary" ? "bg-accent-fill text-on-accent hover:brightness-105" : "bg-surface-2 text-ink hover:bg-surface-3";
+  // In the card: black (the primary) or outlined, square, 52 px, as on parloa.com.
+  const styles =
+    variant === "primary"
+      ? "bg-accent-fill text-on-accent hover:brightness-105 in-[.auth-card]:bg-ink in-[.auth-card]:text-bg in-[.auth-card]:hover:brightness-100 in-[.auth-card]:hover:opacity-90"
+      : "bg-surface-2 text-ink hover:bg-surface-3 in-[.auth-card]:border-[0.8px] in-[.auth-card]:border-line-strong in-[.auth-card]:bg-bg in-[.auth-card]:hover:bg-surface in-[.auth-card]:text-base";
   return (
     <button
       {...props}
-      className={`inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full text-[15px] font-semibold transition active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50 ${styles} ${className}`}
+      className={`inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full text-[15px] font-semibold transition active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50 in-[.auth-card]:h-[52px] in-[.auth-card]:rounded-none in-[.auth-card]:text-sm in-[.auth-card]:font-normal ${styles} ${className}`}
     />
   );
 }

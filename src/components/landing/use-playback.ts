@@ -13,9 +13,10 @@ export function useReducedMotion(): boolean {
  * screen and not paused. With reduced motion it parks on `stillAt`, the
  * moment that best shows the finished state.
  */
-export function usePlayback(loopMs: number, stillAt: number) {
+export function usePlayback(loopMs: number, stillAt: number, startAt = stillAt) {
   const ref = useRef<HTMLDivElement>(null);
-  const [running, setT] = useState(stillAt);
+  // Starts from `startAt` (the still moment unless given), so a demo can open at its beginning.
+  const [running, setT] = useState(startAt);
   const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(false);
   const reduced = useReducedMotion();

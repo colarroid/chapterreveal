@@ -19,7 +19,9 @@ import "./globals.css";
 // (import localFont from "next/font/local")
 const ui = Geist({ variable: "--font-ui", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-mono-face", subsets: ["latin"] });
-const serif = Source_Serif_4({ variable: "--font-serif-face", subsets: ["latin"] });
+// Variable, with its optical-size axis: big headlines get the display cut at
+// any weight (the public site's 440, after parloa.com's type).
+const serif = Source_Serif_4({ variable: "--font-serif-face", subsets: ["latin"], axes: ["opsz"] });
 // Projector theme fonts (src/lib/display/theme.ts). Not preloaded: only the
 // output screens and the theme editor use them.
 const bold = Montserrat({ variable: "--font-bold-face", subsets: ["latin", "latin-ext"], weight: ["700", "800"], preload: false });

@@ -13,13 +13,15 @@ export function Faq({ title, items }: { title: ReactNode; items: [question: stri
   const [open, setOpen] = useState<number | null>(0);
   const id = useId();
   return (
-    <section className="bg-[#121212] px-6 py-20 text-white">
-      <div className="mx-auto grid max-w-[964px] items-start gap-8 md:grid-cols-[430px_minmax(0,1fr)] md:gap-10">
-        <div>
-          <p className="mb-4 text-lg leading-[22px] font-semibold text-white/70">FAQ</p>
-          <h2 className="text-[2rem] leading-[1.12] font-medium tracking-[-0.01em] sm:text-4xl sm:leading-10">{title}</h2>
+    // In the site's type: the mono label and the serif title on the left, the
+    // questions on the right, on the 12-column grid.
+    <section className="bg-[#121212] px-5 py-24 text-white sm:px-12 sm:py-32">
+      <div className="mx-auto grid max-w-[80rem] items-start gap-12 lg:grid-cols-12 lg:gap-x-5">
+        <div className="lg:col-span-5">
+          <p className="type-eyebrow pb-6 text-white/60">FAQ</p>
+          <h2 className="type-display-sm">{title}</h2>
         </div>
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6 lg:col-span-6 lg:col-start-7">
           {items.map(([q, a], i) => {
             const isOpen = open === i;
             return (
@@ -32,7 +34,7 @@ export function Faq({ title, items }: { title: ReactNode; items: [question: stri
                     aria-expanded={isOpen}
                     aria-controls={`${id}-a${i}`}
                     onClick={() => setOpen(isOpen ? null : i)}
-                    className="flex w-full items-center gap-3.5 text-left text-base leading-5 font-semibold"
+                    className="flex w-full items-center gap-3.5 text-left type-title"
                   >
                     <span className="relative h-3.5 w-3.5 shrink-0" aria-hidden>
                       {/* Minus when open, plus when closed. */}
@@ -48,7 +50,7 @@ export function Faq({ title, items }: { title: ReactNode; items: [question: stri
                     className={`grid transition-[grid-template-rows] duration-350 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
                   >
                     <div className="overflow-hidden">
-                      <p className="pt-3 pl-7 text-base leading-5 font-medium text-white/60">{a}</p>
+                      <p className="pt-4 pl-7 text-base leading-normal font-light text-white/65">{a}</p>
                     </div>
                   </div>
                 </div>

@@ -24,7 +24,7 @@ const COPY = {
   },
   signup: {
     title: "Create your account",
-    subtitle: "Set up your church in a few minutes. You'll name it next.",
+    subtitle: "Set up your church in a few minutes.",
     switchText: "Already have an account?",
     switchLabel: "Sign in",
     switchHref: "/login",
@@ -175,11 +175,11 @@ export function AuthFlow({
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-5" noValidate={false}>
+      <form onSubmit={submit} className="space-y-6" noValidate={false}>
         {notice && <Notice>{notice}</Notice>}
 
         {onPassword && !oneStep ? (
-          <div className="flex h-12 items-center justify-between rounded-full bg-surface-2 pr-2 pl-5 text-[15px]">
+          <div className="flex h-[52px] items-center justify-between border-[0.8px] border-line-strong bg-bg pr-2 pl-4 text-[15px]">
             <span className="truncate">{email}</span>
             <button
               type="button"
@@ -188,7 +188,7 @@ export function AuthFlow({
                 setError("");
                 setExists(false);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted hover:bg-surface-3 hover:text-ink"
+              className="inline-flex h-8 items-center gap-1.5 px-3 text-sm font-medium text-muted hover:bg-surface hover:text-ink"
             >
               <Pencil size={13} /> Edit
             </button>
@@ -251,7 +251,7 @@ export function AuthFlow({
 
         {/* Always in the page so password managers can fill it; on sign up it
             appears on step two. */}
-        <div className={showPassword ? "" : "pointer-events-none -mt-5 h-0 overflow-hidden opacity-0"} aria-hidden={!showPassword}>
+        <div className={showPassword ? "" : "pointer-events-none -mt-6 h-0 overflow-hidden opacity-0"} aria-hidden={!showPassword}>
           <AuthField
             ref={passwordRef}
             label="Password"
@@ -312,9 +312,17 @@ export function AuthFlow({
         </AuthButton>
 
         {googleAuthEnabled && (
-          <AuthButton type="button" variant="secondary" onClick={google}>
-            <GoogleMark /> Continue with Google
-          </AuthButton>
+          <>
+            {/* "OR" between the two ways in, as on parloa.com. */}
+            <div className="flex items-center gap-4 text-xs font-medium text-ink">
+              <span className="h-px flex-1 bg-line" />
+              OR
+              <span className="h-px flex-1 bg-line" />
+            </div>
+            <AuthButton type="button" variant="secondary" onClick={google}>
+              <GoogleMark /> Continue with Google
+            </AuthButton>
+          </>
         )}
 
         {mode === "signup" && (

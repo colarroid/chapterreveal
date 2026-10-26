@@ -1,103 +1,83 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useReducedMotion } from "./use-playback";
+import { usePlayback } from "./use-playback";
 
-// The headline types itself out, one line after another. Finished lines dim
-// so the eye follows the newest, and the last line stays bright.
+// The hero's proof: one moment of a service, played on a loop in a small
+// glass card. The preacher cites a verse: the reference is picked out and the
+// verse goes on screen in the KJV. Then they ask for another translation:
+// the name is picked out and the verse changes over. Both translations are
+// in the public domain (the BSB since 2023), so the site quotes no one's
+// copyrighted Bible text.
+const LINE_1 = "Church, turn with me to John chapter three, verse sixteen.";
+const REF_1 = "John chapter three, verse sixteen";
+const LINE_2 = "Let's read that in the Berean Standard Bible.";
+const REF_2 = "Berean Standard Bible";
+const PER_CHAR = 42;
+const LINE_1_FROM = 500;
+const LINE_1_END = LINE_1_FROM + LINE_1.length * PER_CHAR;
+const SHOWN_AT = LINE_1_END + 700;
+const LINE_2_FROM = SHOWN_AT + 2400;
+const LINE_2_END = LINE_2_FROM + LINE_2.length * PER_CHAR;
+const SWITCHED_AT = LINE_2_END + 450;
+const MOMENT_MS = SWITCHED_AT + 3800;
 
-const CHAR_MS = 34;
-const LINE_PAUSE_MS = 380;
+const VERSES = {
+  KJV: "For God so loved the world, that he gave his only begotten Son…",
+  BSB: "For God so loved the world that He gave His one and only Son…",
+};
 
-
-export function TypedHeadline({
-  lines,
-  size = "leading-[1.0] text-[2.6rem] sm:text-[3.6rem] lg:text-[4.1rem]",
-}: {
-  lines: string[];
-  /** Line height and font size classes, small screens up. */
-  size?: string;
-}) {
-  const reduced = useReducedMotion();
-  const total = lines.reduce((n, l) => n + l.length, 0);
-  const [typed, setShown] = useState(0);
-  // Less motion: the headline whole, at once.
-  const shown = reduced ? total : typed;
-
-  useEffect(() => {
-    if (reduced) return;
-    let count = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const ends = lines.reduce<number[]>((acc, l) => [...acc, (acc.at(-1) ?? 0) + l.length], []);
-    const step = () => {
-      count += 1;
-      setShown(count);
-      if (count >= total) return;
-      timer = setTimeout(step, ends.includes(count) ? LINE_PAUSE_MS : CHAR_MS);
-    };
-    timer = setTimeout(step, 500);
-    return () => clearTimeout(timer);
-  }, [lines, total, reduced]);
-
-  const last = lines.length - 1;
-  // Where each line ends in the running character count, and which line the
-  // caret is on: the first one not yet past `shown`.
-  const ends = lines.reduce<number[]>((acc, l) => [...acc, (acc.at(-1) ?? 0) + l.length], []);
-  const caretLine = Math.max(0, ends.findIndex((e) => e >= shown));
+/** One spoken line, typed in as it's heard, with its reference lit up once heard in full. */
+function Spoken({ line, cue, from, t, dim }: { line: string; cue: string; from: number; t: number; dim?: boolean }) {
+  const typed = Math.max(0, Math.min(line.length, Math.floor((t - from) / PER_CHAR)));
+  const start = line.indexOf(cue);
+  const end = start + cue.length;
+  const heard = typed >= end;
   return (
-    <h1 className={`font-medium tracking-[-0.03em] ${size}`}>
-      {/* The full sentence for screen readers, whatever the animation is doing. */}
-      <span className="sr-only">{lines.join(" ")}</span>
-      <span aria-hidden>
-        {lines.map((line, i) => {
-          const start = i === 0 ? 0 : ends[i - 1];
-          const n = Math.max(0, Math.min(line.length, shown - start));
-          return (
-            <span key={line} className={`block ${i === last ? "text-white" : "text-white/40"}`}>
-              {line.slice(0, n)}
-              {i === caretLine && <span className="ml-1 inline-block h-[0.8em] w-[3px] translate-y-[0.08em] animate-pulse rounded-full bg-[#1ed760]" />}
-              {/* Keep the line's height so the layout doesn't jump while typing. */}
-              {n === 0 && <span className="invisible">.</span>}
-            </span>
-          );
-        })}
-      </span>
-    </h1>
+    <span className={`block transition-opacity duration-[var(--speed-lg)] ${dim ? "opacity-45" : ""}`}>
+      {line.slice(0, Math.min(typed, start))}
+      {typed > start && (
+        <mark className={`rounded bg-transparent px-0.5 transition-colors duration-[var(--speed-lg)] ${heard ? "bg-[#1ed760]/20 text-[#1ed760]" : "text-white"}`}>
+          {line.slice(start, Math.min(typed, end))}
+        </mark>
+      )}
+      {line.slice(end, Math.max(end, typed))}
+    </span>
   );
 }
 
-// Things preachers say and congregations sing, drifting in the margins of
-// the hero. Each one types itself in with a CSS steps() reveal on a monospace
-// font. The hymn lines are public domain (Newton 1779, Heber 1826, Crosby
-// 1873, Spafford 1873).
-const FRAGMENTS = [
-  { text: "turn with me to Romans 8:28", side: "left", top: 14, delay: 0.4 },
-  { text: "♪ amazing grace, how sweet the sound", side: "right", top: 20, delay: 2.2 },
-  { text: "John three sixteen, in the KJV", side: "left", top: 44, delay: 4.1 },
-  { text: "♪ holy, holy, holy! Lord God Almighty", side: "right", top: 50, delay: 1.3 },
-  { text: "♪ blessed assurance, Jesus is mine", side: "left", top: 72, delay: 3.2 },
-  { text: "Proverbs 3, 5 and 6", side: "right", top: 78, delay: 5.0 },
-] as const;
-
-export function AmbientFragments() {
+export function ServiceMoment() {
+  // With reduced motion it rests on the end: the verse in the BSB.
+  const { ref, t } = usePlayback(MOMENT_MS, SWITCHED_AT + 2000);
+  const shown = t >= SHOWN_AT;
+  const switched = t >= SWITCHED_AT;
+  const version = switched ? "BSB" : "KJV";
+  const step = "transition duration-[var(--speed-lg)] ease-[var(--ease-soft)]";
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 hidden overflow-hidden xl:block">
-      {FRAGMENTS.map((f) => (
-        <span
-          key={f.text}
-          className="ambient-fragment absolute font-mono text-[11px] text-white/45"
-          style={
-            {
-              top: `${f.top}%`,
-              [f.side]: "2.2rem",
-              "--chars": f.text.length,
-              animationDelay: `${f.delay}s`,
-            } as React.CSSProperties
-          }
-        >
-          {f.text}
-        </span>
-      ))}
+    <div ref={ref} className="w-full max-w-[22rem] space-y-2 text-white">
+      <div className="rounded-md bg-white/[0.07] p-4 ring-1 ring-white/12 backdrop-blur-md">
+        <p className="type-micro text-white/55">Preacher</p>
+        <p className="mt-1.5 min-h-[5.6em] space-y-1.5 type-small">
+          <Spoken line={LINE_1} cue={REF_1} from={LINE_1_FROM} t={t} dim={t >= LINE_2_FROM} />
+          {t >= LINE_2_FROM && <Spoken line={LINE_2} cue={REF_2} from={LINE_2_FROM} t={t} />}
+        </p>
+      </div>
+      <div className={`rounded-md bg-white/[0.07] p-4 ring-1 ring-white/12 backdrop-blur-md ${step} ${shown ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}>
+        <p className="type-micro text-white/55">On screen · {version}</p>
+        {/* Both wordings in one spot; the new one fades in over the old. */}
+        <div className="mt-1.5 grid font-serif text-[15px] leading-snug font-[440] tracking-[-0.01em] text-white/90">
+          {(["KJV", "BSB"] as const).map((v) => (
+            <p key={v} aria-hidden={v !== version} className={`col-start-1 row-start-1 ${step} ${v === version ? "opacity-100 blur-0" : "opacity-0 blur-[3px]"}`}>
+              {VERSES[v]}
+            </p>
+          ))}
+        </div>
+      </div>
+      <p
+        className={`inline-flex items-center gap-2 rounded-md bg-white/[0.07] px-3 py-1.5 type-micro text-white/75 ring-1 ring-white/12 backdrop-blur-md ${step} ${shown ? "opacity-100" : "opacity-0"}`}
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
+        {switched ? "John 3:16 · switched to BSB" : "John 3:16 · live in 0.8 s"}
+      </p>
     </div>
   );
 }
