@@ -201,8 +201,9 @@ body {
   animation: slide-fade-in 450ms ease-out both;
 }
 
-/* The home page demo's lyrics: each word drops in from just above, out of a
-   soft blur, then the slide floats gently while it's up. */
+/* Lyrics on the projector (components/slide-view.tsx): each word drops in
+   from just above, out of a soft blur, then the slide floats gently while
+   it's up. */
 @keyframes lyric-word {
   from {
     opacity: 0;

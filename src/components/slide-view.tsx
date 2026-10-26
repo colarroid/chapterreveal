@@ -243,6 +243,8 @@ export const SlideView = memo(function SlideView({
       ? `calc(min(40cqh, 9cqw) * ${(cqw / LOWER_MAX).toFixed(3)} * var(--fit, 1))`
       : `calc(${cqw.toFixed(3)}cqw * var(--fit, 1))`;
   const small = (n: number) => sized(lower ? n * 0.75 : n);
+  // Song lyrics full screen (the projector, and its preview) move; see the song body below.
+  const moving = slide?.kind === "song" && full && !chroma;
 
   const body =
     slide?.kind === "countdown" || slide?.kind === "clock" ? (
@@ -289,10 +291,18 @@ export const SlideView = memo(function SlideView({
             {slide.heading}
           </p>
         )}
-        <p className="leading-[1.25] text-balance" style={{ ...words, fontSize: sized(songSize(chars, slide.lines.length, layout) * scale) }}>
+        <p
+          // Lyrics on the projector arrive with a little life: each new
+          // slide's words drop in one after another, then it floats gently
+          // while it's up (globals.css). Keyed by the words, so only a new
+          // lyric replays it. Lower thirds and keyed livestreams stay still.
+          key={moving ? slide.lines.map((l) => l.text).join("|") : undefined}
+          className={`leading-[1.25] text-balance ${moving ? "animate-lyric-float motion-reduce:animate-none" : ""}`}
+          style={{ ...words, fontSize: sized(songSize(chars, slide.lines.length, layout) * scale) }}
+        >
           {slide.lines.map((l, i) => (
             <span key={i} className="block">
-              {l.text}
+              {moving ? <DroppingWords text={l.text} from={slide.lines.slice(0, i).reduce((n, x) => n + x.text.split(" ").length, 0)} /> : l.text}
             </span>
           ))}
         </p>
@@ -443,6 +453,18 @@ export const SlideView = memo(function SlideView({
     </div>
   );
 });
+
+/** A lyric line's words, each dropping into place a moment after the one before (`from`: words on the lines above). */
+function DroppingWords({ text, from }: { text: string; from: number }) {
+  return text.split(" ").map((w, i) => (
+    <span key={i}>
+      <span className="animate-lyric-word inline-block motion-reduce:animate-none" style={{ animationDelay: `${(from + i) * 45}ms` }}>
+        {w}
+      </span>
+      {" "}
+    </span>
+  ));
+}
 
 /** Word study in the console's preview: the words of each verse that can be looked up, and what a click does. */
 export interface WordLinks {

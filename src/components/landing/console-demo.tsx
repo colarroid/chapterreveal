@@ -140,33 +140,6 @@ function Meter({ t, on }: { t: number; on: boolean }) {
   );
 }
 
-/**
- * Lyrics as they go up: each new slide's words drop into place one after
- * another (in at once, the stagger only a few hundred milliseconds), then
- * the whole slide drifts very slightly while it's sung. Keyed by the slide,
- * so the next lyric starts its own entrance.
- */
-function LyricIn({ text }: { text: string }) {
-  let i = 0;
-  return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center px-[7%] [container-type:inline-size]">
-      <p className="animate-lyric-float text-center font-sans text-[4.4cqw] leading-[1.25] font-bold text-white motion-reduce:animate-none">
-        {text.split("\n").map((line, l) => (
-          <span key={l} className="block whitespace-nowrap">
-            {line.split(" ").map((w, k) => (
-              <span key={k}>
-                <span className="animate-lyric-word inline-block motion-reduce:animate-none" style={{ animationDelay: `${i++ * 45}ms` }}>
-                  {w}
-                </span>{" "}
-              </span>
-            ))}
-          </span>
-        ))}
-      </p>
-    </div>
-  );
-}
-
 export function ConsoleDemo() {
   // From the beginning of the sermon; with reduced motion it rests just after the switch to the BSB.
   const { ref, t, paused, toggle, canPlay } = usePlayback(LOOP_MS, TIMING[2].actsAt + 1500, 0);
@@ -239,9 +212,8 @@ export function ConsoleDemo() {
           </div>
           <div className="flex flex-1 flex-col justify-center px-4 pb-4">
             <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
-              {/* Lyrics: the background from the look, the words on top with their entrance. */}
-              <SlideView slide={slide?.kind === "song" ? { ...slide, lines: [] } : slide} visible={onAir} theme={LOOKS[screenPart]} />
-              {now && "lyric" in now && <LyricIn key={now.lyric} text={LYRICS[now.lyric]} />}
+              {/* Lyrics drop in and float, as on the projector (components/slide-view.tsx). */}
+              <SlideView slide={slide} visible={onAir} theme={LOOKS[screenPart]} />
               {!onAir && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>}
               {onAir && (
                 <span className="absolute top-2 left-2 flex items-center gap-1.5">
