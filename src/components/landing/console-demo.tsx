@@ -127,6 +127,40 @@ function Meter({ t, on }: { t: number; on: boolean }) {
   );
 }
 
+/**
+ * Lyrics as karaoke: the words already sung in the brand green, the rest in
+ * white, and the word being sung filling with green from left to right, in
+ * step with the singing heard in the transcript. `sung` counts words, the
+ * fraction being how far into the current one.
+ */
+function Karaoke({ text, sung }: { text: string; sung: number }) {
+  let i = 0;
+  return (
+    <div className="absolute inset-0 grid place-items-center px-[7%] [container-type:inline-size]">
+      <p className="text-center font-sans text-[4.4cqw] leading-[1.25] font-bold">
+        {text.split("\n").map((line, l) => (
+          <span key={l} className="block whitespace-nowrap">
+            {line.split(" ").map((w, k) => {
+              const at = i++;
+              const fill = Math.max(0, Math.min(1, sung - at)) * 100;
+              return (
+                <span key={k}>
+                  <span
+                    className="bg-clip-text text-transparent"
+                    style={{ backgroundImage: `linear-gradient(90deg, #1ed760 ${fill}%, #ffffff ${fill}%)` }}
+                  >
+                    {w}
+                  </span>{" "}
+                </span>
+              );
+            })}
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
 export function ConsoleDemo() {
   // With reduced motion it rests just after the switch to the BSB.
   const { ref, t, paused, toggle, canPlay } = usePlayback(LOOP_MS, TIMING[2].actsAt + 1500);
@@ -149,6 +183,10 @@ export function ConsoleDemo() {
       : { kind: "song", label: "Amazing Grace", lines: LYRICS[now.lyric].split("\n").map((text) => ({ verse: 0, text })), translation: "" };
   const onAir = !!slide;
   const screenPart: Part = now && "lyric" in now ? "worship" : "sermon";
+  // For lyrics: how many words of the slide have been sung (the slide's words
+  // are the sung line's, in order).
+  const lyricLine = now && "lyric" in now ? SCRIPT.findIndex((l) => l.action && "lyric" in l.action && l.action.lyric === now.lyric) : -1;
+  const sung = lyricLine >= 0 ? Math.max(0, (t - TIMING[lyricLine].start) / WORD_MS.worship) : 0;
 
   return (
     <div ref={ref} className="relative overflow-hidden rounded-[10px] bg-surface-2 p-3 sm:p-8 md:aspect-[1184/614] lg:p-14">
@@ -197,7 +235,9 @@ export function ConsoleDemo() {
           </div>
           <div className="flex flex-1 flex-col justify-center px-4 pb-4">
             <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
-              <SlideView slide={slide} visible={onAir} theme={LOOKS[screenPart]} />
+              {/* Lyrics: the background from the look, the words drawn as karaoke on top. */}
+              <SlideView slide={slide && lyricLine >= 0 ? { ...slide, lines: [] } : slide} visible={onAir} theme={LOOKS[screenPart]} />
+              {now && "lyric" in now && <Karaoke text={LYRICS[now.lyric]} sung={sung} />}
               {!onAir && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>}
               {onAir && (
                 <span className="absolute top-2 left-2 flex items-center gap-1.5">
