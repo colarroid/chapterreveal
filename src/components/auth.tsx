@@ -1,12 +1,9 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { APP_NAME } from "@/lib/brand";
 import { ThemeToggle } from "./theme";
 import { Logo } from "./ui";
 
-// Auth pages laid out after parloa.com's sign-in: a white card 400 px wide
-// with square corners on a plain page (no background picture), the logo
+// Auth pages laid out after parloa.com's sign-in: a card 400 px wide on a
+// plain white page (no background picture), the logo
 // small at the top left, a light title, outlined fields with their label
 // sitting in the outline, and full-width square buttons, 52 px tall.
 // The fields and buttons take that look only inside the card (.auth-card),
@@ -26,7 +23,7 @@ export function AuthShell({
   head?: ReactNode;
 }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-surface px-4 py-12">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-bg px-4 py-12">
       {head}
       <div className="auth-card w-full max-w-[400px] bg-bg px-6 pt-7 pb-7 sm:px-10 sm:pt-10 sm:pb-10">
         <Logo variant="header" className="h-6" />
@@ -36,10 +33,7 @@ export function AuthShell({
         <div className="mt-[51px]">{children}</div>
         {footer && <div className="mt-8 text-center text-sm text-muted">{footer}</div>}
       </div>
-      <div className="mt-6 flex w-full max-w-[400px] items-center justify-between px-1 text-sm text-muted">
-        <Link href="/" className="inline-flex items-center gap-1.5 hover:text-ink">
-          <ArrowLeft size={15} /> {APP_NAME}
-        </Link>
+      <div className="mt-6 flex w-full max-w-[400px] justify-end px-1 text-sm text-muted">
         <ThemeToggle />
       </div>
     </main>
