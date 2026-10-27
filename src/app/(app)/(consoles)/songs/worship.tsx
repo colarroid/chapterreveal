@@ -34,7 +34,7 @@ import { DisplayQuick } from "@/components/display-quick";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
-import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
+import { Button, Chip, IconButton, Kbd, Notice, PixelLoader } from "@/components/ui";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import type { Slide } from "@/lib/scripture/bible";
@@ -1150,16 +1150,12 @@ export function Worship({
               Follow
               <SwitchTrack on={auto} tone="accent" />
             </button>
-            {live.phase === "live" &&
-              (live.status === "live" ? (
-                <Chip tone="live">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-negative" /> Listening
-                </Chip>
-              ) : (
-                <Chip tone="warn">
-                  <WifiOff size={13} /> Reconnecting
-                </Chip>
-              ))}
+            {/* Listening shows on the song panel; only a dropped connection shows here. */}
+            {live.phase === "live" && live.status !== "live" && (
+              <Chip tone="warn">
+                <WifiOff size={13} /> Reconnecting
+              </Chip>
+            )}
             {(live.phase === "idle" || live.phase === "starting") && (
               <Button
                 // The same height as the Follow switch beside it.
@@ -1360,15 +1356,21 @@ export function Worship({
                   />
                 ) : (
                   <div className="grid flex-1 place-items-center px-6 text-center">
-                    <div>
-                      <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
-                        <Music size={24} />
-                      </span>
-                      <p className="mt-4 font-bold">{live.phase === "live" ? "Listening for a song" : "No song yet"}</p>
-                      <p className="mt-0.5 max-w-xs text-sm text-muted">
-                        {live.phase === "live" ? "It appears here as soon as a line is recognised." : "Pick one from the library, or start worship and let it follow the singing."}
-                      </p>
-                    </div>
+                    {live.phase === "live" ? (
+                      // As the Scriptures console listens: the pixel loader.
+                      <div className="flex flex-col items-center">
+                        <PixelLoader label="Listening" />
+                        <p className="mt-3 max-w-xs text-sm text-muted">The song appears here as soon as a line is sung.</p>
+                      </div>
+                    ) : (
+                      <div>
+                        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
+                          <Music size={24} />
+                        </span>
+                        <p className="mt-4 font-bold">No song yet</p>
+                        <p className="mt-0.5 max-w-xs text-sm text-muted">Pick one from the library, or start worship and let it follow the singing.</p>
+                      </div>
+                    )}
                   </div>
                 )}
                 {live.phase === "live" && heard && <p className="shrink-0 truncate border-t border-line px-4 py-2 text-xs text-faint">Hearing: {heard}</p>}
