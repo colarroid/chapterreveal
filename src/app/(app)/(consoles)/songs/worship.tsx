@@ -4,7 +4,6 @@ import { ScreenReceipts } from "@/components/screen-receipts";
 import {
   AudioLines,
   ChevronLeft,
-  Disc,
   EarOff,
   ChevronRight,
   ExternalLink,
@@ -1161,13 +1160,6 @@ export function Worship({
               Follow
               <SwitchTrack on={auto} tone="accent" />
             </button>
-            {live.recording && (
-              <span title="Worship is recorded to help build the shared song library (see the Terms of Use).">
-                <Chip tone="live">
-                  <Disc size={13} /> Recording
-                </Chip>
-              </span>
-            )}
             {/* Listening shows on the song panel; only a dropped connection shows here. */}
             {live.phase === "live" && live.status !== "live" && (
               <Chip tone="warn">
