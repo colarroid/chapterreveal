@@ -1355,6 +1355,8 @@ export function Worship({
                     onAir={!!onAir}
                     onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
                     onEdit={(i, text) => editSlide(currentSong.id, i, text)}
+                    // The song's own words, not today's changes, open in the editor on the right.
+                    onEditSong={() => original && setEditing(original)}
                   />
                 ) : (
                   <div className="grid flex-1 place-items-center px-6 text-center">
@@ -1707,6 +1709,7 @@ const SlideGrid = memo(function SlideGrid({
   onAir,
   onPick,
   onEdit,
+  onEditSong,
 }: {
   song: FullSong;
   /** The slides in the order they're sung (repeats included). */
@@ -1719,6 +1722,8 @@ const SlideGrid = memo(function SlideGrid({
   onPick: (slide: number, pos: number) => void;
   /** New words for a slide, or null to put the original back. */
   onEdit: (i: number, text: string | null) => void;
+  /** Open the whole song in the editor (the right-hand panel). */
+  onEditSong: () => void;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const [editing, setEditing] = useState<{ i: number; pos: number; text: string } | null>(null);
@@ -1781,7 +1786,15 @@ const SlideGrid = memo(function SlideGrid({
         }
         return (
           <li key={pos} className="group relative">
-            <button type="button" data-slide={pos} onClick={() => onPick(i, pos)} className={`flex h-full w-full flex-col rounded-lg p-3 text-left transition ${tone}`}>
+            <button
+              type="button"
+              data-slide={pos}
+              onClick={() => onPick(i, pos)}
+              // Double-click: change this slide's words for today only.
+              onDoubleClick={() => setEditing({ i, pos, text: s.text })}
+              title="Double-click to change the words for today"
+              className={`flex h-full w-full flex-col rounded-lg p-3 text-left transition ${tone}`}
+            >
               <span className="mb-1 flex items-center gap-2 pr-14 text-[11px] font-bold text-faint">
                 {pos + 1}
                 {s.label && <span className={s.label === "Chorus" ? "text-accent" : ""}>{s.label}</span>}
@@ -1790,14 +1803,14 @@ const SlideGrid = memo(function SlideGrid({
               </span>
               <span className="text-sm leading-snug whitespace-pre-line">{s.text}</span>
             </button>
-            {/* For today only: the library keeps its words. */}
+            {/* Edit the song's lyrics; and today's change undone (the library keeps its words). */}
             <span className="absolute top-1.5 right-1.5 flex gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
               {changed && (
                 <IconButton label="Put the original words back" onClick={() => onEdit(i, null)} className="h-7 w-7 hover:bg-ink/10!">
                   <Undo2 size={14} />
                 </IconButton>
               )}
-              <IconButton label="Change the words for today" onClick={() => setEditing({ i, pos, text: s.text })} className="h-7 w-7 hover:bg-ink/10!">
+              <IconButton label="Edit the song's lyrics" onClick={onEditSong} className="h-7 w-7 hover:bg-ink/10!">
                 <Pencil size={13} />
               </IconButton>
             </span>

@@ -117,7 +117,7 @@ const GROUPS: Group[] = [
       { icon: Music, title: "Song library", body: "A shared library of worship songs plus your church's own. Search by title or any line." },
       { icon: ListMusic, title: "Playlists", body: "Plan the set for Sunday; it listens for those songs first." },
       { icon: ClipboardPaste, title: "Paste any lyrics", body: "From Google or a lyrics site, split into clean slides with the extra text taken out." },
-      { icon: PencilLine, title: "Change words live", body: "Choir sings it differently? Edit the slide for today; the library copy stays as it is." },
+      { icon: PencilLine, title: "Change words live", body: "Choir sings it differently? Double-click a slide to change it for today; the library copy stays as it is." },
     ],
   },
   {
