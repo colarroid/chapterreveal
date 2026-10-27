@@ -19,8 +19,10 @@ const CHUNK_MS = 30_000;
 const BITS_PER_SECOND = 48_000;
 const SCREEN_EVERY_MS = 1000;
 const RETRY_MS = 10_000;
-/** Failed uploads while online before a chunk is given up (the church switched recording off, say). */
-const MAX_TRIES = 60;
+/** Failed tries while online before a chunk is given up (recording switched off for the church, say): about a day. */
+const MAX_TRIES = 8640;
+/** Failures in a row before a pass stops, so a bad connection isn't hammered. */
+const STOP_AFTER_FAILURES = 3;
 
 const FORMATS = [
   { type: "audio/webm;codecs=opus", mime: "audio/webm", ext: "webm" },
@@ -145,15 +147,18 @@ class Uploader {
     if (this.sending || !navigator.onLine) return;
     this.sending = true;
     try {
+      // One chunk that keeps failing doesn't hold up the ones behind it.
+      let failures = 0;
       for (const c of await this.store.all()) {
-        if (!navigator.onLine) break;
+        if (!navigator.onLine || failures >= STOP_AFTER_FAILURES) break;
         if (!(await this.send(c))) {
+          failures++;
           const tries = (c.tries ?? 0) + 1;
           if (tries >= MAX_TRIES) await this.store.remove(c.path);
           else await this.store.put({ ...c, tries });
-          // Leave the rest for the next try rather than hammering a bad connection.
-          break;
+          continue;
         }
+        failures = 0;
         await this.store.remove(c.path);
       }
     } finally {
@@ -172,8 +177,15 @@ class Uploader {
         await this.store.put(c);
       }
       const row = { path: c.path, church_id: c.church_id, service_id: c.service_id, started_at: c.started_at, duration_ms: c.duration_ms, bytes: c.blob.size, mime: c.mime, on_screen: c.on_screen };
-      const { error } = await this.supabase.from("worship_chunks").upsert(row, { onConflict: "path", ignoreDuplicates: true });
-      return !error;
+      // A plain insert: members may only add rows (migration 0051), and an
+      // upsert's ON CONFLICT needs read access too, so it's refused. A row
+      // already there (an earlier try got it in) counts as done.
+      const { error } = await this.supabase.from("worship_chunks").insert(row);
+      if (error && error.code !== "23505") {
+        console.warn("Worship recording: could not save", c.path, error.message);
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
