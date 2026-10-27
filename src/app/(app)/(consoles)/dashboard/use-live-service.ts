@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
+import { resumeRecordingUploads, WorshipRecorder, type OnScreen } from "@/lib/live/recorder";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
@@ -133,10 +134,17 @@ interface Options {
   currentVerse?: () => { book: number; chapter: number; verse: number } | null;
   /** Chapters on screen in the last few minutes, latest first: a reading can go back to one. */
   recentPassages?: () => { book: number; chapter: number }[];
+  /**
+   * Record the sound while listening, for Song Lab (lib/live/recorder), with
+   * what's on screen. Read at Start.
+   */
+  record?: () => OnScreen;
 }
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, record }: Options) {
   const [phase, setPhase] = useState<Phase>("idle");
+  /** Whether this service's sound is being recorded for Song Lab. */
+  const [recording, setRecording] = useState(false);
   const [status, setStatus] = useState<TranscriberStatus>("closed");
   const [error, setError] = useState("");
   const [serviceId, setServiceId] = useState<string | null>(null);
@@ -195,6 +203,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const onCommandRef = useRef(onCommand);
   const onTextRef = useRef(onText);
   const sessionRef = useRef(session);
+  const recordRef = useRef(record);
   useEffect(() => {
     bibleRef.current = bible;
     currentVerseRef.current = currentVerse;
@@ -203,7 +212,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     onCommandRef.current = onCommand;
     onTextRef.current = onText;
     sessionRef.current = session;
-  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages]);
+    recordRef.current = record;
+  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages, record]);
 
   // Index the translation's words for recognising verses from what's said,
   // and the KJV's when another translation is on screen. Built in the
@@ -505,6 +515,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       live = false;
     };
   }, [phase, churchId]);
+  // Recordings left in this browser by an earlier session go up now.
+  const records = !!record;
+  useEffect(() => {
+    if (records) resumeRecordingUploads(supabaseBrowser());
+  }, [records]);
   // Before the service open now: a page reloaded mid-service picks it back up.
   const timeUp = serviceTimeUp(serviceTime, "used_before_open");
 
@@ -599,7 +614,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     transcriber.current = t;
     try {
       await t.start();
-      capture.current = await startCapture(deviceId || undefined, {
+      const cap = await startCapture(deviceId || undefined, {
         onChunk: (pcm) => t.send(pcm),
         onLevel: (rms, peak) => {
           levelRef.current = { rms, peak };
@@ -616,6 +631,21 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           setClipping(clipSince.current !== null && now - clipSince.current > WARN_AFTER_MS);
         },
       });
+      // Recorded alongside listening, and stopped with the microphone
+      // wherever that happens (end, take-over, replaced, unmount).
+      const screen = recordRef.current;
+      const rec = screen ? WorshipRecorder.start(cap.stream, { churchId, serviceId: svc.id, screen }, supabase) : null;
+      setRecording(!!rec);
+      capture.current = rec
+        ? {
+            stream: cap.stream,
+            stop() {
+              rec.stop();
+              cap.stop();
+              setRecording(false);
+            },
+          }
+        : cap;
       setPhase("live");
     } catch (e) {
       t.stop();
@@ -819,6 +849,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     toggleTest,
     start,
     end,
+    /** Whether this service's sound is being recorded for Song Lab. */
+    recording,
     /** The church's service time (null until known, or before migration 0050), and whether Free's is used up. */
     serviceTime,
     timeUp,

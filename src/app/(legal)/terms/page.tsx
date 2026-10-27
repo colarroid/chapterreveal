@@ -48,6 +48,10 @@ export default function TermsPage() {
           {APP_NAME} runs in a web browser and needs an internet connection for listening and saving. It only listens after someone presses Start service or
           Start worship, and stops when the service ends or after the period of silence set for the church.
         </p>
+        <p>
+          <b>Worship is recorded</b> so we can learn how each church sings. We use these recordings to improve song detection and lyric
+          projection. They’re stored privately and never published, sold or shared outside {APP_NAME}.
+        </p>
       </Clause>
 
       <Clause n={3} title="Accounts">

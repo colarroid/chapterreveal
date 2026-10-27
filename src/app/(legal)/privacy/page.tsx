@@ -61,7 +61,11 @@ export default function PrivacyPage() {
         <p>
           {APP_NAME} only listens after someone presses <b>Start service</b> or <b>Start worship</b>, and stops when the service ends or after the
           church’s chosen period of silence. While it listens, the sound is streamed to our speech-recognition provider and turned into text.{" "}
-          <b>We don’t keep recordings of the audio</b>, only the written transcript.
+          During a sermon <b>we don’t keep recordings of the audio</b>, only the written transcript.
+        </p>
+        <p>
+          <b>Worship is recorded</b> so we can learn how each church sings. We use these recordings to improve song detection and lyric
+          projection. They’re stored privately and never published, sold or shared outside {APP_NAME}.
         </p>
         <p>
           Services can include the voices of people other than the preacher. The church decides whether to use {APP_NAME} during its services, and should

@@ -25,6 +25,8 @@ export interface ConsoleBase {
   canEditDisplay: boolean;
   /** When verses come off the screen on their own. */
   takeDown: TakeDown;
+  /** Worship is recorded for Song Lab (migration 0051): every church, unless platform admins switched it off. */
+  recordWorship: boolean;
 }
 
 export const baseFor = (m: Membership): ConsoleBase => ({
@@ -36,6 +38,7 @@ export const baseFor = (m: Membership): ConsoleBase => ({
   display: cleanDisplay(m.settings.display),
   canEditDisplay: m.role === "admin",
   takeDown: cleanTakeDown(m.settings),
+  recordWorship: m.settings.record_worship !== false,
 });
 
 export interface ScriptureData {
