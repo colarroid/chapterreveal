@@ -1454,8 +1454,9 @@ export function EndServiceButton({
   // while another tab is open, to end the service from anywhere.
   if (!slot || (live.phase !== "live" && live.phase !== "ending")) return null;
   return createPortal(
+    // Red, like stopping a recording: End service and End worship.
     <Button
-      variant="outline"
+      variant="danger"
       size="sm"
       loading={live.phase === "ending"}
       onClick={async () => {
