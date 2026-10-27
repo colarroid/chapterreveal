@@ -4,14 +4,33 @@
     {
       "name": "scripture",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3020
     },
     {
       "name": "scripture-admin",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "../Scripture-Admin", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "../Scripture-Admin",
+        "run",
+        "dev"
+      ],
       "port": 3021
+    },
+    {
+      "name": "rasl-dashboard",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../RASL/dashboard",
+        "run",
+        "dev"
+      ],
+      "port": 3022
     }
   ]
 }
