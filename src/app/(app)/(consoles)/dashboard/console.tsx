@@ -440,8 +440,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   );
 
   const showRef = useCallback(
-    (ref: VerseRef, source: ShowSource, s?: Suggestion) => {
-      if (!bible) return;
+    // False when it let the reference pass (see the range read along below).
+    (ref: VerseRef, source: ShowSource, s?: Suggestion): boolean => {
+      if (!bible) return false;
       // A chapter on its own opens at verse 1.
       const r = ref.verseStart === undefined ? { ...ref, verseStart: 1, verseEnd: 1 } : ref;
       // A verse of the range being read along (found from its words, or
@@ -453,8 +454,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         if (at >= 0) {
           // Recognised from its words, a verse only moves the range on: the
           // end of the line just read can still be matching the one before.
-          if (at !== cur.index && !(s?.kind === "quote" && at < cur.index)) putUp({ ...cur, index: at }, source, s);
-          return;
+          if (s?.kind === "quote" && at < cur.index) return false;
+          if (at !== cur.index) putUp({ ...cur, index: at }, source, s);
+          return true;
         }
       }
       // A range named always goes up a verse at a time, followed as it's read.
@@ -464,7 +466,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const verseUp = cur?.slides[cur.index]?.lines[0]?.verse;
       const widened = oneByOne && sameChapter && cur!.ref.verseStart === r.verseStart && verseUp !== undefined;
       const from = widened ? Math.max(0, slides.findIndex((sl) => sl.lines[0]?.verse === verseUp)) : 0;
-      if (slides.length) putUp({ ref: r, slides, index: from, oneByOne }, source, s);
+      if (!slides.length) return false;
+      putUp({ ref: r, slides, index: from, oneByOne }, source, s);
+      return true;
     },
     [bible, putUp],
   );
@@ -538,7 +542,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const sel = selectionRef.current;
       const slide = sel?.slides[sel.index];
       if (!study || !sel || !slide) return;
-      const verses = slide.lines.map((l) => ({ verse: l.verse, words: study.wordsIn(sel.ref.book, sel.ref.chapter, l.verse) }));
+      // The verse on screen first, then (a range read along) the rest of the
+      // range: "the lamp of God in Hebrew" said with verse 5 up finds verse 3.
+      const nums = slide.lines.map((l) => l.verse);
+      if (sel.oneByOne && sel.ref.verseStart !== undefined && sel.ref.verseEnd !== undefined)
+        for (let v = sel.ref.verseStart; v <= sel.ref.verseEnd; v++) if (!nums.includes(v)) nums.push(v);
+      const verses = nums.map((v) => ({ verse: v, words: study.wordsIn(sel.ref.book, sel.ref.chapter, v) }));
       const req = findWordRequest(text, verses, study.entry);
       if (!req) return;
       // A partial transcript repeats itself as it grows: act once per request.
@@ -746,10 +755,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       current: () => shownRef.current,
       show: (d, lagMs, heardAt) => {
         const key = refKey(d.ref);
-        showRefLatest.current(d.ref, "detected", { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: Date.now(), start: d.start, end: d.end });
+        if (!showRefLatest.current(d.ref, "detected", { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: Date.now(), start: d.start, end: d.end })) return false;
         // Transcription lag, plus our own time (including any hold) up to the send.
         if (liveRef.current) setSpeechToScreen(Math.round(lagMs + (performance.now() - heardAt)));
         setAutoKey(key);
+        return true;
       },
     });
     autoShow.current = a;

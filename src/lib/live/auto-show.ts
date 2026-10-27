@@ -91,8 +91,12 @@ export interface OnScreen {
 export interface AutoShowOptions {
   /** What is on screen now, as the console knows it (by any route). */
   current: () => OnScreen | null;
-  /** Put a heard reference on the screen. `heardAt` is performance.now() when the words arrived. */
-  show: (d: Detection, lagMs: number, heardAt: number) => void;
+  /**
+   * Put a heard reference on the screen. `heardAt` is performance.now() when
+   * the words arrived. False when the console let it pass (a verse read
+   * again within a range being read along): it isn't remembered as shown.
+   */
+  show: (d: Detection, lagMs: number, heardAt: number) => boolean | void;
   now?: () => number;
 }
 
@@ -148,7 +152,8 @@ export class AutoShow {
     // Don't bring back something the operator just cleared or stepped past.
     const last = this.recent.get(key);
     if (!widens && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return;
-    this.recent.set(key, this.now());
-    this.opts.show(d, lagMs, heardAt);
+    // Remembered only if it went up: one the console let pass mustn't stop
+    // "go back to verse three" a few seconds later.
+    if (this.opts.show(d, lagMs, heardAt) !== false) this.recent.set(key, this.now());
   }
 }

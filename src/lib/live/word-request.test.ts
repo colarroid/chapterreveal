@@ -39,6 +39,22 @@ describe("hearing a preacher ask about a word", () => {
     expect(ask("the Greek word there is agape", cor)).toMatchObject({ english: "charity", strong: "G26" });
   });
 
+  it("hears the words CLC Maryland's preacher used", () => {
+    const SAMUEL = 8;
+    const HEBREWS = 57;
+    // "Hebrews" for "Hebrew", and the head of "lamp of God".
+    expect(ask("Lamp of God in Greek, Hebrews.", [{ verse: 3, words: study.wordsIn(SAMUEL, 3, 3) }])).toMatchObject({ english: "lamp" });
+    expect(ask("Let us see bread in Hebrews")).toMatchObject({ english: "bread" });
+    // "sin" misheard for "seen".
+    const heb = [{ verse: 1, words: study.wordsIn(HEBREWS, 11, 1) }];
+    expect(ask("Can we see the Greek of sin", heb)).toMatchObject({ english: "seen" });
+    expect(ask("We see the Greek of evidence?", heb)).toMatchObject({ english: "evidence" });
+  });
+
+  it("doesn't take the book of Hebrews for the language", () => {
+    expect(ask("turn with me to Hebrews eleven one and the bread")).toBeNull();
+  });
+
   it("asks about the Word in John 1", () => {
     const john = [{ verse: 1, words: study.wordsIn(JOHN, 1, 1) }];
     expect(ask("what is the Word in the Greek", john)).toMatchObject({ strong: "G3056" });
