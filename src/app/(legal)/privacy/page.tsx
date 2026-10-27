@@ -65,7 +65,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           <b>Worship is recorded</b> so we can learn how each church sings. We use these recordings to improve song detection and lyric
-          projection. They’re stored privately and never published, sold or shared outside {APP_NAME}.
+          projection. They’re stored privately and never published, sold or shared outside {APP_NAME}. We keep recordings for up to a
+          year to train our AI.
         </p>
         <p>
           Services can include the voices of people other than the preacher. The church decides whether to use {APP_NAME} during its services, and should
