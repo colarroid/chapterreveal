@@ -422,7 +422,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         markCleared(false);
         wentUp(slide);
         shownRef.current = { key: shownKey(sel, slide), ref: sel.ref };
-        logShown(slide, sel.ref, source, s);
+        // A range read along goes into History once, as the range, not a
+        // line per verse as the reading moves through it.
+        if (!sel.oneByOne) logShown(slide, sel.ref, source, s);
+        else if (!(was?.oneByOne && refKey(was.ref) === refKey(sel.ref)))
+          logShown({ ...slide, label: formatRef(sel.ref), lines: [{ verse: sel.ref.verseStart ?? 1, text: "" }, { verse: sel.ref.verseEnd ?? sel.ref.verseStart ?? 1, text: "" }] }, sel.ref, source, s);
       }
       selectionRef.current = sel;
       setSelection(sel);
@@ -443,17 +447,24 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       // A verse of the range being read along (found from its words, or
       // "verse 14"): that verse's slide in the range, so the range carries on.
       const cur = selectionRef.current;
-      if (cur?.oneByOne && cur.ref.book === r.book && cur.ref.chapter === r.chapter && (r.verseEnd ?? r.verseStart) === r.verseStart) {
+      const sameChapter = !!cur && cur.ref.book === r.book && cur.ref.chapter === r.chapter;
+      if (cur?.oneByOne && sameChapter && (r.verseEnd ?? r.verseStart) === r.verseStart) {
         const at = cur.slides.findIndex((sl) => sl.lines[0]?.verse === r.verseStart);
         if (at >= 0) {
-          if (at !== cur.index) putUp({ ...cur, index: at }, source, s);
+          // Recognised from its words, a verse only moves the range on: the
+          // end of the line just read can still be matching the one before.
+          if (at !== cur.index && !(s?.kind === "quote" && at < cur.index)) putUp({ ...cur, index: at }, source, s);
           return;
         }
       }
       // A range named always goes up a verse at a time, followed as it's read.
       const oneByOne = r.verseEnd !== undefined && r.verseStart !== undefined && r.verseEnd > r.verseStart;
       const slides = slidesFor(bible, r, oneByOne);
-      if (slides.length) putUp({ ref: r, slides, index: 0, oneByOne }, source, s);
+      // Widened ("13 to 15", then "to 17") while being read: it stays on the verse up now.
+      const verseUp = cur?.slides[cur.index]?.lines[0]?.verse;
+      const widened = oneByOne && sameChapter && cur!.ref.verseStart === r.verseStart && verseUp !== undefined;
+      const from = widened ? Math.max(0, slides.findIndex((sl) => sl.lines[0]?.verse === verseUp)) : 0;
+      if (slides.length) putUp({ ref: r, slides, index: from, oneByOne }, source, s);
     },
     [bible, putUp],
   );

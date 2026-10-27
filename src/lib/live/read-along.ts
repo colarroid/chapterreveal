@@ -16,6 +16,9 @@ import { soundKey } from "@/lib/songs/matcher";
 const MAX_STEP = 12;
 /** A verse this short only needs its end heard. */
 const SHORT = 5;
+/** Words heard in order that place the reading on their own (a slow connection can deliver a whole line at once). */
+const RUN = 6;
+const RUN_MATCH = 4;
 
 const same = (a: string, b: string) => a === b || (a.length > 2 && b.length > 2 && soundKey(a) === soundKey(b));
 
@@ -44,17 +47,26 @@ export class ReadAlong {
     if (h.length < 2 || w.length < 2) return this.nearEnd;
     const [a, b] = [h[h.length - 2], h[h.length - 1]];
     // The first place, from where the reading is now, where the last two
-    // words heard sit side by side in the verse.
+    // words heard sit side by side in the verse: a small step on, or any
+    // distance when the last several words heard line up with it in order
+    // (a line delivered all at once).
     for (let j = Math.max(1, this.reached); j < w.length; j++) {
-      if (this.reached >= 0 && j - this.reached > MAX_STEP) break;
-      if (same(a, w[j - 1]) && same(b, w[j])) {
-        if (j > this.reached) {
-          this.reached = j;
-          this.moves++;
-        }
-        break;
+      if (!(same(a, w[j - 1]) && same(b, w[j]))) continue;
+      const run = this.run(h, j);
+      if (this.reached >= 0 && j - this.reached > MAX_STEP && run < RUN_MATCH) continue;
+      if (j > this.reached) {
+        this.reached = j;
+        this.moves += run >= RUN_MATCH ? 2 : 1;
       }
+      break;
     }
     return this.nearEnd;
+  }
+
+  /** How many of the last RUN words heard match the verse's words ending at `j`, in order. */
+  private run(h: string[], j: number): number {
+    let n = 0;
+    for (let k = 0; k < RUN && h.length - 1 - k >= 0 && j - k >= 0; k++) if (same(h[h.length - 1 - k], this.words[j - k])) n++;
+    return n;
   }
 }

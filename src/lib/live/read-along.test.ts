@@ -43,6 +43,20 @@ describe("reading along a verse", () => {
     expect(r.heard("baptized of him")).toBe(false);
   });
 
+  it("places a whole line delivered at once (a slow connection)", () => {
+    const text = verse(MATTHEW, 3, 13);
+    const r = new ReadAlong(text);
+    // Nothing until the transcript arrives, all but the last word in one go.
+    expect(r.heard(text.split(" ").slice(0, -1).join(" "))).toBe(true);
+  });
+
+  it("doesn't jump far ahead on two words alone", () => {
+    const r = new ReadAlong(verse(MATTHEW, 3, 15)); // "...Suffer it to be so now... Then he suffered him."
+    expect(r.heard("And Jesus answering said")).toBe(false);
+    // Two words from the end, out of nowhere: not enough to skip there.
+    expect(r.heard("suffered him")).toBe(false);
+  });
+
   it("carries on across a pause in the reading", () => {
     const r = new ReadAlong(verse(MATTHEW, 3, 13));
     expect(r.heard("Then cometh Jesus from Galilee")).toBe(false);
