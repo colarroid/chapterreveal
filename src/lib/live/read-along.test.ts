@@ -1,0 +1,53 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import type { Translation } from "@/lib/scripture/bible";
+import { ReadAlong } from "./read-along";
+
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const MATTHEW = 39;
+const verse = (b: number, c: number, v: number) => kjv.books[b][c - 1][v - 1];
+
+/** Reads `text` aloud word by word into a tracker; the word count when it said "near the end". */
+function readUntilNext(r: ReadAlong, text: string): number | null {
+  const ws = text.split(" ");
+  for (let i = 1; i <= ws.length; i++) if (r.heard(ws.slice(0, i).join(" "))) return i;
+  return null;
+}
+
+describe("reading along a verse", () => {
+  it("moves on at the second-to-last word, not before", () => {
+    const v13 = verse(MATTHEW, 3, 13); // "Then cometh Jesus from Galilee to Jordan unto John, to be baptized of him." (14 words)
+    const n = v13.split(" ").length;
+    expect(readUntilNext(new ReadAlong(v13), v13)).toBe(n - 1);
+  });
+
+  it("follows each verse of a range in turn", () => {
+    for (const v of [13, 14, 15]) {
+      const text = verse(MATTHEW, 3, v);
+      expect(readUntilNext(new ReadAlong(text), text)).toBe(text.split(" ").length - 1);
+    }
+  });
+
+  it("follows modern wording and a misheard word", () => {
+    const r = new ReadAlong(verse(MATTHEW, 3, 13));
+    // Read as many preachers do, with "comes" for "cometh" and "baptised" misheard as "baptist".
+    expect(readUntilNext(r, "Then comes Jesus from Galilee to Jordan unto John to be baptist of him")).not.toBeNull();
+  });
+
+  it("isn't fooled by the reference or by talk about the verse", () => {
+    const r = new ReadAlong(verse(MATTHEW, 3, 13));
+    expect(r.heard("Matthew chapter three verse thirteen")).toBe(false);
+    expect(r.heard("now look at what John does here")).toBe(false);
+    // The end on its own, without the reading leading up to it.
+    expect(r.heard("baptized of him")).toBe(false);
+  });
+
+  it("carries on across a pause in the reading", () => {
+    const r = new ReadAlong(verse(MATTHEW, 3, 13));
+    expect(r.heard("Then cometh Jesus from Galilee")).toBe(false);
+    // A new line of the transcript after a breath.
+    expect(r.heard("to Jordan unto John to be baptized")).toBe(false);
+    expect(r.heard("to Jordan unto John to be baptized of")).toBe(true);
+  });
+});

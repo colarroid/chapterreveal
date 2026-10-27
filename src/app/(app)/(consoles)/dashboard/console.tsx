@@ -47,6 +47,7 @@ import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@
 import { loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findWordRequest } from "@/lib/live/word-request";
+import { ReadAlong } from "@/lib/live/read-along";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useUpgrade } from "../../upgrade";
@@ -91,6 +92,19 @@ interface Selection {
   ref: VerseRef;
   slides: Slide[];
   index: number;
+  /** A range shown one verse at a time (read along): each slide holds one verse, or part of a long one. */
+  oneByOne?: boolean;
+}
+
+/**
+ * A reference's slides: verses grouped to fill each slide, or (a range read
+ * along) one verse to a slide, a long verse still split in parts.
+ */
+function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] {
+  if (!oneByOne || r.verseStart === undefined || r.verseEnd === undefined || r.verseEnd <= r.verseStart) return buildSlides(bible, r);
+  const out: Slide[] = [];
+  for (let v = r.verseStart; v <= r.verseEnd; v++) out.push(...buildSlides(bible, { ...r, verseStart: v, verseEnd: v }));
+  return out;
 }
 
 type ShowSource = "detected" | "search" | "step";
@@ -148,11 +162,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const backRef = useRef<((text: string) => void) | null>(null);
   // …and for "what does this word mean in the Hebrew?".
   const wordRef = useRef<((text: string) => void) | null>(null);
+  // …and to move a range read along on to its next verse.
+  const alongRef = useRef<((text: string) => void) | null>(null);
   const onText = useCallback((text: string) => {
     textRef.current?.(text);
     readRef.current?.(text);
     backRef.current?.(text);
     wordRef.current?.(text);
+    alongRef.current?.(text);
   }, []);
   // The last verse on screen, so a passage read aloud is followed from it.
   const currentVerse = useCallback(() => {
@@ -423,8 +440,20 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (!bible) return;
       // A chapter on its own opens at verse 1.
       const r = ref.verseStart === undefined ? { ...ref, verseStart: 1, verseEnd: 1 } : ref;
-      const slides = buildSlides(bible, r);
-      if (slides.length) putUp({ ref: r, slides, index: 0 }, source, s);
+      // A verse of the range being read along (found from its words, or
+      // "verse 14"): that verse's slide in the range, so the range carries on.
+      const cur = selectionRef.current;
+      if (cur?.oneByOne && cur.ref.book === r.book && cur.ref.chapter === r.chapter && (r.verseEnd ?? r.verseStart) === r.verseStart) {
+        const at = cur.slides.findIndex((sl) => sl.lines[0]?.verse === r.verseStart);
+        if (at >= 0) {
+          if (at !== cur.index) putUp({ ...cur, index: at }, source, s);
+          return;
+        }
+      }
+      // A range named always goes up a verse at a time, followed as it's read.
+      const oneByOne = r.verseEnd !== undefined && r.verseStart !== undefined && r.verseEnd > r.verseStart;
+      const slides = slidesFor(bible, r, oneByOne);
+      if (slides.length) putUp({ ref: r, slides, index: 0, oneByOne }, source, s);
     },
     [bible, putUp],
   );
@@ -575,9 +604,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (!bible || !sel || sel.slides[0]?.translation === (bible.short ?? bible.id.toUpperCase())) return;
     // A Deuterocanonical book the new Bible doesn't have: what's showing stays.
     if (!bible.books[sel.ref.book]?.length) return;
-    const slides = buildSlides(bible, sel.ref);
+    const slides = slidesFor(bible, sel.ref, !!sel.oneByOne);
     if (!slides.length) return;
-    const next = { ref: sel.ref, slides, index: Math.min(sel.index, slides.length - 1) };
+    // Read along: the same verse in the new wording (its parts may differ).
+    const verse = sel.slides[sel.index]?.lines[0]?.verse;
+    const same = sel.oneByOne ? slides.findIndex((sl) => sl.lines[0]?.verse === verse) : -1;
+    const next = { ref: sel.ref, slides, index: same >= 0 ? same : Math.min(sel.index, slides.length - 1), oneByOne: sel.oneByOne };
     // Words cleared: the new wording waits here, off the screen.
     if (clearedRef.current) {
       selectionRef.current = next;
@@ -778,6 +810,28 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (isReading(onScreen.current.phrases, text)) onScreen.current.readAt = Date.now();
     };
   }, []);
+  // ---- Reading along a range --------------------------------------------------
+  // "Matthew 3:13-15" goes up a verse at a time (slidesFor, above). With Auto
+  // on, the next verse goes up as the reader reaches the second-to-last word
+  // of the one on screen (lib/live/read-along.ts), so it's there before they
+  // start it; the last stays. In whichever translation is up: a switch
+  // redraws the range in it and the reading is followed in its words.
+  const along = useRef<{ key: string; tracker: ReadAlong } | null>(null);
+  useEffect(() => {
+    alongRef.current = (text) => {
+      const sel = selectionRef.current;
+      if (!autoRef.current || !sel?.oneByOne || clearedRef.current) return;
+      const slide = sel.slides[sel.index];
+      if (!slide || slide.kind === "word" || sel.index >= sel.slides.length - 1) return;
+      const key = `${slide.label}|${slide.translation}`;
+      if (along.current?.key !== key) along.current = { key, tracker: new ReadAlong(slide.lines.map((l) => l.text).join(" ")) };
+      if (along.current.tracker.heard(text)) {
+        along.current = null;
+        putUp({ ...sel, index: sel.index + 1 }, "detected");
+      }
+    };
+  }, [putUp]);
+
   useEffect(() => {
     backRef.current = (text) => {
       const t = takenDown.current;

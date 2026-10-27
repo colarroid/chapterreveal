@@ -61,7 +61,8 @@ function norm(w: string): string {
   return w;
 }
 
-const verseWords = (text: string) => words(text).map(norm);
+/** A verse's (or what was heard's) words, read the same way on both sides. */
+export const verseWords = (text: string) => words(text).map(norm);
 
 // Everyday English, as norm() leaves it. A phrase of only these words says
 // little that a sermon about anything wouldn't ("come to an end", "write it
