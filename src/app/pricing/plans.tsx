@@ -18,7 +18,13 @@ const FEATURES = [
 ];
 const PRO_EXTRAS = ["Unlimited service time, every Sunday and midweek", "New features as soon as they're released"];
 
-export function PricingPlans({ price }: { price: Price }) {
+/**
+ * The plans with a Monthly / Annual switch. `upgrade`: Pro on its own, for
+ * a church whose Free time is used (the app's upgrade sheet), its button
+ * asking us to switch it on (no online payment yet: plans are set on the
+ * admin site).
+ */
+export function PricingPlans({ price, upgrade = false }: { price: Price; upgrade?: boolean }) {
   const [yearly, setYearly] = useState(false);
   const money = (n: number) => formatPrice(n, price.currency);
   const saving = Math.round((1 - price.yearly / (price.monthly * 12)) * 100);
@@ -55,23 +61,25 @@ export function PricingPlans({ price }: { price: Price }) {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-5 md:grid-cols-2">
+      <div className={`mt-8 grid gap-5 ${upgrade ? "" : "md:grid-cols-2"}`}>
         {/* Free */}
-        <div className="rounded-[10px] bg-surface p-7 sm:p-10">
-          <div className="flex h-full flex-col">
-            <h2 className="type-eyebrow text-muted">Free</h2>
-            <p className="mt-6 type-body text-muted">Every feature, to try on real services.</p>
-            <p className="mt-8 flex items-baseline gap-2">
-              <span className="type-display tabular-nums">{money(0)}</span>
-              <span className="type-small text-muted">forever</span>
-            </p>
-            <p className="mt-4 type-small text-muted">{FREE_SERVICE_HOURS} hours of service time. No card needed.</p>
-            <Link href="/signup" className={`${cta} bg-ink text-bg hover:opacity-90`}>
-              Start free
-            </Link>
-            <Features title="Includes" items={[`${FREE_SERVICE_HOURS} hours of service time`, ...FEATURES]} />
+        {!upgrade && (
+          <div className="rounded-[10px] bg-surface p-7 sm:p-10">
+            <div className="flex h-full flex-col">
+              <h2 className="type-eyebrow text-muted">Free</h2>
+              <p className="mt-6 type-body text-muted">Every feature, to try on real services.</p>
+              <p className="mt-8 flex items-baseline gap-2">
+                <span className="type-display tabular-nums">{money(0)}</span>
+                <span className="type-small text-muted">forever</span>
+              </p>
+              <p className="mt-4 type-small text-muted">{FREE_SERVICE_HOURS} hours of service time. No card needed.</p>
+              <Link href="/signup" className={`${cta} bg-ink text-bg hover:opacity-90`}>
+                Start free
+              </Link>
+              <Features title="Includes" items={[`${FREE_SERVICE_HOURS} hours of service time`, ...FEATURES]} />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Pro */}
         <div className="rounded-[10px] bg-surface p-7 ring-2 ring-accent-fill sm:p-10">
@@ -90,15 +98,23 @@ export function PricingPlans({ price }: { price: Price }) {
                 ? `${perMonthText} a month, billed yearly. You save ${money(price.monthly * 12 - price.yearly)}.`
                 : `Or ${money(price.yearly)} a year: save ${saving}%.`}
             </p>
-            <Link href="/signup" className={`${cta} bg-accent-fill text-on-accent hover:brightness-105`}>
-              Start free, upgrade anytime
-            </Link>
-            <Features title="Everything in Free, plus" items={PRO_EXTRAS} />
+            {upgrade ? (
+              // A new tab, so the app stays where it was.
+              <a href="/contact" target="_blank" rel="noopener" className={`${cta} bg-accent-fill text-on-accent hover:brightness-105`}>
+                Upgrade to Pro
+              </a>
+            ) : (
+              <Link href="/signup" className={`${cta} bg-accent-fill text-on-accent hover:brightness-105`}>
+                Start free, upgrade anytime
+              </Link>
+            )}
+            {upgrade && <p className="mt-3 type-caption text-muted">Send us a message and we&apos;ll switch your church to Pro.</p>}
+            {upgrade ? <Features title="Includes" items={[...PRO_EXTRAS, ...FEATURES]} /> : <Features title="Everything in Free, plus" items={PRO_EXTRAS} />}
           </div>
         </div>
       </div>
       <p className="mt-6 type-small text-muted">
-        Every church starts on Free. Prices in {price.currency === "NGN" ? "Nigerian naira" : price.currency === "CAD" ? "Canadian dollars" : "US dollars"}.
+        {upgrade ? "" : "Every church starts on Free. "}Prices in {price.currency === "NGN" ? "Nigerian naira" : price.currency === "CAD" ? "Canadian dollars" : "US dollars"}.
       </p>
     </div>
   );

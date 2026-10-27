@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
 import { baseFor, loadScripture, loadSlides, loadSongs } from "./data";
+import { ConsoleLock } from "../upgrade";
 import { Workspace } from "./workspace";
 
 // The three consoles share this layout, which stays put while you move
@@ -18,7 +19,10 @@ export default async function ConsolesLayout({ children }: { children: React.Rea
   });
   return (
     <>
-      <Workspace base={baseFor(m)} scripture={loadScripture(m)} songs={loadSongs(m)} slides={loadSlides(m)} />
+      {/* Free's service time used: drawn, but every click and key asks to upgrade. */}
+      <ConsoleLock>
+        <Workspace base={baseFor(m)} scripture={loadScripture(m)} songs={loadSongs(m)} slides={loadSlides(m)} />
+      </ConsoleLock>
       {children}
     </>
   );

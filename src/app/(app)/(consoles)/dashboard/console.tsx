@@ -49,6 +49,7 @@ import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findWordRequest } from "@/lib/live/word-request";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
+import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
 import { SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
@@ -185,7 +186,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (saved && translations.some((t) => t.id === saved)) setTranslation(saved);
     } catch {}
   }, [translations]);
+  // Locked (Free's service time used, ../../upgrade.tsx): no Bible is downloaded.
+  const { locked } = useUpgrade();
   useEffect(() => {
+    if (locked) return;
     let cancelled = false;
     loadTranslation(findTranslation(translations, translation)).then(
       (b) => {
@@ -203,7 +207,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     return () => {
       cancelled = true;
     };
-  }, [translation, translations]);
+  }, [translation, translations, locked]);
   // Every translation the church can pick, fetched into the offline store
   // in the background, so "give me the TPT" mid-sermon is a switch and not
   // a download. Only the likely ones, so a church with many translations
@@ -451,9 +455,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     },
     [bible, selection, putUp],
   );
-
-  // Free's service time used up: the console still works by hand, once asked.
-  const [byHand, setByHand] = useState(false);
 
   // ---- Word study ----------------------------------------------------------
   // On, the preview's words that have a Hebrew or Greek word behind them
@@ -902,7 +903,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   
         <EndServiceButton live={live} />
         <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          {(live.phase === "idle" || live.phase === "starting") && !(byHand && live.timeUp) && <StartOverlay live={live} ready={!!bible} onByHand={() => setByHand(true)} />}
+          {(live.phase === "idle" || live.phase === "starting") && <StartOverlay live={live} ready={!!bible} />}
           {/* Suggestions */}
           <section className="flex min-h-0 flex-col card">
             <PanelTitle title="Heard references" right={<span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>} />
@@ -1378,21 +1379,20 @@ export function StartOverlay({
   notReadyLabel = "Loading Bible",
   title = "Ready when the service starts",
   action = "Start service",
-  onByHand,
 }: {
   live: ReturnType<typeof useLiveService>;
   ready: boolean;
   notReadyLabel?: string;
   title?: string;
   action?: string;
-  /** Free's service time used up: put the overlay away and work by hand. */
-  onByHand?: () => void;
 }) {
   const starting = live.phase === "starting";
+  const { locked, show: showUpgrade } = useUpgrade();
   // On Free: the service time left, or (used up) why listening won't start.
   const time = live.serviceTime;
   const left = time && typeof time.limit === "number" ? time.limit - time.used_before_open : null;
-  if (live.timeUp)
+  // Free's time used (the console is locked, ../../upgrade.tsx): why it won't start.
+  if (live.timeUp || locked)
     return (
       <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
         <div role="dialog" aria-modal="false" aria-labelledby="start-title" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
@@ -1401,17 +1401,11 @@ export function StartOverlay({
           </span>
           <h2 id="start-title" className="mt-4 text-lg font-bold">Free service time used</h2>
           <p className="mt-0.5 text-sm leading-snug text-muted">
-            Your church has used the Free plan&apos;s {FREE_SERVICE_HOURS} hours. Upgrade to Pro for unlimited service time, or keep going by hand: search verses and show them yourself.
+            Your church has used the Free plan&apos;s {FREE_SERVICE_HOURS} hours. Upgrade to Pro to get every feature back, with unlimited service time.
           </p>
-          {/* A new tab, so nothing here is lost. */}
-          <a href="/pricing" target="_blank" rel="noopener" className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-full bg-accent-fill text-sm font-semibold text-on-accent transition hover:brightness-105">
-            See Pro
-          </a>
-          {onByHand && (
-            <button type="button" onClick={onByHand} className="mt-2 h-10 w-full rounded-full text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-ink">
-              Show verses by hand
-            </button>
-          )}
+          <button type="button" onClick={showUpgrade} className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-full bg-accent-fill text-sm font-semibold text-on-accent transition hover:brightness-105">
+            Upgrade to Pro
+          </button>
         </div>
       </div>
     );
