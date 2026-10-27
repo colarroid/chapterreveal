@@ -65,7 +65,7 @@ export function GlidingPill({ activeKey, onShown }: { activeKey: string | null; 
     <span
       ref={self}
       aria-hidden
-      className="absolute top-1 bottom-1 left-0 rounded-full bg-surface-3 motion-reduce:transition-none"
+      className="absolute top-1 bottom-1 left-0 rounded-[6px] bg-bg shadow-card ring-1 ring-line motion-reduce:transition-none"
       style={{
         display: box ? undefined : "none",
         width: box?.w,

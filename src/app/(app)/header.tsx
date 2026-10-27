@@ -163,8 +163,9 @@ export function AppHeader({ churchName, email, firstName, lastName }: { churchNa
         <Logo href="/dashboard" variant="header" className="h-[31px]" />
       </span>
 
-      {/* One highlight glides to the open tab (after beUI's tabs). */}
-      <nav ref={tabs} className="relative flex items-center gap-1 rounded-full bg-surface p-1">
+      {/* A segmented control, 8 px corners: the open tab a raised card (one
+          highlight gliding between them, after beUI's tabs), its icon green. */}
+      <nav ref={tabs} className="relative flex items-center gap-0.5 rounded-[8px] bg-surface p-1 ring-1 ring-line">
         <GlidingPill onShown={setPill} activeKey={NAV.find(({ href }) => path === href || path.startsWith(`${href}/`))?.href ?? null} />
         {NAV.map(({ href, label, icon }) => {
           const active = path === href || path.startsWith(`${href}/`);
@@ -181,11 +182,11 @@ export function AppHeader({ churchName, email, firstName, lastName }: { churchNa
                   if (path !== href) window.history.pushState(null, "", href);
                 }
               }}
-              className={`relative inline-flex h-8 items-center gap-2 rounded-full px-3.5 text-sm transition-colors active:scale-95 ${
-                active ? `font-bold text-ink ${pill ? "" : "bg-surface-3"}` : "text-muted hover:bg-surface-2 hover:text-ink"
+              className={`relative inline-flex h-8 items-center gap-2 rounded-[6px] px-3.5 text-sm transition-colors active:scale-[0.97] ${
+                active ? `font-semibold text-ink ${pill ? "" : "bg-bg shadow-card ring-1 ring-line"}` : "text-muted hover:bg-surface-2 hover:text-ink"
               }`}
             >
-              <span className="relative inline-flex items-center gap-2">
+              <span className={`relative inline-flex items-center gap-2 [&>svg]:transition-colors ${active ? "[&>svg]:text-accent" : ""}`}>
                 <NavIcon icon={icon} />
                 <span className="sr-only sm:not-sr-only">{label}</span>
               </span>
