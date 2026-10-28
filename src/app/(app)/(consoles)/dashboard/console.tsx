@@ -44,9 +44,9 @@ import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOp
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
-import { loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
+import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
-import { findWordRequest } from "@/lib/live/word-request";
+import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
 import { ReadAlong } from "@/lib/live/read-along";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
@@ -513,14 +513,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (!study) loadWordStudy().then(setStudy, () => setStudyError(true));
   }, [study]);
   const showWord = useCallback(
-    (english: string, verse: number, strong: string) => {
+    // `byName`: asked about by its Hebrew or Greek name, not a word of the verse.
+    (english: string, verse: number, strong: string, byName = false) => {
       const was = selectionRef.current;
       const e = study?.entry(strong);
       if (!was || !study || !e) return;
       const { book, chapter } = was.ref;
       // From another word's card, Back still goes to the verse.
       const verseSel = was.slides[was.index]?.kind === "word" ? previousRef.current : was;
-      putUp({ ref: was.ref, slides: [wordSlide(e, english, book, chapter, verse, study.credit)], index: 0 }, "step");
+      const card = byName ? lexiconSlide(e, verse, study.credit) : wordSlide(e, english, book, chapter, verse, study.credit);
+      putUp({ ref: was.ref, slides: [card], index: 0 }, "step");
       // Back goes to the verse the word came from.
       if (verseSel) {
         previousRef.current = verseSel;
@@ -532,7 +534,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // Asked for aloud ("what does hunger mean in the Hebrew?"), about a word
   // of the verse on screen: with Auto on, its card goes up; with Auto off, a
   // note offers it. Needs the data, loaded once a service is being listened to.
-  const [wordAsked, setWordAsked] = useState<{ english: string; strong: string; verse: number; lang: string } | null>(null);
+  const [wordAsked, setWordAsked] = useState<{ english: string; strong: string; verse: number; lang: string; byName?: boolean } | null>(null);
   const lastWordAsked = useRef({ strong: "", at: 0 });
   useEffect(() => {
     if (live.phase === "live" && !study) loadWordStudy().then(setStudy, () => {});
@@ -548,14 +550,21 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (sel.oneByOne && sel.ref.verseStart !== undefined && sel.ref.verseEnd !== undefined)
         for (let v = sel.ref.verseStart; v <= sel.ref.verseEnd; v++) if (!nums.includes(v)) nums.push(v);
       const verses = nums.map((v) => ({ verse: v, words: study.wordsIn(sel.ref.book, sel.ref.chapter, v) }));
-      const req = findWordRequest(text, verses, study.entry);
+      // A word of the verse; else a Hebrew or Greek word asked about by name
+      // ("Exousia, in Greek"), from the whole lexicon.
+      let req: { english: string; strong: string; verse: number; byName?: boolean } | null = findWordRequest(text, verses, study.entry);
+      if (!req) {
+        const strong = findLexiconRequest(text, (w) => study.bySaid(w, sel.ref.book < 39 ? "H" : "G"));
+        const e = strong ? study.entry(strong) : null;
+        if (strong && e) req = { english: e.xlit, strong, verse: slide.lines[0]?.verse ?? 1, byName: true };
+      }
       if (!req) return;
       // A partial transcript repeats itself as it grows: act once per request.
       const now = Date.now();
       if (lastWordAsked.current.strong === req.strong && now - lastWordAsked.current.at < 20_000) return;
       lastWordAsked.current = { strong: req.strong, at: now };
       if (autoRef.current) {
-        showWord(req.english, req.verse, req.strong);
+        showWord(req.english, req.verse, req.strong, req.byName);
         setWordAsked(null);
       } else setWordAsked({ ...req, lang: req.strong.startsWith("H") ? "Hebrew" : "Greek" });
     };
@@ -987,7 +996,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 <button
                   type="button"
                   onClick={() => {
-                    showWord(wordAsked.english, wordAsked.verse, wordAsked.strong);
+                    showWord(wordAsked.english, wordAsked.verse, wordAsked.strong, wordAsked.byName);
                     setWordAsked(null);
                   }}
                   className="flex w-full items-center gap-2 rounded-lg bg-accent-fill/10 px-3 py-2.5 text-left text-sm transition hover:bg-accent-fill/20"

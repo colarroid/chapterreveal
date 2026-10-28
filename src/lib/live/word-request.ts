@@ -102,3 +102,31 @@ export function findWordRequest(text: string, verses: VerseWords[], entry: (stro
   }
   return best?.req ?? null;
 }
+
+/**
+ * A Hebrew or Greek word asked about by name when it isn't in the verse on
+ * screen ("Exousia, in Greek"): its Strong's number from the whole lexicon
+ * (`bySaid`, lib/scripture/words.ts), or null. Still only with "Hebrew",
+ * "Greek" or "the original" said near it.
+ */
+export function findLexiconRequest(text: string, bySaid: (said: string) => string | null): string | null {
+  const tokens = text.toLowerCase().replace(/’/g, "'").match(/[a-z]+(?:'[a-z]+)?/g) ?? [];
+  let cue = -1;
+  for (let i = tokens.length - 1; i >= 0; i--)
+    if (isCue(tokens, i)) {
+      cue = i;
+      break;
+    }
+  if (cue < 0) return null;
+  // Nearest the cue first.
+  const near = [];
+  for (let i = Math.max(0, cue - BEFORE); i <= Math.min(tokens.length - 1, cue + AFTER); i++) if (i !== cue) near.push(i);
+  near.sort((a, b) => Math.abs(a - cue) - Math.abs(b - cue));
+  for (const i of near) {
+    const t = tokens[i];
+    if (SKIP.has(t) || ASKING.has(t) || isCue(tokens, i)) continue;
+    const strong = bySaid(t);
+    if (strong) return strong;
+  }
+  return null;
+}

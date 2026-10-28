@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { studyFrom, type WordData } from "@/lib/scripture/words";
-import { findWordRequest } from "./word-request";
+import { findLexiconRequest, findWordRequest } from "./word-request";
 
 const data: WordData = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/words-1.json"), "utf8"));
 const study = studyFrom(data);
@@ -58,5 +58,17 @@ describe("hearing a preacher ask about a word", () => {
   it("asks about the Word in John 1", () => {
     const john = [{ verse: 1, words: study.wordsIn(JOHN, 1, 1) }];
     expect(ask("what is the Word in the Greek", john)).toMatchObject({ strong: "G3056" });
+  });
+
+  it("looks a word up by name when it isn't in the verse", () => {
+    const bySaid = (w: string) => study.bySaid(w, "G");
+    // As CLC Maryland's preacher said it, and as the transcriber wrote it.
+    expect(findLexiconRequest("In Greek, Exousia.", bySaid)).toBe("G1849");
+    expect(findLexiconRequest("Let's see Exusia in Greek", bySaid)).toBe("G1849");
+    expect(findLexiconRequest("the Greek word agape", bySaid)).toBe("G26");
+    // No Hebrew or Greek said: nothing.
+    expect(findLexiconRequest("exousia", bySaid)).toBeNull();
+    // English words that aren't a Hebrew or Greek name: nothing.
+    expect(findLexiconRequest("what does faithful mean in the Greek", bySaid)).toBeNull();
   });
 });
