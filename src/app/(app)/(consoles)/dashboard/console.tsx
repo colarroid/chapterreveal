@@ -187,7 +187,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     recentRef.current = recentRef.current.filter((r) => r.at >= since);
     return recentRef.current.map(({ book, chapter }) => ({ book, chapter }));
   }, []);
-  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages });
+  // The KJV from the church's own list, wherever it's stored, for recognising verses read in another translation.
+  const kjvInfo = useMemo(() => translations.find((t) => t.id === "kjv"), [translations]);
+  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, kjv: kjvInfo });
   const { setContext, context } = live;
 
   // ---- Translation ----------------------------------------------------------

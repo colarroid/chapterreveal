@@ -8,7 +8,7 @@ import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { quoteConfidence, quotePlaces, VerseTextIndex, type QuotePlaces, type VerseHit } from "@/lib/scripture/verse-text";
-import { BUILT_IN_TRANSLATIONS, findTranslation } from "@/lib/scripture/translations";
+import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
@@ -132,6 +132,8 @@ interface Options {
   session?: () => SessionRequest;
   /** The verse on screen now, so a reading aloud is followed from it. */
   currentVerse?: () => { book: number; chapter: number; verse: number } | null;
+  /** The KJV as the church has it (built in, or uploaded on the admin site): also listened for when another translation is up. */
+  kjv?: TranslationInfo;
   /** Chapters on screen in the last few minutes, latest first: a reading can go back to one. */
   recentPassages?: () => { book: number; chapter: number }[];
   /**
@@ -141,7 +143,7 @@ interface Options {
   record?: () => OnScreen;
 }
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, record }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, record, kjv: kjvInfo }: Options) {
   const [phase, setPhase] = useState<Phase>("idle");
   /** Whether this service's sound is being recorded for Song Lab. */
   const [recording, setRecording] = useState(false);
@@ -225,8 +227,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const own = await VerseTextIndex.build(bible);
       if (!live) return;
       verseIndexes.current = [own];
-      if (bible.id === "kjv") return;
-      const kjv = await loadTranslation(findTranslation(BUILT_IN_TRANSLATIONS, "kjv")).catch(() => null);
+      if (bible.id === "kjv" || !kjvInfo) return;
+      const kjv = await loadTranslation(kjvInfo).catch(() => null);
       if (!kjv || !live) return;
       const kjvIndex = await VerseTextIndex.build(kjv);
       if (live) verseIndexes.current = [own, kjvIndex];
@@ -235,7 +237,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     return () => {
       live = false;
     };
-  }, [bible]);
+  }, [bible, kjvInfo]);
 
   /**
    * A verse recognised from its words, when the text named no reference:

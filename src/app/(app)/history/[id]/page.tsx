@@ -8,6 +8,7 @@ import { formatDuration } from "@/lib/format";
 import { DetectionCheck } from "./detection-check";
 import { ExportButton } from "./export";
 import { ScriptureCheck } from "./scripture-check";
+import { getTranslations } from "@/lib/scripture/translations-server";
 
 export const metadata = { title: "Service" };
 
@@ -25,6 +26,8 @@ interface Shown {
 export default async function ServicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const m = await requireMembership();
+  // For the scripture check: the KJV wherever the church's copy is stored.
+  const kjv = (await getTranslations()).find((t) => t.id === "kjv");
   const supabase = await supabaseServer();
 
   const [{ data: service }, { data: segments }, { data: shown }, { data: songs }, { count: detections }] = await Promise.all([
@@ -116,7 +119,7 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
             ))}
             {!shown?.length && <li className="text-muted">None.</li>}
           </ol>
-          {!!shown?.length && !!segments?.length && m.role === "admin" && <ScriptureCheck serviceId={service.id} startedAt={service.started_at} />}
+          {!!shown?.length && !!segments?.length && m.role === "admin" && kjv && <ScriptureCheck serviceId={service.id} startedAt={service.started_at} kjv={kjv} />}
           {!!songs?.length && (
             <>
               <h2 className="mt-6 flex items-center gap-2 font-bold">

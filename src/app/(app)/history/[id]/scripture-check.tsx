@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui";
 import { loadTranslation, shapeOf } from "@/lib/scripture/bible";
 import { replayScripture, type ReplaySegment, type ScriptureReplay, type ShownVerse } from "@/lib/scripture/replay";
-import { BUILT_IN_TRANSLATIONS, findTranslation } from "@/lib/scripture/translations";
+import type { TranslationInfo } from "@/lib/scripture/translations";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Reads this service's transcript through today's scripture detection and
@@ -21,7 +21,8 @@ const clock = (ms: number) => {
 };
 const MAX_LISTED = 8;
 
-export function ScriptureCheck({ serviceId, startedAt }: { serviceId: string; startedAt: string }) {
+/** `kjv`: the KJV as the church has it (built in, or uploaded on the admin site). */
+export function ScriptureCheck({ serviceId, startedAt, kjv: kjvInfo }: { serviceId: string; startedAt: string; kjv: TranslationInfo }) {
   const [state, setState] = useState<"idle" | "running" | "error">("idle");
   const [report, setReport] = useState<ScriptureReplay | null>(null);
 
@@ -33,7 +34,7 @@ export function ScriptureCheck({ serviceId, startedAt }: { serviceId: string; st
         supabase.from("transcript_segments").select("seq, start_ms, end_ms, text").eq("service_id", serviceId).order("seq").limit(5000),
         supabase.from("verses_shown").select("label, book, chapter, verse_start, verse_end, source, shown_at").eq("service_id", serviceId).order("shown_at"),
         // Chapter and verse counts, the same in every translation but the Deuterocanonical books.
-        loadTranslation(findTranslation(BUILT_IN_TRANSLATIONS, "kjv")),
+        loadTranslation(kjvInfo),
       ]);
       if (segErr) throw segErr;
       if (shownErr) throw shownErr;

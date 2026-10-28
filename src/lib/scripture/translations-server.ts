@@ -4,7 +4,9 @@ import { BUILT_IN_TRANSLATIONS, fromRow, inAdminOrder, type OrderRow, type Trans
 
 /**
  * The translations churches can pick: built-in and published added ones, in
- * the order set on the admin site, without the ones it hides.
+ * the order set on the admin site, without the ones it hides. One added on
+ * the admin site with a built-in's id (KJV, BSB…) takes its place: that's
+ * how the built-in Bibles move out of the deploys into storage.
  */
 export const getTranslations = cache(async (): Promise<TranslationInfo[]> => {
   const supabase = await supabaseServer();
@@ -13,7 +15,8 @@ export const getTranslations = cache(async (): Promise<TranslationInfo[]> => {
     // Missing before migration 0017: then everything shows in the default order.
     supabase.from("translation_order").select("translation_id, position, hidden"),
   ]);
-  const all = [...BUILT_IN_TRANSLATIONS, ...((data ?? []) as TranslationRow[]).map(fromRow)];
+  const added = ((data ?? []) as TranslationRow[]).map(fromRow);
+  const all = [...BUILT_IN_TRANSLATIONS.filter((b) => !added.some((a) => a.id === b.id)), ...added];
   return inAdminOrder(all, (order ?? []) as OrderRow[]).filter((t) => !t.hidden);
 });
 
