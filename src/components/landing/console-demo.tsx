@@ -37,9 +37,9 @@ const SCRIPT: Line[] = [
   { part: "sermon", text: "So this morning, turn with me to Romans chapter eight verse twenty eight.", cue: "Romans chapter eight verse twenty eight", action: { verse: "KJV" } },
   { part: "sermon", text: "And we know that all things work together for good." },
   { part: "sermon", text: "Let's read that again in the Berean Standard Bible.", cue: "Berean Standard Bible", action: { verse: "BSB" } },
-  { part: "sermon", text: "God works all things together for the good of those who love Him." },
-  { part: "sermon", text: "That word together, in the Greek it's sunergeo. It's where we get synergy.", cue: "word together, in the Greek", action: { word: true } },
-  { part: "sermon", text: "God is working it all together for your good. Let's stand and worship." },
+  { part: "sermon", text: "God works all things together for the good of those who love Him, who are called according to His purpose." },
+  { part: "sermon", text: "That word purpose, in the Greek it's prothesis. A plan set out ahead of time.", cue: "word purpose, in the Greek", action: { word: true } },
+  { part: "sermon", text: "God has a purpose for your life. Let's stand and worship." },
   { part: "worship", text: "Amazing grace how sweet the sound that saved a wretch like me", cue: "Amazing grace how sweet the sound", action: { lyric: 0 } },
   { part: "worship", text: "I once was lost but now am found was blind but now I see", cue: "I once was lost but now am found", action: { lyric: 1 } },
 ];
@@ -48,15 +48,15 @@ const ROM_8_28 = {
   KJV: "And we know that all things work together for good to them that love God, to them who are the called according to his purpose.",
   BSB: "And we know that God works all things together for the good of those who love Him, who are called according to His purpose.",
 };
-/** "Together" in Romans 8:28, as word study puts it up (lib/scripture/words.ts). */
-const TOGETHER: Slide = {
+/** "Purpose" in Romans 8:28, as word study puts it up (lib/scripture/words.ts). */
+const PURPOSE: Slide = {
   kind: "word",
   label: "Romans 8:28",
-  heading: "together",
-  lines: [{ verse: 28, text: "to work together; to cause to work together" }],
+  heading: "purpose",
+  lines: [{ verse: 28, text: "a setting forth; a purpose" }],
   translation: "",
   copyright: "Hebrew and Greek: STEPBible.org (CC BY)",
-  word: { lemma: "συνεργέω", xlit: "sunergeō", strong: "G4903", gloss: "to work with", lang: "greek" },
+  word: { lemma: "πρόθεσις", xlit: "prothesis", strong: "G4286", gloss: "purpose", lang: "greek" },
 };
 const LYRICS = ["Amazing grace, how sweet the sound\nThat saved a wretch like me", "I once was lost, but now am found\nWas blind, but now I see"];
 
@@ -160,7 +160,7 @@ export function ConsoleDemo() {
     : "verse" in now
       ? { label: "Romans 8:28", lines: [{ verse: 28, text: ROM_8_28[now.verse] }], translation: now.verse }
       : "word" in now
-        ? TOGETHER
+        ? PURPOSE
         : { kind: "song", label: "Amazing Grace", lines: LYRICS[now.lyric].split("\n").map((text) => ({ verse: 0, text })), translation: "" };
   const onAir = !!slide;
   const screenPart: Part = now && "lyric" in now ? "worship" : "sermon";
