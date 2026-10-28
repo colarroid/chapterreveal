@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/ui";
 import { AskAi } from "./ask-ai";
+import { PromoBar } from "./promo-bar";
 import { PublicHeader } from "./public-header";
 import { APP_NAME, LEGAL } from "@/lib/brand";
 
@@ -78,6 +79,8 @@ export function SiteFooter({ home = false }: { home?: boolean }) {
           </nav>
         </div>
       </div>
+      {/* The current offer, along the bottom of every public page. */}
+      <PromoBar />
     </footer>
   );
 }

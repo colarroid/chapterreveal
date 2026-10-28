@@ -1,0 +1,69 @@
+"use client";
+
+import { X } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+// The current offer, in a bar along the bottom of the public pages: dark,
+// the words in white, a green button, and a close button. Closed, it stays
+// closed on this browser until the offer (its id) changes.
+
+const OFFER = {
+  id: "first-year-20",
+  text: "Limited time offer! Get 20% off your first year.",
+  cta: { href: "/signup", label: "Try for free" },
+};
+const KEY = `reedark.offer.${OFFER.id}`;
+
+export function PromoBar() {
+  // Shown once the page is up, so a bar someone closed never flashes back.
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let closed = false;
+    try {
+      closed = localStorage.getItem(KEY) === "closed";
+    } catch {}
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- known only in the browser
+    if (!closed) setOpen(true);
+  }, []);
+  if (!open) return null;
+  const close = () => {
+    setOpen(false);
+    try {
+      localStorage.setItem(KEY, "closed");
+    } catch {}
+  };
+  return (
+    <>
+      {/* Room at the foot of the page, so the bar never covers the footer.
+          Phones don't get the bar: it would take too much of the screen. */}
+      <div aria-hidden className="hidden h-[68px] sm:block" />
+      <aside
+        aria-label="Offer"
+        className="animate-promo-in fixed inset-x-0 bottom-0 z-40 max-sm:hidden bg-[#030d07] text-white shadow-[0_-8px_30px_rgba(0,0,0,0.25)] motion-reduce:animate-none"
+      >
+        <div className="mx-auto flex max-w-[80rem] items-center gap-5 px-12 py-3.5">
+          <p className="min-w-0 flex-1 text-[15px] leading-snug font-semibold">
+            <span aria-hidden>🎉 </span>
+            {OFFER.text}
+            <span aria-hidden> 🎉</span>
+          </p>
+          <Link
+            href={OFFER.cta.href}
+            className="type-button inline-flex h-10 shrink-0 items-center rounded-full bg-[#1ed760] px-5 text-black transition-[filter] duration-[var(--speed-md)] hover:brightness-105"
+          >
+            {OFFER.cta.label}
+          </Link>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close the offer"
+            className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}

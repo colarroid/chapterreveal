@@ -246,6 +246,19 @@ body {
   animation: lyric-float 7s ease-in-out infinite;
 }
 
+/* The offer bar along the bottom of the public pages: rises into view. */
+@keyframes promo-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.animate-promo-in {
+  animation: promo-in 500ms var(--ease-soft) 600ms both;
+}
+
 /* The contact page's quotes: each slides in from the right. */
 @keyframes quote-in {
   from {
