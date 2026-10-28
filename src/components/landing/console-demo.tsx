@@ -65,7 +65,7 @@ const WORD_MS: Record<Part, number> = { sermon: 230, worship: 330 };
 /** A breath between lines. */
 const PAUSE_MS = 700;
 /** From the words being heard to the screen. */
-const TO_SCREEN = 840;
+const TO_SCREEN = 420;
 /** The newest words stay faint until recognition settles on them. */
 const UNSETTLED = 3;
 

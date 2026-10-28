@@ -30,7 +30,7 @@ const REASONS = [
   },
   {
     title: "Runs in your browser. No installs required.",
-    body: "Open it in any browser on the computer you already have. Updates arrive on their own, and your team can sign in from any computer and pick up where they left off.",
+    body: "Open it in any modern browser on the computer you already have (Chrome or Edge recommended). Updates arrive on their own, and your team can sign in from any computer and pick up where they left off.",
   },
 ];
 

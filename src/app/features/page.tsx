@@ -173,7 +173,7 @@ const GROUPS: Group[] = [
       { icon: WifiOff, title: "Keeps going offline", body: "If the internet drops, search still works and the transcript is saved, then sent when it's back." },
       { icon: Mic, title: "Sound checks", body: "Pick the desk feed, watch the level, and get a warning if it goes silent or clips." },
       { icon: Timer, title: "Ends forgotten services", body: "If nobody presses End, the service stops itself after the silence you choose." },
-      { icon: Globe, title: "Nothing to install", body: "Runs in Chrome or Edge on Windows, Mac or Chromebook. Log in from any computer, in light or dark." },
+      { icon: Globe, title: "Nothing to install", body: "Runs in any modern browser on Windows, Mac or Chromebook, best in Chrome or Edge. Log in from any computer, in light or dark." },
     ],
   },
 ];
@@ -262,7 +262,7 @@ export default async function FeaturesPage() {
             <Words text="Ready for Sunday?" />
           </h2>
           <div className="reveal-fade lg:col-span-4 lg:col-start-9 lg:self-end" style={{ "--delay": "0.5s" } as CSSProperties}>
-            <p className="type-body text-muted">Start free. You need a computer with Chrome or Edge, the sound desk feed, and a projector.</p>
+            <p className="type-body text-muted">Start free. You need a computer with a modern browser (Chrome or Edge recommended), the sound desk feed, and a projector.</p>
             <div className="mt-8 flex flex-wrap gap-2.5">
               <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-ink text-bg hover:opacity-90`}>
                 {signedIn ? "Open console" : "Set up your church"}

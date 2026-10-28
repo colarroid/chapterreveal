@@ -75,7 +75,7 @@ export function ServiceMoment() {
         className={`inline-flex items-center gap-2 rounded-md bg-white/[0.07] px-3 py-1.5 type-micro text-white/75 ring-1 ring-white/12 backdrop-blur-md ${step} ${shown ? "opacity-100" : "opacity-0"}`}
       >
         <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
-        {switched ? "John 3:16 · switched to BSB" : "John 3:16 · live in 0.8 s"}
+        {switched ? "John 3:16 · switched to BSB" : "John 3:16 · live in 0.4 s"}
       </p>
     </div>
   );
