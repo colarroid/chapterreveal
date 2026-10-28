@@ -40,6 +40,7 @@ import { outbox } from "@/lib/live/outbox";
 import { asksForScreen, BRING_BACK_MS, isReading, versePhrases, type TakeDown } from "@/lib/live/take-down";
 import { lastSpokenTranslation, matchSpokenTranslation } from "@/lib/scripture/spoken-translations";
 import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scripture/translations";
+import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
@@ -109,7 +110,10 @@ function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] 
 
 type ShowSource = "detected" | "search" | "step";
 
-export function Console({ churchId, userId, screenToken, translationId, translations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown }: Props) {
+export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown }: Props) {
+  // A Bible uploaded again on the admin site (a new NLT) reaches an open
+  // console without a reload: its new version's address replaces the old.
+  const translations = useFreshTranslations(loadedTranslations);
   const active = useConsoleActive();
   const [bible, setBible] = useState<Translation | null>(null);
   const [bibleError, setBibleError] = useState("");

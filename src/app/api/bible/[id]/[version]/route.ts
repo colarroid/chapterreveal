@@ -20,12 +20,20 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!/^[a-z0-9][a-z0-9-]{1,15}$/.test(id) || !Number.isInteger(v) || v < 1) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const supabase = await supabaseServer();
-  const [{ data: key, error: keyError }, file] = await Promise.all([
+  const [{ data: key, error: keyError }, first] = await Promise.all([
     supabase.rpc("bible_key"),
     // Storage only gives a published translation's file to signed-in users (migration 0022).
     supabase.storage.from("bibles").download(`${id}/v${v}.json`),
   ]);
   if (keyError || typeof key !== "string") return NextResponse.json({ error: "No church" }, { status: 403 });
+  // A version replaced on the admin site (its file is deleted then): the
+  // current one instead, so a console opened before the upload still gets
+  // the Bible rather than an error.
+  let file = first;
+  if (file.error || !file.data) {
+    const { data: row } = await supabase.from("translations").select("version").eq("id", id).eq("published", true).maybeSingle();
+    if (row && row.version !== v) file = await supabase.storage.from("bibles").download(`${id}/v${row.version}.json`);
+  }
   if (file.error || !file.data) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const iv = randomBytes(12);
