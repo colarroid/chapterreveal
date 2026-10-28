@@ -9,8 +9,8 @@ import { useEffect, useState } from "react";
 // closed on this browser until the offer (its id) changes.
 
 const OFFER = {
-  id: "first-year-20",
-  text: "Limited time offer! Get 20% off your first year.",
+  id: "first-year-33",
+  text: "Limited time offer! Get 33% off your first year.",
   cta: { href: "/signup", label: "Try for free" },
 };
 const KEY = `reedark.offer.${OFFER.id}`;
