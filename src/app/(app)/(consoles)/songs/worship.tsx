@@ -300,6 +300,8 @@ export function Worship({
   // `pos`: where in the song's order the slide is (a chorus comes up more than once).
   const [current, setCurrent] = useState<Current | null>(null);
   const currentRef = useRef(current);
+  /** How each song first came up this session: followed, a suggestion chosen, or picked by hand. */
+  const songHow = useRef(new Map<string, "auto" | "suggestion" | "operator">());
   const [isLive, setIsLive] = useState(false);
   const liveRef = useRef(false);
   // Esc: the lyrics come off, the background and Live stay (Enter brings them back).
@@ -593,6 +595,8 @@ export function Worship({
   const putUp = useCallback((id: string, slide: number, how: ShownHow = "operator", pos?: number) => {
     const song = songById(id);
     if (!song) return;
+    // How a song first came up, for History (songs_shown.source, migration 0061).
+    if (currentRef.current?.id !== id) songHow.current.set(id, how === "early" ? "auto" : how);
     let i = Math.max(0, Math.min(slide, song.slides.length - 1));
     const before = currentRef.current;
     // Where it is in the song's order: as given, the same place if it's the
@@ -850,7 +854,8 @@ export function Worship({
   }, [live.serviceId, finishSong]);
 
   // Each song that goes up live during a service, once, for the service
-  // history and the weekly summary. Kept offline first, like the verses.
+  // history and the weekly summary, with how it came up. Kept offline
+  // first, like the verses.
   const loggedSongs = useRef(new Set<string>());
   const liveSongId = isLive ? (current?.id ?? null) : null;
   const liveSongTitle = isLive ? (original?.title ?? "") : "";
@@ -866,6 +871,7 @@ export function Worship({
       church_id: churchId,
       song_id: liveSongId,
       title: liveSongTitle.slice(0, 200),
+      source: songHow.current.get(liveSongId) ?? "operator",
       shown_at: new Date().toISOString(),
     });
   }, [liveSongId, liveSongTitle, live.serviceId, churchId]);

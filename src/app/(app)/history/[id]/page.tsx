@@ -32,7 +32,8 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
     supabase.from("transcript_segments").select("seq, start_ms, text").eq("service_id", id).order("seq").limit(5000),
     supabase.from("verses_shown").select("id, label, translation, source, segment_seq, char_start, char_end, shown_at").eq("service_id", id).order("shown_at"),
     // Before migrations 0024 and 0027 these tables are missing: no songs, no check.
-    supabase.from("songs_shown").select("id, song_id, title, shown_at").eq("service_id", id).order("shown_at"),
+    // "*": how each song came up (source) is there from migration 0061.
+    supabase.from("songs_shown").select("*").eq("service_id", id).order("shown_at"),
     supabase.from("song_detections").select("id", { count: "exact", head: true }).eq("service_id", id).eq("kind", "heard"),
   ]);
   if (!service) notFound();
@@ -128,6 +129,7 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
                       {new Date(s.shown_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
                     </span>
                     <span className="min-w-0 font-bold">{s.title}</span>
+                    <span className="text-faint">{s.source === "auto" ? "followed" : s.source === "suggestion" ? "suggested" : s.source === "operator" ? "picked" : ""}</span>
                   </li>
                 ))}
               </ol>
