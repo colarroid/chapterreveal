@@ -40,7 +40,7 @@ interface Props {
   settings: Record<string, unknown>;
   translations: TranslationInfo[];
   /**
-   * Whether the weekly summary is running (ANTHROPIC_API_KEY set). Until
+   * Whether the weekly summary is running (WEEKLY_SUMMARY_ENABLED=1 and ANTHROPIC_API_KEY set). Until
    * then nothing about it shows on this page.
    */
   weeklySummary: boolean;

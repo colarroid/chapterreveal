@@ -6,7 +6,8 @@ import { buildSummary, sendEmail } from "@/lib/summary/send";
 // Vercel Cron, Monday morning (vercel.json). Every church gets last week's
 // summary at the email it signed up with, once: summary_emails records each
 // send, so a retried run skips churches already done. Nothing is sent until
-// the AI sermon summaries are set up (ANTHROPIC_API_KEY).
+// it's switched on (WEEKLY_SUMMARY_ENABLED=1) and the AI sermon summaries
+// are set up (ANTHROPIC_API_KEY): the key alone doesn't start it.
 export const maxDuration = 300;
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -20,6 +21,7 @@ export async function GET(req: NextRequest) {
   if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (process.env.WEEKLY_SUMMARY_ENABLED !== "1") return NextResponse.json({ skipped: "WEEKLY_SUMMARY_ENABLED is not 1: no summaries sent" });
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ skipped: "ANTHROPIC_API_KEY is not set: no summaries sent" });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
