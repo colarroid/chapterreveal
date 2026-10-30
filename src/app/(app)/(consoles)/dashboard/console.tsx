@@ -49,6 +49,7 @@ import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy }
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
 import { ReadAlong } from "@/lib/live/read-along";
+import { readTo } from "@/lib/live/read-to";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useUpgrade } from "../../upgrade";
@@ -779,7 +780,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     });
     autoShow.current = a;
     heardRef.current = (dets, text, final, lagMs) => {
-      if (autoRef.current) a.heard(dets, text, final, lagMs, performance.now());
+      if (!autoRef.current) return;
+      // "Read to verse 27" with verse 25 up: 25 to 27 (lib/live/read-to.ts).
+      const up = selectionRef.current?.ref ?? null;
+      a.heard(dets.map((d) => readTo(d, text, up)), text, final, lagMs, performance.now());
     };
     return () => {
       a.cancel();
