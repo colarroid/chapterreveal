@@ -101,6 +101,19 @@ describe("explicit references", () => {
   });
 });
 
+describe("said the way preachers say them (1 November services)", () => {
+  it("skips thinking aloud between the book and its numbers", () => {
+    expect(refs("In Genesis, I think twenty seven thirty eight, a time came")).toEqual(["Genesis 27:38"]);
+    expect(refs("Romans, um, eight twenty eight")).toEqual(["Romans 8:28"]);
+  });
+
+  it("hears Numbers said in the singular, with a verse", () => {
+    expect(refs("A time came at this number fourteen from verse two to four.")).toEqual(["Numbers 14:2-4"]);
+    // Without a verse it's just a number.
+    expect(refs("this is number fourteen on the list")).toEqual([]);
+  });
+});
+
 describe("follow-ups", () => {
   const afterJohn3 = detect("John 3:16", bible).context;
 

@@ -363,6 +363,31 @@ function ofChapter(tokens: Token[], k: number): { chapter: number; end: number }
 /** How many tokens after a bare book name ("in the book of Romans we read in chapter 12") its chapter may still follow. */
 const MENTION_REACH = 8;
 
+// A preacher thinking aloud between the book and its numbers: "Genesis, I
+// think twenty seven thirty eight", "Romans, um, eight twenty eight".
+const FILLERS: string[][] = [["i", "think"], ["i", "believe"], ["is", "it"], ["let", "me", "see"], ["um"], ["uh"], ["er"], ["erm"], ["sorry"], [","], ["."]];
+/** The index after any fillers starting at k (k itself when there are none). */
+function afterFillers(tokens: Token[], k: number): number {
+  for (let guard = 0; guard < 4; guard++) {
+    const f = FILLERS.find((words) => words.every((w, j) => tokens[k + j]?.text === w));
+    if (!f) break;
+    k += f.length;
+  }
+  return k;
+}
+
+/**
+ * "Numbers" said in the singular: "this number fourteen from verse two to
+ * four" (Habitat, 1 November). Only with a verse word close after its
+ * chapter, so "number fourteen" on its own stays an ordinary phrase.
+ */
+const NUMBERS_BOOK = BOOKS.findIndex((b) => b.name === "Numbers");
+function numberSingular(tokens: Token[], i: number): { book: number; end: number } | null {
+  if (tokens[i]?.text !== "number" || num(tokens[i + 1]) === undefined) return null;
+  for (let k = i + 2; k <= i + 4; k++) if (VERSE_KW.has(tokens[k]?.text ?? "")) return { book: NUMBERS_BOOK, end: i + 1 };
+  return null;
+}
+
 // The chapter (and verse) said after a book name, read without checking
 // them against the Bible: "chapter four verse seven" -> 4, 7.
 function saidNumbers(tokens: Token[], k: number): { chapter: number; verse?: number; end: number } | null {
@@ -399,10 +424,13 @@ export function detect(
   let pending = ctx.pendingBook;
 
   for (let i = 0; i < tokens.length; ) {
-    // 1. Book name followed by numbers.
-    const m = matchBook(tokens, i, mode, bible);
+    // 1. Book name followed by numbers, maybe with a filler between ("Genesis,
+    // I think, twenty seven thirty eight").
+    const m = matchBook(tokens, i, mode, bible) ?? (mode === "speech" ? numberSingular(tokens, i) : null);
     if (m) {
-      const p = parseNumbers(tokens, m.end, m.book, mode, bible);
+      const p =
+        parseNumbers(tokens, m.end, m.book, mode, bible) ??
+        (mode === "speech" && afterFillers(tokens, m.end) > m.end ? parseNumbers(tokens, afterFillers(tokens, m.end), m.book, mode, bible) : null);
       if (p) {
         out.push(...toDetections(p, m.book, tokens, i, score(p, m.book, mode, false), "explicit"));
         // "John 3:40": the chapter is there, the verse isn't.
