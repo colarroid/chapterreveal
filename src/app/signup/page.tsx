@@ -7,6 +7,8 @@ export const metadata = pageMetadata({
   title: "Create your account",
   description: "Set up ReedArk for your church in minutes. Free to start, no card needed: scripture and lyrics on your projector and livestream as they're preached and sung.",
   path: "/signup",
+  // An account page: kept out of search results, its links still followed.
+  index: false,
 });
 
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ invite?: string; email?: string }> }) {

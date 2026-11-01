@@ -171,7 +171,7 @@ export function ConsoleDemo() {
         {/* The live transcript. */}
         <section className="flex min-h-0 flex-col card">
           <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-4">
-            <h3 className="truncate font-bold whitespace-nowrap">Live transcript</h3>
+            <p className="truncate font-bold whitespace-nowrap">Live transcript</p>
             <span className="flex items-center gap-2 text-xs font-bold text-muted">
               <Meter t={t} on={!paused} /> <span className="max-[380px]:hidden">Listening</span>
             </span>
@@ -202,7 +202,7 @@ export function ConsoleDemo() {
         {/* On screen, as in the console. */}
         <section className="flex min-h-0 flex-col card">
           <div className="flex h-14 shrink-0 items-center gap-3 px-4">
-            <h3 className="font-bold whitespace-nowrap">On screen</h3>
+            <p className="font-bold whitespace-nowrap">On screen</p>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
             </span>

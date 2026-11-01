@@ -17,6 +17,8 @@ const COLUMNS = (home: boolean) => [
       { href: home ? "#platform" : "/#platform", label: "How it works" },
       { href: "/features", label: "Features" },
       { href: "/pricing", label: "Pricing" },
+      { href: "/faq", label: "FAQ" },
+      { href: "/about", label: "About" },
       { href: "/signup", label: "Sign up" },
       { href: "/login", label: "Log in" },
     ],

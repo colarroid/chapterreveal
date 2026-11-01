@@ -9,7 +9,7 @@ import { getSessionUser } from "@/lib/supabase/server";
 import { ContactForm } from "./form";
 
 export const metadata = pageMetadata({
-  title: "Contact us",
+  title: "Contact us: demos, questions and support for churches",
   description: `Questions about ${APP_NAME} for your church, a demo for your media team, or help with your account: send us a message and we'll reply by email.`,
   path: "/contact",
 });

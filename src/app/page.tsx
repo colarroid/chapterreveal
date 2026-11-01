@@ -1,4 +1,5 @@
 import { ArrowRight, AudioLines, ClipboardPaste, Languages, Palette, Quote, WifiOff } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ConsoleDemo } from "@/components/landing/console-demo";
@@ -128,6 +129,8 @@ export default async function Home() {
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
       <JsonLd data={STRUCTURED_DATA} />
       <SiteHeader home signedIn={signedIn} />
+
+      <main>
 
       {/* Hero: always dark, whatever the theme. */}
       <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
@@ -262,9 +265,13 @@ export default async function Home() {
       {/* Results, laid out after parloa.com's closing section: dark and full
           width; the headline across eight columns; a line and the buttons on
           the right, below it; then three figures along the foot, each with a
-          thin line down its left side. */}
+          thin line down its left side. Behind it, a media desk at a live
+          event, tinted dark green so the white text reads on it. */}
       <section className="relative isolate overflow-hidden bg-[#030d07] py-24 text-white sm:py-32">
-        <Haze />
+        <Image src="/landing/results-bg.jpg" alt="" fill sizes="100vw" className="-z-10 object-cover" />
+        {/* Turn the stage's reds and blues green, then darken, most where the headline sits. */}
+        <div aria-hidden className="absolute inset-0 -z-10 bg-[#0d4a26] mix-blend-color" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-[#030d07]/90 via-[#030d07]/70 to-[#030d07]/85" />
         <Reveal className="relative mx-auto grid max-w-[80rem] px-5 sm:px-12 lg:grid-cols-12 lg:gap-x-5">
           <h2 className="type-display lg:col-span-8 lg:pr-16">
             <Words text={`Results media teams see with ${APP_NAME}.`} />
@@ -305,6 +312,7 @@ export default async function Home() {
           </dl>
         </Reveal>
       </section>
+      </main>
 
       <SiteFooter home />
     </div>
