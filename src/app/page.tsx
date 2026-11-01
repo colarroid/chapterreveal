@@ -87,12 +87,12 @@ const STEPS = [
   { href: "/features#screens", title: "Start the service", body: "Open the output on the projector and press Start. Verses and lyrics follow." },
 ];
 
-// Beside the steps, after parloa.com's release figures.
-const START_FIGURES = [
-  { value: "Free", label: "to start, no card" },
-  { value: "0", label: "installs needed" },
-  { value: "3", label: "steps to go live" },
-];
+// Beside the steps, after parloa.com's live counter: one large figure, then
+// the rest along a hairline. The user's own totals for now; to switch to live
+// counts (verses_shown source 'detected', churches with a service) once those
+// pass these.
+const HEADLINE_FIGURE = { value: "15,038", label: "verses shown automatically" };
+const START_FIGURES = [{ value: "20+", label: "active churches across Nigeria" }];
 
 export const metadata = {
   title: { absolute: SITE_TITLE },
@@ -337,11 +337,19 @@ export default async function Home() {
                 ))}
               </ol>
             </div>
-            <dl className="grid shrink-0 grid-cols-3 gap-x-6 gap-y-3 px-1 pb-2 sm:px-3 xl:grid-cols-[repeat(3,max-content)] xl:content-center xl:py-3">
+            <dl className="flex shrink-0 flex-col justify-center gap-4 px-1 pb-2 sm:px-3 xl:min-w-[300px] xl:py-3">
+              <div className="flex flex-col gap-2.5">
+                <dt className="order-2 flex items-center gap-2 text-[13px] font-light text-muted">
+                  <span aria-hidden className="h-3.5 w-3.5 rounded-full bg-[radial-gradient(circle_at_35%_35%,#7ee89a,#1ed760_55%,#0e8a3e)]" />
+                  {HEADLINE_FIGURE.label}
+                </dt>
+                <dd className="order-1 font-serif text-[44px] leading-[1.1] whitespace-nowrap">{HEADLINE_FIGURE.value}</dd>
+              </div>
+              <div className="h-px bg-line" aria-hidden />
               {START_FIGURES.map(({ value, label }) => (
-                <div key={label} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5">
-                  <dd className="font-serif text-[32px] leading-[1.2] whitespace-nowrap">{value}</dd>
-                  <dt className="text-[12.3px] leading-[1.5] font-light text-muted">{label}</dt>
+                <div key={label} className="flex items-center gap-3">
+                  <dt className="order-2 max-w-[11rem] text-[13px] leading-[1.45] font-light text-muted">{label}</dt>
+                  <dd className="order-1 font-serif text-[36px] leading-[1.1] whitespace-nowrap">{value}</dd>
                 </div>
               ))}
             </dl>
