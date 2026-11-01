@@ -15,8 +15,11 @@ const nextConfig: NextConfig = {
   // The live site's own *.vercel.app addresses send visitors to https://reedark.com.
   // Only production builds: preview builds stay reachable for testing.
   async redirects() {
-    if (process.env.VERCEL_ENV !== "production") return [];
+    // "/index" serves the home page too: one address for it in search results.
+    const home = [{ source: "/index", destination: "/", permanent: true }];
+    if (process.env.VERCEL_ENV !== "production") return home;
     return [
+      ...home,
       {
         source: "/:path*",
         has: [{ type: "host", value: "(?<host>.+)\\.vercel\\.app" }],
