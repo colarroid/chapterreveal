@@ -10,19 +10,16 @@ export function SiteHeader({ signedIn = false, light = false }: { home?: boolean
   return <PublicHeader signedIn={signedIn} light={light} />;
 }
 
-const COLUMNS = (home: boolean) => [
+const COLUMNS = [
   {
     title: "Product",
     links: [
-      { href: home ? "#how-it-works" : "/#how-it-works", label: "How it works" },
       { href: "/features", label: "Features" },
       { href: "/pricing", label: "Pricing" },
       { href: "/faq", label: "FAQ" },
       { href: "/about", label: "About" },
       { href: "/blog", label: "Blog" },
       { href: "/videos", label: "Demo videos" },
-      { href: "/signup", label: "Sign up" },
-      { href: "/login", label: "Log in" },
     ],
   },
   {
@@ -49,7 +46,8 @@ const COLUMNS = (home: boolean) => [
  * buttons, then the links in columns, small and light. Spacing as Parloa's:
  * 82 px above, 43 below, links 32 px apart (trimmed text, 23 px gaps).
  */
-export function SiteFooter({ home = false }: { home?: boolean }) {
+// `home` is still passed by the home page; nothing in the footer depends on it now.
+export function SiteFooter({}: { home?: boolean }) {
   return (
     <footer className="bg-bg">
       <div className="mx-auto grid max-w-[80rem] gap-12 px-5 pt-[82px] pb-[43px] sm:px-12 lg:grid-cols-12 lg:gap-x-5">
@@ -66,7 +64,7 @@ export function SiteFooter({ home = false }: { home?: boolean }) {
         <div className="lg:col-span-8">
           <AskAi />
           <nav aria-label="Footer" className="mt-14 grid grid-cols-2 gap-x-5 gap-y-[42px] sm:grid-cols-4 lg:mt-[100px]">
-            {COLUMNS(home).map((c) => (
+            {COLUMNS.map((c) => (
               <div key={c.title}>
                 <h2 className="text-sm font-medium [text-box:cap_alphabetic]">{c.title}</h2>
                 <ul className="mt-[39px] space-y-[23px]">

@@ -34,6 +34,7 @@ const RESOURCES = {
   links: [
     { href: "/blog", label: "Blog & articles" },
     { href: "/videos", label: "Demo videos" },
+    { href: "/faq", label: "FAQ" },
   ],
 };
 

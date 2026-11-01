@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
+import { Faq } from "@/components/landing/faq";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { APP_NAME } from "@/lib/brand";
@@ -13,7 +14,7 @@ export const metadata = pageMetadata({
   path: "/faq",
 });
 
-// Every answer is plain text, in the page as it loads: no accordion to open.
+// Every answer is plain text, in the page as it loads (open or not).
 // The same text goes into the FAQPage data for search engines. Questions
 // about plans and prices live on /pricing, so they aren't repeated here.
 interface Group {
@@ -187,21 +188,14 @@ export default async function FaqPage() {
       </Reveal>
 
       <main className="mx-auto max-w-[80rem] space-y-24 px-5 pt-12 pb-28 sm:px-12 sm:pt-16">
-        {GROUPS.map(({ id, title, items }) => (
-          <Reveal as="section" key={id} id={id} className="grid scroll-mt-24 gap-10 border-t border-line pt-12 lg:grid-cols-12 lg:gap-x-5">
-            <h2 className="type-display-sm lg:col-span-5">
-              <Words text={`${title}.`} />
-            </h2>
-            <div className="reveal-fade space-y-10 lg:col-span-6 lg:col-start-7" style={{ "--delay": "0.3s" } as CSSProperties}>
-              {items.map(([q, ans]) => (
-                <div key={q}>
-                  <h3 className="type-title">{q}</h3>
-                  <p className="mt-3 type-body text-muted">{ans}</p>
-                </div>
-              ))}
-            </div>
-          </Reveal>
-        ))}
+        {/* Each group in the pricing page's question style, on light: the group's
+            name on the left, its questions on the right, the first group's first
+            answer open. */}
+        <div>
+          {GROUPS.map(({ id, title, items }, g) => (
+            <Faq key={id} id={id} light eyebrow={`${String(g + 1).padStart(2, "0")} / ${String(GROUPS.length).padStart(2, "0")}`} title={`${title}.`} items={items} firstOpen={g === 0} />
+          ))}
+        </div>
 
         <Reveal as="section" className="grid gap-6 border-t border-line pt-24 lg:grid-cols-12 lg:gap-x-5">
           <h2 className="type-display lg:col-span-7">
