@@ -109,7 +109,7 @@ export default function PrivacyPage() {
         <p>We use a small number of providers to run {APP_NAME}. They may only use the data to provide their service to us:</p>
         <ul>
           <li>
-            <b>Supabase</b>: database, file storage and sign-in. Data is stored in Frankfurt, Germany.
+            <b>Supabase</b>: database, file storage and sign-in. Data is stored in Dublin, Ireland.
           </li>
           <li>
             <b>Vercel</b>: hosting for the website and app, and visit statistics.
