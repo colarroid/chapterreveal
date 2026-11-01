@@ -1,4 +1,4 @@
-import { ArrowRight, AudioLines, ClipboardPaste, Languages, Palette, Quote, WifiOff } from "lucide-react";
+import { ArrowRight, AudioLines, BookOpen, ClipboardPaste, Languages, MonitorPlay, Music, Palette, Presentation, Quote, WifiOff } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -44,6 +44,48 @@ const HIGHLIGHTS = [
   { icon: WifiOff, title: "Keeps going offline", body: "If the internet drops, search still works and the transcript is saved, then sent when it's back." },
   { icon: AudioLines, title: "Follows the singing", body: "It listens and moves the lyrics line by line. Or let it only suggest, and you decide." },
 ]
+
+// How it works, one part of the job each: what the page explains to someone
+// (and a search engine) who has never seen a service run on it.
+const HOW = [
+  {
+    icon: BookOpen,
+    title: "Automatic scripture detection",
+    body: "As the pastor preaches, it listens for Bible references however they're said (“John 3:16”, “Romans chapter eight verse twenty-eight”) and for verses read or quoted from memory. Clear references go straight to the screen; anything uncertain waits for a click.",
+  },
+  {
+    icon: Music,
+    title: "Worship lyrics that follow the singing",
+    body: "During praise and worship it hears which line is being sung and moves the lyrics with the congregation, line by line. Plan a playlist and it listens for those songs first, or let it only suggest the next slide.",
+  },
+  {
+    icon: Languages,
+    title: "Bible translation switching",
+    body: "When the preacher asks for another translation, “read it in the New Living Translation”, the verse on screen switches there and then. KJV, NKJV, NLT, BSB and more, each with its publisher's credit line.",
+  },
+  {
+    icon: Presentation,
+    title: "Slides and multiple screens",
+    body: "Announcements, pictures, videos, countdowns and imported PowerPoint, Google Slides or PDF decks run from the same console. Open the output on as many projectors and TVs as the building needs.",
+  },
+  {
+    icon: MonitorPlay,
+    title: "Livestream production",
+    body: "Scripture and lyrics have their own full-screen and lower-third outputs on green, ready to key in vMix or OBS, each at a fixed address so the stream is set up once.",
+  },
+  {
+    icon: WifiOff,
+    title: "Works when the internet drops",
+    body: "Bibles are kept on the computer after first use, so search and projection keep working offline. Listening reconnects by itself, and the transcript is sent when the connection is back.",
+  },
+];
+
+// Getting started, under How it works.
+const STEPS = [
+  { title: "Create your church's account", body: "Free, with no card. Pick the Bible translations your church reads." },
+  { title: "Connect the sound desk", body: "A feed from the desk, or a microphone, into the media computer's browser." },
+  { title: "Start the service", body: "Open the output on the projector and press Start. Verses and lyrics follow from there." },
+];
 
 export const metadata = {
   title: { absolute: SITE_TITLE },
@@ -137,13 +179,19 @@ export default async function Home() {
         <Haze />
         <Reveal className="relative mx-auto flex min-h-[100svh] max-w-[80rem] flex-col justify-end gap-12 px-5 pt-36 pb-14 sm:px-12 sm:pb-20 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-[44rem]">
-            <Eyebrow dark>Scripture and lyrics, live</Eyebrow>
-            <h1 className={`${HEADLINE} mt-6`}>
-              <Words text="Every verse and every song, on screen as it's said." delay={0.15} />
+            {/* One heading: the label names what it is, the line says what it does. */}
+            <h1>
+              <span className="reveal-fade block type-eyebrow text-white/55" style={{ "--delay": "0s" } as CSSProperties}>
+                AI church presentation software
+              </span>
+              <span className="sr-only">: </span>
+              <span className={`${HEADLINE} mt-6 block`}>
+                <Words text="Every verse and every song, on screen as it's said." delay={0.15} />
+              </span>
             </h1>
             <p className="reveal-fade mt-6 max-w-[34rem] type-body text-white/70" style={{ "--delay": "0.9s" } as CSSProperties}>
-              {APP_NAME} listens to the sermon and the singing, and puts the right verse and the next line on your projector and livestream. Your media
-              desk stays in charge.
+              {APP_NAME} is church presentation software for media teams and volunteers. It listens to the sermon and the singing, and puts the right
+              Bible verse and the next line of the song on your projector and livestream. Your media desk stays in charge.
             </p>
             <div className="reveal-fade mt-9 flex flex-wrap gap-3" style={{ "--delay": "1.1s" } as CSSProperties}>
               <Link
@@ -231,6 +279,66 @@ export default async function Home() {
       <Reveal as="section" className="bg-bg pt-12 pb-24 sm:pt-16 sm:pb-32">
         <div className="reveal-fade mx-auto max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.1s" } as CSSProperties}>
           <ConsoleDemo />
+        </div>
+      </Reveal>
+
+      {/* How it works: each part of the job in a sentence or two, in the
+          Features page's tile panel, then getting started in three steps. */}
+      <Reveal as="section" id="how-it-works" className="scroll-mt-16 bg-bg pb-24 sm:pb-32">
+        <div className="mx-auto max-w-[80rem] px-5 sm:px-12">
+          <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
+            How it works
+          </p>
+          <div className="grid gap-6 lg:grid-cols-12 lg:gap-x-5">
+            <h2 className="type-display lg:col-span-7">
+              <Words text="Church presentation software that follows the service." />
+            </h2>
+            <p className="reveal-fade type-body text-muted lg:col-span-4 lg:col-start-9 lg:self-end">
+              Scripture, worship lyrics, slides and every screen, from one console in the browser. Every part works by hand too, and the{" "}
+              <Link href="/faq" className="underline decoration-line underline-offset-4 hover:decoration-ink">
+                frequently asked questions
+              </Link>{" "}
+              cover the details.
+            </p>
+          </div>
+          <div className="reveal-fade mt-12 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.06)] ring-1 ring-line" style={{ "--delay": "0.4s" } as CSSProperties}>
+            <div className="grid gap-1 overflow-hidden rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
+              {HOW.map(({ icon: Icon, title, body }) => (
+                <div key={title} className="flex flex-col gap-8 bg-surface p-6 transition-colors duration-200 hover:bg-surface-2">
+                  <Icon size={19} className="text-ink" />
+                  <div>
+                    <h3 className="type-title">{title}</h3>
+                    <p className="mt-3 type-body text-muted">{body}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-24 grid gap-10 border-t border-line pt-12 lg:grid-cols-12 lg:gap-x-5">
+            <div className="lg:col-span-4">
+              <h3 className="type-display-sm">
+                <Words text="Get started in minutes." />
+              </h3>
+              <p className="reveal-fade mt-6 type-body text-muted">
+                Nothing to install: a computer with Chrome or Edge, the sound desk feed and a projector. Free includes every feature; see{" "}
+                <Link href="/pricing" className="underline decoration-line underline-offset-4 hover:decoration-ink">
+                  plans and pricing
+                </Link>
+                .
+              </p>
+            </div>
+            <ol className="reveal-cascade grid gap-5 sm:grid-cols-3 lg:col-span-7 lg:col-start-6" style={{ "--delay": "0.3s" } as CSSProperties}>
+              {STEPS.map(({ title, body }, i) => (
+                <li key={title} className="relative flex flex-col gap-3 pl-4">
+                  <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-line" />
+                  <span className="type-eyebrow text-muted">Step {i + 1}</span>
+                  <h4 className="type-title">{title}</h4>
+                  <p className="type-body text-muted">{body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       </Reveal>
 

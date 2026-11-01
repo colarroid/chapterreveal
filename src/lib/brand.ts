@@ -5,14 +5,19 @@ export const APP_NAME = "ReedArk";
 export const SITE_URL = "https://reedark.com";
 
 /** Search engines and link previews. */
-export const SITE_TITLE = `${APP_NAME}: AI church presentation software for verses and lyrics`;
+export const SITE_TITLE = `${APP_NAME} - AI Church Presentation & Bible Projection Software`;
 export const SITE_DESCRIPTION =
-  "ReedArk is AI church presentation software. It hears the sermon and worship, and puts Bible verses and lyrics on your projector and livestream. Free to start.";
+  "Automatically project Bible verses as pastors preach and worship lyrics as your congregation sings. ReedArk is AI-powered church presentation software built for modern media teams.";
 export const SITE_KEYWORDS = [
   "church presentation software",
   "AI church presentation software",
   "church projection software",
   "automatic Bible verse projection",
+  "Bible projection software",
+  "Bible verse presentation software",
+  "church scripture projection",
+  "church media presentation software",
+  "worship lyrics projection software",
   "Bible verse detection",
   "worship lyrics software",
   "song lyrics projector",
