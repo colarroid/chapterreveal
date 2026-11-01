@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { APP_NAME } from "@/lib/brand";
 import { LinkPending } from "./link-pending";
+import { BrandLogo } from "@/components/brand-logo";
 
 // The public pages' header, laid out after parloa.com's: a full-width bar
 // 64 px tall. At the top of the page it's see-through, in white, over the
@@ -69,18 +70,8 @@ export function PublicHeader({ signedIn, light = false }: { signedIn: boolean; l
     >
       <nav className="mx-auto flex h-16 max-w-[80rem] items-center justify-between px-5 sm:px-12">
         <Link href="/" aria-label={`${APP_NAME} home`} className="inline-flex shrink-0 items-center" onClick={() => setOpen(false)}>
-          {/* White over the hero; the theme's own logo on the solid bar. */}
-          {clear ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a small SVG; next/image adds nothing here
-            <img src="/brand/logo-header-on-dark.svg" alt={APP_NAME} className="h-6 w-auto" />
-          ) : (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-              <img src="/brand/logo-header-on-light.svg" alt={APP_NAME} className="logo-on-light h-6 w-auto" />
-              {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-              <img src="/brand/logo-header-on-dark.svg" alt={APP_NAME} className="logo-on-dark h-6 w-auto" />
-            </>
-          )}
+          {/* The name takes the header's text colour: white over the hero, ink on the bar. */}
+          <BrandLogo className="h-7 sm:h-8" animate />
         </Link>
 
         <div className="flex items-center gap-[30px]">

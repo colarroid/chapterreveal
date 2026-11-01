@@ -246,6 +246,45 @@ body {
   animation: lyric-float 7s ease-in-out infinite;
 }
 
+/* The website header's logo (components/brand-logo.tsx): the mark settles in,
+   then the name slides out from behind it, left to right. */
+@keyframes brand-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes brand-word-out {
+  from {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.brand-logo-in .brand-mark {
+  transform-origin: 50% 60%;
+  animation: brand-mark-in 520ms var(--ease-soft) both;
+}
+.brand-logo-in .brand-word {
+  animation: brand-word-out 820ms var(--ease-soft) 280ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo-in .brand-mark,
+  .brand-logo-in .brand-word {
+    animation: none;
+  }
+}
+
 /* The offer bar along the bottom of the public pages: rises into view. */
 @keyframes promo-in {
   from {

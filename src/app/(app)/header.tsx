@@ -157,10 +157,10 @@ export function AppHeader({ churchName, email, firstName, lastName }: { churchNa
     <header className="flex h-16 shrink-0 items-center gap-4 px-4">
       {/* The wide logo; the mark alone where phones are tight on room. */}
       <span className="sm:hidden">
-        <Logo href="/dashboard" variant="icon" className="h-9" />
+        <Logo href="/dashboard" variant="icon" className="h-8" />
       </span>
       <span className="hidden sm:inline-flex">
-        <Logo href="/dashboard" variant="header" className="h-[31px]" />
+        <Logo href="/dashboard" variant="header" className="h-8" />
       </span>
 
       {/* A segmented control, 8 px corners: the open tab a raised card (one

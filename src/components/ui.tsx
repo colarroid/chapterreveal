@@ -3,36 +3,26 @@ import { Tooltip } from "./motion";
 import Link from "next/link";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { APP_NAME } from "@/lib/brand";
+import { BrandLogo } from "./brand-logo";
 
 // Shared primitives. Spotify geometry: pill buttons with an uppercase label
 // voice, circular icon buttons, borderless surfaces, inset-shadow fields.
 
 type LogoVariant = "header" | "normal" | "icon";
 
-const LOGO_SIZE: Record<LogoVariant, string> = { header: "h-6", normal: "h-12", icon: "h-7" };
+const LOGO_SIZE: Record<LogoVariant, string> = { header: "h-7", normal: "h-12", icon: "h-8" };
 
 /**
- * The ReedArk logo (files in public/brand). "header" is the wide one for
- * page headers, "normal" the stacked one for everywhere else, "icon" the
- * mark alone. Dark lettering on light backgrounds and light lettering on
- * dark; globals.css shows the right one for the theme. `className` sets the
- * height (h-8, say); the width follows.
+ * The ReedArk logo as a link (components/brand-logo.tsx): "header" and
+ * "normal" the mark and the name, "icon" the mark alone. The name takes the
+ * text colour, so it reads on light and dark. `className` sets the height
+ * (h-8, say); the width follows.
  */
 export function Logo({ href = "/", variant = "normal", className }: { href?: string; variant?: LogoVariant; className?: string }) {
   const size = className ?? LOGO_SIZE[variant];
   return (
-    <Link href={href} aria-label={`${APP_NAME} home`} className="inline-flex shrink-0 items-center">
-      {variant === "icon" ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a small SVG; next/image adds nothing here
-        <img src="/brand/logo-icon.svg" alt={APP_NAME} className={`${size} w-auto`} />
-      ) : (
-        <>
-          {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG; next/image adds nothing here */}
-          <img src={`/brand/logo-${variant}-on-light.svg`} alt={APP_NAME} className={`logo-on-light ${size} w-auto`} />
-          {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-          <img src={`/brand/logo-${variant}-on-dark.svg`} alt={APP_NAME} className={`logo-on-dark ${size} w-auto`} />
-        </>
-      )}
+    <Link href={href} aria-label={`${APP_NAME} home`} className="inline-flex shrink-0 items-center text-ink">
+      <BrandLogo className={size} mark={variant === "icon"} />
     </Link>
   );
 }

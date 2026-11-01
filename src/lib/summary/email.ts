@@ -94,7 +94,7 @@ export function renderSummaryEmail(opts: {
       <tr><td align="center" style="padding:40px 16px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
           <tr><td style="padding:0 4px 24px;">
-            <a href="${SITE_URL}" style="text-decoration:none;"><img src="${SITE_URL}/brand/email-logo.png" width="120" height="74" alt="${APP_NAME}" style="display:block; border:0; width:120px; height:auto; font-family:${FONT}; font-size:20px; font-weight:700; color:${INK};" /></a>
+            <a href="${SITE_URL}" style="text-decoration:none;"><img src="${SITE_URL}/brand/email-logo.png" width="180" height="31" alt="${APP_NAME}" style="display:block; border:0; width:180px; height:auto; font-family:${FONT}; font-size:20px; font-weight:700; color:${INK};" /></a>
           </td></tr>
           <tr><td style="padding:0 4px 20px;">
             <h1 style="margin:0 0 8px; font-family:${FONT}; font-size:24px; line-height:1.3; font-weight:700; color:${INK};">${esc(heading)}</h1>

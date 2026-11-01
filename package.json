@@ -11,6 +11,7 @@
     "bible:kjv": "node scripts/build-kjv.mjs",
     "test:live": "LIVE_DEEPGRAM=1 vitest run scripts/deepgram-live.test.ts",
     "bible:words": "node scripts/build-word-study.mjs",
+    "brand": "node scripts/build-brand.mjs",
     "bible:all": "node scripts/build-kjv.mjs && node scripts/build-bibles.mjs && node scripts/build-word-study.mjs"
   },
   "dependencies": {
