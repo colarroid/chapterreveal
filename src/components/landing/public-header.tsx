@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { MENU_IMAGE, POSTS } from "@/lib/blog";
 import { APP_NAME } from "@/lib/brand";
 import { LinkPending } from "./link-pending";
+import { useSignedIn } from "./start-link";
 import { BrandLogo } from "@/components/brand-logo";
 
 // The public pages' header, laid out after parloa.com's: a full-width bar
@@ -44,7 +45,10 @@ const LATEST = POSTS[0]
   : { href: "/blog", title: "Blog & articles", line: "Guides for church media teams. First posts coming soon." };
 
 /** `light`: the page starts on white (no dark hero), so the bar's words are dark from the top. */
-export function PublicHeader({ signedIn, light = false }: { signedIn: boolean; light?: boolean }) {
+/** `signedIn` from the server where a page knows it (pricing); otherwise checked in the browser. */
+export function PublicHeader({ signedIn: known = false, light = false }: { signedIn?: boolean; light?: boolean }) {
+  const checked = useSignedIn();
+  const signedIn = known || checked;
   const [top, setTop] = useState(true);
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);

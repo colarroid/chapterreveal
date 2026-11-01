@@ -3,10 +3,10 @@ import type { CSSProperties, ReactNode } from "react";
 import { Faq } from "@/components/landing/faq";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
+import { StartLink } from "@/components/landing/start-link";
 import { APP_NAME } from "@/lib/brand";
 import { FREE_SERVICE_HOURS } from "@/lib/plans";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
-import { getSessionUser } from "@/lib/supabase/server";
 
 export const metadata = pageMetadata({
   title: "FAQ: how ReedArk puts verses and lyrics on screen",
@@ -148,8 +148,7 @@ const FAQ_DATA = {
   mainEntity: GROUPS.flatMap((g) => g.items).map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
 };
 
-export default async function FaqPage() {
-  const signedIn = !!(await getSessionUser());
+export default function FaqPage() {
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   const link = "underline decoration-line underline-offset-4 transition-colors hover:decoration-ink";
   const a = (href: string, text: ReactNode) => (
@@ -161,7 +160,7 @@ export default async function FaqPage() {
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "FAQ", path: "/faq" })} />
       <JsonLd data={FAQ_DATA} />
-      <SiteHeader signedIn={signedIn} light />
+      <SiteHeader light />
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
         <div className="lg:col-span-7">
@@ -206,9 +205,7 @@ export default async function FaqPage() {
               {a("/contact", "Contact the team")} and we&apos;ll answer it, see {a("/features", "every feature in detail")}, or read {a("/about", `why we built ${APP_NAME}`)}. Free includes {FREE_SERVICE_HOURS} hours of service time, with no card.
             </p>
             <div className="mt-8 flex flex-wrap gap-2.5">
-              <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-ink text-bg hover:opacity-90`}>
-                {signedIn ? "Open console" : "Set up your church"}
-              </Link>
+              <StartLink className={`${button} bg-ink text-bg hover:opacity-90`} />
               <Link href="/contact" className={`${button} bg-surface text-ink hover:bg-surface-2`}>
                 Contact us
               </Link>

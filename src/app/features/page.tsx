@@ -43,9 +43,9 @@ import type { CSSProperties } from "react";
 import { ConsoleDemo } from "@/components/landing/console-demo";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
+import { StartLink } from "@/components/landing/start-link";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 import { FREE_SERVICE_HOURS, PLAN_LIMITS } from "@/lib/plans";
-import { getSessionUser } from "@/lib/supabase/server";
 
 export const metadata = pageMetadata({
   title: "Features: automatic scripture, lyrics and slides for churches",
@@ -178,13 +178,12 @@ const GROUPS: Group[] = [
   },
 ];
 
-export default async function FeaturesPage() {
-  const signedIn = !!(await getSessionUser());
+export default function FeaturesPage() {
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "Features", path: "/features" })} />
-      <SiteHeader signedIn={signedIn} light />
+      <SiteHeader light />
 
       {/* The page's hero, after parloa.com's "big hero": a label and a large
           serif headline across seven columns; the line and two buttons on
@@ -203,9 +202,7 @@ export default async function FeaturesPage() {
             Scripture, lyrics, slides and every screen, run from one console. Every feature is on every plan: Free includes {FREE_SERVICE_HOURS} hours of service time, and Pro is unlimited.
           </p>
           <div className="mt-8 flex flex-wrap gap-2.5">
-            <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-ink text-bg hover:opacity-90`}>
-              {signedIn ? "Open console" : "Set up your church"}
-            </Link>
+            <StartLink className={`${button} bg-ink text-bg hover:opacity-90`} />
             <Link href="/pricing" className={`${button} bg-surface text-ink hover:bg-surface-2`}>
               See pricing
             </Link>
@@ -264,9 +261,7 @@ export default async function FeaturesPage() {
           <div className="reveal-fade lg:col-span-4 lg:col-start-9 lg:self-end" style={{ "--delay": "0.5s" } as CSSProperties}>
             <p className="type-body text-muted">Start free. You need a computer with a modern browser (Chrome or Edge recommended), the sound desk feed, and a projector.</p>
             <div className="mt-8 flex flex-wrap gap-2.5">
-              <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-ink text-bg hover:opacity-90`}>
-                {signedIn ? "Open console" : "Set up your church"}
-              </Link>
+              <StartLink className={`${button} bg-ink text-bg hover:opacity-90`} />
               <Link href="/pricing" className={`${button} bg-surface text-ink hover:bg-surface-2`}>
                 See pricing
               </Link>

@@ -3,10 +3,10 @@ import type { CSSProperties } from "react";
 import { Haze } from "@/components/landing/haze";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
+import { StartLink } from "@/components/landing/start-link";
 import { POSTS, TOPICS } from "@/lib/blog";
 import { APP_NAME } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
-import { getSessionUser } from "@/lib/supabase/server";
 
 // The blog, laid out after parloa.com/blog in ReedArk's own design system: a
 // label, a large serif headline and a line on the right; the latest post,
@@ -36,14 +36,13 @@ function Cover({ words, className = "" }: { words: string; className?: string })
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-export default async function BlogPage() {
-  const signedIn = !!(await getSessionUser());
+export default function BlogPage() {
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   const [featured, ...rest] = POSTS;
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "Blog", path: "/blog" })} />
-      <SiteHeader signedIn={signedIn} light />
+      <SiteHeader light />
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
         <div className="lg:col-span-7">
@@ -149,9 +148,7 @@ export default async function BlogPage() {
           <div className="reveal-fade lg:col-span-4 lg:col-start-9 lg:self-end" style={{ "--delay": "0.5s" } as CSSProperties}>
             <p className="type-body text-white/80">Start free, connect the sound desk, and put your next service on screen without anyone searching for a verse or a lyric.</p>
             <div className="mt-8 flex flex-wrap gap-2.5">
-              <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-white text-black hover:opacity-90`}>
-                {signedIn ? "Open console" : "Set up your church"}
-              </Link>
+              <StartLink className={`${button} bg-white text-black hover:opacity-90`} />
               <Link href="/contact" className={`${button} border-[0.8px] border-white text-white hover:bg-white/10`}>
                 Talk to us
               </Link>

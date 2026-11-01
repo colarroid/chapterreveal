@@ -5,7 +5,6 @@ import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { QuoteRotator } from "@/components/landing/trust";
 import { APP_NAME, LEGAL } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
-import { getSessionUser } from "@/lib/supabase/server";
 import { ContactForm } from "./form";
 
 export const metadata = pageMetadata({
@@ -14,12 +13,11 @@ export const metadata = pageMetadata({
   path: "/contact",
 });
 
-export default async function ContactPage() {
-  const signedIn = !!(await getSessionUser());
+export default function ContactPage() {
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "Contact us", path: "/contact" })} />
-      <SiteHeader signedIn={signedIn} />
+      <SiteHeader />
       <main>
         {/* After parloa.com's contact page: a dark band (ours green), the
             serif headline and quotes from churches on the left, the form in a

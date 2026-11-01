@@ -12,7 +12,6 @@ import { TrustSlider } from "@/components/landing/trust";
 import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/brand";
 import { DEFAULT_PRICE, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { JsonLd } from "@/lib/seo";
-import { getSessionUser } from "@/lib/supabase/server";
 
 // The home page, laid out after parloa.com in ReedArk's own design system: a
 // full-screen dark hero with one moment of a service playing beside the
@@ -194,15 +193,13 @@ function Eyebrow({ children, dark = false }: { children: React.ReactNode; dark?:
 /** The serif headline every section leads with. */
 const HEADLINE = "type-display";
 
-export default async function Home() {
-  // Everyone sees the home page; signed in, the header offers the console.
-  const signedIn = !!(await getSessionUser());
+export default function Home() {
 
   return (
     <div className="min-h-dvh bg-surface">
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
       <JsonLd data={STRUCTURED_DATA} />
-      <SiteHeader home signedIn={signedIn} />
+      <SiteHeader home />
 
       <main>
 

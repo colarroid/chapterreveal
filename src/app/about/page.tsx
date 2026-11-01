@@ -4,7 +4,6 @@ import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { APP_NAME } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
-import { getSessionUser } from "@/lib/supabase/server";
 
 export const metadata = pageMetadata({
   title: "About us: church presentation software built for the media desk",
@@ -12,14 +11,13 @@ export const metadata = pageMetadata({
   path: "/about",
 });
 
-export default async function AboutPage() {
-  const signedIn = !!(await getSessionUser());
+export default function AboutPage() {
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   const link = "underline decoration-line underline-offset-4 transition-colors hover:decoration-ink";
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "About", path: "/about" })} />
-      <SiteHeader signedIn={signedIn} light />
+      <SiteHeader light />
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
         <div className="lg:col-span-7">

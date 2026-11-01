@@ -3,9 +3,9 @@ import type { CSSProperties } from "react";
 import { Haze } from "@/components/landing/haze";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
+import { StartLink } from "@/components/landing/start-link";
 import { APP_NAME } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
-import { getSessionUser } from "@/lib/supabase/server";
 
 // Demo videos, in the blog's layout. None yet: the page says so, and stays out
 // of search results until the first video is up (set `index` then).
@@ -17,14 +17,13 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-export default async function VideosPage() {
-  const signedIn = !!(await getSessionUser());
+export default function VideosPage() {
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   const link = "underline decoration-line underline-offset-4 hover:decoration-ink";
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "Demo videos", path: "/videos" })} />
-      <SiteHeader signedIn={signedIn} light />
+      <SiteHeader light />
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
         <div className="lg:col-span-7">
@@ -87,9 +86,7 @@ export default async function VideosPage() {
           <div className="reveal-fade lg:col-span-4 lg:col-start-9 lg:self-end" style={{ "--delay": "0.5s" } as CSSProperties}>
             <p className="type-body text-white/80">Start free, connect the sound desk, and put your next service on screen without anyone searching for a verse or a lyric.</p>
             <div className="mt-8 flex flex-wrap gap-2.5">
-              <Link href={signedIn ? "/dashboard" : "/signup"} className={`${button} bg-white text-black hover:opacity-90`}>
-                {signedIn ? "Open console" : "Set up your church"}
-              </Link>
+              <StartLink className={`${button} bg-white text-black hover:opacity-90`} />
               <Link href="/contact" className={`${button} border-[0.8px] border-white text-white hover:bg-white/10`}>
                 Talk to us
               </Link>
