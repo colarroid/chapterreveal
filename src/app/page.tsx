@@ -117,7 +117,8 @@ const STRUCTURED_DATA = {
       contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: LEGAL.supportEmail },
     },
     {
-      "@type": "SoftwareApplication",
+      // A web app (a kind of SoftwareApplication): it runs in the browser.
+      "@type": "WebApplication",
       "@id": `${SITE_URL}/#software`,
       name: APP_NAME,
       url: SITE_URL,
