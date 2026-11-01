@@ -380,6 +380,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // The same verse put up again within seconds (a second click, Auto and a
   // click together) is one showing, not three lines in History.
   const lastLogged = useRef({ key: "", at: 0 });
+  // Speech to screen for the verse Auto is putting up now, saved with it (migration 0062).
+  const toScreenMs = useRef<number | null>(null);
   const logShown = useCallback(
     (slide: Slide, ref: VerseRef, source: ShowSource, s?: Suggestion) => {
       // History lists verses; a word from one isn't another verse.
@@ -401,6 +403,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         verse_end: slide.lines[slide.lines.length - 1].verse,
         translation: bible.id,
         source,
+        to_screen_ms: toScreenMs.current,
         confidence: s?.confidence ?? null,
         segment_seq: s?.seq ?? null,
         char_start: s?.start ?? null,
@@ -771,9 +774,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       current: () => shownRef.current,
       show: (d, lagMs, heardAt) => {
         const key = refKey(d.ref);
-        if (!showRefLatest.current(d.ref, "detected", { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: Date.now(), start: d.start, end: d.end })) return false;
         // Transcription lag, plus our own time (including any hold) up to the send.
-        if (liveRef.current) setSpeechToScreen(Math.round(lagMs + (performance.now() - heardAt)));
+        const ms = Math.round(lagMs + (performance.now() - heardAt));
+        toScreenMs.current = ms;
+        const shown = showRefLatest.current(d.ref, "detected", { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: Date.now(), start: d.start, end: d.end });
+        toScreenMs.current = null;
+        if (!shown) return false;
+        if (liveRef.current) setSpeechToScreen(ms);
         setAutoKey(key);
         return true;
       },

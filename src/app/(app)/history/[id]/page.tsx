@@ -21,6 +21,16 @@ interface Shown {
   char_start: number | null;
   char_end: number | null;
   shown_at: string;
+  /** Auto only: spoken to sent to the screens (migration 0062). */
+  to_screen_ms?: number | null;
+}
+
+/** A stretch of the service nothing was heard (migration 0062). */
+interface Gap {
+  id: number;
+  started_at: string;
+  ended_at: string;
+  reason: "connection" | "restarted";
 }
 
 export default async function ServicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -30,14 +40,17 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
   const kjv = (await getTranslations()).find((t) => t.id === "kjv");
   const supabase = await supabaseServer();
 
-  const [{ data: service }, { data: segments }, { data: shown }, { data: songs }, { count: detections }] = await Promise.all([
+  const [{ data: service }, { data: segments }, { data: shown }, { data: songs }, { count: detections }, { data: gaps }] = await Promise.all([
     supabase.from("services").select("id, started_at, ended_at").eq("id", id).maybeSingle(),
     supabase.from("transcript_segments").select("seq, start_ms, text").eq("service_id", id).order("seq").limit(5000),
-    supabase.from("verses_shown").select("id, label, translation, source, segment_seq, char_start, char_end, shown_at").eq("service_id", id).order("shown_at"),
+    // "*": the speech-to-screen time (to_screen_ms) is there from migration 0062.
+    supabase.from("verses_shown").select("*").eq("service_id", id).order("shown_at"),
     // Before migrations 0024 and 0027 these tables are missing: no songs, no check.
     // "*": how each song came up (source) is there from migration 0061.
     supabase.from("songs_shown").select("*").eq("service_id", id).order("shown_at"),
     supabase.from("song_detections").select("id", { count: "exact", head: true }).eq("service_id", id).eq("kind", "heard"),
+    // Before migration 0062 the table is missing: no gaps shown.
+    supabase.from("listening_gaps").select("id, started_at, ended_at, reason").eq("service_id", id).order("started_at"),
   ]);
   if (!service) notFound();
 
@@ -113,12 +126,35 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
                 </span>
                 <span className="min-w-0">
                   <span className="font-bold">{v.label}</span>{" "}
-                  <span className="text-faint">{v.source === "search" ? "searched" : v.source === "step" ? "stepped" : ""}</span>
+                  <span className="text-faint">
+                    {v.source === "search" ? "searched" : v.source === "step" ? "stepped" : typeof v.to_screen_ms === "number" ? `${(v.to_screen_ms / 1000).toFixed(1)} s` : ""}
+                  </span>
                 </span>
               </li>
             ))}
             {!shown?.length && <li className="text-muted">None.</li>}
           </ol>
+          {/* When nothing was being heard, and why. */}
+          {!!gaps?.length && (
+            <>
+              <h2 className="mt-6 font-bold">Not listening</h2>
+              <ol className="mt-3 space-y-2 text-sm">
+                {(gaps as Gap[]).map((g) => {
+                  const at = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+                  const mins = Math.max(1, Math.round((new Date(g.ended_at).getTime() - new Date(g.started_at).getTime()) / 60_000));
+                  return (
+                    <li key={g.id} className="flex items-baseline gap-3">
+                      <span className="w-14 shrink-0 font-mono text-xs text-faint tabular-nums">{at(g.started_at)}</span>
+                      <span className="min-w-0">
+                        <span className="font-bold">{mins} min</span>{" "}
+                        <span className="text-faint">{g.reason === "connection" ? "connection lost" : "service ended, then started again"}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          )}
           {!!shown?.length && !!segments?.length && m.role === "admin" && kjv && <ScriptureCheck serviceId={service.id} startedAt={service.started_at} kjv={kjv} />}
           {!!songs?.length && (
             <>

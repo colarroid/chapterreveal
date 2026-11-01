@@ -50,6 +50,8 @@ const SILENT_RMS = 0.003;
 const WARN_AFTER_MS = 10_000;
 /** Starting again within this long of the last service ending (same day) carries it on. */
 const RESUME_WITHIN_MS = 60 * 60_000;
+/** A gap in listening shorter than this isn't worth a line in History. */
+const GAP_MIN_MS = 5000;
 const DEVICE_KEY = "scripture.inputDevice";
 
 // The service this browser is running, so Start after a refresh or a crash
@@ -525,6 +527,39 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // Before the service open now: a page reloaded mid-service picks it back up.
   const timeUp = serviceTimeUp(serviceTime, "used_before_open");
 
+  // ---- Gaps in listening ----------------------------------------------------
+  // Stretches of a service when nothing was being heard, and why, for History
+  // (listening_gaps, migration 0062): the transcription connection dropped,
+  // or the service was ended and started again. Saved through the outbox, so
+  // a gap from a dropped connection is kept even while it's still offline.
+  const downAt = useRef<number | null>(null);
+  const logGap = useCallback(
+    (serviceId: string | null, from: number, to: number, reason: "connection" | "restarted") => {
+      if (!serviceId || to - from < GAP_MIN_MS) return;
+      outbox(supabaseBrowser()).add("listening_gaps", {
+        client_id: crypto.randomUUID(),
+        service_id: serviceId,
+        church_id: churchId,
+        started_at: new Date(from).toISOString(),
+        ended_at: new Date(to).toISOString(),
+        reason,
+      });
+    },
+    [churchId],
+  );
+  const onStatusChange = useCallback(
+    (st: TranscriberStatus) => {
+      setStatus(st);
+      const now = Date.now();
+      if (st === "reconnecting") downAt.current ??= now;
+      else if (st === "live" && downAt.current !== null) {
+        logGap(serviceRef.current, downAt.current, now, "connection");
+        downAt.current = null;
+      }
+    },
+    [logGap],
+  );
+
   // ---- Start and end -------------------------------------------------------
 
   const start = useCallback(async () => {
@@ -572,6 +607,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         supabase.from("transcript_segments").select("seq").eq("service_id", last.id).order("seq", { ascending: false }).limit(1).maybeSingle(),
       ]);
       if (!reopenErr) {
+        // Ended and started again: the time between wasn't heard.
+        if (endedAt) logGap(last.id, endedAt.getTime(), Date.now(), "restarted");
         svc = last;
         resumed = true;
         resumedSeq = lastSeg?.seq ?? 0;
@@ -612,7 +649,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setNotFound([]);
     setPartial({ text: "", detections: [] });
 
-    const t = new Transcriber({ onPartial, onFinal, onStatus: (s) => setStatus(s) }, sessionRef.current?.() ?? {});
+    downAt.current = null;
+    const t = new Transcriber({ onPartial, onFinal, onStatus: onStatusChange }, sessionRef.current?.() ?? {});
     transcriber.current = t;
     try {
       await t.start();
@@ -661,12 +699,17 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setError((e as Error).message || "Could not start listening.");
       setPhase("idle");
     }
-  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, stopTest]);
+  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, stopTest, logGap, onStatusChange]);
 
   const end = useCallback(
     async (reason: "operator" | "silence") => {
       const service = serviceRef.current;
       if (!service) return;
+      // Ended while the connection was down: that stretch wasn't heard either.
+      if (downAt.current !== null) {
+        logGap(service, downAt.current, Date.now(), "connection");
+        downAt.current = null;
+      }
       setPhase("ending");
       capture.current?.stop();
       capture.current = null;
@@ -690,7 +733,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setPartial({ text: "", detections: [] });
       setPhase("idle");
     },
-    [churchId],
+    [churchId, logGap],
   );
 
   useEffect(() => {
