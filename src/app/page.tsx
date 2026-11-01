@@ -10,7 +10,7 @@ import { Haze } from "@/components/landing/haze";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { TrustSlider } from "@/components/landing/trust";
 import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/brand";
-import { DEFAULT_PRICE } from "@/lib/plans";
+import { DEFAULT_PRICE, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { JsonLd } from "@/lib/seo";
 import { getSessionUser } from "@/lib/supabase/server";
 
@@ -125,7 +125,7 @@ const STRUCTURED_DATA = {
       image: `${SITE_URL}/opengraph-image.png`,
       applicationCategory: "MultimediaApplication",
       applicationSubCategory: "Church presentation software",
-      operatingSystem: "Any (web browser)",
+      operatingSystem: "Web browser",
       browserRequirements: "A current web browser, such as Chrome or Edge",
       featureList: [
         "Bible verses detected as they're preached and put on screen automatically",
@@ -138,22 +138,46 @@ const STRUCTURED_DATA = {
         "Service history and weekly summaries",
         "Keeps working when the internet drops",
       ],
+      // The plans as the pricing page shows them in US dollars (the price
+      // search engines see; some countries are shown their own currency).
       offers: [
-        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", url: `${SITE_URL}/pricing` },
+        { "@type": "Offer", name: "Free", description: `Every feature, with ${FREE_SERVICE_HOURS} hours of service time`, price: 0, priceCurrency: "USD", url: `${SITE_URL}/pricing` },
         {
           "@type": "Offer",
-          name: "Pro",
-          price: String(DEFAULT_PRICE.monthly),
+          name: "Pro, monthly",
+          description: "Every feature, unlimited service time",
+          price: DEFAULT_PRICE.monthly,
           priceCurrency: "USD",
           url: `${SITE_URL}/pricing`,
-          priceSpecification: { "@type": "UnitPriceSpecification", price: DEFAULT_PRICE.monthly, priceCurrency: "USD", unitText: "MONTH" },
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price: DEFAULT_PRICE.monthly,
+            priceCurrency: "USD",
+            referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: "MON" },
+          },
+        },
+        {
+          "@type": "Offer",
+          name: "Pro, annual",
+          description: "Every feature, unlimited service time",
+          price: DEFAULT_PRICE.yearly,
+          priceCurrency: "USD",
+          url: `${SITE_URL}/pricing`,
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price: DEFAULT_PRICE.yearly,
+            priceCurrency: "USD",
+            referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: "ANN" },
+          },
         },
       ],
       publisher: { "@id": `${SITE_URL}/#organization` },
     },
     {
       "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
       name: APP_NAME,
+      inLanguage: "en",
       alternateName: `${APP_NAME} church presentation software`,
       url: SITE_URL,
       publisher: { "@id": `${SITE_URL}/#organization` },

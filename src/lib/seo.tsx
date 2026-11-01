@@ -33,6 +33,28 @@ export function breadcrumbs(...items: { name: string; path: string }[]) {
 }
 
 /**
+ * A blog post or guide, for its own page (/blog/<slug>): headline, dates and
+ * description as the page shows them, written and published by ReedArk.
+ * Search engines want an image of the post too, so pass its cover.
+ */
+export function article({ slug, title, excerpt, date, updated, image }: { slug: string; title: string; excerpt: string; date: string; updated?: string; image: string }) {
+  const url = `${SITE_URL}/blog/${slug}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "@id": `${url}#article`,
+    mainEntityOfPage: url,
+    headline: title,
+    description: excerpt,
+    image: image.startsWith("http") ? image : `${SITE_URL}${image}`,
+    datePublished: date,
+    dateModified: updated ?? date,
+    author: { "@type": "Organization", name: APP_NAME, url: SITE_URL },
+    publisher: { "@id": `${SITE_URL}/#organization` },
+  };
+}
+
+/**
  * schema.org data in the page. Only this site's own fixed objects go in, and
  * "<" is escaped so the text can never close the script tag.
  */
