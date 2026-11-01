@@ -16,7 +16,7 @@ import { BrandLogo } from "@/components/brand-logo";
 // and light, turn green on hover, and a thin divider sets the sign-in side
 // apart. On phones: the logo, Log in and a menu button for a drawer.
 //
-// Resources opens a panel under the bar, after parloa.com's: a small label
+// Resources opens a compact panel under its link, after parloa.com's: a small label
 // over its links on the left, and a picture card for the latest blog post on
 // the right. It opens on hover or click, and closes on leaving it, a click
 // elsewhere or Escape.
@@ -30,7 +30,7 @@ const LINKS = [
 
 /** Resources: one group for now, under its label. */
 const RESOURCES = {
-  label: "Knowledge",
+  label: "Knowledge hub",
   links: [
     { href: "/blog", label: "Blog & articles" },
     { href: "/videos", label: "Demo videos" },
@@ -40,7 +40,7 @@ const RESOURCES = {
 /** The latest post for the menu's card, or the blog itself until there is one. */
 const LATEST = POSTS[0]
   ? { href: `/blog/${POSTS[0].slug}`, title: POSTS[0].title, line: POSTS[0].excerpt }
-  : { href: "/blog", title: "Blog & articles", line: "Guides for church media teams. The first posts are on their way." };
+  : { href: "/blog", title: "Blog & articles", line: "Guides for church media teams. First posts coming soon." };
 
 /** `light`: the page starts on white (no dark hero), so the bar's words are dark from the top. */
 export function PublicHeader({ signedIn, light = false }: { signedIn: boolean; light?: boolean }) {
@@ -116,7 +116,7 @@ export function PublicHeader({ signedIn, light = false }: { signedIn: boolean; l
       }`}
       style={{ ...ease, translate: hidden && !open ? "0 -100%" : "0 0" }}
     >
-      <nav className="relative mx-auto flex h-16 max-w-[80rem] items-center justify-between px-5 sm:px-12">
+      <nav className="mx-auto flex h-16 max-w-[80rem] items-center justify-between px-5 sm:px-12">
         <Link href="/" aria-label={`${APP_NAME} home`} className="inline-flex shrink-0 items-center" onClick={() => setOpen(false)}>
           {/* The name takes the header's text colour: white over the hero, ink on the bar. */}
           <BrandLogo className="h-7 sm:h-8" animate />
@@ -132,7 +132,7 @@ export function PublicHeader({ signedIn, light = false }: { signedIn: boolean; l
                 </Link>
               </li>
             ))}
-            <li onMouseEnter={showMenu} onMouseLeave={hideMenu}>
+            <li className="relative" onMouseEnter={showMenu} onMouseLeave={hideMenu}>
               <button
                 type="button"
                 aria-expanded={menu}
@@ -144,6 +144,41 @@ export function PublicHeader({ signedIn, light = false }: { signedIn: boolean; l
                 Resources
                 <ChevronDown size={13} strokeWidth={1.5} className={`transition-transform ${menu ? "rotate-180" : ""}`} style={ease} />
               </button>
+              {/* The Resources panel: a compact card under the link, after parloa.com's. */}
+              <div
+                id="resources-menu"
+                className={`absolute top-[calc(100%-6px)] left-1/2 -translate-x-1/2 transition-[opacity,translate] ${
+                  menu ? "translate-y-0 opacity-100" : "pointer-events-none invisible -translate-y-1 opacity-0"
+                }`}
+                style={ease}
+              >
+                <div className="flex w-[626px] gap-6 rounded-md bg-bg p-3.5 pl-[30px] text-ink shadow-[0_10px_40px_rgba(18,18,17,0.12)] ring-1 ring-line">
+                  <div className="flex-1 pt-[22px]">
+                    <p className="text-[15px] font-light text-muted">{RESOURCES.label}</p>
+                    <ul className="mt-7 space-y-[26px]">
+                      {RESOURCES.links.map((l) => (
+                        <li key={l.href}>
+                          <Link href={l.href} onClick={() => setMenu(false)} className="text-[16px] transition-colors hover:text-accent">
+                            {l.label}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  {/* The latest post, as a picture card. */}
+                  <Link
+                    href={LATEST.href}
+                    onClick={() => setMenu(false)}
+                    className="group relative isolate flex h-[271px] w-[312px] shrink-0 flex-col overflow-hidden rounded-[5px] p-5 text-white"
+                  >
+                    <Image src={MENU_IMAGE} alt="" fill sizes="312px" className="-z-10 object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+                    <span aria-hidden className="absolute inset-0 -z-10 bg-[#0d4a26] mix-blend-color" />
+                    <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-[#030d07]/75 via-[#030d07]/30 to-[#030d07]/10" />
+                    <span className="text-[16px] leading-[1.4]">{LATEST.title}</span>
+                    <span className="text-[16px] leading-[1.4] font-light text-white/65">{LATEST.line}</span>
+                  </Link>
+                </div>
+              </div>
             </li>
             {LINKS.slice(3).map((l) => (
               <li key={l.href}>
@@ -201,43 +236,6 @@ export function PublicHeader({ signedIn, light = false }: { signedIn: boolean; l
           </div>
         </div>
 
-        {/* The Resources panel: across the content width, just under the bar. */}
-        <div
-          id="resources-menu"
-          onMouseEnter={showMenu}
-          onMouseLeave={hideMenu}
-          className={`absolute inset-x-5 top-[calc(100%-6px)] hidden transition-[opacity,translate] sm:inset-x-12 lg:block ${
-            menu ? "translate-y-0 opacity-100" : "pointer-events-none invisible -translate-y-1 opacity-0"
-          }`}
-          style={ease}
-        >
-          <div className="flex justify-between gap-8 rounded-md bg-bg p-[18px] pl-8 text-ink shadow-[0_10px_40px_rgba(18,18,17,0.12)] ring-1 ring-line">
-            <div className="py-3.5">
-              <p className="text-[12.3px] font-light text-muted">{RESOURCES.label}</p>
-              <ul className="mt-5 space-y-4">
-                {RESOURCES.links.map((l) => (
-                  <li key={l.href}>
-                    <Link href={l.href} onClick={() => setMenu(false)} className="text-[13px] transition-colors hover:text-accent">
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {/* The latest post, as a picture card. */}
-            <Link
-              href={LATEST.href}
-              onClick={() => setMenu(false)}
-              className="group relative isolate flex h-[220px] w-[250px] shrink-0 flex-col overflow-hidden rounded-[5px] p-4 text-white"
-            >
-              <Image src={MENU_IMAGE} alt="" fill sizes="250px" className="-z-10 object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
-              <span aria-hidden className="absolute inset-0 -z-10 bg-[#0d4a26] mix-blend-color" />
-              <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-[#030d07]/75 via-[#030d07]/30 to-[#030d07]/10" />
-              <span className="text-[13px] font-medium">{LATEST.title}</span>
-              <span className="mt-1 text-[12.3px] leading-[1.45] font-light text-white/70">{LATEST.line}</span>
-            </Link>
-          </div>
-        </div>
       </nav>
 
       {/* The page dims behind the open drawer; a click there closes it. */}
