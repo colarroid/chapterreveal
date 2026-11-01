@@ -20,6 +20,7 @@ const COLUMNS = (home: boolean) => [
       { href: "/faq", label: "FAQ" },
       { href: "/about", label: "About" },
       { href: "/blog", label: "Blog" },
+      { href: "/videos", label: "Demo videos" },
       { href: "/signup", label: "Sign up" },
       { href: "/login", label: "Log in" },
     ],

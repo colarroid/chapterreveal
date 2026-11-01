@@ -82,9 +82,16 @@ const HOW = [
 
 // Getting started, under How it works.
 const STEPS = [
-  { title: "Create your church's account", body: "Free, with no card. Pick the Bible translations your church reads." },
-  { title: "Connect the sound desk", body: "A feed from the desk, or a microphone, into the media computer's browser." },
-  { title: "Start the service", body: "Open the output on the projector and press Start. Verses and lyrics follow from there." },
+  { href: "/signup", title: "Create your church's account", body: "Free, with no card. Pick the Bible translations your church reads." },
+  { href: "/faq#getting-started", title: "Connect the sound desk", body: "A feed from the desk, or a microphone, into the media computer's browser." },
+  { href: "/features#screens", title: "Start the service", body: "Open the output on the projector and press Start. Verses and lyrics follow." },
+];
+
+// Beside the steps, after parloa.com's release figures.
+const START_FIGURES = [
+  { value: "Free", label: "to start, no card" },
+  { value: "0", label: "installs needed" },
+  { value: "3", label: "steps to go live" },
 ];
 
 export const metadata = {
@@ -280,6 +287,41 @@ export default async function Home() {
         <div className="reveal-fade mx-auto max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.1s" } as CSSProperties}>
           <ConsoleDemo />
         </div>
+        {/* Getting started, after parloa.com's "Latest releases" bar: one grey
+            strip with a small sideways label, three white cards and a few
+            figures beside them. */}
+        <div className="reveal-fade mx-auto mt-5 max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.3s" } as CSSProperties}>
+          <div className="flex flex-col gap-5 rounded-[10px] bg-surface p-3 xl:flex-row xl:items-stretch">
+            <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:gap-3">
+              <h2 className="flex shrink-0 items-center px-1 pt-1 text-[12.3px] font-light whitespace-nowrap text-muted sm:w-[18px] sm:justify-center sm:p-0">
+                <span className="sm:-rotate-90">Get started</span>
+              </h2>
+              <ol className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
+                {STEPS.map(({ href, title, body }, i) => (
+                  <li key={title} className="min-w-0 flex-1">
+                    <Link
+                      href={href}
+                      className="flex h-full min-h-[100px] flex-col justify-between gap-3.5 rounded-[5px] bg-bg p-4 transition-shadow duration-[var(--speed-md)] hover:shadow-[0_0_0_1px_rgba(18,18,17,0.14),0_4px_14px_rgba(18,18,17,0.06)]"
+                    >
+                      <h3 className="text-[13.2px] leading-[1.4] font-medium">
+                        <span className="text-accent">Step {i + 1}</span> {title}
+                      </h3>
+                      <p className="text-[12.3px] leading-[1.5] font-light text-muted">{body}</p>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <dl className="grid shrink-0 grid-cols-3 gap-x-6 gap-y-3 px-1 pb-2 sm:px-3 xl:grid-cols-[repeat(3,max-content)] xl:content-center xl:py-3">
+              {START_FIGURES.map(({ value, label }) => (
+                <div key={label} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5">
+                  <dd className="font-serif text-[32px] leading-[1.2] whitespace-nowrap">{value}</dd>
+                  <dt className="text-[12.3px] leading-[1.5] font-light text-muted">{label}</dt>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
       </Reveal>
 
       {/* How it works: each part of the job in a sentence or two, in the
@@ -313,31 +355,6 @@ export default async function Home() {
                 </div>
               ))}
             </div>
-          </div>
-
-          <div className="mt-24 grid gap-10 border-t border-line pt-12 lg:grid-cols-12 lg:gap-x-5">
-            <div className="lg:col-span-4">
-              <h3 className="type-display-sm">
-                <Words text="Get started in minutes." />
-              </h3>
-              <p className="reveal-fade mt-6 type-body text-muted">
-                Nothing to install: a computer with Chrome or Edge, the sound desk feed and a projector. Free includes every feature; see{" "}
-                <Link href="/pricing" className="underline decoration-line underline-offset-4 hover:decoration-ink">
-                  plans and pricing
-                </Link>
-                .
-              </p>
-            </div>
-            <ol className="reveal-cascade grid gap-5 sm:grid-cols-3 lg:col-span-7 lg:col-start-6" style={{ "--delay": "0.3s" } as CSSProperties}>
-              {STEPS.map(({ title, body }, i) => (
-                <li key={title} className="relative flex flex-col gap-3 pl-4">
-                  <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-line" />
-                  <span className="type-eyebrow text-muted">Step {i + 1}</span>
-                  <h4 className="type-title">{title}</h4>
-                  <p className="type-body text-muted">{body}</p>
-                </li>
-              ))}
-            </ol>
           </div>
         </div>
       </Reveal>

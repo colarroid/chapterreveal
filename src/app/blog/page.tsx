@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { Haze } from "@/components/landing/haze";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
+import { POSTS, TOPICS } from "@/lib/blog";
 import { APP_NAME } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 import { getSessionUser } from "@/lib/supabase/server";
@@ -13,21 +14,7 @@ import { getSessionUser } from "@/lib/supabase/server";
 //
 // No posts yet, so the featured spot and the grid say so. Until the first post
 // is published the page stays out of search results (an empty blog reads as a
-// thin page) and out of the sitemap; set `index` once POSTS has entries.
-
-interface Post {
-  slug: string;
-  title: string;
-  excerpt: string;
-  topic: (typeof TOPICS)[number];
-  /** ISO date, e.g. "2026-11-15". */
-  date: string;
-}
-
-/** What the blog will cover; the filter chips. */
-const TOPICS = ["Media desk", "Scripture", "Worship", "Livestream", "Product news"] as const;
-
-const POSTS: Post[] = [];
+// thin page) and out of the sitemap; posts live in src/lib/blog.ts.
 
 export const metadata = pageMetadata({
   title: "Blog: guides and news for church media teams",
@@ -35,6 +22,17 @@ export const metadata = pageMetadata({
   path: "/blog",
   index: POSTS.length > 0,
 });
+
+/** A post's cover: its cover words in the serif, centred on a brand-green gradient. */
+function Cover({ words, className = "" }: { words: string; className?: string }) {
+  return (
+    <div
+      className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-[6px] bg-[radial-gradient(120%_120%_at_0%_0%,#5fd47a_0%,#2fa152_45%,#0e6b34_100%)] p-10 text-center ${className}`}
+    >
+      <p className="max-w-[18ch] font-serif text-[clamp(28px,3.4vw,48px)] leading-[1.15] text-white">{words}</p>
+    </div>
+  );
+}
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -53,7 +51,7 @@ export default async function BlogPage() {
             Blog and articles
           </p>
           <h1 className="type-hero">
-            <Words text="Where the media desk meets Sunday morning." />
+            <Words text="Where the message leads and technology follows." />
           </h1>
         </div>
         <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-[18px] lg:self-end" style={{ "--delay": "0.6s" } as CSSProperties}>
@@ -62,44 +60,49 @@ export default async function BlogPage() {
       </Reveal>
 
       <main className="mx-auto max-w-[80rem] space-y-16 px-5 pb-28 sm:px-12 sm:space-y-20">
-        {/* The latest post, featured. */}
+        {/* The latest post, featured, as on parloa.com/blog: one grey panel;
+            the date at the top left, a large serif title, the excerpt and
+            Read more at the foot; on the right a square cover with the
+            post's cover words centred on brand green. */}
         <Reveal as="section" aria-label="Featured post">
-          <div className="reveal-fade grid overflow-hidden rounded-3xl bg-surface ring-1 ring-line lg:grid-cols-2" style={{ "--delay": "0.2s" } as CSSProperties}>
-            <div className="relative isolate min-h-[240px] overflow-hidden bg-[#030d07] lg:min-h-[420px]">
-              <Haze />
-            </div>
-            <div className="flex flex-col justify-end gap-6 p-8 sm:p-12">
-              {featured ? (
-                <>
-                  <p className="type-eyebrow text-muted">
-                    <time dateTime={featured.date}>{DATE.format(new Date(featured.date))}</time>
-                  </p>
-                  <h2 className="type-display-sm">{featured.title}</h2>
-                  <p className="type-body text-muted">{featured.excerpt}</p>
-                  <div>
+          <div className="reveal-fade grid gap-8 rounded-[10px] bg-surface p-5 sm:p-[30px] lg:grid-cols-2 lg:gap-x-5" style={{ "--delay": "0.2s" } as CSSProperties}>
+            <div className="flex flex-col justify-between gap-10 lg:pr-12">
+              <div>
+                <p className="type-eyebrow text-muted">{featured ? <time dateTime={featured.date}>{DATE.format(new Date(featured.date))}</time> : "Coming soon"}</p>
+                <h2 className="mt-14 type-display">{featured ? featured.title : "The first posts are on their way."}</h2>
+              </div>
+              <div>
+                <p className="type-body text-muted">
+                  {featured ? (
+                    featured.excerpt
+                  ) : (
+                    <>
+                      We&apos;re writing practical guides for church media teams: scripture and lyrics on screen, livestream production and running a calm media desk. Until then, see{" "}
+                      <Link href="/features" className="underline decoration-line underline-offset-4 hover:decoration-ink">
+                        what {APP_NAME} does
+                      </Link>{" "}
+                      or read the{" "}
+                      <Link href="/faq" className="underline decoration-line underline-offset-4 hover:decoration-ink">
+                        frequently asked questions
+                      </Link>
+                      .
+                    </>
+                  )}
+                </p>
+                <div className="mt-6">
+                  {featured ? (
                     <Link href={`/blog/${featured.slug}`} className={`${button} bg-ink text-bg hover:opacity-90`}>
                       Read more
                     </Link>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="type-eyebrow text-muted">Coming soon</p>
-                  <h2 className="type-display-sm">The first posts are on their way.</h2>
-                  <p className="type-body text-muted">
-                    We&apos;re writing practical guides for church media teams. Until then, see{" "}
-                    <Link href="/features" className="underline decoration-line underline-offset-4 hover:decoration-ink">
-                      what {APP_NAME} does
-                    </Link>{" "}
-                    or read the{" "}
-                    <Link href="/faq" className="underline decoration-line underline-offset-4 hover:decoration-ink">
-                      frequently asked questions
+                  ) : (
+                    <Link href="/features" className={`${button} bg-ink text-bg hover:opacity-90`}>
+                      See features
                     </Link>
-                    .
-                  </p>
-                </>
-              )}
+                  )}
+                </div>
+              </div>
             </div>
+            <Cover words={featured ? featured.cover : "Coming soon"} />
           </div>
         </Reveal>
 
@@ -121,9 +124,7 @@ export default async function BlogPage() {
               {rest.map((p) => (
                 <li key={p.slug}>
                   <Link href={`/blog/${p.slug}`} className="group block">
-                    <div className="relative isolate aspect-[4/3] overflow-hidden rounded-[10px] bg-[#030d07]">
-                      <Haze />
-                    </div>
+                    <Cover words={p.cover} />
                     <p className="mt-6 type-eyebrow text-muted">{p.topic}</p>
                     <h3 className="mt-3 type-title group-hover:underline">{p.title}</h3>
                   </Link>
