@@ -13,6 +13,6 @@ export const ConsoleActive = createContext(true);
 export const useConsoleActive = () => useContext(ConsoleActive);
 
 /** The console pages, by path. */
-export const CONSOLE_PATHS = ["/dashboard", "/songs", "/slides"] as const;
+export const CONSOLE_PATHS = ["/scriptures", "/songs", "/slides"] as const;
 export type ConsolePath = (typeof CONSOLE_PATHS)[number];
 export const isConsolePath = (p: string): p is ConsolePath => (CONSOLE_PATHS as readonly string[]).includes(p);

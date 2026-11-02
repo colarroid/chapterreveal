@@ -31,7 +31,7 @@ export function OnboardingForm({ invite }: { invite: string }) {
       setError(error.message);
       return;
     }
-    router.replace("/dashboard");
+    router.replace("/scriptures");
     router.refresh();
   }
 

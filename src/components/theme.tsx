@@ -16,6 +16,27 @@ function resolved(): Theme {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/**
+ * The signed-in app is always light (LIGHT_ONLY): the pre-paint script covers a
+ * fresh load, and this covers arriving from a dark page of the website, then
+ * puts the visitor's own choice back on the way out.
+ */
+export function ForceLight() {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = "light";
+    return () => {
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem(KEY);
+      } catch {}
+      if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+      else delete root.dataset.theme;
+    };
+  }, []);
+  return null;
+}
+
 export function ThemeToggle(props: { className?: string; onDark?: boolean }) {
   // One theme for everyone for now (LOCKED_THEME): nothing to choose.
   if (LOCKED_THEME) return null;

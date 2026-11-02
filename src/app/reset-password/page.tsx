@@ -22,7 +22,7 @@ export default function ResetPasswordPage() {
       setError(error.message);
       return;
     }
-    router.replace("/dashboard");
+    router.replace("/scriptures");
     router.refresh();
   }
 

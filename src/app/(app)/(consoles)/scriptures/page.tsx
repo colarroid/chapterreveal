@@ -2,6 +2,6 @@
 // mounted while you switch tabs.
 export const metadata = { title: "Scriptures" };
 
-export default function DashboardPage() {
+export default function ScripturesPage() {
   return null;
 }

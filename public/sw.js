@@ -45,7 +45,7 @@ const isBible = (url) =>
   url.origin === self.location.origin &&
   ((url.pathname.startsWith("/bibles/") && url.pathname.endsWith(".json")) || url.pathname.startsWith("/api/bible/"));
 
-const isOfflinePage = (url) => url.origin === self.location.origin && /^\/(dashboard|songs|screen\/[^/]+)\/?$/.test(url.pathname);
+const isOfflinePage = (url) => url.origin === self.location.origin && /^\/(scriptures|dashboard|songs|screen\/[^/]+)\/?$/.test(url.pathname);
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;

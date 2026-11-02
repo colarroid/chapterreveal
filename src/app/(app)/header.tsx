@@ -1,15 +1,13 @@
 "use client";
 
-import { BookOpen, History, LoaderCircle, LogOut, Music, Presentation, Settings, SunMoon, type LucideIcon } from "lucide-react";
+import { BookOpen, History, LoaderCircle, LogOut, Music, Presentation, Settings, type LucideIcon } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { forgetOfflinePages } from "@/components/offline";
-import { ThemeToggle } from "@/components/theme";
 import { Logo } from "@/components/ui";
 import { forgetBibleKey } from "@/lib/scripture/bible-crypto";
 import { forgetSongs } from "@/lib/songs/store";
-import { LOCKED_THEME } from "@/lib/theme-script";
 import { isConsolePath } from "./(consoles)/active";
 import { GlidingPill } from "@/components/motion";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -17,7 +15,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 export const HEADER_ACTIONS_ID = "header-actions";
 
 const NAV = [
-  { href: "/dashboard", label: "Scriptures", icon: BookOpen },
+  { href: "/scriptures", label: "Scriptures", icon: BookOpen },
   { href: "/songs", label: "Song Lyrics", icon: Music },
   { href: "/slides", label: "Slides", icon: Presentation },
 ];
@@ -123,14 +121,6 @@ function AccountMenu({ person, churchName }: { person: Person; churchName: strin
               <Icon size={17} className="text-muted" /> {label}
             </Link>
           ))}
-          {/* Hidden while the app is locked to one theme (LOCKED_THEME). */}
-          {!LOCKED_THEME && (
-            <div className="flex h-10 items-center gap-3 rounded-lg px-3 text-[15px]">
-              <SunMoon size={17} className="text-muted" />
-              <span className="flex-1">Theme</span>
-              <ThemeToggle />
-            </div>
-          )}
           <div className="my-1 h-px bg-line" />
           <button
             type="button"
@@ -157,10 +147,10 @@ export function AppHeader({ churchName, email, firstName, lastName }: { churchNa
     <header className="flex h-16 shrink-0 items-center gap-4 px-4">
       {/* The wide logo; the mark alone where phones are tight on room. */}
       <span className="sm:hidden">
-        <Logo href="/dashboard" variant="icon" className="h-8" />
+        <Logo href="/scriptures" variant="icon" className="h-8" />
       </span>
       <span className="hidden sm:inline-flex">
-        <Logo href="/dashboard" variant="header" className="h-8" />
+        <Logo href="/scriptures" variant="header" className="h-8" />
       </span>
 
       {/* A segmented control, 8 px corners: the open tab a raised card (one

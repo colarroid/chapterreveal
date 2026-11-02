@@ -64,7 +64,7 @@ export function AuthFlow({
     if (mode === "signin" && initialEmail) passwordRef.current?.focus();
   }, [mode, initialEmail]);
 
-  const next = mode === "signup" ? (invite ? `/onboarding?invite=${encodeURIComponent(invite)}` : "/onboarding") : "/dashboard";
+  const next = mode === "signup" ? (invite ? `/onboarding?invite=${encodeURIComponent(invite)}` : "/onboarding") : "/scriptures";
   const callback = () => `${location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
   async function finish() {
@@ -80,7 +80,7 @@ export function AuthFlow({
         else setError(error.message === "Invalid login credentials" ? "That email and password don't match." : error.message);
         return;
       }
-      router.replace("/dashboard");
+      router.replace("/scriptures");
       router.refresh();
       return;
     }

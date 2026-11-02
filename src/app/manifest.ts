@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: APP_NAME,
     short_name: APP_NAME,
     description: SITE_DESCRIPTION,
-    start_url: "/dashboard",
+    start_url: "/scriptures",
     scope: "/",
     display: "standalone",
     background_color: "#121212",

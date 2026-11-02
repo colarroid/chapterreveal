@@ -48,8 +48,8 @@ import { fetchAllSongs, keepSongs, songsAreFresh, songsInMemory, storedSongs, ty
 import { firstLine, songBody, textToSlides } from "@/lib/songs/songs";
 import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { EndServiceButton, LevelMeter } from "../dashboard/console";
-import { useLiveService } from "../dashboard/use-live-service";
+import { EndServiceButton, LevelMeter } from "../scriptures/console";
+import { useLiveService } from "../scriptures/use-live-service";
 import type { OnScreen } from "@/lib/live/recorder";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";

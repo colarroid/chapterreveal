@@ -205,7 +205,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
               </Link>
             )}
             <Link
-              href={signedIn ? "/dashboard" : "/signup"}
+              href={signedIn ? "/scriptures" : "/signup"}
               // Signed in, the console is where they're going: fetch it while they read.
               prefetch={signedIn ? true : undefined}
               className={`hidden h-[34px] items-center gap-2 rounded-md px-3.5 text-sm font-medium transition-[background-color,color,filter] hover:brightness-95 sm:flex ${
@@ -268,7 +268,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
               ))}
             </ul>
             <Link
-              href={signedIn ? "/dashboard" : "/signup"}
+              href={signedIn ? "/scriptures" : "/signup"}
               onClick={() => setOpen(false)}
               className="mt-6 flex h-12 items-center justify-center rounded-md bg-accent-fill text-sm font-medium text-on-accent"
             >

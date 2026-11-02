@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { planEnded, priceFor, serviceTimeUp } from "@/lib/plans";
+import { ForceLight } from "@/components/theme";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
 import { AppHeader } from "./header";
 import { OfflineNotice } from "./offline-notice";
@@ -26,6 +27,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const endedOn = plan?.plan === "paid" && planEnded(until) ? until : null;
   return (
     <div className="flex min-h-dvh flex-col bg-[#f7f7f6]">
+      {/* The app is light only; the theme choice is the website's. */}
+      <ForceLight />
       <UpgradeProvider locked={locked} price={priceFor(head.get("x-vercel-ip-country"))}>
         <AppHeader churchName={m.churchName} email={m.email} firstName={m.firstName} lastName={m.lastName} />
         {children}

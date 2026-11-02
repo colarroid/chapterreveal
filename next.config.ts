@@ -16,7 +16,12 @@ const nextConfig: NextConfig = {
   // Only production builds: preview builds stay reachable for testing.
   async redirects() {
     // "/index" serves the home page too: one address for it in search results.
-    const home = [{ source: "/index", destination: "/", permanent: true }];
+    const home = [
+      { source: "/index", destination: "/", permanent: true },
+      // The Scriptures console was /dashboard until 2026-11-02: old links, bookmarks and installed apps.
+      { source: "/dashboard", destination: "/scriptures", permanent: true },
+      { source: "/dashboard/:path*", destination: "/scriptures/:path*", permanent: true },
+    ];
     if (process.env.VERCEL_ENV !== "production") return home;
     return [
       ...home,

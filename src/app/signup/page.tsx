@@ -14,6 +14,6 @@ export const metadata = pageMetadata({
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ invite?: string; email?: string }> }) {
   const { invite, email } = await searchParams;
   // Already signed in: to the console, or to join with the invite.
-  if (await getSessionUser()) redirect(invite ? `/onboarding?invite=${encodeURIComponent(invite)}` : "/dashboard");
+  if (await getSessionUser()) redirect(invite ? `/onboarding?invite=${encodeURIComponent(invite)}` : "/scriptures");
   return <AuthFlow mode="signup" invite={invite ?? ""} initialEmail={email ?? ""} />;
 }

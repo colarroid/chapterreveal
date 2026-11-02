@@ -2,7 +2,7 @@
 
 import { RefreshCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { isListening } from "./(consoles)/dashboard/use-live-service";
+import { isListening } from "./(consoles)/scriptures/use-live-service";
 
 // After a deploy, a tab that's already open keeps running the code it loaded
 // (moving between consoles and settings never downloads new code). This

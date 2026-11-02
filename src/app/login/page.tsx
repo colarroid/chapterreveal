@@ -8,7 +8,7 @@ export const metadata = pageMetadata({ title: "Sign in", description: "Sign in t
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ link?: string; email?: string }> }) {
   // Already signed in: straight to the console.
-  if (await getSessionUser()) redirect("/dashboard");
+  if (await getSessionUser()) redirect("/scriptures");
   const { link, email } = await searchParams;
   return (
     <AuthFlow

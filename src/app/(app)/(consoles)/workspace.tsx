@@ -7,7 +7,7 @@ import { APP_NAME } from "@/lib/brand";
 import { ConsoleActive, isConsolePath, type ConsolePath } from "./active";
 import { DeskOnly, WIDE_SCREEN } from "./desk-only";
 import type { ConsoleBase, ScriptureData, SlidesData, SongsData } from "./data";
-import { Console } from "./dashboard/console";
+import { Console } from "./scriptures/console";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
 import { Worship } from "./songs/worship";
@@ -18,7 +18,7 @@ import { Worship } from "./songs/worship";
 // song and slide, the search, Live). The header switches tabs without asking
 // the server (history.pushState; Next keeps usePathname in step).
 
-const TITLES: Record<ConsolePath, string> = { "/dashboard": "Scriptures", "/songs": "Song Lyrics", "/slides": "Slides" };
+const TITLES: Record<ConsolePath, string> = { "/scriptures": "Scriptures", "/songs": "Song Lyrics", "/slides": "Slides" };
 
 export function Workspace({
   base,
@@ -72,7 +72,7 @@ export function Workspace({
 
   return (
     <>
-      {panel("/dashboard", <ScripturePanel base={base} data={scripture} />)}
+      {panel("/scriptures", <ScripturePanel base={base} data={scripture} />)}
       {panel("/songs", <SongsPanel base={base} data={songs} />)}
       {panel("/slides", <SlidesPanel base={base} data={slides} />)}
     </>

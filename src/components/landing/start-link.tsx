@@ -26,7 +26,7 @@ export function useSignedIn() {
 export function StartLink({ className }: { className: string }) {
   const signedIn = useSignedIn();
   return (
-    <Link href={signedIn ? "/dashboard" : "/signup"} className={className}>
+    <Link href={signedIn ? "/scriptures" : "/signup"} className={className}>
       {signedIn ? "Open console" : "Set up your church"}
     </Link>
   );
