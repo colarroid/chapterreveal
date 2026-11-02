@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { APP_NAME, SITE_URL } from "./brand";
+import { APP_NAME, LEGAL, SITE_URL, SOCIAL } from "./brand";
 
 // Search engines and link previews for the public pages: each page's own
 // title and description, carried into its share card (without this every
@@ -15,6 +15,23 @@ export function pageMetadata({ title, description, path, index = true }: { title
     twitter: { card: "summary_large_image", title: full, description },
     // Out of results, but its links still followed (sign in, say).
     ...(index ? {} : { robots: { index: false, follow: true } }),
+  };
+}
+
+/**
+ * ReedArk as an organisation, for the pages about the company (About,
+ * Contact): the same @id as the home page's, with its official profiles.
+ */
+export function organization() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": `${SITE_URL}/#organization`,
+    name: APP_NAME,
+    url: SITE_URL,
+    logo: `${SITE_URL}/brand/app-icon-512.png`,
+    email: LEGAL.contactEmail,
+    sameAs: SOCIAL.map((s) => s.url),
   };
 }
 

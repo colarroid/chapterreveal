@@ -3,8 +3,8 @@ import { Haze } from "@/components/landing/haze";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { QuoteRotator } from "@/components/landing/trust";
-import { APP_NAME, LEGAL } from "@/lib/brand";
-import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
+import { APP_NAME, LEGAL, SOCIAL } from "@/lib/brand";
+import { breadcrumbs, JsonLd, organization, pageMetadata } from "@/lib/seo";
 import { ContactForm } from "./form";
 
 export const metadata = pageMetadata({
@@ -17,6 +17,7 @@ export default function ContactPage() {
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "Contact us", path: "/contact" })} />
+      <JsonLd data={organization()} />
       <SiteHeader />
       <main>
         {/* After parloa.com's contact page: a dark band (ours green), the
@@ -34,6 +35,15 @@ export default function ContactPage() {
                 <a href={`mailto:${LEGAL.contactEmail}`} className="text-white underline underline-offset-2">
                   {LEGAL.contactEmail}
                 </a>
+                . For news and updates, follow us on{" "}
+                {SOCIAL.map((s, i) => (
+                  <span key={s.url}>
+                    {i > 0 && (i === SOCIAL.length - 1 ? " and " : ", ")}
+                    <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-2">
+                      {s.name}
+                    </a>
+                  </span>
+                ))}
                 .
               </p>
               <div className="reveal-fade mt-12 lg:mt-16" style={{ "--delay": "0.9s" } as CSSProperties}>

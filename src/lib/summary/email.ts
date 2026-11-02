@@ -1,4 +1,4 @@
-import { APP_NAME, SITE_URL } from "@/lib/brand";
+import { APP_NAME, SITE_URL, SOCIAL } from "@/lib/brand";
 import type { SermonSummary } from "./ai";
 import type { ServiceDigest } from "./collect";
 
@@ -107,6 +107,7 @@ export function renderSummaryEmail(opts: {
             <a href="${SITE_URL}/settings" style="color:${FAINT}; text-decoration:underline;">Settings</a>
             &nbsp;·&nbsp;
             <a href="${SITE_URL}/privacy" style="color:${FAINT}; text-decoration:underline;">Privacy</a>
+            ${SOCIAL.map((s) => `&nbsp;·&nbsp; <a href="${s.url}" style="color:${FAINT}; text-decoration:underline;">${s.name}</a>`).join(" ")}
           </td></tr>
         </table>
       </td></tr>

@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { APP_NAME } from "@/lib/brand";
-import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
+import { breadcrumbs, JsonLd, organization, pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "About us: church presentation software built for the media desk",
@@ -17,6 +17,7 @@ export default function AboutPage() {
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "About", path: "/about" })} />
+      <JsonLd data={organization()} />
       <SiteHeader light />
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
