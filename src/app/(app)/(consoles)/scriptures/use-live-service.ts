@@ -61,6 +61,8 @@ const DEVICE_KEY = "scripture.inputDevice";
 const RUNNING_KEY = "reedark.runningService";
 /** A service left running longer ago than this is never picked back up. */
 const RUNNING_FOR_MS = 12 * 60 * 60_000;
+/** An open service that has heard nothing for this long was left open by a console that closed. */
+const LEFT_OPEN_MS = 30 * 60_000;
 const runningKey = (churchId: string) => `${RUNNING_KEY}:${churchId}`;
 function rememberRunning(churchId: string, id: string | null) {
   try {
@@ -626,11 +628,20 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }
 
     // One service at a time: one still running from another computer ends
-    // here, and that computer stops listening (below). ("replaced" needs
-    // migration 0047; before it, "abandoned".)
-    const others = () => supabase.from("services").update({ ended_at: new Date().toISOString(), end_reason: "replaced" }).eq("church_id", churchId).is("ended_at", null).neq("id", svc.id);
-    const { error: replaceErr } = await others();
-    if (replaceErr) await supabase.from("services").update({ ended_at: new Date().toISOString(), end_reason: "abandoned" }).eq("church_id", churchId).is("ended_at", null).neq("id", svc.id);
+    // here, and that computer stops listening (below). One left open by a
+    // console that closed (2026-11-01: a service "ran" for a day) ends when it
+    // last heard anything, so History shows how long it really ran.
+    // ("replaced" needs migration 0047; before it, "abandoned".)
+    const { data: open } = await supabase.from("services").select("id, started_at").eq("church_id", churchId).is("ended_at", null).neq("id", svc.id);
+    for (const o of open ?? []) {
+      const { data: lastSeg } = await supabase.from("transcript_segments").select("created_at").eq("service_id", o.id).order("seq", { ascending: false }).limit(1).maybeSingle();
+      const heard = new Date(lastSeg?.created_at ?? o.started_at).getTime();
+      const leftOpen = Date.now() - heard > LEFT_OPEN_MS;
+      const end = (reason: string) =>
+        supabase.from("services").update({ ended_at: new Date(leftOpen ? heard : Date.now()).toISOString(), end_reason: reason }).eq("id", o.id).is("ended_at", null);
+      const { error } = await end(leftOpen ? "abandoned" : "replaced");
+      if (error) await end("abandoned");
+    }
 
     serviceRef.current = svc.id;
     rememberRunning(churchId, svc.id);

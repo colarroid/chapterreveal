@@ -88,12 +88,33 @@ const STEPS = [
 ];
 
 // Beside the steps, after parloa.com's live counter: one large figure, then
-// the rest along a hairline. The user's own totals for now; to switch to live
-// counts (verses_shown source 'detected', churches with a service) once those
-// pass these.
-const HEADLINE_FIGURE = { value: "15,038", label: "verses shown automatically" };
-/** Each label on two lines, as on parloa.com. */
-const START_FIGURES = [{ value: "20+", label: ["Active churches", "across Nigeria"] }];
+// the rest along a hairline. These totals until the live ones (public_stats,
+// migration 0063) pass them; then the live ones.
+const FLOOR = { verses: 15_038, churches: 20 };
+
+/**
+ * Verses put on screen automatically and churches that have run a service,
+ * across ReedArk, asked of the database at most once an hour. Without an
+ * answer (the migration not run yet, or offline), the totals above.
+ */
+async function liveStats(): Promise<{ verses: number; churches: number }> {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) return { verses: 0, churches: 0 };
+    const res = await fetch(`${url}/rest/v1/rpc/public_stats`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: "{}",
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) return { verses: 0, churches: 0 };
+    const data = (await res.json()) as { verses_auto?: number; churches?: number };
+    return { verses: Number(data.verses_auto) || 0, churches: Number(data.churches) || 0 };
+  } catch {
+    return { verses: 0, churches: 0 };
+  }
+}
 
 export const metadata = {
   title: { absolute: SITE_TITLE },
@@ -197,7 +218,14 @@ function Eyebrow({ children, dark = false }: { children: React.ReactNode; dark?:
 /** The serif headline every section leads with. */
 const HEADLINE = "type-display";
 
-export default function Home() {
+export default async function Home() {
+  const live = await liveStats();
+  const verses = Math.max(live.verses, FLOOR.verses);
+  const HEADLINE_FIGURE = { value: verses.toLocaleString("en-US"), label: "verses shown automatically" };
+  // "20+" while the total is ours; the live count once it passes it.
+  const churches = live.churches > FLOOR.churches ? String(live.churches) : `${FLOOR.churches}+`;
+  /** Each label on two lines, as on parloa.com. */
+  const START_FIGURES = [{ value: churches, label: ["Active churches", "across Nigeria"] }];
 
   return (
     <div className="min-h-dvh bg-surface">
