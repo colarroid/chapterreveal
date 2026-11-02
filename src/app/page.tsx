@@ -8,6 +8,7 @@ import { ServiceMoment } from "@/components/landing/hero";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { Haze } from "@/components/landing/haze";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
+import { StartLink } from "@/components/landing/start-link";
 import { TrustSlider } from "@/components/landing/trust";
 import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/brand";
 import { DEFAULT_PRICE, FREE_SERVICE_HOURS } from "@/lib/plans";
@@ -224,12 +225,7 @@ export default function Home() {
               Bible verse and the next line of the song on your projector and livestream. Your media desk stays in charge.
             </p>
             <div className="reveal-fade mt-9 flex flex-wrap gap-3" style={{ "--delay": "1.1s" } as CSSProperties}>
-              <Link
-                href="/signup"
-                className="type-button inline-flex h-11 items-center rounded-md bg-[#1ed760] px-5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]"
-              >
-                Set up your church
-              </Link>
+              <StartLink className="type-button inline-flex h-11 items-center rounded-md bg-[#1ed760] px-5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
               <a
                 href="#platform"
                 className="type-button inline-flex h-11 items-center gap-2 rounded-md bg-white/10 px-5 text-white ring-1 ring-white/15 backdrop-blur transition-colors duration-[var(--speed-md)] hover:bg-white/18"
@@ -447,12 +443,7 @@ export default function Home() {
               Start free, connect the sound desk, and put your next service on screen without anyone searching for a verse or a lyric.
             </p>
             <div className="mt-8 flex flex-wrap gap-2.5">
-              <Link
-                href="/signup"
-                className="type-button inline-flex h-[34px] items-center rounded-md bg-white px-3.5 text-black transition-opacity duration-[var(--speed-md)] hover:opacity-90"
-              >
-                Set up your church
-              </Link>
+              <StartLink className="type-button inline-flex h-[34px] items-center rounded-md bg-white px-3.5 text-black transition-opacity duration-[var(--speed-md)] hover:opacity-90" />
               <Link
                 href="/pricing"
                 className="type-button inline-flex h-[34px] items-center rounded-md border-[0.8px] border-white px-3.5 text-white transition-colors duration-[var(--speed-md)] hover:bg-white/10"
