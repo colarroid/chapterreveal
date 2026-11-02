@@ -1,15 +1,16 @@
 "use client";
 
-import { Check, LoaderCircle, Plus, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, LoaderCircle, Plus } from "lucide-react";
+import { memo, useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
-// Every song in ReedArk (one copy of each, migration 0037): searched here,
-// by title or any line, and added to the church's library with a tag, not
-// a copy of the words. A song already in its library says so instead.
+// Every song in ReedArk (one copy of each, migration 0037): searched by title
+// or any line alongside the church's own library (one search box, in
+// worship.tsx), and added to the church's library with a tag, not a copy of
+// the words.
 
-interface PublicSong {
+export interface PublicSong {
   id: string;
   title: string;
   author: string;
@@ -18,26 +19,15 @@ interface PublicSong {
 
 const LIMIT = 40;
 
-export function PublicLibrary({ copied, onCopy }: { copied: Set<string>; onCopy: (id: string) => Promise<string | void> }) {
-  const [query, setQuery] = useState("");
-  const [found, setResults] = useState<PublicSong[] | null>(null);
-  // Nothing searched yet (fewer than two letters): the count and a hint instead.
-  const results = query.trim().length < 2 ? null : found;
-  const [total, setTotal] = useState<number | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<{ id: string; text: string } | null>(null);
+/**
+ * ReedArk library songs matching the search, after a pause in typing: null
+ * until there are two letters to search, and while the first search is out.
+ */
+export function usePublicSongSearch(query: string): { results: PublicSong[] | null; searching: boolean } {
+  const [found, setFound] = useState<{ q: string; songs: PublicSong[] } | null>(null);
+  const q = query.trim();
 
   useEffect(() => {
-    void supabaseBrowser()
-      .from("songs")
-      .select("id", { count: "exact", head: true })
-      .is("church_id", null)
-      .then(({ count }) => setTotal(count ?? 0));
-  }, []);
-
-  // Titles and words, after a pause in typing.
-  useEffect(() => {
-    const q = query.trim();
     if (q.length < 2) return;
     let live = true;
     const t = setTimeout(async () => {
@@ -53,66 +43,50 @@ export function PublicLibrary({ copied, onCopy }: { copied: Set<string>; onCopy:
       if (!live) return;
       const seen = new Map<string, PublicSong>();
       for (const r of [...(byTitle.data ?? []), ...(byWords.data ?? [])] as PublicSong[]) if (!seen.has(r.id)) seen.set(r.id, r);
-      setResults([...seen.values()].slice(0, LIMIT));
+      setFound({ q, songs: [...seen.values()].slice(0, LIMIT) });
     }, 250);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [query]);
+  }, [q]);
 
-  async function copy(id: string) {
-    setBusy(id);
+  if (q.length < 2) return { results: null, searching: false };
+  // The last results stay up while the next search runs.
+  return { results: found?.songs ?? null, searching: found?.q !== q };
+}
+
+/** A ReedArk library song in the results, with its Add button. */
+export const PublicSongRow = memo(function PublicSongRow({ song, onCopy }: { song: PublicSong; onCopy: (id: string) => Promise<string | void> }) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function copy() {
+    setBusy(true);
     setError(null);
-    const problem = await onCopy(id);
-    setBusy(null);
-    if (problem) setError({ id, text: problem });
+    const problem = await onCopy(song.id);
+    setBusy(false);
+    if (problem) setError(problem);
+    else setDone(true);
   }
 
   return (
-    <>
-      <label className="relative block">
-        <span className="sr-only">Search all songs</span>
-        <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
-        <input
-          type="search"
-          autoFocus
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search all songs: titles and lyrics"
-          className="inset-field h-10 w-full rounded-full bg-surface-2 pr-4 pl-10 text-sm placeholder:text-faint"
-        />
-      </label>
-      <ol className="min-h-0 flex-1 overflow-y-auto">
-        {results?.map((s) => {
-          const have = copied.has(s.id);
-          return (
-            <li key={s.id} className="flex items-center gap-2 rounded-md px-3 py-2 transition hover:bg-surface-2">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold">{s.title}</span>
-                <span className="block truncate text-xs text-muted">{s.first_line || s.author || " "}</span>
-                {error?.id === s.id && <span className="block text-xs text-negative">{error.text}</span>}
-              </span>
-              {have ? (
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-accent">
-                  <Check size={13} /> In your library
-                </span>
-              ) : (
-                <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void copy(s.id)} disabled={busy !== null} title="Add to your library">
-                  {busy === s.id ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />} Add
-                </Button>
-              )}
-            </li>
-          );
-        })}
-        {results && results.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted">No public songs match.</li>}
-        {!results && (
-          <li className="px-4 py-10 text-center text-sm text-muted">
-            {total === null ? " " : `${total.toLocaleString()} ${total === 1 ? "song" : "songs"} in ReedArk.`}
-            <span className="mt-1 block text-xs">Search by title or any line, then add a song to your library to use it.</span>
-          </li>
-        )}
-      </ol>
-    </>
+    <li className="flex items-center gap-2 rounded-md px-3 py-2 transition hover:bg-surface-2">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold">{song.title}</span>
+        <span className="block truncate text-xs text-muted">{song.first_line || song.author || " "}</span>
+        {error && <span className="block text-xs text-negative">{error}</span>}
+      </span>
+      {done ? (
+        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-accent">
+          <Check size={13} /> In your library
+        </span>
+      ) : (
+        <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void copy()} disabled={busy} title="Add to your library">
+          {busy ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />} Add
+        </Button>
+      )}
+    </li>
   );
-}
+});

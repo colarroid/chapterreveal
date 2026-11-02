@@ -55,7 +55,7 @@ import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { SwitchTrack } from "@/components/motion";
 import { ArrangeOrder } from "./arrange";
-import { PublicLibrary } from "./public-library";
+import { PublicSongRow, usePublicSongSearch } from "./public-library";
 import { SetlistPanel, type Setlist } from "./setlist";
 import { SongEditor, type SongFields } from "./song-editor";
 
@@ -923,8 +923,6 @@ export function Worship({
     setDraft(null);
     setEditing("new");
   };
-  // The song list: the church's own, or the ReedArk library to add from.
-  const [browse, setBrowse] = useState<"mine" | "public">("mine");
   // Library songs already in this church's library.
   const copied = useMemo(() => new Set([...library.map((x) => x.id), ...(songs ?? []).filter((x) => x.inLibrary).map((x) => x.id)]), [library, songs]);
   // A word after saving (a version kept for this church, sent for review).
@@ -945,6 +943,10 @@ export function Worship({
     if (!q) return library;
     return folded.filter(({ key, words }) => key.includes(q) || (q.length >= 3 && words.includes(q))).map(({ s }) => s);
   }, [folded, library, query]);
+  // One search for every song: the church's library first (above, at once),
+  // then ReedArk library songs it hasn't added yet, each with its Add button.
+  const publicSearch = usePublicSongSearch(query);
+  const publicMatches = useMemo(() => (publicSearch.results ?? []).filter((s) => !copied.has(s.id)), [publicSearch.results, copied]);
 
   /** Opens a song at the start of its order. */
   function open(id: string) {
@@ -1498,36 +1500,15 @@ export function Worship({
         <aside className="flex min-h-[460px] flex-col gap-3 card p-3 lg:min-h-0">
           <div className="flex items-center gap-2 px-1 pt-1">
             <h2 className="sr-only">Songs</h2>
-            {/* The church's own songs, or the public library to copy from. */}
-            <div className="inline-flex min-w-0 rounded-full bg-surface-2 p-0.5" role="group" aria-label="Which songs">
-              {(
-                [
-                  ["mine", "My library"],
-                  ["public", "All songs"],
-                ] as const
-              ).map(([v, label]) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={browse === v}
-                  onClick={() => setBrowse(v)}
-                  className={`h-8 rounded-full px-3 text-xs font-bold whitespace-nowrap transition ${browse === v ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`}
-                >
-                  {label}
-                  {v === "mine" && <span className="ml-1.5 font-semibold text-faint tabular-nums">{library.length.toLocaleString()}</span>}
-                </button>
-              ))}
-            </div>
+            <span className="text-xs font-bold">
+              My library <span className="ml-1 font-semibold text-faint tabular-nums">{library.length.toLocaleString()}</span>
+            </span>
             {!songs && !loadError && <LoaderCircle size={14} className="animate-spin text-faint" />}
             <Button size="sm" variant="secondary" className="ml-auto shrink-0" onClick={addSong}>
               <Plus size={13} /> Add song
             </Button>
           </div>
           {saved && <Notice tone="ok">{saved}</Notice>}
-          {browse === "public" ? (
-            <PublicLibrary copied={copied} onCopy={copyFromPublic} />
-          ) : (
-          <>
           <SetlistPanel
             setlists={setlists}
             activeId={setlistId}
@@ -1550,7 +1531,7 @@ export function Worship({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search titles and lyrics"
+              placeholder="Search your songs and the ReedArk library"
               className="inset-field h-10 w-full rounded-full bg-surface-2 pr-4 pl-10 text-sm placeholder:text-faint"
             />
           </label>
@@ -1572,23 +1553,34 @@ export function Worship({
               />
             ))}
             {matches.length > SHOWN && <li className="px-3 py-3 text-center text-xs text-muted">{(matches.length - SHOWN).toLocaleString()} more. Search to narrow the list.</li>}
-            {library.length > 0 && matches.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted">No songs match.</li>}
-            {library.length === 0 && (
+            {/* Songs from the ReedArk library, after the church's own. */}
+            {query.trim().length >= 2 && publicMatches.length > 0 && (
+              <>
+                <li className="px-3 pt-4 pb-1 text-[11px] font-bold tracking-wide text-faint uppercase">From the ReedArk library</li>
+                {publicMatches.map((s) => (
+                  <PublicSongRow key={s.id} song={s} onCopy={copyFromPublic} />
+                ))}
+              </>
+            )}
+            {query.trim() && publicSearch.searching && (
+              <li className="flex items-center justify-center gap-2 px-3 py-3 text-xs text-muted">
+                <LoaderCircle size={13} className="animate-spin" /> Searching the ReedArk library
+              </li>
+            )}
+            {query.trim() && matches.length === 0 && publicMatches.length === 0 && !publicSearch.searching && (
+              <li className="px-3 py-8 text-center text-sm text-muted">No songs match, here or in the ReedArk library.</li>
+            )}
+            {library.length === 0 && !query.trim() && (
               <li className="px-4 py-10 text-center">
-                <p className="text-sm text-muted">No songs yet. Paste the lyrics from anywhere, or add songs from All songs.</p>
+                <p className="text-sm text-muted">No songs yet. Search above to find one in the ReedArk library, or paste the lyrics from anywhere.</p>
                 <div className="mt-4 flex justify-center gap-2">
                   <Button size="sm" variant="secondary" onClick={addSong}>
                     <Plus size={13} /> Add song
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setBrowse("public")}>
-                    Browse all songs
                   </Button>
                 </div>
               </li>
             )}
           </ol>
-          </>
-          )}
         </aside>
       )}
     </div>
