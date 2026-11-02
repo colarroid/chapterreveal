@@ -38,10 +38,6 @@ const COLUMNS = [
       { href: `mailto:${LEGAL.supportEmail}`, label: LEGAL.supportEmail },
     ],
   },
-  {
-    title: "Follow us",
-    links: SOCIAL.map((s) => ({ href: s.url, label: s.name })),
-  },
 ];
 
 /**
@@ -79,12 +75,7 @@ export function SiteFooter({}: { home?: boolean }) {
                 <ul className="mt-[39px] space-y-[23px]">
                   {c.links.map((l) => (
                     <li key={l.href}>
-                      <Link
-                        href={l.href}
-                        // Profiles elsewhere open in a new tab.
-                        {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                        className="block w-fit type-caption break-all text-muted transition-colors duration-[var(--speed-sm)] hover:text-ink"
-                      >
+                      <Link href={l.href} className="block w-fit type-caption break-all text-muted transition-colors duration-[var(--speed-sm)] hover:text-ink">
                         {l.label}
                       </Link>
                     </li>
@@ -93,6 +84,21 @@ export function SiteFooter({}: { home?: boolean }) {
               </div>
             ))}
           </nav>
+          {/* The official profiles (SOCIAL in lib/brand.ts), after parloa.com's:
+              a row of plain links 71 px under the columns, 15 px apart. */}
+          <div className="mt-[71px] flex flex-wrap gap-x-[15px] gap-y-3">
+            {SOCIAL.map((s) => (
+              <a
+                key={s.url}
+                href={s.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-base leading-normal font-light transition-colors duration-[var(--speed-sm)] [text-box:cap_alphabetic] hover:text-accent"
+              >
+                {s.name}
+              </a>
+            ))}
+          </div>
         </div>
       </div>
       {/* The current offer, along the bottom of every public page. */}
