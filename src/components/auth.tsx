@@ -1,5 +1,4 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { ThemeToggle } from "./theme";
 import { Logo } from "./ui";
 
 // Auth pages laid out after parloa.com's sign-in: a card 400 px wide on a
@@ -32,9 +31,6 @@ export function AuthShell({
         {/* 24 px logo to title, 6 to the line, 51 to the form. */}
         <div className="mt-[51px]">{children}</div>
         {footer && <div className="mt-8 text-center text-sm text-muted">{footer}</div>}
-      </div>
-      <div className="mt-6 flex w-full max-w-[400px] justify-end px-1 text-sm text-muted">
-        <ThemeToggle />
       </div>
     </main>
   );
