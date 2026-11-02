@@ -50,7 +50,7 @@ export default function BlogPage() {
             Blog and articles
           </p>
           <h1 className="type-hero">
-            <Words text="Where the message leads and technology follows." />
+            <Words text="Improving worship experience with AI." />
           </h1>
         </div>
         <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-[18px] lg:self-end" style={{ "--delay": "0.6s" } as CSSProperties}>

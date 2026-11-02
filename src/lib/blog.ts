@@ -20,4 +20,4 @@ export interface Post {
 export const POSTS: Post[] = [];
 
 /** The menu card's picture until posts have their own: a media desk at a live event. */
-export const MENU_IMAGE = "/landing/results-bg.jpg";
+export const MENU_IMAGE = "/landing/media-desk-live-event.jpg";

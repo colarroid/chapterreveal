@@ -32,7 +32,8 @@ const hebrew = Noto_Serif_Hebrew({ variable: "--font-hebrew-face", subsets: ["he
 const greek = Noto_Serif({ variable: "--font-greek-face", subsets: ["greek", "greek-ext"], weight: ["500"], preload: false });
 
 // Search engines and link previews. Pages add their own title (and
-// description where it matters); the share image is app/opengraph-image.png.
+// description where it matters); each page draws its own share card in its
+// opengraph-image.tsx (src/lib/og-image.tsx).
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: SITE_TITLE, template: `%s · ${APP_NAME}` },

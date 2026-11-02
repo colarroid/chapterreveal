@@ -262,7 +262,8 @@ export function TrustSlider() {
                     // eslint-disable-next-line @next/next/no-img-element -- a few-KB WebP, already sized
                     <img
                       src={q.logo.src}
-                      alt={q.church}
+                      // The church's name is written just below, so the logo itself is decorative.
+                      alt=""
                       width={q.logo.width / 2}
                       height={28}
                       loading="lazy"

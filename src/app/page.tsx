@@ -50,7 +50,7 @@ const HOW = [
   {
     icon: BookOpen,
     title: "Automatic scripture detection",
-    body: "As the pastor preaches, it listens for Bible references however they're said (“John 3:16”, “Romans chapter eight verse twenty-eight”) and for verses read or quoted from memory. Clear references go straight to the screen; anything uncertain waits for a click.",
+    body: "As the pastor preaches, it listens for Bible references however they're said, and for verses read or quoted from memory. Clear references go straight to the screen; anything uncertain waits for a click.",
   },
   {
     icon: Music,
@@ -91,7 +91,8 @@ const STEPS = [
 // counts (verses_shown source 'detected', churches with a service) once those
 // pass these.
 const HEADLINE_FIGURE = { value: "15,038", label: "verses shown automatically" };
-const START_FIGURES = [{ value: "20+", label: "active churches across Nigeria" }];
+/** Each label on two lines, as on parloa.com. */
+const START_FIGURES = [{ value: "20+", label: ["Active churches", "across Nigeria"] }];
 
 export const metadata = {
   title: { absolute: SITE_TITLE },
@@ -309,47 +310,57 @@ export default function Home() {
         <div className="reveal-fade mx-auto max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.1s" } as CSSProperties}>
           <ConsoleDemo />
         </div>
-        {/* Getting started, after parloa.com's "Latest releases" bar: one grey
-            strip with a small sideways label, three white cards and a few
-            figures beside them. */}
-        <div className="reveal-fade mx-auto mt-5 max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.3s" } as CSSProperties}>
-          <div className="flex flex-col gap-5 rounded-[10px] bg-surface p-3 xl:flex-row xl:items-stretch">
-            <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:gap-3">
-              <h2 className="flex shrink-0 items-center px-1 pt-1 text-[12.3px] font-light whitespace-nowrap text-muted sm:w-[18px] sm:justify-center sm:p-0">
-                <span className="sm:-rotate-90">Get started</span>
-              </h2>
-              <ol className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
-                {STEPS.map(({ href, title, body }, i) => (
-                  <li key={title} className="min-w-0 flex-1">
-                    <Link
-                      href={href}
-                      className="flex h-full min-h-[100px] flex-col justify-between gap-3.5 rounded-[5px] bg-bg p-4 transition-shadow duration-[var(--speed-md)] hover:shadow-[0_0_0_1px_rgba(18,18,17,0.14),0_4px_14px_rgba(18,18,17,0.06)]"
-                    >
-                      <h3 className="text-[13.2px] leading-[1.4] font-medium">
-                        <span className="text-accent">Step {i + 1}</span> {title}
-                      </h3>
-                      <p className="text-[12.3px] leading-[1.5] font-light text-muted">{body}</p>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <dl className="flex shrink-0 flex-col justify-center gap-4 px-1 pb-2 sm:px-3 xl:min-w-[300px] xl:py-3">
-              <div className="flex flex-col gap-2.5">
-                <dt className="order-2 flex items-center gap-2 text-[13px] font-light text-muted">
-                  <span aria-hidden className="h-3.5 w-3.5 rounded-full bg-[radial-gradient(circle_at_35%_35%,#7ee89a,#1ed760_55%,#0e8a3e)]" />
-                  {HEADLINE_FIGURE.label}
-                </dt>
-                <dd className="order-1 font-serif text-[44px] leading-[1.1] whitespace-nowrap">{HEADLINE_FIGURE.value}</dd>
+        {/* Getting started, built to parloa.com's "Latest releases" bar, measure
+            for measure: a grey strip (12 px in, 10 px corners, 20 px between
+            its halves); a sideways label 18 px wide; three white cards 8 px
+            apart (16 px in, 100 px tall at least); and the figures beside
+            them, the first across the top over a 0.7 px hairline. Below
+            1120 px of strip the figures go under the cards, and below 620 px
+            everything stacks. */}
+        <div className="reveal-fade mx-auto mt-6 max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.3s" } as CSSProperties}>
+          <div className="@container tracking-[-0.01em]">
+            <div className="flex flex-col items-stretch gap-5 rounded-[10px] bg-surface p-3 @[1120px]:flex-row">
+              <div className="flex min-w-0 flex-1 flex-col items-stretch gap-2 @[620px]:flex-row @[620px]:gap-3">
+                <h2 className="flex shrink-0 items-center px-1 pt-1 @[620px]:w-[18px] @[620px]:justify-center @[620px]:p-0">
+                  <span className="text-[12.3px] leading-[1.5] font-light whitespace-nowrap text-muted opacity-30 @[620px]:-rotate-90">Get started</span>
+                </h2>
+                <ol className="flex min-w-0 flex-1 flex-col gap-2 @[620px]:flex-row">
+                  {STEPS.map(({ href, title, body }, i) => (
+                    <li key={title} className="flex min-w-0 flex-1">
+                      <Link
+                        href={href}
+                        className="flex min-h-[100px] w-full flex-col justify-between gap-3.5 rounded-[5.27px] bg-bg p-4 transition-shadow duration-[var(--speed-md)] hover:shadow-[0_0_0_1px_rgba(18,18,17,0.14),0_4px_14px_rgba(18,18,17,0.06)]"
+                      >
+                        <h3 className="text-[13.18px] leading-[1.4] font-medium [text-box:trim-both_cap_alphabetic]">
+                          <b className="font-medium text-accent">Step {i + 1}</b> {title}
+                        </h3>
+                        <p className="text-[12.3px] leading-[1.5] font-light text-muted">{body}</p>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
               </div>
-              <div className="h-px bg-line" aria-hidden />
-              {START_FIGURES.map(({ value, label }) => (
-                <div key={label} className="flex items-center gap-3">
-                  <dt className="order-2 max-w-[11rem] text-[13px] leading-[1.45] font-light text-muted">{label}</dt>
-                  <dd className="order-1 font-serif text-[36px] leading-[1.1] whitespace-nowrap">{value}</dd>
+              <dl className="grid shrink-0 grid-cols-[repeat(2,max-content)] content-center gap-x-[26px] gap-y-[14px] p-3">
+                {/* The first figure across the top, over a hairline. */}
+                <div className="col-span-full flex flex-col gap-2.5 pb-3.5 shadow-[inset_0_-0.7px_0_var(--line)]">
+                  <dt className="order-2 flex items-center gap-2 text-[12.3px] leading-[1.5] font-light whitespace-nowrap text-muted">
+                    <span aria-hidden className="h-3 w-3 shrink-0 rounded-full bg-[radial-gradient(circle_at_35%_35%,#7ee89a,#1ed760_55%,#0e8a3e)]" />
+                    {HEADLINE_FIGURE.label}
+                  </dt>
+                  <dd className="order-1 font-serif text-[32px] leading-[1.2] font-[440] whitespace-nowrap tabular-nums [text-box:trim-both_cap_alphabetic]">{HEADLINE_FIGURE.value}</dd>
                 </div>
-              ))}
-            </dl>
+                {START_FIGURES.map(({ value, label }) => (
+                  <div key={value} className="flex items-center gap-2.5">
+                    <dt className="order-2 text-[12.3px] leading-[1.5] font-light whitespace-nowrap text-muted">
+                      {label[0]}
+                      <br />
+                      {label[1]}
+                    </dt>
+                    <dd className="order-1 font-serif text-[32px] leading-[1.2] font-[440] whitespace-nowrap [text-box:trim-both_cap_alphabetic]">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           </div>
         </div>
       </Reveal>
@@ -423,7 +434,7 @@ export default function Home() {
           thin line down its left side. Behind it, a media desk at a live
           event, tinted dark green so the white text reads on it. */}
       <section className="relative isolate overflow-hidden bg-[#030d07] py-24 text-white sm:py-32">
-        <Image src="/landing/results-bg.jpg" alt="" fill sizes="100vw" className="-z-10 object-cover" />
+        <Image src="/landing/media-desk-live-event.jpg" alt="" fill sizes="100vw" className="-z-10 object-cover" />
         {/* Turn the stage's reds and blues green, then darken, most where the headline sits. */}
         <div aria-hidden className="absolute inset-0 -z-10 bg-[#0d4a26] mix-blend-color" />
         <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-[#030d07]/90 via-[#030d07]/70 to-[#030d07]/85" />
@@ -431,7 +442,7 @@ export default function Home() {
           <h2 className="type-display lg:col-span-8 lg:pr-16">
             <Words text={`Results media teams see with ${APP_NAME}.`} />
           </h2>
-          <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-[210px]" style={{ "--delay": "0.6s" } as CSSProperties}>
+          <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-[222px]" style={{ "--delay": "0.6s" } as CSSProperties}>
             <p className="type-body text-white">
               Start free, connect the sound desk, and put your next service on screen without anyone searching for a verse or a lyric.
             </p>
@@ -450,7 +461,7 @@ export default function Home() {
               </Link>
             </div>
           </div>
-          <dl className="reveal-cascade mt-20 grid gap-5 sm:grid-cols-3 lg:col-span-12 lg:mt-32" style={{ "--delay": "0.4s" } as CSSProperties}>
+          <dl className="reveal-cascade mt-20 grid gap-5 sm:grid-cols-3 lg:col-span-12 lg:mt-[116px]" style={{ "--delay": "0.4s" } as CSSProperties}>
             {[
               { value: <>&lt; 500ms</>, label: "from the spoken reference to the screen", name: "Time to screen" },
               { value: "3X", label: "easier for any volunteer to use", name: "Ease of use" },
@@ -458,10 +469,10 @@ export default function Home() {
             ].map((m) => (
               <div key={m.name} className="relative flex flex-col gap-4 pl-4">
                 {/* The thin line down its left side. */}
-                <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-white" />
+                <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-white/25" />
                 <dt className="sr-only">{m.name}</dt>
                 <dd className="type-display">{m.value}</dd>
-                <dd className="type-small">{m.label}</dd>
+                <dd className="type-small pr-12 text-white/60">{m.label}</dd>
               </div>
             ))}
           </dl>
