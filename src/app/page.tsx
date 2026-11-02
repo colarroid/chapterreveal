@@ -208,27 +208,19 @@ export default function Home() {
       {/* Hero: always dark, whatever the theme. */}
       <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
         <Haze />
-        <Reveal className="relative mx-auto flex min-h-[100svh] max-w-[80rem] flex-col justify-end gap-12 px-5 pt-36 pb-14 sm:px-12 sm:pb-20 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-[44rem]">
-            {/* One heading: the label names what it is, the line says what it does. */}
-            <h1>
-              <span className="reveal-fade block type-eyebrow text-white/55" style={{ "--delay": "0s" } as CSSProperties}>
-                AI church presentation software
-              </span>
-              <span className="sr-only">: </span>
-              <span className={`${HEADLINE} mt-6 block`}>
-                <Words text="Every verse and every song, on screen as it's said." delay={0.15} />
-              </span>
+        <Reveal className="relative mx-auto flex min-h-[100svh] max-w-[80rem] flex-col justify-end gap-12 px-5 pt-36 pb-14 sm:px-12 sm:pb-20 lg:flex-row lg:items-end lg:justify-between lg:pb-9 lg:[html[data-promo=open]_&]:pb-[104px]">
+          {/* After parloa.com's hero: the headline six columns wide (582 px at
+              full width), the button 42 px under it, 36 px off the foot (and clear
+              of the offer bar while it's showing). */}
+          <div className="max-w-[582px]">
+            <h1 className={HEADLINE}>
+              <Words text="The smartest AI-powered projection tool for church media teams" delay={0.15} />
             </h1>
-            <p className="reveal-fade mt-6 max-w-[34rem] type-body text-white/70" style={{ "--delay": "0.9s" } as CSSProperties}>
-              {APP_NAME} is church presentation software for media teams and volunteers. It listens to the sermon and the singing, and puts the right
-              Bible verse and the next line of the song on your projector and livestream. Your media desk stays in charge.
-            </p>
-            <div className="reveal-fade mt-9 flex flex-wrap gap-3" style={{ "--delay": "1.1s" } as CSSProperties}>
-              <StartLink className="type-button inline-flex h-11 items-center rounded-md bg-[#1ed760] px-5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
+            <div className="reveal-fade mt-[42px] flex flex-wrap gap-2.5" style={{ "--delay": "1.1s" } as CSSProperties}>
+              <StartLink className="type-button inline-flex h-[34px] items-center rounded-md bg-[#1ed760] px-3.5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
               <a
                 href="#platform"
-                className="type-button inline-flex h-11 items-center gap-2 rounded-md bg-white/10 px-5 text-white ring-1 ring-white/15 backdrop-blur transition-colors duration-[var(--speed-md)] hover:bg-white/18"
+                className="type-button inline-flex h-[34px] items-center gap-2 rounded-md bg-white/10 px-3.5 text-white ring-1 ring-white/15 backdrop-blur transition-colors duration-[var(--speed-md)] hover:bg-white/18"
               >
                 See it work <ArrowRight size={14} />
               </a>

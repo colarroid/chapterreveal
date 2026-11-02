@@ -26,6 +26,15 @@ export function PromoBar() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- known only in the browser
     if (!closed) setOpen(true);
   }, []);
+  // While it's up, the page knows (html[data-promo]), so the home page's hero
+  // can keep its buttons clear of the bar.
+  useEffect(() => {
+    if (!open) return;
+    document.documentElement.dataset.promo = "open";
+    return () => {
+      delete document.documentElement.dataset.promo;
+    };
+  }, [open]);
   if (!open) return null;
   const close = () => {
     setOpen(false);
