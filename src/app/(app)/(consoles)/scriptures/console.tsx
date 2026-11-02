@@ -45,6 +45,7 @@ import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOp
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
+import { bookLabel, completeOnSpace, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
@@ -837,11 +838,63 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   const searchRef = useMemo(() => (bible && query.trim() ? parseSearch(query, shapeOf(bible), context()) : null), [bible, query, context]);
 
+  // Type-ahead (lib/scripture/search-complete.ts): "ps" then Space becomes
+  // "Psalm ", "23" then Space "Psalm 23:". While a book is being typed, the
+  // books it could be are listed; ↑ ↓ choose, Space or Tab takes one.
+  // Backspace straight after a completion puts back what was typed.
+  const [pick, setPick] = useState(0);
+  const [undo, setUndo] = useState<{ before: string; after: string } | null>(null);
+  const [searchNote, setSearchNote] = useState<string | null>(null);
+  // Not once the book is done ("Psalm " waits for the chapter).
+  const bookChoices = useMemo(() => (bible && typingBook(query) && !/\s$/.test(query) ? suggestBooks(query, shapeOf(bible)) : []), [bible, query]);
+
+  function typeQuery(text: string, completedFrom?: string) {
+    setQuery(text);
+    setPick(0);
+    setSearchNote(null);
+    setUndo(completedFrom === undefined ? null : { before: completedFrom, after: text });
+  }
+
+  function complete(choice = pick): boolean {
+    if (!bible) return false;
+    const done = completeOnSpace(query, shapeOf(bible), choice);
+    if (done.text === null) {
+      setSearchNote(done.note ?? null);
+      return false;
+    }
+    typeQuery(done.text, query);
+    return true;
+  }
+
+  function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === " " || (e.key === "Tab" && bookChoices.length > 0)) {
+      // Space after a finished step completes it; Space elsewhere types a space.
+      if (complete()) e.preventDefault();
+      else if (e.key === "Tab") e.preventDefault();
+    } else if (e.key === "Backspace" && undo && query === undo.after) {
+      e.preventDefault();
+      typeQuery(undo.before);
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && bookChoices.length > 1) {
+      e.preventDefault();
+      setPick((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + bookChoices.length) % bookChoices.length);
+    } else if (e.key === "Escape") {
+      typeQuery("");
+      searchBox.current?.blur();
+    }
+  }
+
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
+    // Enter on a book still being typed takes the highlighted one, rather
+    // than putting chapter 1 of it on screen.
+    if (bookChoices.length > 0) {
+      complete();
+      return;
+    }
     if (!searchRef) return;
     showRef(searchRef, "search");
-    setQuery("");
+    typeQuery("");
     searchBox.current?.blur();
   }
 
@@ -1303,7 +1356,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             <input
               ref={searchBox}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => typeQuery(e.target.value)}
+              onKeyDown={onSearchKey}
+              aria-autocomplete="list"
+              aria-controls={bookChoices.length > 0 ? "search-books" : undefined}
               placeholder="Find a verse: Jn 3 16, 1 cor 13:4-7, ps 23"
               className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-faint"
               autoComplete="off"
@@ -1312,7 +1368,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             <Kbd>/</Kbd>
             <button
               type="submit"
-              disabled={!searchRef}
+              disabled={!searchRef && bookChoices.length === 0}
               aria-label="Show this verse"
               className="ml-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-fill text-on-accent transition hover:scale-105 disabled:bg-surface-3 disabled:text-faint"
             >
@@ -1321,7 +1377,31 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           </label>
           {query.trim() && (
             <div className="border-t border-line p-1.5 text-sm">
-              {searchRef && bible ? (
+              {bookChoices.length > 0 && bible ? (
+                // The books it could be: the highlighted one is what Space, Tab or Enter takes.
+                <ul id="search-books" role="listbox" aria-label="Books">
+                  {bookChoices.map((b, i) => (
+                    <li key={b} role="option" aria-selected={i === pick}>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          complete(i);
+                          searchBox.current?.focus();
+                        }}
+                        onMouseEnter={() => setPick(i)}
+                        className={`flex w-full items-center gap-3 rounded-[20px] px-3 py-2 text-left transition ${i === pick ? "bg-ink/5" : ""}`}
+                      >
+                        <span className={`min-w-0 flex-1 font-semibold ${i === pick ? "text-accent" : ""}`}>{bookLabel(b) === "Psalm" ? "Psalms" : bookLabel(b)}</span>
+                        <span className="text-xs text-faint">
+                          {shapeOf(bible).chapters(b)} chapter{shapeOf(bible).chapters(b) === 1 ? "" : "s"}
+                        </span>
+                        {i === pick && <Kbd>Space</Kbd>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : searchRef && bible ? (
                 // Clicking the result does the same as pressing Enter.
                 <button
                   type="submit"
@@ -1336,7 +1416,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <Kbd>Enter</Kbd>
                 </button>
               ) : (
-                <p className="px-3 py-2.5 text-faint">No reference recognised yet.</p>
+                <p className="px-3 py-2.5 text-faint">{searchNote ?? "No reference recognised yet."}</p>
               )}
             </div>
           )}
