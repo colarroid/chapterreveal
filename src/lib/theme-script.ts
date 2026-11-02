@@ -5,7 +5,7 @@ export const THEME_KEY = "scripture.theme";
  * The theme everyone gets, with the toggle hidden. Light for now; set it to
  * null to bring back the toggle and the saved or system theme.
  */
-export const LOCKED_THEME: "light" | "dark" | null = "light";
+export const LOCKED_THEME: "light" | "dark" | null = null;
 
 /** Runs before first paint so a saved theme never flashes the other one. */
 export const themeScript = LOCKED_THEME

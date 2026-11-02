@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThemeToggle } from "@/components/theme";
 import { Logo } from "@/components/ui";
 import { AskAi } from "./ask-ai";
 import { PromoBar } from "./promo-bar";
@@ -57,9 +58,13 @@ export function SiteFooter({}: { home?: boolean }) {
             {APP_NAME} listens to the sermon and the singing, and puts scripture and song lyrics on your projector and livestream. Start free; upgrade when
             your church needs more.
           </p>
-          <p className="mt-12 type-caption text-muted lg:mt-auto">
-            © {new Date().getFullYear()} {LEGAL.operator}. All rights reserved.
-          </p>
+          {/* Light or dark for the whole site, beside the copyright line. */}
+          <div className="mt-12 flex items-center gap-4 lg:mt-auto">
+            <p className="type-caption text-muted">
+              © {new Date().getFullYear()} {LEGAL.operator}. All rights reserved.
+            </p>
+            <ThemeToggle />
+          </div>
         </div>
         <div className="lg:col-span-8">
           <AskAi />
