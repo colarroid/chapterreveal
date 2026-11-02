@@ -74,7 +74,7 @@ export default function VideosPage() {
             Demo videos
           </p>
           <h1 className="type-hero">
-            <Words text="See it run a real service." />
+            <Words text="Learn from the people building it." />
           </h1>
         </div>
         <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-[18px] lg:self-end" style={{ "--delay": "0.6s" } as CSSProperties}>

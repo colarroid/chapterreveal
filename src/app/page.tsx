@@ -10,7 +10,7 @@ import { Haze } from "@/components/landing/haze";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
 import { TrustSlider } from "@/components/landing/trust";
-import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/brand";
+import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL, SOCIAL } from "@/lib/brand";
 import { DEFAULT_PRICE, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { JsonLd } from "@/lib/seo";
 
@@ -116,6 +116,8 @@ const STRUCTURED_DATA = {
       description: SITE_DESCRIPTION,
       parentOrganization: { "@type": "Organization", name: LEGAL.operator },
       contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: LEGAL.supportEmail },
+      // Its official profiles (SOCIAL in lib/brand.ts).
+      sameAs: SOCIAL.map((s) => s.url),
     },
     {
       // A web app (a kind of SoftwareApplication): it runs in the browser.

@@ -35,6 +35,15 @@ export const SITE_KEYWORDS = [
   "Nigeria church software",
 ];
 
+/**
+ * ReedArk's official profiles: the footer's Follow us links and, for search
+ * engines, the organisation's sameAs. Add new ones here.
+ */
+export const SOCIAL = [
+  { name: "LinkedIn", url: "https://www.linkedin.com/company/reedark" },
+  { name: "Instagram", url: "https://www.instagram.com/reedarkhq" },
+];
+
 // Who runs the service, for the Terms of Use and Privacy Policy. Fill these
 // in before launch (and have the pages read by a lawyer): until then the
 // pages show "[to be confirmed]" where they're used.

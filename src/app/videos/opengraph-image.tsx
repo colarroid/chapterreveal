@@ -8,7 +8,7 @@ export const contentType = "image/png";
 export default function Image() {
   return shareImage({
     eyebrow: "Demo videos",
-    title: "See it run a real service.",
+    title: "Learn from the people building it.",
     line: "Short videos of ReedArk at work, from the sermon's first reference to the last song.",
   });
 }

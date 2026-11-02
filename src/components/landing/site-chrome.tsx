@@ -4,7 +4,7 @@ import { Logo } from "@/components/ui";
 import { AskAi } from "./ask-ai";
 import { PromoBar } from "./promo-bar";
 import { PublicHeader } from "./public-header";
-import { APP_NAME, LEGAL } from "@/lib/brand";
+import { APP_NAME, LEGAL, SOCIAL } from "@/lib/brand";
 
 /** The public pages' header (components/landing/public-header.tsx). */
 export function SiteHeader({ signedIn = false, light = false }: { home?: boolean; signedIn?: boolean; light?: boolean }) {
@@ -37,6 +37,10 @@ const COLUMNS = [
       { href: `mailto:${LEGAL.contactEmail}`, label: LEGAL.contactEmail },
       { href: `mailto:${LEGAL.supportEmail}`, label: LEGAL.supportEmail },
     ],
+  },
+  {
+    title: "Follow us",
+    links: SOCIAL.map((s) => ({ href: s.url, label: s.name })),
   },
 ];
 
@@ -75,7 +79,12 @@ export function SiteFooter({}: { home?: boolean }) {
                 <ul className="mt-[39px] space-y-[23px]">
                   {c.links.map((l) => (
                     <li key={l.href}>
-                      <Link href={l.href} className="block w-fit type-caption break-all text-muted transition-colors duration-[var(--speed-sm)] hover:text-ink">
+                      <Link
+                        href={l.href}
+                        // Profiles elsewhere open in a new tab.
+                        {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                        className="block w-fit type-caption break-all text-muted transition-colors duration-[var(--speed-sm)] hover:text-ink"
+                      >
                         {l.label}
                       </Link>
                     </li>
