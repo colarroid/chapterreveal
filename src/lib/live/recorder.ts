@@ -15,6 +15,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const RECORDINGS_BUCKET = "worship-recordings";
 const CHUNK_MS = 30_000;
+/**
+ * A chunk shorter than this isn't saved: it's the sliver recorded as the
+ * service ends, too short to be any use, and one was a broken file (110
+ * bytes, no valid header) that stopped the Lab processing its service.
+ */
+const MIN_CHUNK_MS = 1000;
 /** Voice quality: about 45 MB for a 2 hour service. */
 const BITS_PER_SECOND = 48_000;
 const SCREEN_EVERY_MS = 1000;
@@ -284,7 +290,7 @@ export class WorshipRecorder {
   }
 
   private save(run: Running) {
-    if (!run.parts.length) return;
+    if (!run.parts.length || Date.now() - run.startMs < MIN_CHUNK_MS) return;
     const blob = new Blob(run.parts, { type: this.format.mime });
     void this.up.add({
       path: chunkPath(this.o.churchId, this.o.serviceId, run.startMs, this.format.ext),
