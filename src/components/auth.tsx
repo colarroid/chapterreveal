@@ -25,7 +25,7 @@ export function AuthShell({
     <main className="flex min-h-dvh flex-col items-center justify-center bg-bg px-4 py-12">
       {head}
       <div className="auth-card w-full max-w-[400px] bg-bg px-6 pt-7 pb-7 sm:px-10 sm:pt-10 sm:pb-10">
-        <Logo variant="header" className="h-7" />
+        <Logo variant="header" className="h-[18.7px]" />
         <h1 className="mt-[18px] text-[21px] leading-normal font-normal">{title}</h1>
         {subtitle && <p className="mt-1.5 text-sm leading-normal text-muted">{subtitle}</p>}
         {/* 24 px logo to title, 6 to the line, 51 to the form. */}

@@ -164,9 +164,6 @@ export default function FaqPage() {
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
         <div className="lg:col-span-7">
-          <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
-            FAQ
-          </p>
           <h1 className="type-hero">
             <Words text="Frequently asked questions." />
           </h1>
@@ -192,7 +189,7 @@ export default function FaqPage() {
             answer open. */}
         <div>
           {GROUPS.map(({ id, title, items }, g) => (
-            <Faq key={id} id={id} light eyebrow={`${String(g + 1).padStart(2, "0")} / ${String(GROUPS.length).padStart(2, "0")}`} title={`${title}.`} items={items} firstOpen={g === 0} />
+            <Faq key={id} id={id} light title={`${title}.`} items={items} firstOpen={g === 0} />
           ))}
         </div>
 

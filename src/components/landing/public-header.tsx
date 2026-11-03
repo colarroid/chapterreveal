@@ -124,7 +124,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
       <nav className="mx-auto flex h-16 max-w-[80rem] items-center justify-between px-5 sm:px-12">
         <Link href="/" aria-label={`${APP_NAME} home`} className="inline-flex shrink-0 items-center" onClick={() => setOpen(false)}>
           {/* The name takes the header's text colour: white over the hero, ink on the bar. */}
-          <BrandLogo className="h-7 sm:h-8" animate />
+          <BrandLogo className="h-[18.7px]" animate />
         </Link>
 
         <div className="flex items-center gap-[30px]">

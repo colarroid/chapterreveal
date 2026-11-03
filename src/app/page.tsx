@@ -212,10 +212,6 @@ const STRUCTURED_DATA = {
 };
 
 /** A section's small label, in the mono face. */
-function Eyebrow({ children, dark = false }: { children: React.ReactNode; dark?: boolean }) {
-  return <p className={`reveal-fade type-eyebrow ${dark ? "text-white/55" : "text-muted"}`} style={{ "--delay": "0s" } as CSSProperties}>{children}</p>;
-}
-
 /** The serif headline every section leads with. */
 const HEADLINE = "type-display";
 
@@ -273,9 +269,6 @@ export default async function Home() {
           {/* Wider than Parloa's seven columns (ten on smaller desktops,
               eight on wide ones), so the headline stays on two lines. */}
           <div className="lg:col-span-10 xl:col-span-8">
-            <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
-              The difference
-            </p>
             <h2 className="type-display">
               <Words text={`Why media teams trust ${APP_NAME} for projection every week.`} />
             </h2>
@@ -304,9 +297,6 @@ export default async function Home() {
       <Reveal as="section" id="platform" className="scroll-mt-16 bg-bg pt-24 sm:pt-32">
         <div className="mx-auto grid max-w-[80rem] gap-6 px-5 sm:px-12 lg:grid-cols-12 lg:gap-x-5">
           <div className="lg:col-span-8">
-            <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
-              The platform
-            </p>
             <h2 className="type-display">
               <Words text="The AI powered projection tool your media team deserves." />
             </h2>
@@ -389,9 +379,6 @@ export default async function Home() {
           Features page's tile panel, then getting started in three steps. */}
       <Reveal as="section" id="how-it-works" className="scroll-mt-16 bg-bg pb-24 sm:pb-32">
         <div className="mx-auto max-w-[80rem] px-5 sm:px-12">
-          <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
-            How it works
-          </p>
           <div className="grid gap-6 lg:grid-cols-12 lg:gap-x-5">
             <h2 className="type-display lg:col-span-8">
               <Words text="Church presentation software that follows the service." />
@@ -427,8 +414,7 @@ export default async function Home() {
       {/* On the page's grey, so the white frame of the tiles shows, as on the Features page. */}
       <Reveal as="section">
         <div className="mx-auto max-w-[76rem] px-5 py-28 sm:px-8 sm:py-32">
-          <Eyebrow>Details</Eyebrow>
-          <h2 className={`${HEADLINE} mt-6 max-w-[40rem]`}>
+          <h2 className={`${HEADLINE} max-w-[40rem]`}>
             <Words text="The small things that make Sunday calmer." />
           </h2>
           {/* The Features page's card style: one rounded panel of soft tiles with hairline gaps. */}

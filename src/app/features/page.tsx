@@ -190,9 +190,6 @@ export default function FeaturesPage() {
           the right; then the product in action below. */}
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
         <div className="lg:col-span-7">
-          <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
-            Features
-          </p>
           <h1 className="type-hero">
             <Words text="Everything it does, for every service." />
           </h1>
@@ -224,11 +221,8 @@ export default function FeaturesPage() {
       </Reveal>
 
       <main className="mx-auto max-w-[80rem] space-y-28 px-5 pt-28 pb-28 sm:px-12 sm:space-y-32 sm:pt-32">
-        {GROUPS.map(({ id, short, title, lead, features }) => (
+        {GROUPS.map(({ id, title, lead, features }) => (
           <Reveal as="section" key={id} id={id} className="scroll-mt-24">
-            <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
-              {short}
-            </p>
             <div className="grid gap-6 lg:grid-cols-12 lg:gap-x-5">
               <h2 className="type-display-sm lg:col-span-7">
                 <Words text={`${title}.`} />

@@ -70,9 +70,6 @@ export default function VideosPage() {
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[86px]">
         <div className="lg:col-span-7">
-          <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
-            Demo videos
-          </p>
           <h1 className="type-hero">
             <Words text="Learn from the people building it." />
           </h1>
