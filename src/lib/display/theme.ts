@@ -64,7 +64,7 @@ export interface DisplaySettings {
 }
 
 export const FONTS: { key: FontKey; label: string; family: string; weight: number }[] = [
-  { key: "serif", label: "Serif (Source Serif)", family: "var(--font-serif-face), Georgia, serif", weight: 500 },
+  { key: "serif", label: "Serif (Source Serif)", family: "var(--font-source-serif-face), Georgia, serif", weight: 500 },
   { key: "sans", label: "Clean (Geist)", family: "var(--font-ui), system-ui, sans-serif", weight: 600 },
   { key: "bold", label: "Bold (Montserrat)", family: "var(--font-bold-face), system-ui, sans-serif", weight: 800 },
   { key: "elegant", label: "Elegant (Playfair)", family: "var(--font-elegant-face), Georgia, serif", weight: 600 },

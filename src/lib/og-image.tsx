@@ -13,7 +13,7 @@ export const OG_SIZE = { width: 1200, height: 630 };
 
 const fonts = () =>
   Promise.all(
-    ["source-serif-4-display-440.ttf", "geist-300.ttf", "geist-500.ttf", "geist-mono-400.ttf"].map((f) => readFile(join(process.cwd(), "src/lib/og-fonts", f))),
+    ["season-serif-440.ttf", "geist-300.ttf", "geist-500.ttf", "geist-mono-400.ttf"].map((f) => readFile(join(process.cwd(), "src/lib/og-fonts", f))),
   );
 
 const box = (b: { x: number; y: number; w: number; h: number }) => `${b.x} ${b.y} ${b.w} ${b.h}`;
@@ -49,7 +49,7 @@ export async function shareImage({ eyebrow, title, line }: { eyebrow: string; ti
 
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontFamily: "Geist Mono", fontSize: 22, color: "rgba(255,255,255,0.55)", letterSpacing: "0.02em" }}>{eyebrow}</div>
-          <div style={{ fontFamily: "Source Serif 4", fontSize: 78, lineHeight: 1.05, letterSpacing: "-0.01em", marginTop: 26, maxWidth: 960 }}>{title}</div>
+          <div style={{ fontFamily: "Season Serif", fontSize: 78, lineHeight: 1.05, letterSpacing: "-0.01em", marginTop: 26, maxWidth: 960 }}>{title}</div>
           <div style={{ fontFamily: "Geist", fontWeight: 300, fontSize: 28, lineHeight: 1.4, color: "rgba(255,255,255,0.72)", marginTop: 26, maxWidth: 900 }}>{line}</div>
         </div>
 
@@ -62,7 +62,7 @@ export async function shareImage({ eyebrow, title, line }: { eyebrow: string; ti
     {
       ...OG_SIZE,
       fonts: [
-        { name: "Source Serif 4", data: serif, weight: 400, style: "normal" },
+        { name: "Season Serif", data: serif, weight: 400, style: "normal" },
         { name: "Geist", data: light, weight: 300, style: "normal" },
         { name: "Geist", data: medium, weight: 500, style: "normal" },
         { name: "Geist Mono", data: mono, weight: 400, style: "normal" },

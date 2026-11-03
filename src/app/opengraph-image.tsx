@@ -8,7 +8,7 @@ export const contentType = "image/png";
 export default function Image() {
   return shareImage({
     eyebrow: "AI church presentation software",
-    title: "Every verse and every song, on screen as it's said.",
+    title: "The smartest AI-powered projection tool for church media teams",
     line: "Bible verses and worship lyrics on your projector and livestream, as they're preached and sung.",
   });
 }

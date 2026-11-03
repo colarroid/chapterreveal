@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Montserrat, Noto_Serif, Noto_Serif_Hebrew, Playfair_Display, Source_Serif_4 } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics } from "@/components/analytics";
 import { ConfirmHost } from "@/components/confirm";
 import { OfflineSupport } from "@/components/offline";
@@ -19,11 +20,13 @@ import "./globals.css";
 // (import localFont from "next/font/local")
 const ui = Geist({ variable: "--font-ui", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-mono-face", subsets: ["latin"] });
-// Variable, with its optical-size axis: big headlines get the display cut at
-// any weight (the public site's 440, after parloa.com's type).
-const serif = Source_Serif_4({ variable: "--font-serif-face", subsets: ["latin"], axes: ["opsz"] });
+// Headlines: Season Serif (Displaay, licensed), as on parloa.com. Variable,
+// so the public site's 440 weight is exact.
+const serif = localFont({ variable: "--font-serif-face", src: "./fonts/SeasonSerif.woff2", weight: "300 900", display: "swap" });
 // Projector theme fonts (src/lib/display/theme.ts). Not preloaded: only the
-// output screens and the theme editor use them.
+// output screens and the theme editor use them. The Serif theme stays Source
+// Serif, so churches' screens didn't change with the website's headlines.
+const sourceSerif = Source_Serif_4({ variable: "--font-source-serif-face", subsets: ["latin"], axes: ["opsz"], preload: false });
 const bold = Montserrat({ variable: "--font-bold-face", subsets: ["latin", "latin-ext"], weight: ["700", "800"], preload: false });
 const elegant = Playfair_Display({ variable: "--font-elegant-face", subsets: ["latin", "latin-ext"], weight: ["500", "600"], preload: false });
 // Word study slides: Hebrew with its vowel points, and Greek with its accents
@@ -76,7 +79,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* Tells people on browsers too old for the app what to use instead. */}
         <script dangerouslySetInnerHTML={{ __html: compatScript }} />
       </head>
-      <body className={`${ui.variable} ${mono.variable} ${serif.variable} ${bold.variable} ${elegant.variable} ${hebrew.variable} ${greek.variable} antialiased`}>
+      <body className={`${ui.variable} ${mono.variable} ${serif.variable} ${sourceSerif.variable} ${bold.variable} ${elegant.variable} ${hebrew.variable} ${greek.variable} antialiased`}>
         {children}
         <ConfirmHost />
         <Analytics />
