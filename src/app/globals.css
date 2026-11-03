@@ -305,6 +305,11 @@ body {
   /* A unit that's 16 px from 1440 up and follows the screen below that. */
   --u: 4.26667vw;
 }
+/* No scrollbar to see until the screen has gone: painted in the screen's colour,
+   not removed, so the page doesn't jump sideways when it comes back. */
+html[data-intro] {
+  scrollbar-color: #030d07 #030d07;
+}
 html[data-intro] .intro {
   display: block;
   position: fixed;
