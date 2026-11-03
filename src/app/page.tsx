@@ -239,10 +239,10 @@ export default async function Home() {
       <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
         <Haze />
         <Reveal className="relative mx-auto flex min-h-[100svh] max-w-[80rem] flex-col justify-end gap-12 px-5 pt-36 pb-14 sm:px-12 sm:pb-20 lg:flex-row lg:items-end lg:justify-between lg:pb-9 lg:[html[data-promo=open]_&]:pb-[104px]">
-          {/* After parloa.com's hero: the headline six columns wide (582 px at
-              full width), the button 42 px under it, 36 px off the foot (and clear
-              of the offer bar while it's showing). */}
-          <div className="max-w-[582px]">
+          {/* After parloa.com's hero: the button 42 px under the headline, 36 px
+              off the foot (and clear of the offer bar while it's showing). The
+              headline is wider than Parloa's 582 px so ours keeps to three lines. */}
+          <div className="max-w-[660px]">
             <h1 className={HEADLINE}>
               <Words text="The smartest AI-powered projection tool for church media teams" delay={0.15} />
             </h1>
@@ -301,7 +301,7 @@ export default async function Home() {
           panel with 10 px corners. Content 1184 px wide at most. */}
       <Reveal as="section" id="platform" className="scroll-mt-16 bg-bg pt-24 sm:pt-32">
         <div className="mx-auto grid max-w-[80rem] gap-6 px-5 sm:px-12 lg:grid-cols-12 lg:gap-x-5">
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-8">
             <p className="reveal-fade type-eyebrow pb-6 text-muted" style={{ "--delay": "0s" } as CSSProperties}>
               The platform
             </p>
@@ -391,7 +391,7 @@ export default async function Home() {
             How it works
           </p>
           <div className="grid gap-6 lg:grid-cols-12 lg:gap-x-5">
-            <h2 className="type-display lg:col-span-7">
+            <h2 className="type-display lg:col-span-8">
               <Words text="Church presentation software that follows the service." />
             </h2>
             <p className="reveal-fade type-body text-muted lg:col-span-4 lg:col-start-9 lg:self-end">
