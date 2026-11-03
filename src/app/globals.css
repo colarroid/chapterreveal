@@ -298,6 +298,107 @@ body {
   animation: promo-in 500ms var(--ease-soft) 600ms both;
 }
 
+/* The home page's opening (components/landing/intro.tsx), 2.6 s in all, timed
+   after bigheads.co's. Off unless its script sets data-intro. */
+.intro {
+  display: none;
+  /* A unit that's 16 px from 1440 up and follows the screen below that. */
+  --u: 4.26667vw;
+}
+html[data-intro] .intro {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  background: #030d07;
+  color: #fff;
+  pointer-events: none;
+  animation: intro-end 2600ms both;
+}
+.intro-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  height: calc(4.4625 * var(--u));
+  translate: -50% -50%;
+  animation: intro-mark 600ms cubic-bezier(0.215, 0.61, 0.355, 1) both;
+}
+.intro-mark path {
+  fill: #fff;
+}
+.intro-line {
+  position: absolute;
+  left: 50%;
+  width: calc(8.25 * var(--u));
+  translate: -50% 0;
+  text-align: center;
+  font-size: calc(0.875 * var(--u));
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+/* Phones: one line above the mark, one below. */
+.intro-line-left {
+  bottom: calc(50% + 6.3125 * var(--u));
+}
+.intro-line-right {
+  top: calc(50% + 6.3125 * var(--u));
+}
+/* Wider: one line either side of the mark. */
+@media (min-width: 768px) {
+  .intro {
+    --u: 1.11111vw;
+  }
+  .intro-line {
+    top: 50%;
+    bottom: auto;
+    width: calc(12.5 * var(--u));
+    translate: 0 -50%;
+    font-size: calc(1.25 * var(--u));
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .intro-line-left {
+    left: calc(13.375 * var(--u));
+  }
+  .intro-line-right {
+    left: auto;
+    right: calc(13.375 * var(--u));
+  }
+}
+@media (min-width: 1440px) {
+  .intro {
+    --u: 16px;
+  }
+}
+@keyframes intro-end {
+  0%,
+  73% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes intro-mark {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+html[data-intro="hold"] .reveal .reveal-words > span,
+html[data-intro="hold"] .reveal .reveal-fade,
+html[data-intro="hold"] .brand-logo-in .brand-mark,
+html[data-intro="hold"] .brand-logo-in .brand-word,
+html[data-intro="hold"] .animate-promo-in {
+  animation-play-state: paused;
+}
+
 /* The contact page's quotes: each slides in from the right. */
 @keyframes quote-in {
   from {

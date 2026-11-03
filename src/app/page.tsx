@@ -7,6 +7,7 @@ import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/
 import { ServiceMoment } from "@/components/landing/hero";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { Haze } from "@/components/landing/haze";
+import { Intro } from "@/components/landing/intro";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
 import { TrustSlider } from "@/components/landing/trust";
@@ -229,6 +230,7 @@ export default async function Home() {
 
   return (
     <div className="min-h-dvh bg-surface">
+      <Intro />
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
       <JsonLd data={STRUCTURED_DATA} />
       <SiteHeader home />
