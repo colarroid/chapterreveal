@@ -150,7 +150,7 @@ export function AppHeader({ churchName, email, firstName, lastName }: { churchNa
         <Logo href="/scriptures" variant="icon" className="h-[27px]" />
       </span>
       <span className="hidden sm:inline-flex">
-        <Logo href="/scriptures" variant="header" className="h-[27px]" />
+        <Logo href="/scriptures" variant="header" className="h-[20.4px]" />
       </span>
 
       {/* A segmented control, 8 px corners: the open tab a raised card (one
