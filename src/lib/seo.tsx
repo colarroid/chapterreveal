@@ -12,7 +12,7 @@ export function pageMetadata({ title, description, path, index = true }: { title
     description,
     alternates: { canonical: path },
     openGraph: { type: "website", siteName: APP_NAME, url: path, title: full, description, locale: "en_NG" },
-    twitter: { card: "summary_large_image", title: full, description },
+    twitter: { card: "summary_large_image", site: "@Reedarkhq", title: full, description },
     // Out of results, but its links still followed (sign in, say).
     ...(index ? {} : { robots: { index: false, follow: true } }),
   };

@@ -52,7 +52,7 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
     locale: "en_NG",
   },
-  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image", site: "@Reedarkhq", title: SITE_TITLE, description: SITE_DESCRIPTION },
   robots: { index: true, follow: true },
   formatDetection: { telephone: false, email: false, address: false },
 };

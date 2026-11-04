@@ -42,6 +42,7 @@ export const SITE_KEYWORDS = [
 export const SOCIAL = [
   { name: "LinkedIn", url: "https://www.linkedin.com/company/reedark" },
   { name: "Instagram", url: "https://www.instagram.com/reedarkhq" },
+  { name: "X", url: "https://x.com/Reedarkhq" },
 ];
 
 // Who runs the service, for the Terms of Use and Privacy Policy. Fill these
