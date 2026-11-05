@@ -65,7 +65,6 @@ interface Group {
   /** On the jump links under the headline. */
   short: string;
   title: string;
-  lead: string;
   features: Feature[];
 }
 
@@ -76,7 +75,6 @@ const GROUPS: Group[] = [
     short: "Scripture",
     icon: BookOpen,
     title: "Scripture that follows the sermon",
-    lead: "The preacher says it; it's on screen.",
     features: [
       {
         icon: Mic,
@@ -97,7 +95,6 @@ const GROUPS: Group[] = [
     short: "Translations",
     icon: Languages,
     title: "Bible translations",
-    lead: "The one your church reads, switched in milliseconds.",
     features: [
       { icon: Languages, title: "Switch on request", body: "“Give me the NKJV” or “the New Living Translation”: it switches there and then." },
       { icon: BookOpen, title: "Popular translations", body: "KJV, NKJV, NLT, ASV, BSB, Young's Literal and more, with each publisher's credit line shown." },
@@ -111,7 +108,6 @@ const GROUPS: Group[] = [
     short: "Worship",
     icon: Music,
     title: "Lyrics that follow the singing",
-    lead: "Praise and worship, without the slide guessing.",
     features: [
       { icon: AudioLines, title: "Follows the singing", body: "It listens and moves the lyrics line by line. Or let it only suggest, and you decide." },
       { icon: Music, title: "Song library", body: "A shared library of worship songs plus your church's own. Search by title or any line." },
@@ -125,7 +121,6 @@ const GROUPS: Group[] = [
     short: "Slides",
     icon: Presentation,
     title: "Presentations",
-    lead: "Announcements, pictures, videos and whole presentations in the same place.",
     features: [
       {
         icon: FileUp,
@@ -150,7 +145,6 @@ const GROUPS: Group[] = [
     short: "Screens",
     icon: Cast,
     title: "Projector and livestream",
-    lead: "One console, every screen in the building and online.",
     features: [
       { icon: MonitorUp, title: "Projector in one click", body: "Present opens the output full screen on the projector, with no address bar showing." },
       { icon: MonitorPlay, title: "Livestream outputs", body: "Scripture and lyrics, full screen or lower third on green, ready to key in vMix or OBS." },
@@ -165,7 +159,6 @@ const GROUPS: Group[] = [
     short: "Church and team",
     icon: Users,
     title: "Your church and team",
-    lead: "Built for the people at the back.",
     features: [
       { icon: Users, title: "Media team", body: "Invite your team with single-use codes. Admins manage the church; operators run the service." },
       { icon: History, title: "Service history", body: "Every service's transcript, with each verse shown marked where it was said." },
@@ -221,14 +214,11 @@ export default function FeaturesPage() {
       </Reveal>
 
       <main className="mx-auto max-w-[80rem] space-y-28 px-5 pt-28 pb-28 sm:px-12 sm:space-y-32 sm:pt-32">
-        {GROUPS.map(({ id, title, lead, features }) => (
+        {GROUPS.map(({ id, title, features }) => (
           <Reveal as="section" key={id} id={id} className="scroll-mt-24">
-            <div className="grid gap-6 lg:grid-cols-12 lg:gap-x-5">
-              <h2 className="type-display-sm lg:col-span-7">
-                <Words text={`${title}.`} />
-              </h2>
-              <p className="reveal-fade type-body text-muted lg:col-span-4 lg:col-start-9 lg:self-end">{lead}</p>
-            </div>
+            <h2 className="type-display-sm">
+              <Words text={`${title}.`} />
+            </h2>
             {/* One rounded panel of soft tiles with hairline gaps, as on the home page. */}
             <div className="reveal-fade mt-12 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.06)] ring-1 ring-line" style={{ "--delay": "0.4s" } as CSSProperties}>
               <div className="grid gap-1 overflow-hidden rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
