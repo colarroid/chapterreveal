@@ -6,6 +6,9 @@ import { WriteSummary } from "./write-summary";
 
 export const metadata = { title: "Sermons" };
 
+/** Lines in the transcript: fewer than this is a sound check, not part of a sermon. */
+const MIN_LINES = 10;
+
 const when = (at: string) => new Date(at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 // The church's sermon summaries, those waiting for approval first, and recent
@@ -16,15 +19,21 @@ export default async function SermonsPage() {
   const [{ data: summaries }, { data: services }] = await Promise.all([
     supabase
       .from("sermon_summaries")
-      .select("id, service_id, status, title, preacher, created_at, services(started_at)")
+      .select("id, service_id, part_ids, status, title, preacher, created_at, services(started_at)")
       .eq("church_id", m.churchId)
       .order("created_at", { ascending: false })
       .limit(200),
-    supabase.from("services").select("id, started_at, audio_seconds").eq("church_id", m.churchId).not("ended_at", "is", null).order("started_at", { ascending: false }).limit(20),
+    supabase.from("services").select("id, started_at, transcript_segments(count)").eq("church_id", m.churchId).not("ended_at", "is", null).order("started_at", { ascending: false }).limit(40),
   ]);
   const rows = (summaries ?? []).map((s) => ({ ...s, at: (s.services as unknown as { started_at: string } | null)?.started_at ?? s.created_at }));
-  const has = new Set(rows.map((s) => s.service_id));
-  const missing = (services ?? []).filter((s) => !has.has(s.id) && (s.audio_seconds ?? 0) >= 600);
+  const has = new Set(rows.flatMap((s) => [s.service_id as string, ...(s.part_ids as string[])]));
+  // Enough said to be a sermon or part of one; the check before writing has the last word.
+  const lines = (s: { transcript_segments: unknown }) => (s.transcript_segments as { count: number }[])[0]?.count ?? 0;
+  const missing = (services ?? []).filter((s) => !has.has(s.id) && lines(s) >= MIN_LINES);
+  // Several on one day may be one sermon, stopped and started again.
+  const byDay = new Map<string, typeof missing>();
+  for (const s of missing) byDay.set(s.started_at.slice(0, 10), [...(byDay.get(s.started_at.slice(0, 10)) ?? []), s]);
+  const days = [...byDay.values()];
   const waiting = rows.filter((s) => s.status === "draft");
   const published = rows.filter((s) => s.status === "published");
 
@@ -79,10 +88,22 @@ export default async function SermonsPage() {
         <section className="mt-8">
           <h2 className="font-bold">Services without a summary</h2>
           <ul className="card mt-3 space-y-1 p-2">
-            {missing.map((s) => (
-              <li key={s.id} className="flex items-center gap-4 rounded-xl px-3 py-2">
-                <p className="min-w-0 flex-1 truncate text-sm font-semibold">{when(s.started_at)}</p>
-                <WriteSummary serviceId={s.id} />
+            {days.map((day) => (
+              <li key={day[0].id} className="rounded-xl px-3 py-2">
+                <p className="truncate text-sm font-semibold">{when(day[0].started_at)}</p>
+                <ul className="mt-1 space-y-1">
+                  {day.map((s) => (
+                    <li key={s.id} className="flex items-center justify-end gap-3">
+                      <span className="min-w-0 flex-1 truncate text-sm text-muted">Started {new Date(s.started_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</span>
+                      <WriteSummary serviceIds={[s.id]} />
+                    </li>
+                  ))}
+                </ul>
+                {day.length > 1 && (
+                  <div className="mt-2 flex items-center justify-end gap-3">
+                    <WriteSummary serviceIds={day.map((s) => s.id).reverse()} label="Join these as one sermon" />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

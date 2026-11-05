@@ -11,6 +11,8 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 export interface Sermon {
   id: string;
   service_id: string;
+  part_ids: string[];
+  edited_at: string | null;
   status: "draft" | "published";
   title: string;
   preacher: string | null;
@@ -19,6 +21,15 @@ export interface Sermon {
   reflection_questions: string[];
   scriptures: { label: string; translation: string; text?: string | null; credit?: string | null }[];
 }
+
+export interface ServicePart {
+  id: string;
+  started_at: string;
+  ended_at: string | null;
+}
+
+const clock = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const stretch = (s: ServicePart) => `${new Date(s.started_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, ${clock(s.started_at)}${s.ended_at ? ` to ${clock(s.ended_at)}` : ""}`;
 
 const AREA = "inset-field mt-1.5 block w-full rounded-md bg-bg px-3.5 py-3 text-[15px] leading-relaxed text-ink placeholder:text-faint";
 
@@ -61,12 +72,18 @@ function Lines({ label, items, onChange, disabled, add }: { label: string; items
 export function SermonEditor({
   sermon,
   serviceAt,
+  parts,
+  nearby,
   canApprove,
   preachers,
   userId,
 }: {
   sermon: Sermon;
   serviceAt: string | null;
+  /** The services this sermon is from, in order. */
+  parts: ServicePart[];
+  /** Other services around the same time, which could be joined to it. */
+  nearby: ServicePart[];
   canApprove: boolean;
   preachers: string[];
   userId: string;
@@ -78,7 +95,7 @@ export function SermonEditor({
   const [points, setPoints] = useState(sermon.key_points);
   const [questions, setQuestions] = useState(sermon.reflection_questions);
   const [scriptures, setScriptures] = useState(sermon.scriptures);
-  const [busy, setBusy] = useState<"save" | "publish" | "unpublish" | null>(null);
+  const [busy, setBusy] = useState<"save" | "publish" | "unpublish" | "parts" | null>(null);
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const published = sermon.status === "published";
@@ -111,6 +128,28 @@ export function SermonEditor({
 
   const publish = () => update({ status: "published", published_at: new Date().toISOString(), published_by: userId }, "publish", "Approved and published.");
 
+  // Joined or separated: the AI writes it again from the services chosen.
+  async function rewrite(serviceIds: string[], question: string) {
+    const edited = !!sermon.edited_at;
+    const yes = await confirmDialog({
+      title: question,
+      body: edited ? "The AI writes this summary again from the chosen services, so your changes to it are replaced." : "The AI writes this summary again from the chosen services. It can take a minute or two.",
+      confirmLabel: "Write it again",
+    });
+    if (!yes) return;
+    setBusy("parts");
+    setNote(null);
+    const res = await fetch("/api/sermons/draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ service_ids: serviceIds }),
+    }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { id?: string; error?: string } | null;
+    setBusy(null);
+    if (res?.ok && data?.id) router.replace(`/sermons/${data.id}`);
+    else setNote({ tone: "error", text: data?.error ?? "Couldn't reach ReedArk just now." });
+  }
+
   async function unpublish() {
     const yes = await confirmDialog({ title: "Unpublish this sermon?", body: "It goes back to waiting for approval, and nobody else can see it.", confirmLabel: "Unpublish", danger: true });
     if (yes) await update({ status: "draft", published_at: null, published_by: null }, "unpublish", "Unpublished.");
@@ -126,10 +165,7 @@ export function SermonEditor({
         {published ? <Chip tone="ok">Approved</Chip> : <Chip tone="warn">Waiting for approval</Chip>}
       </div>
       <p className="mt-1 text-sm text-muted">
-        {serviceAt && `${new Date(serviceAt).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · `}
-        <Link href={`/history/${sermon.service_id}`} className="underline underline-offset-4">
-          Read the transcript
-        </Link>
+        {serviceAt && new Date(serviceAt).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
       </p>
 
       {!published && (
@@ -148,6 +184,39 @@ export function SermonEditor({
       )}
 
       <div className="mt-6 space-y-6">
+        <div>
+          <p className="text-sm font-bold">{parts.length > 1 ? "Written from these parts" : "Written from this service"}</p>
+          <ul className="mt-1.5 space-y-1">
+            {parts.map((s) => (
+              <li key={s.id} className="flex items-center gap-3 rounded-md bg-surface-2 px-3.5 py-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{stretch(s)}</span>
+                <Link href={`/history/${s.id}`} className="shrink-0 text-muted underline underline-offset-4">
+                  Transcript
+                </Link>
+                {canApprove && !published && parts.length > 1 && (
+                  <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void rewrite(parts.filter((p) => p.id !== s.id).map((p) => p.id), "Take this part out?")}>
+                    Take out
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {canApprove && !published && nearby.length > 0 && (
+            <>
+              <p className="mt-3 text-xs text-muted">Stopped and started again? Join the other part so the summary covers the whole sermon.</p>
+              <ul className="mt-1.5 space-y-1">
+                {nearby.map((s) => (
+                  <li key={s.id} className="flex items-center gap-3 rounded-md px-3.5 py-1 text-sm">
+                    <span className="min-w-0 flex-1 truncate text-muted">{stretch(s)}</span>
+                    <Button size="sm" variant="secondary" disabled={busy !== null} loading={busy === "parts"} onClick={() => void rewrite([...parts.map((p) => p.id), s.id], "Join this part to the sermon?")}>
+                      Join
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
         <Field label="Title" value={title} disabled={readOnly} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
         <Field
           label="Preacher"
