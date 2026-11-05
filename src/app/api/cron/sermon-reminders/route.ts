@@ -3,10 +3,16 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_URL } from "@/lib/brand";
 import { sendEmail } from "@/lib/summary/send";
+import { draftAround } from "@/lib/summary/sermon";
 
-// Vercel Cron, daily (vercel.json). A sermon summary still waiting for approval
-// after two days gets one reminder, to everyone who can approve it.
-export const maxDuration = 120;
+// Vercel Cron, daily (vercel.json). Services whose console closed before asking
+// for a summary get one now. A summary still waiting for approval after two
+// days gets one reminder, to everyone who can approve it.
+export const maxDuration = 300;
+
+const CATCH_UP_DAYS = 3;
+/** At most this many a run, so the job ends in time: the rest wait for tomorrow. */
+const CATCH_UP_MOST = 8;
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -22,6 +28,19 @@ export async function GET(req: NextRequest) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY is not set" }, { status: 500 });
   const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
+
+  // Newest first. One the checks turn down (no sermon) costs nothing, so a
+  // batch can be spent on those without reaching Kimi.
+  const { data: recent } = await supabase
+    .from("services")
+    .select("id, church_id")
+    .not("ended_at", "is", null)
+    .gte("started_at", new Date(Date.now() - CATCH_UP_DAYS * 86_400_000).toISOString())
+    .order("started_at", { ascending: false });
+  const { data: done } = await supabase.from("sermon_summaries").select("service_id, part_ids").gte("created_at", new Date(Date.now() - (CATCH_UP_DAYS + 2) * 86_400_000).toISOString());
+  const covered = new Set((done ?? []).flatMap((s) => [s.service_id as string, ...(s.part_ids as string[])]));
+  const waiting = (recent ?? []).filter((s) => !covered.has(s.id)).slice(0, CATCH_UP_MOST);
+  await Promise.all(waiting.map((s) => draftAround(supabase, s.church_id, s.id, SITE_URL).catch((e) => console.error("Sermon catch-up failed:", e))));
 
   const { data, error } = await supabase.rpc("sermon_reminders_due");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

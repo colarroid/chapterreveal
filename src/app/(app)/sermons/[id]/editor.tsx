@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft, Plus, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { Button, Chip, Field, IconButton, Notice } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -29,7 +29,8 @@ export interface ServicePart {
 }
 
 const clock = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-const stretch = (s: ServicePart) => `${new Date(s.started_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, ${clock(s.started_at)}${s.ended_at ? ` to ${clock(s.ended_at)}` : ""}`;
+const day = (at: string) => new Date(at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const stretch = (s: ServicePart) => `${clock(s.started_at)}${s.ended_at ? ` to ${clock(s.ended_at)}` : ""}`;
 
 const AREA = "inset-field mt-1.5 block w-full rounded-md bg-bg px-3.5 py-3 text-[15px] leading-relaxed text-ink placeholder:text-faint";
 
@@ -66,24 +67,179 @@ function Lines({ label, items, onChange, disabled, add }: { label: string; items
   );
 }
 
-// The review screen: the pastor, or an admin they chose, corrects the AI's
-// draft, names who preached (the AI never guesses) and approves it. Everyone
-// else on the media team can read it.
-export function SermonEditor({
+// One service: its summary to correct and approve, with what was said kept
+// behind a button. Summaries are written by themselves after a service; one
+// opened without any is written then (its console closed before it could
+// ask). The pastor, or an admin they chose, names who preached (the AI never
+// guesses) and approves it. Everyone else on the media team can read it.
+export function SermonView({
   sermon,
-  serviceAt,
   parts,
   nearby,
+  cantGenerate,
+  canApprove,
+  preachers,
+  userId,
+}: {
+  sermon: Sermon | null;
+  /** The services this is from, in order, with what was said in each. */
+  parts: (ServicePart & { transcript: string })[];
+  /** Other services around the same time, which could be joined to it. */
+  nearby: ServicePart[];
+  /** Why there's nothing to summarise, when there isn't. */
+  cantGenerate: string | null;
+  canApprove: boolean;
+  preachers: string[];
+  userId: string;
+}) {
+  const router = useRouter();
+  const [generating, setGenerating] = useState(!sermon && !cantGenerate);
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const published = sermon?.status === "published";
+  const partIds = parts.map((p) => p.id);
+  const firstId = parts[0].id;
+  const asked = useRef(false);
+  useEffect(() => {
+    if (sermon || cantGenerate || asked.current) return;
+    asked.current = true;
+    void (async () => {
+      const res = await fetch("/api/sermons/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ service_id: firstId, wait: true }),
+      }).catch(() => null);
+      const data = (await res?.json().catch(() => null)) as { error?: string } | null;
+      setGenerating(false);
+      if (res?.ok) router.refresh();
+      else setNote({ tone: "error", text: data?.error ?? "Couldn't reach ReedArk just now." });
+    })();
+  }, [sermon, cantGenerate, firstId, router]);
+
+  // Only an approver can write over a summary that exists.
+  const mayRewrite = !sermon || (canApprove && !published);
+
+  async function generate(serviceIds: string[]) {
+    setGenerating(true);
+    setNote(null);
+    const res = await fetch("/api/sermons/draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ service_ids: serviceIds }),
+    }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { error?: string } | null;
+    setGenerating(false);
+    if (res?.ok) router.refresh();
+    else setNote({ tone: "error", text: data?.error ?? "Couldn't reach ReedArk just now." });
+  }
+
+  async function rewrite(serviceIds: string[], question: string) {
+    if (sermon) {
+      const yes = await confirmDialog({
+        title: question,
+        body: sermon.edited_at ? "The AI writes this summary again, so your changes to it are replaced." : "The AI writes this summary again. It can take a minute or two.",
+        confirmLabel: "Write it again",
+      });
+      if (!yes) return;
+    }
+    await generate(serviceIds);
+  }
+
+  return (
+    <main className="mx-auto w-full max-w-6xl px-4 py-8">
+      <Link href="/sermons" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <ArrowLeft size={15} /> Sermons
+      </Link>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold">{day(parts[0].started_at)}</h1>
+          <p className="mt-0.5 text-sm text-muted">{parts.map(stretch).join(" and ")}</p>
+        </div>
+      </div>
+      {!sermon && cantGenerate && <p className="mt-2 text-sm text-muted">There&apos;s no summary for this service. {cantGenerate}</p>}
+      {generating && <p className="mt-2 text-sm text-muted">Writing the summary. This can take a minute or two.</p>}
+      {note && (
+        <div className="mt-4">
+          <Notice tone={note.tone}>{note.text}</Notice>
+        </div>
+      )}
+
+      <div className="mt-6 max-w-3xl space-y-6">
+        {sermon && (
+          <SummaryEditor
+            key={sermon.id}
+            sermon={sermon}
+            canApprove={canApprove}
+            preachers={preachers}
+            userId={userId}
+          />
+        )}
+
+        {((canApprove && !published && parts.length > 1) || (mayRewrite && nearby.length > 0)) && (
+          <section aria-label="Parts of this sermon" className="card p-5 sm:p-6">
+            {canApprove && !published && parts.length > 1 && (
+              <>
+                <h2 className="font-bold">This sermon is in {parts.length} parts</h2>
+                <ul className="mt-2 space-y-1">
+                  {parts.map((p) => (
+                    <li key={p.id} className="flex items-center gap-3 text-sm">
+                      <span className="min-w-0 flex-1 truncate text-muted">{stretch(p)}</span>
+                      <Button size="sm" variant="ghost" disabled={generating} onClick={() => void rewrite(partIds.filter((id) => id !== p.id), "Take this part out?")}>
+                        Take out
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {mayRewrite && nearby.length > 0 && (
+              <div className={parts.length > 1 ? "mt-5" : ""}>
+              <p className="text-sm font-bold">Stopped and started again?</p>
+              <p className="mt-0.5 text-xs text-muted">Join the other part so the summary covers the whole sermon.</p>
+              <ul className="mt-2 space-y-1">
+                {nearby.map((s) => (
+                  <li key={s.id} className="flex items-center gap-3 text-sm">
+                    <span className="min-w-0 flex-1 truncate text-muted">
+                      {new Date(s.started_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, {stretch(s)}
+                    </span>
+                    <Button size="sm" variant="secondary" disabled={generating} onClick={() => void rewrite([...partIds, s.id], "Join this part to the sermon?")}>
+                      Join
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              </div>
+            )}
+          </section>
+        )}
+
+        <section aria-label="Original transcript">
+          <Button variant="secondary" size="sm" aria-expanded={showTranscript} onClick={() => setShowTranscript((v) => !v)}>
+            <ChevronDown size={13} className={`transition-transform ${showTranscript ? "rotate-180" : ""}`} /> {showTranscript ? "Hide original transcript" : "Show original transcript"}
+          </Button>
+          {showTranscript && (
+            <div className="card mt-3 p-5 sm:p-6">
+              {parts.map((p) => (
+                <div key={p.id} className="mt-4 first:mt-0">
+                  {parts.length > 1 && <p className="mb-2 text-sm font-semibold">{stretch(p)}</p>}
+                  {p.transcript ? <p className="text-[15px] leading-relaxed whitespace-pre-line text-ink">{p.transcript}</p> : <p className="text-sm text-muted">Nothing was heard.</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function SummaryEditor({
+  sermon,
   canApprove,
   preachers,
   userId,
 }: {
   sermon: Sermon;
-  serviceAt: string | null;
-  /** The services this sermon is from, in order. */
-  parts: ServicePart[];
-  /** Other services around the same time, which could be joined to it. */
-  nearby: ServicePart[];
   canApprove: boolean;
   preachers: string[];
   userId: string;
@@ -95,7 +251,7 @@ export function SermonEditor({
   const [points, setPoints] = useState(sermon.key_points);
   const [questions, setQuestions] = useState(sermon.reflection_questions);
   const [scriptures, setScriptures] = useState(sermon.scriptures);
-  const [busy, setBusy] = useState<"save" | "publish" | "unpublish" | "parts" | null>(null);
+  const [busy, setBusy] = useState<"save" | "publish" | "unpublish" | null>(null);
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const published = sermon.status === "published";
@@ -128,52 +284,24 @@ export function SermonEditor({
 
   const publish = () => update({ status: "published", published_at: new Date().toISOString(), published_by: userId }, "publish", "Approved and published.");
 
-  // Joined or separated: the AI writes it again from the services chosen.
-  async function rewrite(serviceIds: string[], question: string) {
-    const edited = !!sermon.edited_at;
-    const yes = await confirmDialog({
-      title: question,
-      body: edited ? "The AI writes this summary again from the chosen services, so your changes to it are replaced." : "The AI writes this summary again from the chosen services. It can take a minute or two.",
-      confirmLabel: "Write it again",
-    });
-    if (!yes) return;
-    setBusy("parts");
-    setNote(null);
-    const res = await fetch("/api/sermons/draft", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ service_ids: serviceIds }),
-    }).catch(() => null);
-    const data = (await res?.json().catch(() => null)) as { id?: string; error?: string } | null;
-    setBusy(null);
-    if (res?.ok && data?.id) router.replace(`/sermons/${data.id}`);
-    else setNote({ tone: "error", text: data?.error ?? "Couldn't reach ReedArk just now." });
-  }
-
   async function unpublish() {
     const yes = await confirmDialog({ title: "Unpublish this sermon?", body: "It goes back to waiting for approval, and nobody else can see it.", confirmLabel: "Unpublish", danger: true });
     if (yes) await update({ status: "draft", published_at: null, published_by: null }, "unpublish", "Unpublished.");
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <Link href="/sermons" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        <ArrowLeft size={15} /> Sermons
-      </Link>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 flex-1 text-2xl font-bold">{published ? "Approved sermon" : "Check this summary"}</h1>
+    <section aria-label="Summary" className="card p-5 sm:p-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="min-w-0 flex-1 font-bold">Summary</h2>
         {published ? <Chip tone="ok">Approved</Chip> : <Chip tone="warn">Waiting for approval</Chip>}
       </div>
-      <p className="mt-1 text-sm text-muted">
-        {serviceAt && new Date(serviceAt).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-      </p>
 
       {!published && (
-        <div className="mt-5">
+        <div className="mt-4">
           <Notice>
             {canApprove
-              ? "Written by AI from the live transcript, so it may have mistakes. Check that it says what was preached, and that nothing personal is in it (names, prayer requests, testimonies)."
-              : "Written by AI and waiting for your pastor or a church admin to approve it. You can read it here."}
+              ? "Written by AI from the transcript, so it may have mistakes. Check it says what was preached, and that nothing personal is in it (names, prayer requests, testimonies)."
+              : "Written by AI and waiting for your pastor or a church admin to approve it."}
           </Notice>
         </div>
       )}
@@ -184,39 +312,6 @@ export function SermonEditor({
       )}
 
       <div className="mt-6 space-y-6">
-        <div>
-          <p className="text-sm font-bold">{parts.length > 1 ? "Written from these parts" : "Written from this service"}</p>
-          <ul className="mt-1.5 space-y-1">
-            {parts.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 rounded-md bg-surface-2 px-3.5 py-2 text-sm">
-                <span className="min-w-0 flex-1 truncate">{stretch(s)}</span>
-                <Link href={`/history/${s.id}`} className="shrink-0 text-muted underline underline-offset-4">
-                  Transcript
-                </Link>
-                {canApprove && !published && parts.length > 1 && (
-                  <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void rewrite(parts.filter((p) => p.id !== s.id).map((p) => p.id), "Take this part out?")}>
-                    Take out
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {canApprove && !published && nearby.length > 0 && (
-            <>
-              <p className="mt-3 text-xs text-muted">Stopped and started again? Join the other part so the summary covers the whole sermon.</p>
-              <ul className="mt-1.5 space-y-1">
-                {nearby.map((s) => (
-                  <li key={s.id} className="flex items-center gap-3 rounded-md px-3.5 py-1 text-sm">
-                    <span className="min-w-0 flex-1 truncate text-muted">{stretch(s)}</span>
-                    <Button size="sm" variant="secondary" disabled={busy !== null} loading={busy === "parts"} onClick={() => void rewrite([...parts.map((p) => p.id), s.id], "Join this part to the sermon?")}>
-                      Join
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
         <Field label="Title" value={title} disabled={readOnly} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
         <Field
           label="Preacher"
@@ -289,6 +384,6 @@ export function SermonEditor({
           {!named && <span className="text-sm text-muted">Add who preached to approve this.</span>}
         </div>
       )}
-    </main>
+    </section>
   );
 }

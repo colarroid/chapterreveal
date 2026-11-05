@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BUILT_IN_TRANSLATIONS } from "@/lib/scripture/translations";
 import { collectServices } from "./collect";
 import { verseText, type BibleBooks } from "./scripture-text";
-import { notASermon } from "./sermon-check";
+import { notASermon, partsAround } from "./sermon-check";
 
 // The draft of a sermon summary for the pastor to approve (app/(app)/sermons):
 // written by Kimi (Moonshot AI) from the live transcript, and never seen by
@@ -18,14 +18,14 @@ const KIMI_TIMEOUT_MS = 270_000;
 
 const SermonDraft = z.object({
   /** False when the transcript holds no sermon: only singing, announcements or a test. */
-  has_sermon: z.boolean(),
+  has_sermon: z.boolean().default(true),
   title: z.string(),
   /** Three to five sentences. */
   overview: z.string(),
   /** Five to seven points. */
-  key_points: z.array(z.string()),
+  key_points: z.array(z.string()).default([]),
   /** Up to three questions for the week. */
-  reflection_questions: z.array(z.string()),
+  reflection_questions: z.array(z.string()).default([]),
 });
 export type SermonDraft = z.infer<typeof SermonDraft>;
 
@@ -86,9 +86,10 @@ async function loadBible(supabase: SupabaseClient, id: string, origin: string): 
  * what the signed-in client may read.
  */
 export async function draftSermon(supabase: SupabaseClient, churchId: string, serviceIds: string[], origin: string): Promise<SermonSource | { skip: string }> {
-  const FAILED = { skip: "The summary couldn't be written just now. Try again in a little while." };
+  // What went wrong goes in the message: the church can pass it on to us.
+  const failed = (why: string) => ({ skip: `The summary couldn't be written just now. Try again in a little while. (${why})` });
   const key = process.env.MOONSHOT_API_KEY?.trim();
-  if (!key) return FAILED;
+  if (!key) return failed("Kimi key not set");
   const { data: services } = await supabase.from("services").select("id, started_at").eq("church_id", churchId).in("id", serviceIds).order("started_at");
   if (!services?.length) return { skip: "That service isn't this church's." };
   const digests = await Promise.all(
@@ -133,16 +134,52 @@ export async function draftSermon(supabase: SupabaseClient, churchId: string, se
     });
     if (!res.ok) {
       console.error(`Sermon draft failed (${res.status}):`, (await res.text()).slice(0, 300));
-      return FAILED;
+      return failed(`Kimi answered ${res.status}`);
     }
     const reply = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
-    const draft = SermonDraft.parse(JSON.parse(reply.choices?.[0]?.message?.content ?? ""));
+    // JSON, sometimes wrapped in a code fence.
+    const content = (reply.choices?.[0]?.message?.content ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+    const parsed = SermonDraft.safeParse(JSON.parse(content || "null"));
+    if (!parsed.success) {
+      console.error("Sermon draft: Kimi's reply didn't fit:", parsed.error.message);
+      return failed("Kimi's reply was incomplete");
+    }
+    const draft = parsed.data;
     if (!draft.has_sermon) return { skip: "The AI didn't find a sermon in this." };
     return { serviceIds: services.map((s) => s.id), churchId, draft, scriptures };
   } catch (e) {
     console.error("Sermon draft failed:", e);
-    return FAILED;
+    return failed(e instanceof SyntaxError ? "Kimi's reply wasn't readable" : e instanceof Error && e.name === "TimeoutError" ? "Kimi took too long" : "couldn't reach Kimi");
   }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Writes the summary of the sermon this service belongs to, joined to any
+ * services just before or after it (stopped and started again). Anything a
+ * person has edited or published stays as it is.
+ */
+export async function draftAround(supabase: SupabaseClient, churchId: string, serviceId: string, origin: string): Promise<{ id?: string; skip?: string }> {
+  const { data: service } = await supabase.from("services").select("started_at").eq("id", serviceId).eq("church_id", churchId).maybeSingle();
+  if (!service) return { skip: "That service isn't this church's." };
+  const started = new Date(service.started_at).getTime();
+  const { data: nearby } = await supabase
+    .from("services")
+    .select("id, started_at, ended_at")
+    .eq("church_id", churchId)
+    .gte("started_at", new Date(started - DAY_MS).toISOString())
+    .lte("started_at", new Date(started + DAY_MS).toISOString());
+  const around = partsAround(nearby ?? [], serviceId);
+  const covering = await summariesCovering(supabase, churchId, around);
+  const kept = covering.filter((s) => s.status === "published" || s.edited_at);
+  const taken = new Set(kept.flatMap((s) => [s.service_id, ...s.part_ids]));
+  if (taken.has(serviceId)) return { skip: "This summary has already been worked on." };
+  const source = await draftSermon(supabase, churchId, around.filter((id) => !taken.has(id)), origin);
+  if ("skip" in source) return { skip: source.skip };
+  const { id, error } = await saveDraft(supabase, source, covering.filter((s) => !kept.includes(s)));
+  if (error) console.error("Sermon draft not saved:", error);
+  return error ? { skip: "The summary couldn't be saved just now." } : { id };
 }
 
 export interface CoveringSummary {

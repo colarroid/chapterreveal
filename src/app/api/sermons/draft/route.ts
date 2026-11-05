@@ -1,6 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { partsAround } from "@/lib/summary/sermon-check";
-import { draftSermon, saveDraft, summariesCovering } from "@/lib/summary/sermon";
+import { draftAround, draftSermon, saveDraft, summariesCovering } from "@/lib/summary/sermon";
 import { supabaseServer } from "@/lib/supabase/server";
 import { churchMember } from "../../slides/member";
 
@@ -10,27 +9,26 @@ export const maxDuration = 300;
 // Drafts a sermon summary.
 //
 // The console asks as a service ends and doesn't wait (the last words are
-// still arriving, so it starts a little later). Services just before or after
-// it, when it was stopped and started again, are joined to it as one sermon.
-// Anything a person has edited or published stays as it is.
+// still arriving, so it starts a little later). A service page opened with no
+// summary asks too, and waits: that's a service whose console closed before
+// it could ask, or one from before summaries.
 //
-//   { service_id: "…" }
+//   { service_id: "…", wait?: true }
 //
-// The Sermons page asks for exactly the services a person chose, and waits.
-// This replaces any draft they're in, so only an approver can replace one
-// that's been edited, and a published one has to be unpublished first.
+// Joining parts or taking one out asks for exactly the services chosen. This
+// replaces any draft they're in, so only an approver can replace one that's
+// been edited, and a published one has to be unpublished first.
 //
 //   { service_ids: ["…", "…"] }
 
 const LAST_WORDS_MS = 5000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 
 export async function POST(req: Request) {
   const member = await churchMember();
   if (member instanceof NextResponse) return member;
-  const body = (await req.json().catch(() => ({}))) as { service_id?: unknown; service_ids?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { service_id?: unknown; service_ids?: unknown; wait?: unknown };
   const origin = new URL(req.url).origin;
   const supabase = await supabaseServer();
 
@@ -52,26 +50,13 @@ export async function POST(req: Request) {
 
   const serviceId = isId(body.service_id) ? body.service_id : null;
   if (!serviceId) return NextResponse.json({ error: "Which service?" }, { status: 400 });
+  if (body.wait === true) {
+    const { id, skip } = await draftAround(supabase, member.churchId, serviceId, origin);
+    return id ? NextResponse.json({ id }) : NextResponse.json({ error: skip }, { status: 422 });
+  }
   after(async () => {
     await new Promise((r) => setTimeout(r, LAST_WORDS_MS));
-    const { data: service } = await supabase.from("services").select("started_at").eq("id", serviceId).eq("church_id", member.churchId).maybeSingle();
-    if (!service) return;
-    const started = new Date(service.started_at).getTime();
-    const { data: nearby } = await supabase
-      .from("services")
-      .select("id, started_at, ended_at")
-      .eq("church_id", member.churchId)
-      .gte("started_at", new Date(started - DAY_MS).toISOString())
-      .lte("started_at", new Date(started + DAY_MS).toISOString());
-    const around = partsAround(nearby ?? [], serviceId);
-    const covering = await summariesCovering(supabase, member.churchId, around);
-    const kept = covering.filter((s) => s.status === "published" || s.edited_at);
-    const taken = new Set(kept.flatMap((s) => [s.service_id, ...s.part_ids]));
-    if (taken.has(serviceId)) return;
-    const source = await draftSermon(supabase, member.churchId, around.filter((id) => !taken.has(id)), origin);
-    if ("skip" in source) return;
-    const { error } = await saveDraft(supabase, source, covering.filter((s) => !kept.includes(s)));
-    if (error) console.error("Sermon draft not saved:", error);
+    await draftAround(supabase, member.churchId, serviceId, origin);
   });
   return NextResponse.json({ queued: true }, { status: 202 });
 }
