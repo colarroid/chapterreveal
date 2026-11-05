@@ -796,6 +796,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       });
       rememberRunning(churchId, null);
       letGoListening();
+      // The AI drafts the sermon summary for approval (app/(app)/sermons).
+      void fetch("/api/sermons/draft", {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ service_id: service }),
+      }).catch(() => {});
       transcriber.current = null;
       serviceRef.current = null;
       setServiceId(null);

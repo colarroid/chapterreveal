@@ -161,7 +161,7 @@ const STRUCTURED_DATA = {
         "PowerPoint, Google Slides and PDF import",
         "Text, picture, video and countdown slides",
         "Projector, vMix and OBS outputs, full screen or lower third",
-        "Service history and weekly summaries",
+        "Service history with full transcripts",
         "Keeps working when the internet drops",
       ],
       // The plans as the pricing page shows them in US dollars (the price

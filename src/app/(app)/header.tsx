@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, History, LoaderCircle, LogOut, Music, Presentation, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, History, LoaderCircle, LogOut, Music, Presentation, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -22,6 +22,7 @@ const NAV = [
 
 // Everything that is not a live view lives in the account menu.
 const MENU = [
+  { href: "/sermons", label: "Sermons", icon: ScrollText },
   { href: "/history", label: "History", icon: History },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -48,7 +49,7 @@ function initials({ firstName, lastName, email }: Person): string {
 // who you are, Settings, the theme switch and Sign out.
 function AccountMenu({ person, churchName }: { person: Person; churchName: string }) {
   const router = useRouter();
-  // From a console, Settings and History open in their own tabs: leaving it would
+  // From a console, these open in their own tabs: leaving it would
   // end a service that's running. The same tab for each, each time.
   const inConsole = isConsolePath(usePathname());
   const [open, setOpen] = useState(false);

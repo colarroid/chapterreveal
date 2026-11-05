@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Check, ChevronRight, Copy, Link2, LoaderCircle, Mail, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
+import { BadgeCheck, Check, ChevronRight, Copy, Link2, LoaderCircle, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,16 +34,13 @@ interface Props {
   isAdmin: boolean;
   screenToken: string;
   members: Member[];
+  /** Operators who can approve sermon summaries; admins always can. */
+  approvers: string[];
   profile: { firstName: string; lastName: string; phone: string };
   address: ChurchAddress;
   invites: { id: string; code: string; role: string; expires_at: string }[];
   settings: Record<string, unknown>;
   translations: TranslationInfo[];
-  /**
-   * Whether the weekly summary is running (WEEKLY_SUMMARY_ENABLED=1 and ANTHROPIC_API_KEY set). Until
-   * then nothing about it shows on this page.
-   */
-  weeklySummary: boolean;
   /** On Pro (as set on the admin site) and when that ends (null: no end), and the service time used (null: not known). */
   plan: { paid: boolean; until: string | null; usedSeconds: number | null };
 }
@@ -431,18 +428,6 @@ export function Settings(p: Props) {
           </Section>
         )}
 
-        {p.isAdmin && p.weeklySummary && (
-          <Section
-            icon={Mail}
-            title="Weekly summary"
-            description="Every Monday morning, the email your church signed up with gets a summary of the past week's services: a short summary of each sermon, the scriptures shown and the songs sung."
-          >
-            <p className="text-xs text-faint">
-              Sermon summaries are written by AI from the live transcript and leave out personal details like prayer requests and names. The full transcript stays in History.
-            </p>
-          </Section>
-        )}
-
         <Section icon={UserRound} title="Your details" description="Your church admin sees these in the media team list.">
           <form
             className="space-y-4"
@@ -495,6 +480,19 @@ export function Settings(p: Props) {
                     {m.phone && <> · {m.phone}</>}
                   </span>
                 </span>
+                {p.isAdmin && m.role !== "admin" && (
+                  <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+                    <input
+                      type="checkbox"
+                      checked={p.approvers.includes(m.user_id)}
+                      disabled={busy !== null}
+                      onChange={(e) =>
+                        void run(() => supabase.rpc("set_sermon_approver", { p_user: m.user_id, p_on: e.target.checked }), "Saved.", `approver-${m.user_id}`)
+                      }
+                    />
+                    Approves sermons
+                  </label>
+                )}
                 <Chip tone={m.role === "admin" ? "ok" : "neutral"}>{m.role === "admin" ? "Admin" : "Operator"}</Chip>
                 {p.isAdmin && m.user_id !== p.userId && (
                   <IconButton

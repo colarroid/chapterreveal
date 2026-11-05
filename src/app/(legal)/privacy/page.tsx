@@ -78,7 +78,7 @@ export default function PrivacyPage() {
       <Clause n={3} title="How we use it">
         <ul>
           <li>To provide {APP_NAME}: sign you in, recognise verses and songs, put them on screen, and keep your church’s history, content and settings.</li>
-          <li>To send emails about your account and church, such as confirming your email, resetting your password, plan changes and the weekly service summary.</li>
+          <li>To send emails about your account and church, such as confirming your email, resetting your password, plan changes and sermon summaries waiting for approval.</li>
           <li>To answer your questions and give support.</li>
           <li>To improve recognition and the song library, for example by learning which songs are sung and how, across churches.</li>
           <li>To keep {APP_NAME} secure, prevent abuse, and meet our legal obligations.</li>
@@ -91,9 +91,9 @@ export default function PrivacyPage() {
 
       <Clause n={4} title="AI features">
         <p>
-          Speech recognition and some features, such as the weekly service summary email, are provided by AI services. For a summary, the service’s
+          Speech recognition and some features, such as sermon summaries, are provided by AI services. For a summary, the service’s
           transcript and what was shown are sent to an AI provider, which is told to leave out personal details such as names, prayer requests and
-          testimonies. Our providers process this data to give us their service and, under their terms with us, don’t use it to train their models.
+          testimonies. We use Kimi to write summaries.
         </p>
       </Clause>
 
@@ -106,7 +106,7 @@ export default function PrivacyPage() {
       </Clause>
 
       <Clause n={6} title="Who we share it with">
-        <p>We use a small number of providers to run {APP_NAME}. They may only use the data to provide their service to us:</p>
+        <p>We use a small number of providers to run {APP_NAME}:</p>
         <ul>
           <li>
             <b>Supabase</b>: database, file storage and sign-in. Data is stored in Dublin, Ireland.
@@ -118,7 +118,7 @@ export default function PrivacyPage() {
             <b>Deepgram</b>: speech recognition, while {APP_NAME} is listening.
           </li>
           <li>
-            <b>Anthropic</b>: AI-written summaries.
+            <b>Moonshot AI (Kimi)</b>: AI-written sermon summaries.
           </li>
           <li>
             <b>Cloudinary</b>: storing, converting and delivering pictures, videos and imported presentations.

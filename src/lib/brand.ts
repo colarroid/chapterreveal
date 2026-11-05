@@ -53,7 +53,7 @@ export const LEGAL = {
   operator: "Colaroid LLC",
   /** Where people send privacy requests and questions. */
   contactEmail: "hello@reedark.com",
-  /** Help with the app. Replies to the weekly summary go here too. */
+  /** Help with the app. Replies to ReedArk emails go here too. */
   supportEmail: "support@reedark.com",
   /** The country whose law the Terms follow. */
   governingLaw: "the Federal Republic of Nigeria",

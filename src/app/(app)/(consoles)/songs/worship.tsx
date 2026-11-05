@@ -862,7 +862,7 @@ export function Worship({
   }, [live.serviceId, finishSong]);
 
   // Each song that goes up live during a service, once, for the service
-  // history and the weekly summary, with how it came up. Kept offline
+  // history, with how it came up. Kept offline
   // first, like the verses.
   const loggedSongs = useRef(new Set<string>());
   const liveSongId = isLive ? (current?.id ?? null) : null;

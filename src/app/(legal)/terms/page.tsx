@@ -186,7 +186,7 @@ export default function TermsPage() {
             person should watch the console during services. You decide what goes on screen.
           </li>
           <li>
-            Some features, such as the weekly service summary email, use an AI model to write text from a service’s transcript. AI output can be wrong or
+            Some features, such as sermon summaries, use an AI model to write text from a service’s transcript. AI output can be wrong or
             incomplete, so check it before relying on it or sharing it.
           </li>
         </ul>
