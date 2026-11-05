@@ -5,7 +5,7 @@ import { Tooltip } from "./motion";
 import { useEffect, useRef, useState } from "react";
 import { backgroundCss, FONTS, PRESETS, type Background, type DisplaySettings, type DisplayTheme } from "@/lib/display/theme";
 import { listBackgrounds } from "@/lib/display/backgrounds";
-import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
+import { publishToConsoles } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { DisplayEditor } from "./display-editor";
 import { Button } from "./ui";
@@ -77,11 +77,7 @@ export function DisplayQuick({
         .update({ settings: { ...((data?.settings as Record<string, unknown>) ?? {}), display: next } })
         .eq("id", churchId);
       setSaving(error ? "error" : "saved");
-      if (!error && typeof BroadcastChannel !== "undefined") {
-        const bc = new BroadcastChannel(CONSOLE_CHANNEL);
-        bc.postMessage({ type: "display", display: next } satisfies ConsoleMessage);
-        bc.close();
-      }
+      if (!error) void publishToConsoles(supabase, churchId, { type: "display", display: next });
     }, SAVE_AFTER_MS);
   };
 

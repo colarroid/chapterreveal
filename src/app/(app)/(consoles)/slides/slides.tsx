@@ -10,7 +10,7 @@ import { Dropdown } from "@/components/dropdown";
 import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
 import { shrinkPicture } from "@/lib/slides/pictures";
 import { DEFAULT_TIMER, parseTimer, serializeTimer, timerUntil, type TimerKind, type TimerSettings } from "@/lib/slides/timer";
-import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
+import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
@@ -199,22 +199,25 @@ export function Slides({
   // ---- The screen ------------------------------------------------------------
   const [token, setToken] = useState(screenToken);
   const [display, setDisplay] = useState(initialDisplay);
+  // Saved in Settings, here or on another computer: used straight away.
+  const onMessage = useCallback((m: ConsoleMessage) => {
+    if (m?.type === "screen-token" && m.token) setToken(m.token);
+    else if (m?.type === "display") setDisplay((d) => sameDisplay(d, cleanDisplay(m.display)));
+  }, []);
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const bc = new BroadcastChannel(CONSOLE_CHANNEL);
-    bc.onmessage = (e: MessageEvent<ConsoleMessage>) => {
-      if (e.data?.type === "screen-token" && e.data.token) setToken(e.data.token);
-      else if (e.data?.type === "display") setDisplay(cleanDisplay(e.data.display));
-    };
+    bc.onmessage = (e: MessageEvent<ConsoleMessage>) => onMessage(e.data);
     return () => bc.close();
-  }, []);
+  }, [onMessage]);
   const screen = useRef<ScreenSender | null>(null);
   useEffect(() => {
     if (!token) return;
     const s = new ScreenSender(supabaseBrowser(), churchId, token);
+    s.onMessage = onMessage;
     screen.current = s;
     return () => s.close();
-  }, [churchId, token]);
+  }, [churchId, token, onMessage]);
 
   // Videos from the computer: the file goes to the projector window in this
   // browser, and it says where it's up to (lib/live/local-video.ts).

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { holdListening, letGoListening } from "@/lib/live/listen-lock";
+import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
 import { resumeRecordingUploads, WorshipRecorder, type OnScreen } from "@/lib/live/recorder";
@@ -43,6 +45,9 @@ export interface NotFound {
 
 export type Phase = "idle" | "starting" | "live" | "ending";
 
+/** The consoles that listen. */
+export type ListeningConsole = "/scriptures" | "/songs";
+
 const MAX_SUGGESTIONS = 40;
 const MAX_NOT_FOUND = 3;
 const MAX_SEGMENTS_SHOWN = 60;
@@ -64,11 +69,24 @@ const RUNNING_FOR_MS = 12 * 60 * 60_000;
 /** An open service that has heard nothing for this long was left open by a console that closed. */
 const LEFT_OPEN_MS = 30 * 60_000;
 const runningKey = (churchId: string) => `${RUNNING_KEY}:${churchId}`;
-function rememberRunning(churchId: string, id: string | null) {
+const runningConsoleKey = (churchId: string) => `${RUNNING_KEY}.console:${churchId}`;
+function rememberRunning(churchId: string, id: string | null, console?: ListeningConsole) {
   try {
     if (id) localStorage.setItem(runningKey(churchId), id);
     else localStorage.removeItem(runningKey(churchId));
+    if (id && console) localStorage.setItem(runningConsoleKey(churchId), console);
+    else localStorage.removeItem(runningConsoleKey(churchId));
   } catch {}
+}
+/** The console that was listening, so a reload can open it and pick the service back up. */
+export function runningConsole(churchId: string): ListeningConsole | null {
+  try {
+    if (!runningHere(churchId)) return null;
+    const c = localStorage.getItem(runningConsoleKey(churchId));
+    return c === "/scriptures" || c === "/songs" ? c : null;
+  } catch {
+    return null;
+  }
 }
 function runningHere(churchId: string): string | null {
   try {
@@ -145,9 +163,13 @@ interface Options {
    * what's on screen. Read at Start.
    */
   record?: () => OnScreen;
+  /** Which console this is, so a reload picks the service back up in the one that had it. */
+  name: ListeningConsole;
+  /** Whether it could start now: Scriptures waits for its Bible. */
+  ready: boolean;
 }
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, record, kjv: kjvInfo }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, record, kjv: kjvInfo, name, ready }: Options) {
   const [phase, setPhase] = useState<Phase>("idle");
   /** Whether this service's sound is being recorded for Song Lab. */
   const [recording, setRecording] = useState(false);
@@ -566,7 +588,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   const start = useCallback(async () => {
     if (phase !== "idle") return;
+    // Listening in another tab: two consoles would transcribe it twice.
+    if (!(await holdListening(churchId))) {
+      setError("This service is running in another ReedArk tab. Go back to that tab, or close it and press Start here.");
+      return;
+    }
     if (timeUp) {
+      letGoListening();
       setError(`Your church has used the Free plan's ${FREE_SERVICE_HOURS} hours of service time. Upgrade to Pro for unlimited service time; typing verses and showing slides by hand still work.`);
       return;
     }
@@ -644,7 +672,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }
 
     serviceRef.current = svc.id;
-    rememberRunning(churchId, svc.id);
+    rememberRunning(churchId, svc.id, name);
     // Times in the transcript count from the service's first start.
     startRef.current = resumed ? new Date(svc.started_at).getTime() : Date.now();
     seqRef.current = resumedSeq;
@@ -704,13 +732,46 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       capture.current = null;
       await supabase.from("services").update({ ended_at: new Date().toISOString(), end_reason: "abandoned" }).eq("id", svc.id);
       rememberRunning(churchId, null);
+      letGoListening();
       serviceRef.current = null;
       setServiceId(null);
       setStartedAt(null);
       setError((e as Error).message || "Could not start listening.");
       setPhase("idle");
     }
-  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, stopTest, logGap, onStatusChange]);
+  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, stopTest, logGap, onStatusChange, name]);
+
+  // Reloaded mid-service: pick the running service back up without waiting
+  // for Start, in the console that had it. Not if another tab has it, it has
+  // ended since, or the browser would have to ask for the microphone.
+  const [reconnecting, setReconnecting] = useState(false);
+  const startLatest = useRef(start);
+  useEffect(() => {
+    startLatest.current = start;
+  });
+  const reconnectTried = useRef(false);
+  useEffect(() => {
+    if (!ready || reconnectTried.current) return;
+    reconnectTried.current = true;
+    const id = runningHere(churchId);
+    if (!id || runningConsole(churchId) !== name) return;
+    void (async () => {
+      const mic = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
+      if (mic?.state !== "granted") return;
+      const { data } = await supabaseBrowser().from("services").select("started_at, ended_at").eq("id", id).maybeSingle();
+      if (!data || data.ended_at || Date.now() - new Date(data.started_at).getTime() >= RUNNING_FOR_MS) return;
+      if (!(await holdListening(churchId))) return;
+      // The saved microphone first, then a moment for start() to have it.
+      await refreshInputs();
+      await new Promise((r) => setTimeout(r, 50));
+      setReconnecting(true);
+      await startLatest.current();
+      // No sound at all: the browser is waiting for a click (see startCapture).
+      setTimeout(() => {
+        if (serviceRef.current === id && levelRef.current.peak === 0) setSilent(true);
+      }, WARN_AFTER_MS);
+    })();
+  }, [ready, churchId, name, refreshInputs]);
 
   const end = useCallback(
     async (reason: "operator" | "silence") => {
@@ -734,6 +795,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         audio_seconds: Math.round(audioBaseRef.current + (transcriber.current?.audioSeconds ?? 0)),
       });
       rememberRunning(churchId, null);
+      letGoListening();
       transcriber.current = null;
       serviceRef.current = null;
       setServiceId(null);
@@ -773,7 +835,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       startedAt: startRef.current,
       seq: seqRef.current,
       audioSeconds: audioBaseRef.current + (t?.audioSeconds ?? 0),
-      timer: setTimeout(() => closeHandoff("silence"), silenceEndMinutes * 60_000),
+      timer: setTimeout(() => {
+        closeHandoff("silence");
+        letGoListening();
+      }, silenceEndMinutes * 60_000),
     };
     serviceRef.current = null;
     setServiceId(null);
@@ -799,6 +864,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       transcriber.current?.stop();
       transcriber.current = null;
       rememberRunning(churchId, null);
+      letGoListening();
       serviceRef.current = null;
       setServiceId(null);
       setStartedAt(null);
@@ -847,9 +913,17 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const silence = setInterval(() => {
       if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) void endRef.current("silence");
     }, 30_000);
+    // Someone using Settings in another tab counts as the service going on.
+    const others = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CONSOLE_CHANNEL);
+    if (others) {
+      others.onmessage = (e: MessageEvent<ConsoleMessage>) => {
+        if (e.data?.type === "activity") lastSpeech.current = Date.now();
+      };
+    }
     return () => {
       clearInterval(usage);
       clearInterval(silence);
+      others?.close();
     };
   }, [phase, silenceEndMinutes]);
 
@@ -861,6 +935,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // stays "Live now" until the History page tidies it up.
   useEffect(
     () => () => {
+      if (handoff || serviceRef.current) letGoListening();
       closeHandoff("abandoned");
       capture.current?.stop();
       testCapture.current?.stop();
@@ -905,6 +980,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     toggleTest,
     start,
     end,
+    /** This service was picked back up by itself after a reload. */
+    reconnected: reconnecting && phase === "live",
     /** Whether this service's sound is being recorded for Song Lab. */
     recording,
     /** The church's service time (null until known, or before migration 0050), and whether Free's is used up. */
@@ -914,4 +991,28 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setContext,
     context,
   };
+}
+
+const SCREEN_LIVE_KEY = "reedark.screenLive";
+
+/**
+ * Live on the output, remembered in this tab: a console that picks its service
+ * back up after a reload goes on following it on the screen, without sending
+ * anything until there's something new to show.
+ */
+export function useLiveAfterReload(name: ListeningConsole, isLive: boolean, reconnected: boolean): boolean {
+  const [wasLive, setWasLive] = useState(false);
+  const read = useRef(false);
+  const key = `${SCREEN_LIVE_KEY}:${name}`;
+  useEffect(() => {
+    try {
+      if (!read.current) {
+        read.current = true;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- this tab's own record, known only in the browser
+        setWasLive(sessionStorage.getItem(key) === "1");
+      }
+      sessionStorage.setItem(key, isLive ? "1" : "0");
+    } catch {}
+  }, [key, isLive]);
+  return reconnected && wasLive;
 }

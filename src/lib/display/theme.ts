@@ -205,6 +205,9 @@ function cleanLower(v: unknown): LowerThird {
   };
 }
 
+/** The current look if nothing changed, so a repeated message doesn't send the slide again. */
+export const sameDisplay = (now: DisplaySettings, next: DisplaySettings) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
+
 export function cleanDisplay(v: unknown): DisplaySettings {
   const d = (v ?? {}) as Record<string, unknown>;
   return {

@@ -33,7 +33,7 @@ import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { DisplayQuick } from "@/components/display-quick";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
-import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
+import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, IconButton, Kbd, Notice, PixelLoader } from "@/components/ui";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
@@ -49,7 +49,7 @@ import { firstLine, songBody, textToSlides } from "@/lib/songs/songs";
 import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelMeter } from "../scriptures/console";
-import { useLiveService } from "../scriptures/use-live-service";
+import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import type { OnScreen } from "@/lib/live/recorder";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
@@ -483,22 +483,24 @@ export function Worship({
 
   const [token, setToken] = useState(screenToken);
   const [display, setDisplay] = useState(initialDisplay);
+  // Saved in Settings, here or on another computer: used straight away.
+  const onMessage = useCallback((m: ConsoleMessage) => {
+    if (m?.type === "screen-token" && m.token) setToken(m.token);
+    else if (m?.type === "display") setDisplay((d) => sameDisplay(d, cleanDisplay(m.display)));
+  }, []);
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const bc = new BroadcastChannel(CONSOLE_CHANNEL);
-    bc.onmessage = (e: MessageEvent<ConsoleMessage>) => {
-      if (e.data?.type === "screen-token" && e.data.token) setToken(e.data.token);
-      // Saved in Settings in this browser: use the new look straight away.
-      else if (e.data?.type === "display") setDisplay(cleanDisplay(e.data.display));
-    };
+    bc.onmessage = (e: MessageEvent<ConsoleMessage>) => onMessage(e.data);
     return () => bc.close();
-  }, []);
+  }, [onMessage]);
   useEffect(() => {
     if (!token) return;
     const s = new ScreenSender(supabaseBrowser(), churchId, token);
+    s.onMessage = onMessage;
     screen.current = s;
     return () => s.close();
-  }, [churchId, token]);
+  }, [churchId, token, onMessage]);
 
   // Songs it could be, best first, while detection isn't sure enough to show one.
   const [suggestions, setSuggestions] = useState<Suggested[]>([]);
@@ -803,7 +805,13 @@ export function Worship({
   // What's on screen, for the worship recording (lib/live/recorder).
   const onScreen = useRef<OnScreen>({ kind: "none" });
   const screenNow = useCallback(() => onScreen.current, []);
-  const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, record: recordWorship ? screenNow : undefined });
+  const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, record: recordWorship ? screenNow : undefined, name: "/songs", ready: true });
+  const backLive = useLiveAfterReload("/songs", isLive, live.reconnected);
+  useEffect(() => {
+    if (!backLive || screen.current?.otherOnScreen()) return;
+    liveRef.current = true;
+    setIsLive(true);
+  }, [backLive]);
   const playlistKey = activeSetlist ? `${activeSetlist.id}:${activeSetlist.song_ids.join()}` : "";
   const updateSession = useRef(live.updateSession);
   const listening = live.phase === "live";

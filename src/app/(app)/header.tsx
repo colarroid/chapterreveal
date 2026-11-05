@@ -48,6 +48,9 @@ function initials({ firstName, lastName, email }: Person): string {
 // who you are, Settings, the theme switch and Sign out.
 function AccountMenu({ person, churchName }: { person: Person; churchName: string }) {
   const router = useRouter();
+  // From a console, Settings and History open in their own tabs: leaving it would
+  // end a service that's running. The same tab for each, each time.
+  const inConsole = isConsolePath(usePathname());
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -114,6 +117,7 @@ function AccountMenu({ person, churchName }: { person: Person; churchName: strin
             <Link
               key={href}
               href={href}
+              target={inConsole ? `reedark${href.replace("/", "-")}` : undefined}
               role="menuitem"
               onClick={() => setOpen(false)}
               className="flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] hover:bg-ink/10"

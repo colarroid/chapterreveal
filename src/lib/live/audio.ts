@@ -67,6 +67,12 @@ export async function startCapture(deviceId: string | undefined, h: CaptureHandl
   // Capture only starts from the Start service click, so resume() succeeds.
   // Still, never let a pending resume() hang Start.
   if (ctx.state === "suspended") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
+  // Picked up by itself after a reload, a browser may wait for the first click.
+  if (ctx.state === "suspended") {
+    const wake = () => void ctx.resume().catch(() => {});
+    window.addEventListener("pointerdown", wake, { once: true });
+    window.addEventListener("keydown", wake, { once: true });
+  }
 
   return {
     stream,

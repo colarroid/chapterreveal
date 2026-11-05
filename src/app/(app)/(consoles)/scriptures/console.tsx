@@ -33,11 +33,11 @@ import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { DisplayQuick } from "@/components/display-quick";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
-import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
+import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
 import { AutoShow } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
-import { asksForScreen, BRING_BACK_MS, isReading, versePhrases, type TakeDown } from "@/lib/live/take-down";
+import { asksForScreen, BRING_BACK_MS, cleanTakeDown, isReading, versePhrases, type TakeDown } from "@/lib/live/take-down";
 import { lastSpokenTranslation, matchSpokenTranslation } from "@/lib/scripture/spoken-translations";
 import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scripture/translations";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
@@ -57,7 +57,7 @@ import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
 import { SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
-import { isListening, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
+import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
 
 /**
  * What's on screen, for Auto: the verse, or a word card from it (another
@@ -112,7 +112,7 @@ function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] 
 
 type ShowSource = "detected" | "search" | "step";
 
-export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown }: Props) {
+export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown: initialTakeDown }: Props) {
   // A Bible uploaded again on the admin site (a new NLT) reaches an open
   // console without a reload: its new version's address replaces the old.
   const translations = useFreshTranslations(loadedTranslations);
@@ -195,7 +195,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, []);
   // The KJV from the church's own list, wherever it's stored, for recognising verses read in another translation.
   const kjvInfo = useMemo(() => translations.find((t) => t.id === "kjv"), [translations]);
-  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, kjv: kjvInfo });
+  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, kjv: kjvInfo, name: "/scriptures", ready: !!bible });
+  const backLive = useLiveAfterReload("/scriptures", isLive, live.reconnected);
+  useEffect(() => {
+    if (!backLive || screen.current?.otherOnScreen()) return;
+    liveRef.current = true;
+    setIsLive(true);
+  }, [backLive]);
   const { setContext, context } = live;
 
   // ---- Translation ----------------------------------------------------------
@@ -300,23 +306,33 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // when that happens in this browser.
   const [token, setToken] = useState(screenToken);
   const [display, setDisplay] = useState(initialDisplay);
+  const [takeDown, setTakeDown] = useState(initialTakeDown);
+  // Saved in Settings, here or on another computer: used straight away.
+  const onMessage = useCallback(
+    (m: ConsoleMessage) => {
+      if (m?.type === "screen-token" && m.token) setToken(m.token);
+      else if (m?.type === "display") setDisplay((d) => sameDisplay(d, cleanDisplay(m.display)));
+      else if (m?.type === "settings") {
+        setTakeDown(cleanTakeDown(m));
+        if (m.translation) chooseTranslation(m.translation);
+      }
+    },
+    [chooseTranslation],
+  );
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const bc = new BroadcastChannel(CONSOLE_CHANNEL);
-    bc.onmessage = (e: MessageEvent<ConsoleMessage>) => {
-      if (e.data?.type === "screen-token" && e.data.token) setToken(e.data.token);
-      // Saved in Settings in this browser: use the new look straight away.
-      else if (e.data?.type === "display") setDisplay(cleanDisplay(e.data.display));
-    };
+    bc.onmessage = (e: MessageEvent<ConsoleMessage>) => onMessage(e.data);
     return () => bc.close();
-  }, []);
+  }, [onMessage]);
 
   useEffect(() => {
     if (!token) return;
     const s = new ScreenSender(supabaseBrowser(), churchId, token);
+    s.onMessage = onMessage;
     screen.current = s;
     return () => s.close();
-  }, [churchId, token]);
+  }, [churchId, token, onMessage]);
 
   // Live went off because another computer took the screen.
   const [elsewhere, setElsewhere] = useState(false);

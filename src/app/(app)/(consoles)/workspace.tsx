@@ -10,6 +10,7 @@ import type { ConsoleBase, ScriptureData, SlidesData, SongsData } from "./data";
 import { Console } from "./scriptures/console";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
+import { runningConsole } from "./scriptures/use-live-service";
 import { Worship } from "./songs/worship";
 
 // Scriptures, Song Lyrics and Slides as one workspace. Each console mounts
@@ -52,6 +53,16 @@ export function Workspace({
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
+
+  // Reloaded while another console had the service running: that one opens
+  // too, behind this one, and picks it back up.
+  const churchId = base.churchId;
+  useEffect(() => {
+    if (deskOnly !== false) return;
+    const running = runningConsole(churchId);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- what was running is known only in the browser
+    if (running) setOpened((o) => (o.includes(running) ? o : [...o, running]));
+  }, [deskOnly, churchId]);
 
   // A tab switch doesn't load a page, so the title follows here.
   useEffect(() => {

@@ -3,6 +3,7 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { DisplayTheme, DisplaySettings } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
+import type { TakeDownMode } from "./take-down";
 
 // The output page and the console share one realtime channel per church,
 // named by the secret token in the output URL. The console broadcasts each
@@ -39,9 +40,38 @@ export const screenTopic = (token: string) => `screen:${token}`;
 export const localScreenChannel = (token: string) => `scripture-screen:${token}`;
 export const SCREEN_EVENT = "show";
 
-/** Tells open consoles in this browser that the output link was replaced. */
+/** Tells open consoles in this browser that something changed in Settings. */
 export const CONSOLE_CHANNEL = "scripture-console";
-export type ConsoleMessage = { type: "screen-token"; token: string } | { type: "display"; display: DisplaySettings };
+export type ConsoleMessage =
+  | { type: "screen-token"; token: string }
+  | { type: "display"; display: DisplaySettings }
+  // `translation` only when the church's default changed.
+  | { type: "settings"; take_down: TakeDownMode; take_down_seconds: number; translation?: string }
+  // Someone is using Settings in another tab.
+  | { type: "activity" };
+/** Settings saved, for consoles on other computers. */
+export const SETTINGS_EVENT = "settings";
+
+/**
+ * Tells every console of the church: straight across in this browser, and on
+ * the screen's channel for other computers (only the church's members can send
+ * there, migration 0019). A new output link stays off that channel: anyone
+ * with the old link can listen to it.
+ */
+export async function publishToConsoles(supabase: SupabaseClient, churchId: string, message: ConsoleMessage) {
+  if (typeof BroadcastChannel !== "undefined") {
+    const bc = new BroadcastChannel(CONSOLE_CHANNEL);
+    bc.postMessage(message);
+    bc.close();
+  }
+  const { data } = await supabase.from("screens").select("token").eq("church_id", churchId).maybeSingle();
+  if (!data?.token) return;
+  await supabase.realtime.setAuth().catch(() => {});
+  void supabase
+    .channel(screenTopic(data.token as string), { config: { private: true, broadcast: { ack: false, self: false } } })
+    .send({ type: "broadcast", event: SETTINGS_EVENT, payload: message })
+    .catch(() => {});
+}
 
 /** Fired on window when a console puts something on the screen; detail is its ScreenSender. */
 export const SCREEN_TAKEN = "reedark:screen-taken";
@@ -85,6 +115,8 @@ export class ScreenSender {
   private onOnline = () => void this.catchUp();
   /** The look every slide is sent with, unless the slide brings its own. */
   theme: DisplayTheme | null = null;
+  /** Settings saved on another computer. */
+  onMessage: ((m: ConsoleMessage) => void) | null = null;
 
   constructor(
     private supabase: SupabaseClient,
@@ -96,7 +128,8 @@ export class ScreenSender {
     this.channel = supabase
       .channel(screenTopic(token), { config: { private: true, broadcast: { ack: false, self: false } } })
       // What other laptops put up, so this one knows when the screen was taken.
-      .on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => this.observe(payload as ScreenPayload, true));
+      .on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => this.observe(payload as ScreenPayload, true))
+      .on("broadcast", { event: SETTINGS_EVENT }, ({ payload }) => this.onMessage?.(payload as ConsoleMessage));
     // When the socket comes back after a drop, vMix and other PCs missed
     // whatever went up meanwhile: send the current slide again.
     void supabase.realtime

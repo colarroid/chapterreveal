@@ -11,7 +11,7 @@ import { Button, IconButton, Notice } from "@/components/ui";
 import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, PRESETS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
 import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, saveGradient, uploadBackground, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
 import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
-import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
+import { publishToConsoles } from "@/lib/live/screen";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
@@ -153,12 +153,8 @@ export function DisplayEditor({
       .eq("id", churchId);
     setSaving(false);
     if (error) return setError(error.message);
-    // Consoles open in this browser switch to the new look at once; others on their next reload.
-    if (typeof BroadcastChannel !== "undefined") {
-      const bc = new BroadcastChannel(CONSOLE_CHANNEL);
-      bc.postMessage({ type: "display", display: draft } satisfies ConsoleMessage);
-      bc.close();
-    }
+    // Open consoles switch to the new look at once, here and on other computers.
+    void publishToConsoles(supabase, churchId, { type: "display", display: draft });
     setSaved(true);
     onSaved?.(draft);
     if (variant === "page") router.refresh();

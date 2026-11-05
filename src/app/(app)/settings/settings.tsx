@@ -11,7 +11,7 @@ import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
 import { DEFAULT_COUNTRY } from "@/lib/geo";
 import { DEFAULT_TRANSLATION, type TranslationInfo } from "@/lib/scripture/translations";
-import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
+import { CONSOLE_CHANNEL, publishToConsoles, type ConsoleMessage } from "@/lib/live/screen";
 import { cleanTakeDown, TAKE_DOWN_MAX, TAKE_DOWN_MIN, TAKE_DOWN_MODES, type TakeDownMode } from "@/lib/live/take-down";
 import { formatServiceTime, FREE_SERVICE_HOURS, FREE_SERVICE_SECONDS, planEnded } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -348,7 +348,7 @@ export function Settings(p: Props) {
                     // overwritten with the copy this page loaded.
                     const { data } = await supabase.from("churches").select("settings").eq("id", p.churchId).maybeSingle();
                     const latest = (data?.settings as Record<string, unknown> | null) ?? p.settings;
-                    return supabase
+                    const res = await supabase
                       .from("churches")
                       .update({
                         name: name.trim(),
@@ -358,6 +358,17 @@ export function Settings(p: Props) {
                         settings: { ...latest, translation, take_down: takeDown.mode, take_down_seconds: wait },
                       })
                       .eq("id", p.churchId);
+                    // Open consoles use it at once. The translation only if it
+                    // changed: saving the church's name mustn't switch the Bible.
+                    if (!res.error) {
+                      void publishToConsoles(supabase, p.churchId, {
+                        type: "settings",
+                        take_down: takeDown.mode,
+                        take_down_seconds: wait,
+                        ...(latest.translation !== translation ? { translation } : {}),
+                      });
+                    }
+                    return res;
                   },
                   "Saved.",
                   "church",
