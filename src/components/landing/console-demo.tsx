@@ -166,7 +166,7 @@ export function ConsoleDemo() {
   const screenPart: Part = now && "lyric" in now ? "worship" : "sermon";
 
   return (
-    <div ref={ref} className="relative overflow-hidden rounded-[10px] bg-surface-2 p-3 sm:p-8 md:aspect-[1184/614] lg:p-14">
+    <div ref={ref} className="relative overflow-hidden rounded-[4px] bg-surface-2 p-3 sm:p-8 md:aspect-[1184/614] lg:p-14">
       <div className="grid h-full gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] md:gap-4">
         {/* The live transcript. */}
         <section className="flex min-h-0 flex-col card">

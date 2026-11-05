@@ -24,15 +24,15 @@ import { JsonLd } from "@/lib/seo";
 const REASONS = [
   {
     title: "No experience needed for any volunteer.",
-    body: "Press Start and it follows the sermon and the singing on its own, putting up each verse and lyric as it's heard. New volunteers can run a whole service, and step in with a click whenever they want to.",
+    body: "Click Start to automatically display Bible verses and song lyrics. Volunteers can run the entire service and take control with a click anytime.",
   },
   {
     title: "The AI powered platform self-improves.",
-    body: "It learns the order your church sings each song in, and every song added to the shared library helps it recognise worship for every church. It follows your services more closely week after week.",
+    body: "It learns your church’s song arrangements and improves worship recognition with every song added to the shared library.",
   },
   {
     title: "Runs in your browser. No installs required.",
-    body: "Open it in any modern browser on the computer you already have (Chrome or Edge recommended). Updates arrive on their own, and your team can sign in from any computer and pick up where they left off.",
+    body: "Open in Chrome or Edge. Updates happen automatically, and your team can sign in from any computer and continue where they left off.",
   },
 ];
 
@@ -263,7 +263,7 @@ export default async function Home() {
       {/* The difference: three reasons, laid out after cursor.com's "Stay on the
           frontier": the headline, then three cards 10 px apart with 4 px corners (one column
           until there's room for three), each its title and line, then
-          its media at the foot, level across the row. */}
+          its media edge to edge at the foot, level across the row. */}
       <Reveal as="section" className="bg-bg pt-24 pb-12 sm:pt-32">
         <div className="mx-auto grid max-w-[80rem] px-5 sm:px-12 lg:grid-cols-12 lg:gap-x-5">
           {/* Wider than Parloa's seven columns (ten on smaller desktops,
@@ -278,11 +278,13 @@ export default async function Home() {
       <Reveal as="section" className="bg-bg pb-24 sm:pb-32">
         <ul className="reveal-cascade mx-auto grid max-w-[80rem] gap-2.5 px-5 sm:px-12 lg:grid-cols-3" style={{ "--delay": "0.3s" } as CSSProperties}>
           {REASONS.map(({ title, body }, i) => (
-            <li key={title} className="flex flex-col rounded-[4px] bg-surface p-[18px]">
-              <h3 className="type-title">{title}</h3>
-              <p className="mt-4 type-body text-muted">{body}</p>
+            <li key={title} className="flex flex-col overflow-hidden rounded-[4px] bg-surface">
+              <div className="p-[18px]">
+                <h3 className="type-title">{title}</h3>
+                <p className="mt-4 type-body text-muted">{body}</p>
+              </div>
               {/* The media: a moment of the product, on a dark grey panel. */}
-              <div className="mt-auto pt-[18px]">{i === 0 ? <StartServiceCard /> : i === 1 ? <SelfImprovingCard /> : <BrowsersCard />}</div>
+              <div className="mt-auto">{i === 0 ? <StartServiceCard /> : i === 1 ? <SelfImprovingCard /> : <BrowsersCard />}</div>
             </li>
           ))}
         </ul>
@@ -327,7 +329,7 @@ export default async function Home() {
             everything stacks. */}
         <div className="reveal-fade mx-auto mt-6 max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.3s" } as CSSProperties}>
           <div className="@container tracking-[-0.01em]">
-            <div className="flex flex-col items-stretch gap-5 rounded-[10px] bg-surface p-3 @[1120px]:flex-row">
+            <div className="flex flex-col items-stretch gap-5 rounded-[4px] bg-surface p-3 @[1120px]:flex-row">
               <div className="flex min-w-0 flex-1 flex-col items-stretch gap-2 @[620px]:flex-row @[620px]:gap-3">
                 <h2 className="flex shrink-0 items-center px-1 pt-1 @[620px]:w-[18px] @[620px]:justify-center @[620px]:p-0">
                   <span className="text-[12.3px] leading-[1.5] font-light whitespace-nowrap text-muted opacity-30 @[620px]:-rotate-90">Get started</span>
@@ -337,7 +339,7 @@ export default async function Home() {
                     <li key={title} className="flex min-w-0 flex-1">
                       <Link
                         href={href}
-                        className="flex min-h-[100px] w-full flex-col justify-between gap-3.5 rounded-[5.27px] bg-bg p-4 transition-shadow duration-[var(--speed-md)] hover:shadow-[0_0_0_1px_rgba(18,18,17,0.14),0_4px_14px_rgba(18,18,17,0.06)]"
+                        className="flex min-h-[100px] w-full flex-col justify-between gap-3.5 rounded-[4px] bg-bg p-4 transition-shadow duration-[var(--speed-md)] hover:shadow-[0_0_0_1px_rgba(18,18,17,0.14),0_4px_14px_rgba(18,18,17,0.06)]"
                       >
                         <h3 className="text-[13.18px] leading-[1.4] font-medium [text-box:trim-both_cap_alphabetic]">
                           <b className="font-medium text-accent">Step {i + 1}</b> {title}
