@@ -25,17 +25,14 @@ const REASONS = [
   {
     title: "No experience needed for any volunteer.",
     body: "Press Start and it follows the sermon and the singing on its own, putting up each verse and lyric as it's heard. New volunteers can run a whole service, and step in with a click whenever they want to.",
-    link: { href: "/#how-it-works", label: "See how it works" },
   },
   {
     title: "The AI powered platform self-improves.",
     body: "It learns the order your church sings each song in, and every song added to the shared library helps it recognise worship for every church. It follows your services more closely week after week.",
-    link: { href: "/features#worship", label: "Explore worship features" },
   },
   {
     title: "Runs in your browser. No installs required.",
     body: "Open it in any modern browser on the computer you already have (Chrome or Edge recommended). Updates arrive on their own, and your team can sign in from any computer and pick up where they left off.",
-    link: { href: "/faq#getting-started", label: "Read about getting started" },
   },
 ];
 
@@ -264,8 +261,8 @@ export default async function Home() {
       </section>
 
       {/* The difference: three reasons, laid out after cursor.com's "Stay on the
-          frontier": the headline, then three cards 10 px apart (one column
-          until there's room for three), each its title, line and link, then
+          frontier": the headline, then three cards 10 px apart with 4 px corners (one column
+          until there's room for three), each its title and line, then
           its media at the foot, level across the row. */}
       <Reveal as="section" className="bg-bg pt-24 pb-12 sm:pt-32">
         <div className="mx-auto grid max-w-[80rem] px-5 sm:px-12 lg:grid-cols-12 lg:gap-x-5">
@@ -280,16 +277,12 @@ export default async function Home() {
       </Reveal>
       <Reveal as="section" className="bg-bg pb-24 sm:pb-32">
         <ul className="reveal-cascade mx-auto grid max-w-[80rem] gap-2.5 px-5 sm:px-12 lg:grid-cols-3" style={{ "--delay": "0.3s" } as CSSProperties}>
-          {REASONS.map(({ title, body, link }, i) => (
-            <li key={title} className="flex flex-col rounded-2xl bg-surface p-[18px]">
+          {REASONS.map(({ title, body }, i) => (
+            <li key={title} className="flex flex-col rounded-[4px] bg-surface p-[18px]">
               <h3 className="type-title">{title}</h3>
               <p className="mt-4 type-body text-muted">{body}</p>
-              <Link href={link.href} className="group mt-auto inline-flex items-center gap-1.5 self-start pt-[18px] type-body text-accent">
-                {link.label}
-                <ArrowRight size={16} strokeWidth={1.5} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
-              </Link>
               {/* The media: a moment of the product, on a dark grey panel. */}
-              <div className="mt-[18px]">{i === 0 ? <StartServiceCard /> : i === 1 ? <SelfImprovingCard /> : <BrowsersCard />}</div>
+              <div className="mt-auto pt-[18px]">{i === 0 ? <StartServiceCard /> : i === 1 ? <SelfImprovingCard /> : <BrowsersCard />}</div>
             </li>
           ))}
         </ul>

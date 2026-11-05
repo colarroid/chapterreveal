@@ -50,9 +50,7 @@ export const SOCIAL = [
 // pages show "[to be confirmed]" where they're used.
 export const LEGAL = {
   /** The registered business or person that runs the service. */
-  operator: "Colaroid Limited",
-  /** The name on the website footer's copyright line. */
-  copyright: "Colaroid LLC",
+  operator: "Colaroid LLC",
   /** Where people send privacy requests and questions. */
   contactEmail: "hello@reedark.com",
   /** Help with the app. Replies to the weekly summary go here too. */
@@ -60,5 +58,5 @@ export const LEGAL = {
   /** The country whose law the Terms follow. */
   governingLaw: "the Federal Republic of Nigeria",
   /** Shown at the top of both pages; update when they change. */
-  updated: "1 November 2026",
+  updated: "5 November 2026",
 };

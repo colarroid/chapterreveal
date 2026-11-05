@@ -61,7 +61,7 @@ export function SiteFooter({}: { home?: boolean }) {
           {/* Light or dark for the whole site, beside the copyright line. */}
           <div className="mt-12 flex items-center gap-4 lg:mt-auto">
             <p className="type-caption text-muted">
-              © {new Date().getFullYear()} {LEGAL.copyright}. All rights reserved.
+              © {new Date().getFullYear()} {LEGAL.operator}. All rights reserved.
             </p>
             <ThemeToggle />
           </div>
