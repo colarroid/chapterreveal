@@ -51,6 +51,8 @@ export const SOCIAL = [
 export const LEGAL = {
   /** The registered business or person that runs the service. */
   operator: "Colaroid Limited",
+  /** The name on the website footer's copyright line. */
+  copyright: "Colaroid LLC",
   /** Where people send privacy requests and questions. */
   contactEmail: "hello@reedark.com",
   /** Help with the app. Replies to the weekly summary go here too. */

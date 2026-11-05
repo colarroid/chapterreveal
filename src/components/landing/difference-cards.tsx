@@ -27,7 +27,7 @@ const GRAIN =
 
 export function CardPanel({ children, palette = DUSK }: { children: ReactNode; palette?: string[] }) {
   return (
-    <div className="relative grid aspect-[381/331] place-items-center overflow-hidden rounded-[10px]" style={{ background: palette[2] }}>
+    <div className="relative grid aspect-[381/331] max-h-[420px] w-full place-items-center overflow-hidden rounded-[10px]" style={{ background: palette[2] }}>
       {/* The wash: soft patches of the palette, drifting slowly. */}
       <div aria-hidden className="hero-haze pointer-events-none absolute -inset-[20%]">
         <div className="absolute top-[0%] left-[-5%] h-[60%] w-[60%] rounded-full blur-[48px]" style={{ background: palette[0] }} />

@@ -25,14 +25,17 @@ const REASONS = [
   {
     title: "No experience needed for any volunteer.",
     body: "Press Start and it follows the sermon and the singing on its own, putting up each verse and lyric as it's heard. New volunteers can run a whole service, and step in with a click whenever they want to.",
+    link: { href: "/#how-it-works", label: "See how it works" },
   },
   {
     title: "The AI powered platform self-improves.",
     body: "It learns the order your church sings each song in, and every song added to the shared library helps it recognise worship for every church. It follows your services more closely week after week.",
+    link: { href: "/features#worship", label: "Explore worship features" },
   },
   {
     title: "Runs in your browser. No installs required.",
     body: "Open it in any modern browser on the computer you already have (Chrome or Edge recommended). Updates arrive on their own, and your team can sign in from any computer and pick up where they left off.",
+    link: { href: "/faq#getting-started", label: "Read about getting started" },
   },
 ];
 
@@ -260,11 +263,11 @@ export default async function Home() {
         </Reveal>
       </section>
 
-      {/* The difference: three numbered reasons, laid out after parloa.com's
-          "The Difference": a 7-column head (label and headline), then three
-          cards 20 px apart, each a 381 x 331 media panel with 10 px corners,
-          the numbered title 24 px under it and the line 32 px under that. */}
-      <Reveal as="section" className="bg-bg pt-24 pb-16 sm:pt-32">
+      {/* The difference: three reasons, laid out after cursor.com's "Stay on the
+          frontier": the headline, then three cards 10 px apart (one column
+          until there's room for three), each its title, line and link, then
+          its media at the foot, level across the row. */}
+      <Reveal as="section" className="bg-bg pt-24 pb-12 sm:pt-32">
         <div className="mx-auto grid max-w-[80rem] px-5 sm:px-12 lg:grid-cols-12 lg:gap-x-5">
           {/* Wider than Parloa's seven columns (ten on smaller desktops,
               eight on wide ones), so the headline stays on two lines. */}
@@ -276,18 +279,20 @@ export default async function Home() {
         </div>
       </Reveal>
       <Reveal as="section" className="bg-bg pb-24 sm:pb-32">
-        <ol className="reveal-cascade mx-auto grid max-w-[80rem] gap-x-5 gap-y-12 px-5 sm:px-12 md:grid-cols-3 md:gap-y-[84px]" style={{ "--delay": "0.3s" } as CSSProperties}>
-          {REASONS.map(({ title, body }, i) => (
-            <li key={title}>
+        <ul className="reveal-cascade mx-auto grid max-w-[80rem] gap-2.5 px-5 sm:px-12 lg:grid-cols-3" style={{ "--delay": "0.3s" } as CSSProperties}>
+          {REASONS.map(({ title, body, link }, i) => (
+            <li key={title} className="flex flex-col rounded-2xl bg-surface p-[18px]">
+              <h3 className="type-title">{title}</h3>
+              <p className="mt-4 type-body text-muted">{body}</p>
+              <Link href={link.href} className="group mt-auto inline-flex items-center gap-1.5 self-start pt-[18px] type-body text-accent">
+                {link.label}
+                <ArrowRight size={16} strokeWidth={1.5} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
+              </Link>
               {/* The media: a moment of the product, on a dark grey panel. */}
-              {i === 0 ? <StartServiceCard /> : i === 1 ? <SelfImprovingCard /> : <BrowsersCard />}
-              <h3 className="mt-6 type-title">
-                {i + 1}. {title}
-              </h3>
-              <p className="mt-8 type-body text-muted">{body}</p>
+              <div className="mt-[18px]">{i === 0 ? <StartServiceCard /> : i === 1 ? <SelfImprovingCard /> : <BrowsersCard />}</div>
             </li>
           ))}
-        </ol>
+        </ul>
       </Reveal>
 
       {/* The app in action, laid out after parloa.com's "The Platform":
