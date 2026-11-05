@@ -29,6 +29,10 @@ const GROUPS: Group[] = [
     title: "Getting started",
     items: [
       [
+        `What is ${APP_NAME}?`,
+        `${APP_NAME} is AI church presentation and Bible projection software for church media teams. It listens to the sermon and the singing, then puts Bible verses and song lyrics on your projector and livestream as they're said and sung. It runs in the browser with nothing to install, and every part also works by hand. Slides, announcements, countdowns and green-screen outputs for vMix and OBS are included. The Free plan has every feature and ${FREE_SERVICE_HOURS} hours of service time; Pro is unlimited.`,
+      ],
+      [
         `How long does it take to set up ${APP_NAME}?`,
         "A few minutes. Create your church's account, choose your Bible translations, connect the sound desk feed and open the output on the projector. There's nothing to install.",
       ],

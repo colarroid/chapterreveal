@@ -7,7 +7,7 @@ import { breadcrumbs, JsonLd, organization, pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "About us: church presentation software built for the media desk",
-  description: `Why ${APP_NAME} exists, who it's for and how we build it: verses and lyrics on screen as they're said and sung, Bibles used with permission, no recordings kept.`,
+  description: `Why ${APP_NAME} exists, who it's for and how we build it: verses and lyrics on screen as they're said and sung, Bibles used with permission.`,
   path: "/about",
 });
 

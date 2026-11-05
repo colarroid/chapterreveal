@@ -23,7 +23,7 @@ export default function PrivacyPage() {
           </p>
           <p className="mt-3">
             <b>In short:</b> we use your data only to run {APP_NAME} for your church. We don’t sell it, we don’t show adverts, we don’t use advertising
-            trackers, and we don’t keep recordings of your services.
+            trackers. We don’t keep recordings of sermons. Worship is recorded to improve song detection and stored privately.
           </p>
         </>
       }
