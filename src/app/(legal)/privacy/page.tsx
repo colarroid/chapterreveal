@@ -23,7 +23,7 @@ export default function PrivacyPage() {
           </p>
           <p className="mt-3">
             <b>In short:</b> we use your data only to run {APP_NAME} for your church. We don’t sell it, we don’t show adverts, we don’t use advertising
-            trackers. We don’t keep recordings of sermons. Worship is recorded to improve song detection and stored privately.
+            trackers. We don’t keep recordings of the audio.
           </p>
         </>
       }
@@ -44,7 +44,7 @@ export default function PrivacyPage() {
             <b>Your church’s content:</b> songs it adds or edits, presentations, slides, pictures and videos it uploads, playlists and display designs.
           </li>
           <li>
-            <b>If you join a church as a member:</b> your name, your email, which church you joined and when you agreed to this. Joining a church may show your faith, so we only do this with your agreement when you sign up, and you can delete your account at any time in Settings.
+            <b>If you join a church as a member:</b> your name, gender and email, which church you joined and when you agreed to this. Joining a church may show your faith, so we only do this with your agreement when you sign up, and you can delete your account at any time in Settings.
           </li>
           <li>
             <b>Messages:</b> what you send us when you email us for help.
@@ -63,12 +63,7 @@ export default function PrivacyPage() {
         <p>
           {APP_NAME} only listens after someone presses <b>Start service</b> or <b>Start worship</b>, and stops when the service ends or after the
           church’s chosen period of silence. While it listens, the sound is streamed to our speech-recognition provider and turned into text.{" "}
-          During a sermon <b>we don’t keep recordings of the audio</b>, only the written transcript.
-        </p>
-        <p>
-          <b>Worship is recorded</b> so we can learn how each church sings. We use these recordings to improve song detection and lyric
-          projection. They’re stored privately and never published, sold or shared outside {APP_NAME}. We keep recordings for up to a
-          year to train our AI.
+          <b>We don’t keep recordings of the audio</b>, only the written transcript.
         </p>
         <p>
           Services can include the voices of people other than the preacher. The church decides whether to use {APP_NAME} during its services, and should
