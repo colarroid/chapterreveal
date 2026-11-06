@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notASermon, partsAround, summariesOff } from "./sermon-check";
+import { endOf, joinByRules, notASermon, partsAround, repeatedShare, startOf, summariesOff } from "./sermon-check";
 
 // Distinct lines of ordinary preaching, long enough to pass.
 const preaching = Array.from({ length: 80 }, (_, i) => `line ${i} the word of god is with you and we will pray for this church in the name of jesus`).join("\n");
@@ -38,6 +38,37 @@ describe("summariesOff", () => {
   });
 });
 
+const MIN = 60_000;
+// A different word for each number, in letters: the check reads letters only.
+const word = (n: number) => n.toString().replace(/\d/g, (d) => "abcdefghij"[Number(d)]);
+const said = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => word(from + i)).join(" ");
+
+describe("joinByRules", () => {
+  it("joins a quick stop and start", () => {
+    expect(joinByRules(said(0, 50), said(50, 100), 3 * MIN)).toBe("same");
+  });
+  it("keeps services hours apart separate", () => {
+    expect(joinByRules(said(0, 50), said(50, 100), 3 * 60 * MIN)).toBe("different");
+  });
+  it("asks about the gaps in between", () => {
+    expect(joinByRules(said(0, 50), said(50, 100), 40 * MIN)).toBe("ask");
+  });
+  it("sees the same sermon preached again, however close", () => {
+    expect(joinByRules(said(0, 100), said(10, 90), 3 * MIN)).toBe("different");
+    expect(joinByRules(said(0, 100), said(10, 90), 40 * MIN)).toBe("different");
+  });
+  it("isn't fooled by a verse read in both", () => {
+    expect(repeatedShare(said(0, 100), `${said(0, 12)} ${said(200, 300)}`)).toBeLessThan(0.2);
+  });
+});
+
+describe("endOf and startOf", () => {
+  it("take words from each end", () => {
+    expect(endOf("a b c d", 2)).toBe("c d");
+    expect(startOf("a b c d", 2)).toBe("a b");
+  });
+});
+
 const at = (min: number) => new Date(Date.UTC(2026, 10, 1, 8, min)).toISOString();
 
 describe("partsAround", () => {
@@ -47,17 +78,15 @@ describe("partsAround", () => {
     { id: "c", started_at: at(70), ended_at: at(90) },
     { id: "d", started_at: at(200), ended_at: at(230) },
   ];
-  it("joins services close together, from any of them", () => {
-    expect(partsAround(services, "a")).toEqual(["a", "b", "c"]);
-    expect(partsAround(services, "c")).toEqual(["a", "b", "c"]);
+  const near = async (a: { ended_at: string | null }, b: { started_at: string }) => new Date(b.started_at).getTime() - new Date(a.ended_at!).getTime() <= 30 * MIN;
+  it("walks both ways from any of them", async () => {
+    expect(await partsAround(services, "a", near)).toEqual(["a", "b", "c"]);
+    expect(await partsAround(services, "c", near)).toEqual(["a", "b", "c"]);
   });
-  it("leaves one far away alone", () => {
-    expect(partsAround(services, "d")).toEqual(["d"]);
+  it("leaves one apart alone", async () => {
+    expect(await partsAround(services, "d", near)).toEqual(["d"]);
   });
-  it("still answers for one it can't find", () => {
-    expect(partsAround(services, "x")).toEqual(["x"]);
-  });
-  it("carries on past a service with no end yet", () => {
-    expect(partsAround([{ id: "a", started_at: at(0), ended_at: null }, { id: "b", started_at: at(5), ended_at: at(9) }], "b")).toEqual(["b"]);
+  it("still answers for one it can't find", async () => {
+    expect(await partsAround(services, "x", near)).toEqual(["x"]);
   });
 });

@@ -53,8 +53,13 @@ const MAX_NOT_FOUND = 3;
 const MAX_SEGMENTS_SHOWN = 60;
 const SILENT_RMS = 0.003;
 const WARN_AFTER_MS = 10_000;
-/** Starting again within this long of the last service ending (same day) carries it on. */
-const RESUME_WITHIN_MS = 60 * 60_000;
+/**
+ * Starting again within this long of the last service ending (same day)
+ * carries it on. Short, as churches hold several services a day: a longer
+ * stop is a service of its own, and its sermon summary works out whether it's
+ * the same sermon going on (lib/summary/sermon-check).
+ */
+const RESUME_WITHIN_MS = 20 * 60_000;
 /** A gap in listening shorter than this isn't worth a line in History. */
 const GAP_MIN_MS = 5000;
 const DEVICE_KEY = "scripture.inputDevice";
@@ -605,8 +610,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
     // Stopping and starting again during the same service (a restart, a
     // switch between Scriptures and Song Lyrics) carries on the same History
-    // entry: the church's last service is reopened if it ended within the
-    // hour, today. Otherwise a new one starts.
+    // entry: the church's last service is reopened if it ended moments ago
+    // (RESUME_WITHIN_MS), today. Otherwise a new one starts.
     let svc: { id: string; started_at: string } | null = null;
     let resumed = false;
     let resumedSeq = 0;

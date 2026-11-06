@@ -41,8 +41,51 @@ export function summariesOff(settings: { sermon_summaries?: unknown } | null | u
   return null;
 }
 
-/** A service stopped and started again within this long is taken as the same sermon going on. */
-export const SAME_SERMON_GAP_MS = 30 * 60_000;
+// One sermon stopped and started, or two services the same day? The time apart
+// settles the clear cases. Churches that hold several services often preach the
+// same sermon again, so a second part repeating the first is a second service,
+// however close. Everything between goes to the AI, with the end of one and the
+// start of the other (sermon.ts).
+
+/** Closer than this, the operator stopped and started again. */
+export const SAME_SERMON_WITHIN_MS = 5 * 60_000;
+/** Further apart than this, it's another service. */
+export const NEW_SERVICE_AFTER_MS = 2 * 60 * 60_000;
+/** Without an answer from the AI, closer than this counts as one sermon. */
+export const ASSUME_SAME_WITHIN_MS = 30 * 60_000;
+
+const PHRASE_WORDS = 8;
+/** This share of the second part's phrases already said in the first: the sermon was preached again. */
+const PREACHED_AGAIN_SHARE = 0.2;
+
+const wordsOf = (text: string) => text.toLowerCase().split(/[^a-z']+/).filter(Boolean);
+
+function phrases(words: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i + PHRASE_WORDS <= words.length; i++) out.push(words.slice(i, i + PHRASE_WORDS).join(" "));
+  return out;
+}
+
+/** How much of `later` was already said, word for word, in `earlier` (0 to 1). */
+export function repeatedShare(earlier: string, later: string): number {
+  const seen = new Set(phrases(wordsOf(earlier)));
+  const next = phrases(wordsOf(later));
+  if (!next.length || !seen.size) return 0;
+  return next.filter((p) => seen.has(p)).length / next.length;
+}
+
+export type JoinDecision = "same" | "different" | "ask";
+
+/** What can be told about two services in a row without asking the AI. */
+export function joinByRules(earlier: string, later: string, gapMs: number): JoinDecision {
+  if (gapMs >= NEW_SERVICE_AFTER_MS) return "different";
+  if (repeatedShare(earlier, later) >= PREACHED_AGAIN_SHARE) return "different";
+  return gapMs <= SAME_SERMON_WITHIN_MS ? "same" : "ask";
+}
+
+/** The last or first words of a transcript, for the AI to compare. */
+export const endOf = (text: string, count: number) => text.split(/\s+/).slice(-count).join(" ");
+export const startOf = (text: string, count: number) => text.split(/\s+/).slice(0, count).join(" ");
 
 export interface ServiceTimes {
   id: string;
@@ -50,15 +93,14 @@ export interface ServiceTimes {
   ended_at: string | null;
 }
 
-/** The services around `id` that follow each other closely enough to be one sermon, in order. */
-export function partsAround(services: ServiceTimes[], id: string): string[] {
+/** The services around `id` that `together` says belong to one sermon, in order. */
+export async function partsAround(services: ServiceTimes[], id: string, together: (a: ServiceTimes, b: ServiceTimes) => Promise<boolean>): Promise<string[]> {
   const list = [...services].sort((a, b) => a.started_at.localeCompare(b.started_at));
   const at = list.findIndex((s) => s.id === id);
   if (at < 0) return [id];
-  const close = (a: ServiceTimes, b: ServiceTimes) => !!a.ended_at && new Date(b.started_at).getTime() - new Date(a.ended_at).getTime() <= SAME_SERMON_GAP_MS;
   let from = at;
-  while (from > 0 && close(list[from - 1], list[from])) from--;
+  while (from > 0 && (await together(list[from - 1], list[from]))) from--;
   let to = at;
-  while (to < list.length - 1 && close(list[to], list[to + 1])) to++;
+  while (to < list.length - 1 && (await together(list[to], list[to + 1]))) to++;
   return list.slice(from, to + 1).map((s) => s.id);
 }

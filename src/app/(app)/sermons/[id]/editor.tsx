@@ -95,6 +95,8 @@ export function SermonView({
   const router = useRouter();
   const [generating, setGenerating] = useState(!sermon && !cantGenerate);
   const [showTranscript, setShowTranscript] = useState(false);
+  // Parts are worked out by themselves, so this is only for correcting them.
+  const [showJoin, setShowJoin] = useState(false);
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const published = sermon?.status === "published";
   const partIds = parts.map((p) => p.id);
@@ -194,8 +196,12 @@ export function SermonView({
             )}
             {mayRewrite && nearby.length > 0 && (
               <div className={parts.length > 1 ? "mt-5" : ""}>
-              <p className="text-sm font-bold">Stopped and started again?</p>
-              <p className="mt-0.5 text-xs text-muted">Join the other part so the summary covers the whole sermon.</p>
+                <button type="button" aria-expanded={showJoin} onClick={() => setShowJoin((v) => !v)} className="text-sm font-semibold underline underline-offset-4 hover:text-accent">
+                  Is part of this sermon missing?
+                </button>
+              {showJoin && (
+              <>
+              <p className="mt-1 text-xs text-muted">ReedArk joins the parts of a sermon by itself. If it missed one, join it below to make one summary from both.</p>
               <ul className="mt-2 space-y-1">
                 {nearby.map((s) => (
                   <li key={s.id} className="flex items-center gap-3 text-sm">
@@ -208,6 +214,8 @@ export function SermonView({
                   </li>
                 ))}
               </ul>
+              </>
+              )}
               </div>
             )}
           </section>

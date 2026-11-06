@@ -58,13 +58,16 @@ export default async function ServiceSermonPage({ params }: { params: Promise<{ 
   const others = (nearby ?? []).filter((s) => !ids.includes(s.id) && !out.has(s.id) && lines(s) >= MIN_LINES).map(({ id, started_at, ended_at }) => ({ id, started_at, ended_at }));
   const preachers = [...new Set((names ?? []).map((n) => (n.preacher as string).trim()).filter(Boolean))];
 
+  const off = await churchSummariesOff(supabase, m.churchId);
+
   return (
     <SermonView
       sermon={sermon}
       parts={parts}
-      nearby={others}
+      // No church without summaries is offered parts to join.
+      nearby={off ? [] : others}
       // Said up front, with nothing sent to the AI.
-      cantGenerate={(await churchSummariesOff(supabase, m.churchId)) ?? notASermon(parts.map((p) => p.transcript).filter(Boolean).join("\n"))}
+      cantGenerate={off ?? notASermon(parts.map((p) => p.transcript).filter(Boolean).join("\n"))}
       canApprove={canApprove === true}
       preachers={preachers}
       userId={m.userId}
