@@ -68,6 +68,15 @@ describe("searchSongOnline", () => {
     expect(calls.backup).toBe(0);
   });
 
+  it("records each step and Kimi's reason for whoever asked to read them", async () => {
+    stubFetch({ point: () => kimiSays({ found: false, reason: "Not this song" }) });
+    const steps: string[] = [];
+    await searchSongOnline("kadosh", steps);
+    expect(steps[0]).toContain("Opening: lyrics.example");
+    expect(steps[1]).toContain('reason "Not this song"');
+    expect(steps[1]).toContain("lyrics.example 5 lines");
+  });
+
   it("says it isn't found when Kimi's numbers lead nowhere", async () => {
     stubFetch({ point: () => kimiSays({ ...POINTED, ranges: [[50, 60]] }) });
     expect(await searchSongOnline("kadosh")).toEqual({ problem: expect.stringContaining("Couldn't find") });
