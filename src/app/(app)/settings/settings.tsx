@@ -179,6 +179,10 @@ export function Settings(p: Props) {
   }, [msg]);
 
   const groups: NavGroup[] = [
+    {
+      label: "Projection",
+      items: [{ id: "output", label: "Output page", icon: MonitorPlay }, ...(p.isAdmin ? [{ href: "/settings/display", label: "Display", icon: Palette }] : [])],
+    },
     { label: "Account", items: [{ id: "details", label: "Your details", icon: UserRound }] },
     {
       label: "Church",
@@ -191,10 +195,6 @@ export function Settings(p: Props) {
           : []),
         { id: "team", label: "Media team", icon: Users },
       ],
-    },
-    {
-      label: "Projection",
-      items: [...(p.isAdmin ? [{ href: "/settings/display", label: "Display", icon: Palette }] : []), { id: "output", label: "Output page", icon: MonitorPlay }],
     },
   ];
 
