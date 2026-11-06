@@ -26,6 +26,7 @@ import {
   PencilLine,
   Presentation,
   Quote,
+  ScrollText,
   Search,
   SlidersHorizontal,
   Star,
@@ -160,6 +161,7 @@ const GROUPS: Group[] = [
     title: "Your church and team",
     features: [
       { icon: Users, title: "Media team", body: "Invite your team with single-use codes. Admins manage the church; operators run the service." },
+      { icon: ScrollText, title: "Sermon summaries", body: "After the service, AI drafts a summary for your pastor to approve, and members read it on their phones." },
       { icon: History, title: "Service history", body: "Every service's transcript, with each verse shown marked where it was said." },
       { icon: WifiOff, title: "Keeps going offline", body: "If the internet drops, search still works and the transcript is saved, then sent when it's back." },
       { icon: Mic, title: "Sound checks", body: "Pick the desk feed, watch the level, and get a warning if it goes silent or clips." },

@@ -7,6 +7,7 @@ import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/
 import { ServiceMoment } from "@/components/landing/hero";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { Haze } from "@/components/landing/haze";
+import { MemberPhone } from "@/components/landing/member-phone";
 import { Intro } from "@/components/landing/intro";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
@@ -162,6 +163,7 @@ const STRUCTURED_DATA = {
         "Text, picture, video and countdown slides",
         "Projector, vMix and OBS outputs, full screen or lower third",
         "Service history with full transcripts",
+        "Sermon summaries for church members, approved by the pastor",
         "Keeps working when the internet drops",
       ],
       // The plans as the pricing page shows them in US dollars (the price
@@ -406,6 +408,36 @@ export default async function Home() {
           </div>
         </div>
       </Reveal>
+
+      {/* Sermon summaries: the whole width, dark, the part of ReedArk that reaches
+          the congregation. The full story is on its own page. */}
+      <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
+        <Haze />
+        <Reveal className="relative mx-auto grid max-w-[80rem] items-center gap-12 px-5 py-24 sm:px-12 sm:py-32 lg:grid-cols-12 lg:gap-x-5">
+          <div className="lg:col-span-7">
+            <h2 className="type-display">
+              <Words text="The sermon doesn't end on Sunday." />
+            </h2>
+            <p className="reveal-fade mt-8 max-w-[34rem] type-body text-white/80" style={{ "--delay": "0.5s" } as CSSProperties}>
+              After the service, {APP_NAME} drafts a summary of the sermon with its scriptures. Your pastor approves it, and members who scan your church&apos;s QR code read it on their phones all week.
+            </p>
+            <p className="reveal-fade mt-5 max-w-[34rem] type-body text-white/60" style={{ "--delay": "0.6s" } as CSSProperties}>
+              Coming later: a companion that helps members find the sermons and scriptures for the season they&apos;re in, from their own pastor&apos;s teaching.
+            </p>
+            <Link
+              href="/sermon-summaries"
+              className="reveal-fade group mt-8 inline-flex items-center gap-1.5 text-[18px] leading-[1.4] font-[330] underline decoration-1 underline-offset-[5px] transition-colors hover:text-[#1ed760]"
+              style={{ "--delay": "0.7s" } as CSSProperties}
+            >
+              See how it works
+              <ArrowRight size={18} strokeWidth={1.5} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
+            </Link>
+          </div>
+          <div className="reveal-fade lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.4s" } as CSSProperties}>
+            <MemberPhone />
+          </div>
+        </Reveal>
+      </section>
 
       {/* Quotes from churches, after parloa.com's "Trusted by" slider. */}
       <TrustSlider />
