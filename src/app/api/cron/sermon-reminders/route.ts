@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
   // Newest first, leaving out what's too short to be a sermon and what's been settled.
   const { data: recent } = await supabase
     .from("services")
-    .select("id, church_id, transcript_segments(count)")
+    .select("id, church_id, started_at, transcript_segments(count)")
     .not("ended_at", "is", null)
     .is("summary_skip", null)
     .gte("started_at", new Date(Date.now() - days * 86_400_000).toISOString())
@@ -60,14 +60,16 @@ export async function GET(req: NextRequest) {
   const allowed = new Set((await Promise.all(churchIds.map(async (id) => ((await churchSummariesOff(supabase, id)) ? null : id)))).filter(Boolean));
   const queue = candidates.filter((s) => allowed.has(s.church_id));
 
-  // One service at a time within a church, as joining its neighbours can cover
-  // the next one; churches side by side. No new one after a while, so the job
-  // ends in time: whatever's left waits for the next run.
+  // One service at a time within a church's day, as joining its neighbours can
+  // cover the next one; every other day and church side by side, so older
+  // sermons all go at once. No new one after a while, so the job ends in time:
+  // whatever's left waits for the next run.
+  const dayOf = (s: { church_id: string; started_at: string }) => `${s.church_id}|${s.started_at.slice(0, 10)}`;
   const started = Date.now();
   const catchUp: { service: string; outcome: string }[] = [];
   await Promise.all(
-    churchIds.map(async (church) => {
-      for (const s of queue.filter((q) => q.church_id === church)) {
+    [...new Set(queue.map(dayOf))].map(async (day) => {
+      for (const s of queue.filter((q) => dayOf(q) === day)) {
         if (covered.has(s.id) || Date.now() - started > START_WITHIN_MS) continue;
         const result = await draftAround(supabase, s.church_id, s.id, SITE_URL).catch((e): Awaited<ReturnType<typeof draftAround>> => ({ skip: `error: ${e}` }));
         for (const part of result.parts ?? []) covered.add(part);
