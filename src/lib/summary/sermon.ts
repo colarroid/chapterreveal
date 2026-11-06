@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { BUILT_IN_TRANSLATIONS } from "@/lib/scripture/translations";
 import { collectServices } from "./collect";
-import { verseText, type BibleBooks } from "./scripture-text";
+import { uniqueVerses, verseText, type BibleBooks, type ShownVerse } from "./scripture-text";
 import { ASSUME_SAME_WITHIN_MS, endOf, joinByRules, notASermon, partsAround, repeatedShare, startOf, summariesOff, type ServiceTimes } from "./sermon-check";
 
 // The draft of a sermon summary for the pastor to approve (app/(app)/sermons):
@@ -112,8 +112,7 @@ export async function draftSermon(supabase: SupabaseClient, churchId: string, se
     .in("service_id", services.map((s) => s.id))
     .order("shown_at")
     .limit(2000);
-  const seen = new Set<string>();
-  const verses = (shown ?? []).filter((v) => !seen.has(v.label) && !!seen.add(v.label));
+  const verses = uniqueVerses((shown ?? []) as ShownVerse[]);
   const bibles = new Map(await Promise.all([...new Set(verses.map((v) => v.translation as string))].map(async (id) => [id, await loadBible(supabase, id, origin)] as const)));
   const scriptures: SermonScripture[] = verses.map((v) => {
     const bible = bibles.get(v.translation);

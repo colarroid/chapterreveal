@@ -1,7 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { verseText, type BibleBooks } from "./scripture-text";
+import { uniqueVerses, verseText, type BibleBooks } from "./scripture-text";
 
 const books: BibleBooks = [[["one", "two", "three"], ["", "second"]]];
+
+describe("uniqueVerses", () => {
+  const v = (label: string, chapter: number, verse_start: number | null, verse_end: number | null = null) => ({ label, translation: "kjv", book: 0, chapter, verse_start, verse_end });
+  const labels = (list: ReturnType<typeof v>[]) => uniqueVerses(list).map((x) => x.label);
+
+  it("takes the slide numbers off a long verse, and keeps it once", () => {
+    expect(labels([v("Job 1:5 (1/2)", 1, 5), v("Job 1:5 (2/2)", 1, 5)])).toEqual(["Job 1:5"]);
+  });
+  it("keeps the range, not the verse inside it", () => {
+    expect(labels([v("1 Timothy 2:1", 2, 1), v("1 Timothy 2:1-2", 2, 1, 2)])).toEqual(["1 Timothy 2:1-2"]);
+  });
+  it("keeps verses elsewhere, in the order they were shown", () => {
+    expect(labels([v("John 3:16", 3, 16), v("John 1:1", 1, 1), v("John 3:18", 3, 18)])).toEqual(["John 3:16", "John 1:1", "John 3:18"]);
+  });
+  it("leaves a whole chapter alone", () => {
+    expect(labels([v("Psalm 23", 23, null), v("Psalm 23:1", 23, 1)])).toEqual(["Psalm 23", "Psalm 23:1"]);
+  });
+});
 
 describe("verseText", () => {
   it("keeps one verse", () => {
