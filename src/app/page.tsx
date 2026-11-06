@@ -4,7 +4,6 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ConsoleDemo } from "@/components/landing/console-demo";
 import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/landing/difference-cards";
-import { ServiceMoment } from "@/components/landing/hero";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { Haze } from "@/components/landing/haze";
 import { Intro } from "@/components/landing/intro";
@@ -237,15 +236,15 @@ export default async function Home() {
       {/* Hero: always dark, whatever the theme. */}
       <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
         <Haze />
-        <Reveal className="relative mx-auto flex min-h-[100svh] max-w-[80rem] flex-col justify-end gap-12 px-5 pt-36 pb-14 sm:px-12 sm:pb-20 lg:flex-row lg:items-end lg:justify-between lg:pb-9 lg:[html[data-promo=open]_&]:pb-[104px]">
-          {/* After parloa.com's hero: the button 42 px under the headline, 36 px
-              off the foot (and clear of the offer bar while it's showing). The
-              headline is wider than Parloa's 582 px so ours keeps to three lines. */}
+        <Reveal className="relative mx-auto flex min-h-[100svh] max-w-[80rem] flex-col justify-end px-5 pt-36 pb-9 sm:px-12 sm:[html[data-promo=open]_&]:pb-[104px]">
+          {/* After parloa.com's hero: the button 42 px under the headline (24 on a
+              phone), 36 px off the foot, or off the offer bar while it's showing.
+              The headline is wider than Parloa's 582 px so ours keeps to three lines. */}
           <div className="max-w-[660px]">
             <h1 className={HEADLINE}>
               <Words text="The smartest AI-powered projection tool for church media teams" delay={0.15} />
             </h1>
-            <div className="reveal-fade mt-[42px] flex flex-wrap gap-2.5" style={{ "--delay": "1.1s" } as CSSProperties}>
+            <div className="reveal-fade mt-6 flex flex-wrap gap-2.5 lg:mt-[42px]" style={{ "--delay": "1.1s" } as CSSProperties}>
               <StartLink className="type-button inline-flex h-[34px] items-center rounded-md bg-[#1ed760] px-3.5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
               <a
                 href="#platform"
@@ -254,9 +253,6 @@ export default async function Home() {
                 See it work <ArrowRight size={14} />
               </a>
             </div>
-          </div>
-          <div className="reveal-fade lg:pb-1" style={{ "--delay": "1.3s" } as CSSProperties}>
-            <ServiceMoment />
           </div>
         </Reveal>
       </section>
@@ -431,7 +427,7 @@ export default async function Home() {
               <li>Coming soon: AI integration, to help with the season you are in.</li>
             </ul>
             <Link
-              href="/sermon-summaries"
+              href="/your-companion"
               className="reveal-fade type-button inline-flex h-[34px] items-center rounded-md bg-[#1ed760] px-3.5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03] mt-8 gap-1.5"
               style={{ "--delay": "0.65s" } as CSSProperties}
             >

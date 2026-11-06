@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MENU_IMAGE, POSTS } from "@/lib/blog";
 import { APP_NAME } from "@/lib/brand";
@@ -17,17 +17,26 @@ import { BrandLogo } from "@/components/brand-logo";
 // and light, turn green on hover, and a thin divider sets the sign-in side
 // apart. On phones: the logo, Log in and a menu button for a drawer.
 //
-// Resources opens a compact panel under its link, after parloa.com's: a small label
-// over its links on the left, and a picture card for the latest blog post on
-// the right. It opens on hover or click, and closes on leaving it, a click
-// elsewhere or Escape.
+// Features and Resources open panels under their links, after parloa.com's.
+// Features is laid out like its Platform menu: a title row with a ball, then
+// boxes with a small label, a title and a list, split by thin lines. Resources
+// is a small label over its links, and a picture card for the latest blog post.
+// They open on hover or click, and close on leaving, a click elsewhere or Escape.
+// While one is open the bar is solid, so its links can be read over any page.
 
 const LINKS = [
-  { href: "/features", label: "Features" },
   { href: "/#how-it-works", label: "How it works" },
   { href: "/pricing", label: "Pricing" },
   { href: "/contact", label: "Contact" },
 ];
+
+const FEATURES = {
+  overview: { href: "/features", label: "Features overview" },
+  boxes: [
+    { href: "/features", label: "Features", title: "All features", items: ["Scriptures", "Song lyrics", "Slides"] },
+    { href: "/your-companion", label: "Sermon Summary", title: "Companion", items: ["Members Signup", "Sermon summary", "AI Chat"] },
+  ],
+};
 
 /** Resources: one group for now, under its label. */
 const RESOURCES = {
@@ -52,24 +61,24 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
   const [top, setTop] = useState(true);
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<"features" | "resources" | null>(null);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A short grace period, so moving from the link down to the panel doesn't close it.
-  const showMenu = () => {
+  const showMenu = (which: "features" | "resources") => {
     clearTimeout(closing.current);
-    setMenu(true);
+    setMenu(which);
   };
   const hideMenu = () => {
     clearTimeout(closing.current);
-    closing.current = setTimeout(() => setMenu(false), 120);
+    closing.current = setTimeout(() => setMenu(null), 120);
   };
 
   useEffect(() => {
     if (!menu) return;
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
     // A click anywhere outside the link and the panel closes it too.
     const away = (e: PointerEvent) => {
-      if (!(e.target as Element).closest?.("#resources-menu, [aria-controls='resources-menu']")) setMenu(false);
+      if (!(e.target as Element).closest?.("#features-menu, #resources-menu, [aria-controls='features-menu'], [aria-controls='resources-menu']")) setMenu(null);
     };
     window.addEventListener("keydown", key);
     window.addEventListener("pointerdown", away);
@@ -106,8 +115,8 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
     };
   }, [open]);
 
-  // See-through at the top; white words only over a dark hero.
-  const bare = top && !open;
+  // See-through at the top; white words only over a dark hero. Solid with a panel open.
+  const bare = top && !open && !menu;
   const clear = bare && !light;
   const hover = clear ? "hover:text-[#1ed760]" : "hover:text-accent";
   const ease = { transitionDuration: "var(--speed-md)", transitionTimingFunction: "var(--ease-soft)" };
@@ -130,30 +139,81 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
         <div className="flex items-center gap-[30px]">
           {/* The page links, with the divider after them. */}
           <ul className="relative hidden items-center gap-8 pr-8 lg:flex">
-            {LINKS.slice(0, 3).map((l) => (
+            <li className="relative" onMouseEnter={() => showMenu("features")} onMouseLeave={hideMenu}>
+              <button
+                type="button"
+                aria-expanded={menu === "features"}
+                aria-controls="features-menu"
+                onClick={() => setMenu(menu === "features" ? null : "features")}
+                className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover} ${menu === "features" ? "text-accent" : ""}`}
+                style={ease}
+              >
+                Features
+              </button>
+              {/* The panel, after parloa.com's Platform menu: 10 px under the bar, the gap bridged so the mouse can cross it. */}
+              <div
+                id="features-menu"
+                className={`fixed top-16 left-[max(3rem,calc((100%-80rem)/2+3rem))] pt-2.5 transition-[opacity,translate] ${
+                  menu === "features" ? "translate-y-0 opacity-100" : "pointer-events-none invisible -translate-y-1 opacity-0"
+                }`}
+                style={ease}
+              >
+                <div className="flex w-[860px] gap-5 rounded-md bg-bg p-5 pt-3 text-ink shadow-[0_10px_40px_rgba(18,18,17,0.12)] ring-1 ring-line">
+                  <div className="w-[530px] shrink-0">
+                  <Link href={FEATURES.overview.href} onClick={() => setMenu(null)} className="group flex items-center gap-3 px-6 py-5 text-[18px] leading-[25.2px] font-medium">
+                    <span aria-hidden className="h-6 w-6 shrink-0 rounded-full bg-[radial-gradient(circle_at_35%_30%,#a5f0bb,#1ed760_55%,#0e8a3e)]" />
+                    {FEATURES.overview.label}
+                    <ArrowRight size={14} strokeWidth={1.75} className="opacity-0 transition-[opacity,translate] group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden />
+                  </Link>
+                  <div className="mt-2 grid grid-cols-2 gap-2.5">
+                    {FEATURES.boxes.map((box, i) => (
+                      <Link
+                        key={box.title}
+                        href={box.href}
+                        onClick={() => setMenu(null)}
+                        className={`group relative flex h-[246px] flex-col rounded-md p-6 transition-colors hover:bg-surface ${i ? "before:absolute before:inset-y-0 before:-left-[5px] before:w-px before:bg-line" : ""}`}
+                      >
+                        <span className="text-[13px] leading-[15.6px] font-light text-faint">{box.label}</span>
+                        <span className="mt-3 text-[18px] leading-[25.2px] font-medium transition-colors group-hover:text-accent">{box.title}</span>
+                        <ul className="mt-auto space-y-2.5 text-[14px] leading-[19.6px] font-medium text-muted">
+                          {box.items.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </Link>
+                    ))}
+                  </div>
+                  </div>
+                  {/* The member app on a phone, cut off by the foot of its frame. */}
+                  <Link href="/your-companion" onClick={() => setMenu(null)} aria-label="See the Companion" className="group relative mt-2 block w-[270px] shrink-0 overflow-hidden rounded-md bg-[#06371d]">
+                    <Image src="/brand/companion-phone-tilt.webp" alt="" width={960} height={2530} sizes="240px" className="absolute top-5 left-1/2 w-[220px] max-w-none -translate-x-1/2 transition-transform duration-500 group-hover:-translate-y-1.5" />
+                  </Link>
+                </div>
+              </div>
+            </li>
+            {LINKS.slice(0, 2).map((l) => (
               <li key={l.href}>
                 <Link href={l.href} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
                   {l.label}
                 </Link>
               </li>
             ))}
-            <li className="relative" onMouseEnter={showMenu} onMouseLeave={hideMenu}>
+            <li className="relative" onMouseEnter={() => showMenu("resources")} onMouseLeave={hideMenu}>
               <button
                 type="button"
-                aria-expanded={menu}
+                aria-expanded={menu === "resources"}
                 aria-controls="resources-menu"
-                onClick={showMenu}
-                className={`flex h-16 items-center gap-1 text-[13px] font-light transition-colors ${hover} ${menu ? (clear ? "text-[#1ed760]" : "text-accent") : ""}`}
+                onClick={() => setMenu(menu === "resources" ? null : "resources")}
+                className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover} ${menu === "resources" ? "text-accent" : ""}`}
                 style={ease}
               >
                 Resources
-                <ChevronDown size={13} strokeWidth={1.5} className={`transition-transform ${menu ? "rotate-180" : ""}`} style={ease} />
               </button>
               {/* The Resources panel: a compact card under the link, after parloa.com's. */}
               <div
                 id="resources-menu"
                 className={`absolute top-[calc(100%-6px)] left-1/2 -translate-x-1/2 transition-[opacity,translate] ${
-                  menu ? "translate-y-0 opacity-100" : "pointer-events-none invisible -translate-y-1 opacity-0"
+                  menu === "resources" ? "translate-y-0 opacity-100" : "pointer-events-none invisible -translate-y-1 opacity-0"
                 }`}
                 style={ease}
               >
@@ -163,7 +223,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                     <ul className="mt-7 space-y-[26px]">
                       {RESOURCES.links.map((l) => (
                         <li key={l.href}>
-                          <Link href={l.href} onClick={() => setMenu(false)} className="text-[16px] transition-colors hover:text-accent">
+                          <Link href={l.href} onClick={() => setMenu(null)} className="text-[16px] transition-colors hover:text-accent">
                             {l.label}
                           </Link>
                         </li>
@@ -173,7 +233,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                   {/* The latest post, as a picture card. */}
                   <Link
                     href={LATEST.href}
-                    onClick={() => setMenu(false)}
+                    onClick={() => setMenu(null)}
                     className="group relative isolate flex h-[271px] w-[312px] shrink-0 flex-col overflow-hidden rounded-[5px] p-5 text-white"
                   >
                     <Image src={MENU_IMAGE} alt="" fill sizes="312px" className="-z-10 object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
@@ -185,7 +245,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                 </div>
               </div>
             </li>
-            {LINKS.slice(3).map((l) => (
+            {LINKS.slice(2).map((l) => (
               <li key={l.href}>
                 <Link href={l.href} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
                   {l.label}
@@ -259,7 +319,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
         <div className={`overflow-hidden ${open ? "" : "invisible"}`}>
           <div className="mx-auto max-w-[80rem] px-5 pt-2 pb-8 sm:px-12">
             <ul>
-              {[...LINKS.slice(0, 3), ...RESOURCES.links, ...LINKS.slice(3)].map((l) => (
+              {[{ href: "/features", label: "All features" }, { href: "/your-companion", label: "Companion" }, ...LINKS.slice(0, 2), ...RESOURCES.links, ...LINKS.slice(2)].map((l) => (
                 <li key={l.href} className="border-b border-line">
                   <Link href={l.href} onClick={() => setOpen(false)} className="flex h-14 items-center font-serif text-2xl font-[440] tracking-[-0.01em] transition-colors hover:text-accent">
                     {l.label}

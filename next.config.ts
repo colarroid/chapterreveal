@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
       // The Scriptures console was /dashboard until 2026-11-02: old links, bookmarks and installed apps.
       { source: "/dashboard", destination: "/scriptures", permanent: true },
       { source: "/dashboard/:path*", destination: "/scriptures/:path*", permanent: true },
+      // This page was /sermon-summaries until 2026-11-06: it was already public and in the sitemap.
+      { source: "/sermon-summaries", destination: "/your-companion", permanent: true },
     ];
     if (process.env.VERCEL_ENV !== "production") return home;
     return [

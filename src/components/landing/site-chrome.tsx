@@ -16,7 +16,7 @@ const COLUMNS = [
     title: "Product",
     links: [
       { href: "/features", label: "Features" },
-      { href: "/sermon-summaries", label: "Sermon summaries" },
+      { href: "/your-companion", label: "Sermon summaries" },
       { href: "/pricing", label: "Pricing" },
       { href: "/faq", label: "FAQ" },
       { href: "/about", label: "About" },

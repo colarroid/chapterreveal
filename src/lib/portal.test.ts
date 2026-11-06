@@ -32,6 +32,6 @@ describe("the platform's address", () => {
     expect(MAIN_SITE_ONLY.test("/sermons")).toBe(false);
     expect(MOVED_TO_PORTAL.test("/sermons/1")).toBe(true);
     expect(MOVED_TO_PORTAL.test("/members")).toBe(true);
-    expect(MOVED_TO_PORTAL.test("/sermon-summaries")).toBe(false);
+    expect(MOVED_TO_PORTAL.test("/your-companion")).toBe(false);
   });
 });

@@ -87,7 +87,7 @@ export function SideColumn({ children }: { children: ReactNode }) {
             <p className="text-xs font-semibold text-muted">For church members</p>
             <p className="mt-0.5 text-sm leading-snug font-bold">{MESSAGE}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <Link href="/sermon-summaries" target="_blank" className={`${PILL} bg-surface-2 hover:bg-surface-3`}>
+              <Link href="/your-companion" target="_blank" className={`${PILL} bg-surface-2 hover:bg-surface-3`}>
                 Learn more
               </Link>
               <button
