@@ -1,41 +1,120 @@
 import { z } from "zod";
 
-// What Kimi's search service returns, and how it's laid out for Kimi to read.
-// Only the fields used here are required, so an extra or missing field in a
-// result doesn't lose the search.
+// The pure parts of looking a song up online: which search results are worth
+// opening, numbering their lines for Kimi to point at, and copying out the lines
+// it points at. The lyrics are copied from the page, so no word is Kimi's own.
 
-const Result = z.object({
-  title: z.string().nullish(),
-  url: z.string().nullish(),
-  site_name: z.string().nullish(),
-  snippet: z.string().nullish(),
-  chunks: z.array(z.object({ text: z.string().nullish() })).nullish(),
-});
+const SearchHit = z.object({ title: z.string().nullish(), link: z.string().nullish() });
 
-export const SearchResults = z.object({ search_results: z.array(Result).nullish() });
+export const GoogleResults = z.object({ organic: z.array(SearchHit).nullish() });
 
-export type SearchResult = z.infer<typeof Result>;
+export type SearchHit = z.infer<typeof SearchHit>;
 
-/** Enough for several pages of a song, without slowing Kimi's reading down. */
-const MOST_CHARS = 16_000;
+export type Page = { title: string; site: string; lines: string[] };
 
 /** The query sent to the search service. */
 export function lyricsQuery(query: string): string {
   return /\blyrics\b/i.test(query) ? query : `${query} lyrics`;
 }
 
-/** The results as plain text, best first and cut to size. Empty when no result has any words. */
-export function songMaterial(results: SearchResult[]): string {
-  let left = MOST_CHARS;
-  const pages: string[] = [];
-  for (const result of results) {
-    const passages = (result.chunks ?? []).map((chunk) => chunk.text?.trim()).filter(Boolean);
-    const words = passages.length ? passages.join("\n\n") : (result.snippet?.trim() ?? "");
-    if (!words || left <= 0) continue;
-    const head = `[Page ${pages.length + 1}] ${result.title?.trim() || "Untitled"} (${result.site_name?.trim() || result.url?.trim() || "unknown site"})\n`;
-    const page = (head + words).slice(0, left);
-    left -= page.length;
-    pages.push(page);
+// Video, audio and social pages rarely have the words as text.
+const NO_LYRICS = ["youtube.com", "youtu.be", "facebook.com", "instagram.com", "tiktok.com", "spotify.com", "music.apple.com", "soundcloud.com", "pinterest.com", "x.com", "twitter.com"];
+
+function hostOf(link: string): string | null {
+  try {
+    const url = new URL(link);
+    return /^https?:$/.test(url.protocol) ? url.hostname.replace(/^www\./, "").toLowerCase() : null;
+  } catch {
+    return null;
   }
-  return pages.join("\n\n");
+}
+
+/** A page's site, to name it to Kimi and in the logs. */
+export function hostnameOf(link: string): string {
+  return hostOf(link) ?? "unknown site";
+}
+
+/** The addresses to open, best first. */
+export function pagesToOpen(hits: SearchHit[], most: number): string[] {
+  const links: string[] = [];
+  for (const hit of hits) {
+    const host = hit.link ? hostOf(hit.link) : null;
+    if (!hit.link || !host || NO_LYRICS.some((site) => host === site || host.endsWith(`.${site}`))) continue;
+    links.push(hit.link);
+    if (links.length === most) break;
+  }
+  return links;
+}
+
+/** A page's Markdown as plain lines. Blank lines stay, because they separate the song's parts. */
+export function pageLines(markdown: string): string[] {
+  const lines = markdown
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)/, "")
+        .replace(/\*\*|__/g, "")
+        .replace(/^\*(.+)\*$/, "$1")
+        .replace(/\\$/, "")
+        .trim(),
+    );
+  // At most one blank line in a row.
+  return lines.filter((line, i) => line || (i > 0 && lines[i - 1]));
+}
+
+/** How much of each page Kimi reads, and of each line: a long paragraph isn't lyrics anyway. */
+const PAGE_CHARS = 10_000;
+const LINE_CHARS = 200;
+
+export type NumberedLine = { page: number; at: number };
+
+/** The pages with every line that has words numbered, across all pages, and where each number leads. */
+export function numberPages(pages: Page[]): { text: string; numbered: Map<number, NumberedLine> } {
+  const numbered = new Map<number, NumberedLine>();
+  const parts: string[] = [];
+  let n = 0;
+  pages.forEach((page, p) => {
+    parts.push(`[Page ${p + 1}] ${page.title} (${page.site})`);
+    let left = PAGE_CHARS;
+    for (let at = 0; at < page.lines.length && left > 0; at++) {
+      const line = page.lines[at];
+      if (!line) continue;
+      numbered.set(++n, { page: p, at });
+      const shown = line.length > LINE_CHARS ? `${line.slice(0, LINE_CHARS)}…` : line;
+      parts.push(`${n}: ${shown}`);
+      left -= shown.length;
+    }
+    parts.push("");
+  });
+  return { text: parts.join("\n").trim(), numbered };
+}
+
+/**
+ * Some pages come through with a blank line after every line. Those blanks
+ * aren't the song's parts, and left in they'd make a slide of every line.
+ */
+function withoutFalseBreaks(lines: string[]): string[] {
+  const blocks = lines.join("\n").split(/\n\s*\n/);
+  const single = blocks.filter((block) => !block.includes("\n")).length;
+  return blocks.length >= 6 && single / blocks.length >= 0.7 ? lines.filter(Boolean) : lines;
+}
+
+/** The lines Kimi pointed at, copied from one page. Empty when the numbers lead nowhere. */
+export function cutLyrics(pages: Page[], numbered: Map<number, NumberedLine>, ranges: [number, number][]): string {
+  const valid = ranges
+    .filter(([start, end]) => end >= start && numbered.has(start) && numbered.has(end))
+    .sort((a, b) => a[0] - b[0]);
+  if (!valid.length) return "";
+  const page = numbered.get(valid[0][0])!.page;
+  const stretches: string[] = [];
+  for (const [start, end] of valid) {
+    const from = numbered.get(start)!;
+    const to = numbered.get(end)!;
+    if (from.page !== page || to.page !== page) continue;
+    stretches.push(withoutFalseBreaks(pages[page].lines.slice(from.at, to.at + 1)).join("\n"));
+  }
+  return stretches.join("\n\n").trim();
 }
