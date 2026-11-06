@@ -417,10 +417,12 @@ export default async function Home() {
             <Image src="/brand/companion-logo.svg" alt={`${APP_NAME} Companion`} width={1015} height={153} unoptimized className="reveal-fade mb-6 h-7 w-auto sm:h-8" />
             <h2 className="font-serif text-[clamp(1.5rem,8.5vw,4rem)] leading-[1.1] font-[440] tracking-[-0.0025em] lg:text-[clamp(3rem,4.44vw,4rem)]">
               <span className="whitespace-nowrap">
-                <Words text="The sermon doesn't end" />
+                <Words text="The sermon doesn't" />
               </span>
               <br />
-              <Words text="on Sunday." delay={0.3} />
+              <span className="whitespace-nowrap">
+                <Words text="end on Sunday." delay={0.24} />
+              </span>
             </h2>
             <ul className="reveal-fade mt-6 list-disc space-y-1.5 pl-6 text-[18px] leading-[1.35] tracking-[-0.01em] sm:pl-8" style={{ "--delay": "0.5s" } as CSSProperties}>
               <li>{APP_NAME} drafts each sermon&apos;s summary with its scriptures</li>
@@ -438,14 +440,14 @@ export default async function Home() {
             </Link>
           </div>
           {/* Very large and never whole: the section's edge cuts it off at the foot, on every screen. */}
-          <div className="reveal-fade flex h-[20rem] items-start justify-center overflow-hidden sm:h-[22rem] lg:absolute lg:inset-y-0 lg:left-[58%] lg:h-auto lg:w-[min(30.8vw,29.4rem)] lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
+          <div className="reveal-fade flex h-[20rem] items-start justify-center overflow-hidden sm:h-[22rem] lg:absolute lg:inset-y-0 lg:left-[56%] lg:h-auto lg:w-[min(34vw,32rem)] lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
             <Image
-              src="/brand/companion-phone.png"
+              src="/brand/companion-phone.webp"
               alt={`${APP_NAME} Companion on a phone, showing a church's sermons`}
-              width={359}
-              height={843}
-              sizes="(min-width: 1024px) 470px, 291px"
-              className="h-auto w-[min(64vw,18.2rem)] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] lg:mt-[22vh] lg:w-full"
+              width={1200}
+              height={2000}
+              sizes="(min-width: 1024px) 512px, 320px"
+              className="h-auto w-[min(72vw,20rem)] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] lg:mt-[28vh] lg:w-full"
             />
           </div>
         </Reveal>
