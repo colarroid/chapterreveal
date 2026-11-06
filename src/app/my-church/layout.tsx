@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ForceLight } from "@/components/theme";
 import { getSessionUser } from "@/lib/supabase/server";
+import { BottomNav } from "./bottom-nav";
 
 export const metadata = { title: { default: "Sermons", template: "%s · ReedArk" }, robots: { index: false, follow: false } };
 
@@ -8,9 +9,11 @@ export const metadata = { title: { default: "Sermons", template: "%s · ReedArk"
 export default async function MyChurchLayout({ children }: { children: React.ReactNode }) {
   if (!(await getSessionUser())) redirect("/login");
   return (
-    <div className="flex min-h-dvh flex-col bg-bg">
+    // Room at the foot for the navigation, so it never covers the last card.
+    <div className="flex min-h-dvh flex-col bg-bg pb-[calc(4.25rem+env(safe-area-inset-bottom))]">
       <ForceLight />
       {children}
+      <BottomNav />
     </div>
   );
 }

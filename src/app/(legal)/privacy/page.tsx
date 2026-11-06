@@ -45,7 +45,7 @@ export default function PrivacyPage() {
             <b>Your church’s content:</b> songs it adds or edits, presentations, slides, pictures and videos it uploads, playlists and display designs.
           </li>
           <li>
-            <b>If you join a church as a member:</b> your name, your email, which church you joined and when you agreed to this. Joining a church may show your faith, so we only do this with your agreement when you sign up, and you can leave at any time by emailing us.
+            <b>If you join a church as a member:</b> your name, your email, which church you joined and when you agreed to this. Joining a church may show your faith, so we only do this with your agreement when you sign up, and you can leave at any time in Settings.
           </li>
           <li>
             <b>Messages:</b> what you send us when you email us for help.

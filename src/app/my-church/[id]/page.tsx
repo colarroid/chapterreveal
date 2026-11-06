@@ -2,7 +2,8 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BrandLogo } from "@/components/brand-logo";
-import { supabaseServer } from "@/lib/supabase/server";
+import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
+import { SaveButton } from "../save-button";
 
 interface Sermon {
   church_name: string;
@@ -22,7 +23,11 @@ interface Sermon {
 export default async function MemberSermonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await supabaseServer();
-  const { data } = await supabase.rpc("member_sermon", { p_id: id });
+  const [{ data }, { data: saved }, user] = await Promise.all([
+    supabase.rpc("member_sermon", { p_id: id }),
+    supabase.from("saved_sermons").select("summary_id").eq("summary_id", id).maybeSingle(),
+    getSessionUser(),
+  ]);
   const sermon = (data as Sermon[] | null)?.[0];
   if (!sermon) notFound();
 
@@ -50,6 +55,8 @@ export default async function MemberSermonPage({ params }: { params: Promise<{ i
           )}
         </p>
       </div>
+
+      {user && <SaveButton summaryId={id} userId={user.id} saved={!!saved} />}
 
       <hr className="my-6 border-line" />
 
