@@ -58,6 +58,7 @@ import { ArrangeOrder } from "./arrange";
 import { PublicSongRow, usePublicSongSearch } from "./public-library";
 import { SetlistPanel, type Setlist } from "./setlist";
 import { SongEditor, type SongFields } from "./song-editor";
+import { SongWebSearch } from "./song-web-search";
 
 export interface LibrarySong {
   id: string;
@@ -1576,7 +1577,19 @@ export function Worship({
               </li>
             )}
             {query.trim() && matches.length === 0 && publicMatches.length === 0 && !publicSearch.searching && (
-              <li className="px-3 py-8 text-center text-sm text-muted">No songs match, here or in the ReedArk library.</li>
+              <li className="px-3 py-8 text-center text-sm text-muted">
+                No songs match, here or in the ReedArk library.
+                {query.trim().length >= 2 && (
+                  <SongWebSearch
+                    key={query.trim()}
+                    query={query.trim()}
+                    onFound={(song) => {
+                      setDraft(song);
+                      setEditing("new");
+                    }}
+                  />
+                )}
+              </li>
             )}
             {library.length === 0 && !query.trim() && (
               <li className="px-4 py-10 text-center">
