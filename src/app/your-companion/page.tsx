@@ -11,7 +11,7 @@ import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "Sermon summaries for your church members",
-  description: `After the service, ${APP_NAME} drafts a summary of the sermon with its scriptures. Your pastor approves it, and members who scan your church's QR code can read it all week.`,
+  description: `After the service, ${APP_NAME} drafts a summary of the sermon with its scriptures. The pastor approves it, and members who scan your church's QR code can read it all week.`,
   path: "/your-companion",
 });
 
@@ -70,7 +70,7 @@ export default function SermonSummariesPage() {
               <Words text="The sermon doesn't end on Sunday." />
             </h1>
             <p className="reveal-fade type-body text-ink/80 lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.6s" } as CSSProperties}>
-              After the service, {APP_NAME} drafts a summary of the sermon with its scriptures. The pastor approves it, and members read it on their phones all week.
+              Sermon summaries for your church members. After the service, {APP_NAME} drafts one with its scriptures. The pastor approves it, and members read it on their phones all week.
             </p>
           </Reveal>
         </section>

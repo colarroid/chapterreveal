@@ -13,16 +13,19 @@ const CARDS = [
     title: "For pastors",
     body: "Nothing reaches members until it's approved, and you can unpublish it at any time. The AI is told to stay with what was preached and leave out names, prayer requests and testimonies, and you check that it did.",
     image: "/landing/for-pastors.webp",
+    alt: "A pastor on stage holding a Bible, preaching to a full church",
   },
   {
     title: "For members",
     body: "Every approved sermon from your church, newest first, with nothing to install. The overview, key points and questions for the week, with each scripture written out. Save the ones you want to come back to.",
     image: "/landing/for-members.webp",
+    alt: "Church members with their hands raised in worship",
   },
   {
     title: "For media teams",
     body: "It runs by itself after the service, with no extra work at the desk. A sermon stopped and started again is joined into one summary, and several services in a day are kept apart.",
     image: "/landing/for-media-teams.webp",
+    alt: "A church media desk, with a monitor showing the singers on stage",
   },
 ];
 
@@ -59,10 +62,10 @@ export function InChargeCards() {
         // To the page's edge on a narrow screen, so the next card shows it's there.
         className="-mx-5 flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-5 [scrollbar-width:none] sm:-mx-12 sm:px-12 lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-9 lg:overflow-visible lg:px-0"
       >
-        {CARDS.map(({ title, body, image }) => (
+        {CARDS.map(({ title, body, image, alt }) => (
           <li key={title} className="w-[82%] max-w-[22.5rem] shrink-0 snap-start scroll-ml-5 sm:scroll-ml-12 lg:w-auto lg:max-w-none">
             <div className="relative aspect-[4/5] overflow-hidden rounded-[4px] bg-[#0a0f0b]">
-              <Image src={image} alt="" fill sizes="(min-width: 1024px) 30vw, 82vw" className="object-cover" />
+              <Image src={image} alt={alt} fill sizes="(min-width: 1024px) 30vw, 82vw" className="object-cover" />
             </div>
             <h3 className="mt-4 text-[18px] leading-6 font-medium">{title}</h3>
             <p className="mt-3 text-[16px] leading-6 font-light text-ink/80">{body}</p>
