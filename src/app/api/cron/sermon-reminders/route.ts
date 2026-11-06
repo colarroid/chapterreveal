@@ -13,6 +13,8 @@ export const maxDuration = 300;
 const CATCH_UP_DAYS = 3;
 /** At most this many a run, so the job ends in time: the rest wait for tomorrow. */
 const CATCH_UP_MOST = 8;
+/** Fewer lines than this is a sound check or a test: it shouldn't use up a place. */
+const CATCH_UP_MIN_LINES = 40;
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -29,18 +31,24 @@ export async function GET(req: NextRequest) {
   if (!url || !serviceKey) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY is not set" }, { status: 500 });
   const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-  // Newest first. One the checks turn down (no sermon) costs nothing, so a
-  // batch can be spent on those without reaching Kimi.
+  // Newest first, leaving out what's too short to be a sermon.
   const { data: recent } = await supabase
     .from("services")
-    .select("id, church_id")
+    .select("id, church_id, transcript_segments(count)")
     .not("ended_at", "is", null)
     .gte("started_at", new Date(Date.now() - CATCH_UP_DAYS * 86_400_000).toISOString())
     .order("started_at", { ascending: false });
   const { data: done } = await supabase.from("sermon_summaries").select("service_id, part_ids").gte("created_at", new Date(Date.now() - (CATCH_UP_DAYS + 2) * 86_400_000).toISOString());
   const covered = new Set((done ?? []).flatMap((s) => [s.service_id as string, ...(s.part_ids as string[])]));
-  const waiting = (recent ?? []).filter((s) => !covered.has(s.id)).slice(0, CATCH_UP_MOST);
-  await Promise.all(waiting.map((s) => draftAround(supabase, s.church_id, s.id, SITE_URL).catch((e) => console.error("Sermon catch-up failed:", e))));
+  const lines = (s: { transcript_segments: unknown }) => (s.transcript_segments as { count: number }[])[0]?.count ?? 0;
+  const waiting = (recent ?? []).filter((s) => !covered.has(s.id) && lines(s) >= CATCH_UP_MIN_LINES).slice(0, CATCH_UP_MOST);
+  // Each one's outcome goes in the log, so a failure says why.
+  await Promise.all(
+    waiting.map(async (s) => {
+      const result = await draftAround(supabase, s.church_id, s.id, SITE_URL).catch((e) => ({ id: undefined, skip: `error: ${e}` }));
+      console.log(`Sermon catch-up ${s.id}: ${result.id ? `drafted ${result.id}` : result.skip}`);
+    }),
+  );
 
   const { data, error } = await supabase.rpc("sermon_reminders_due");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
