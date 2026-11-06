@@ -1,8 +1,8 @@
-import { ChatCircleText } from "@phosphor-icons/react/dist/ssr";
+import { Bell } from "@phosphor-icons/react/dist/ssr";
 import { supabaseServer } from "@/lib/supabase/server";
 import { MarkSeen } from "./mark-seen";
 
-export const metadata = { title: "Messages" };
+export const metadata = { title: "Notifications" };
 
 interface Message {
   id: string;
@@ -13,7 +13,7 @@ interface Message {
 }
 
 // What a member's church has sent them, newest first.
-export default async function MemberMessagesPage() {
+export default async function MemberNotificationsPage() {
   const supabase = await supabaseServer();
   const [{ data }, { data: churches }] = await Promise.all([supabase.rpc("member_messages"), supabase.rpc("member_churches")]);
   const messages = (data ?? []) as Message[];
@@ -21,13 +21,13 @@ export default async function MemberMessagesPage() {
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-10">
       <MarkSeen />
-      <h1 className="text-2xl font-bold">Messages</h1>
+      <h1 className="text-2xl font-bold">Notifications</h1>
       {!messages.length ? (
         <div className="mt-4 flex flex-col items-center rounded-xl border border-line-strong/60 px-6 py-14 text-center">
           <span className="grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
-            <ChatCircleText size={24} weight="fill" />
+            <Bell size={24} weight="fill" />
           </span>
-          <p className="mt-4 font-bold">No messages yet</p>
+          <p className="mt-4 font-bold">No notifications yet</p>
           <p className="mt-0.5 text-sm leading-snug text-muted">Messages from your church appear here.</p>
         </div>
       ) : (

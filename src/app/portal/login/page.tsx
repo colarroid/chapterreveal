@@ -6,5 +6,5 @@ export const metadata = { title: "Sign in", robots: { index: false, follow: fals
 
 export default async function PortalLoginPage() {
   if (await getSessionUser()) redirect("/");
-  return <AuthFlow mode="signin" afterSignIn="/" heading={{ title: "Church admin", subtitle: "Sign in to review sermons and look after your members. For church admins." }} />;
+  return <AuthFlow mode="signin" afterSignIn="/" heading={{ title: "Church admin", subtitle: "Sign in to review sermons and manage members. For church admins." }} />;
 }

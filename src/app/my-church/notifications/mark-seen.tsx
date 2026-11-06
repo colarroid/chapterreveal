@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
-/** Opening the messages clears the dot on the navigation. */
+/** Opening the notifications clears the dot on the navigation. */
 export function MarkSeen() {
   const router = useRouter();
   useEffect(() => {

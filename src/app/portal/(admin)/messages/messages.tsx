@@ -65,7 +65,7 @@ export function Messages({ churchId, userId, sent, counts }: { churchId: string;
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
       <h1 className="text-2xl font-bold">Messages</h1>
-      <p className="mt-1 text-sm text-muted">Members read these in the Messages tab of their app. No email is sent.</p>
+      <p className="mt-1 text-sm text-muted">Members read these in the Notifications tab of their app. No email is sent.</p>
 
       <form className="card mt-6 space-y-5 p-5 sm:p-6" onSubmit={(e) => void send(e)}>
         {note && <Notice tone={note.tone}>{note.text}</Notice>}
