@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Faq } from "@/components/landing/faq";
 import { Haze } from "@/components/landing/haze";
-import { MemberPhone } from "@/components/landing/member-phone";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
@@ -60,7 +59,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "How accurate is it?",
-    "It's written by AI from a live transcript, so it can make mistakes, which is why a person always checks it first. The AI is told to stay with what was preached and not to add ideas of its own.",
+    "It's summarized by AI from a live transcript, and your pastor always checks it first before it's sent to the church members weekly.",
   ],
   [
     "Can members read the full transcript?",
@@ -111,9 +110,6 @@ export default function SermonSummariesPage() {
                   Talk to us
                 </Link>
               </div>
-            </div>
-            <div className="reveal-fade lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.5s" } as CSSProperties}>
-              <MemberPhone />
             </div>
           </Reveal>
         </section>

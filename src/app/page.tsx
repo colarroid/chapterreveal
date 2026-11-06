@@ -7,7 +7,6 @@ import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/
 import { ServiceMoment } from "@/components/landing/hero";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { Haze } from "@/components/landing/haze";
-import { MemberPhone } from "@/components/landing/member-phone";
 import { Intro } from "@/components/landing/intro";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
@@ -432,9 +431,6 @@ export default async function Home() {
               See how it works
               <ArrowRight size={18} strokeWidth={1.5} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
             </Link>
-          </div>
-          <div className="reveal-fade lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.4s" } as CSSProperties}>
-            <MemberPhone />
           </div>
         </Reveal>
       </section>
