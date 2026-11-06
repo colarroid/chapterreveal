@@ -140,9 +140,10 @@ async function searchGoogle(query: string, keys: { serper: string; kimi: string 
   const body = (await reply.json()) as { choices?: { message?: Message }[] };
   const answer = Pointed.parse(parseJson(body.choices?.[0]?.message?.content));
   const lyrics = answer.found ? cutLyrics(pages, numbered, answer.ranges) : "";
-  // How long each step really takes, to judge any speeding up.
+  // The outcome first, so it shows in the log list; then each step's time and what each page held.
+  const held = pages.map((page) => `${page.site} ${page.lines.filter(Boolean).length} lines, longest ${Math.max(...page.lines.map((line) => line.length))}`).join("; ");
   console.log(
-    `Song search: ${Date.now() - began} ms (google ${googled - began}, pages ${fetched - googled}, kimi ${Date.now() - fetched}), read ${pages.length} of ${links.length} pages, found ${answer.found}, ${lyrics.split("\n").filter(Boolean).length} lines`,
+    `Song search: found ${answer.found}, ${lyrics.split("\n").filter(Boolean).length} lines, ranges ${JSON.stringify(answer.ranges)}, "${answer.title}", ${Date.now() - began} ms (google ${googled - began}, pages ${fetched - googled}, kimi ${Date.now() - fetched}), read ${pages.length} of ${links.length}: ${held}`,
   );
   return lyrics ? { title: answer.title.trim(), author: answer.author.trim(), lyrics } : null;
 }

@@ -124,6 +124,11 @@ describe("pagesToOpen", () => {
     expect(pagesToOpen(hits, 2)).toEqual(["https://a.example/1", "https://b.example/3"]);
   });
 
+  it("opens pages that say they have lyrics first", () => {
+    const hits = [{ title: "News", link: "https://news.example/a" }, { title: "Song Lyrics", link: "https://b.example/song" }, { title: "Song", link: "https://lyricsite.example/c" }];
+    expect(pagesToOpen(hits, 2)).toEqual(["https://b.example/song", "https://lyricsite.example/c"]);
+  });
+
   it("doesn't mistake a site that only ends the same way", () => {
     expect(pagesToOpen([{ link: "https://netflix.com/a" }, { link: "https://mysoundcloud.com/b" }], 5)).toHaveLength(2);
   });

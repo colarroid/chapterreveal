@@ -34,10 +34,12 @@ export function hostnameOf(link: string): string {
   return hostOf(link) ?? "unknown site";
 }
 
-/** The addresses to open, best first. */
+const saysLyrics = (hit: SearchHit) => /lyric/i.test(`${hit.title ?? ""} ${hit.link ?? ""}`);
+
+/** The addresses to open: pages that say they have lyrics first, otherwise in Google's order. */
 export function pagesToOpen(hits: SearchHit[], most: number): string[] {
   const links: string[] = [];
-  for (const hit of hits) {
+  for (const hit of [...hits.filter(saysLyrics), ...hits.filter((hit) => !saysLyrics(hit))]) {
     const host = hit.link ? hostOf(hit.link) : null;
     if (!hit.link || !host || NO_LYRICS.some((site) => host === site || host.endsWith(`.${site}`))) continue;
     links.push(hit.link);
