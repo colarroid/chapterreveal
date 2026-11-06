@@ -877,3 +877,25 @@ html {
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+
+/* The gender dropdown in the sign-in card: outlined like the fields around it,
+   with its empty state as the label. */
+.auth-card .gender-picker-label {
+  display: none;
+}
+.auth-card .gender-picker > div {
+  height: 52px;
+}
+.auth-card .gender-picker > div > button {
+  height: 52px;
+  border-radius: 4px;
+  border: 0.8px solid var(--line-strong);
+  background: var(--bg);
+  padding: 0 22px;
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: none;
+}
+.auth-card .gender-picker > div > button > span.text-faint {
+  color: var(--muted);
+}

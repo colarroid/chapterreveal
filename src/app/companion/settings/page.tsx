@@ -1,3 +1,4 @@
+import type { Gender } from "@/components/gender-picker";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { MemberSettings } from "./settings";
 
@@ -18,7 +19,7 @@ export default async function MemberSettingsPage() {
       firstName={(profile?.first_name as string | undefined) ?? ""}
       lastName={(profile?.last_name as string | undefined) ?? ""}
       onTeam={!!team}
-      gender={joined?.length ? ((joined[0].gender as "male" | "female" | null) ?? "") : null}
+      gender={joined?.length ? ((joined[0].gender as Gender | null) ?? "") : null}
     />
   );
 }

@@ -81,7 +81,7 @@ export function Messages({ churchId, userId, sent, counts }: { churchId: string;
             ))}
           </div>
           {audience !== "all" && counts.all > counts.male + counts.female && (
-            <p className="mt-1.5 text-xs text-muted">{people(counts.all - counts.male - counts.female)} haven&apos;t given their gender yet, so they only get messages to all members.</p>
+            <p className="mt-1.5 text-xs text-muted">{people(counts.all - counts.male - counts.female)} haven&apos;t shared their gender, so they only get messages to all members.</p>
           )}
         </fieldset>
         <Field label="Title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />

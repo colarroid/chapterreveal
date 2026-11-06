@@ -2,17 +2,17 @@
 
 import { Search, Users } from "lucide-react";
 import { useMemo, useState } from "react";
+import { GENDER_LABEL, type Gender } from "@/components/gender-picker";
 
 export interface Member {
   user_id: string;
   first_name: string;
   last_name: string;
   email: string;
-  gender: "male" | "female" | null;
+  gender: Gender | null;
   joined_at: string;
 }
 
-const GENDER = { male: "Male", female: "Female" } as const;
 type Filter = "all" | "male" | "female";
 
 export function MemberList({ members }: { members: Member[] }) {
@@ -48,7 +48,7 @@ export function MemberList({ members }: { members: Member[] }) {
             onClick={() => setFilter(f)}
             className={`h-9 rounded-md px-3 text-sm transition-colors ${filter === f ? "bg-ink font-semibold text-bg" : "bg-surface-2 text-muted hover:text-ink"}`}
           >
-            {f === "all" ? "All" : GENDER[f]} <span className="tabular-nums">{counts[f]}</span>
+            {f === "all" ? "All" : GENDER_LABEL[f]} <span className="tabular-nums">{counts[f]}</span>
           </button>
         ))}
         <label className="relative ml-auto w-full sm:w-64">
@@ -73,7 +73,7 @@ export function MemberList({ members }: { members: Member[] }) {
               <tr key={m.user_id} className="border-t border-line">
                 <td className="px-4 py-3 font-semibold">{[m.first_name, m.last_name].filter(Boolean).join(" ") || "No name"}</td>
                 <td className="px-4 py-3 text-muted">{m.email}</td>
-                <td className="px-4 py-3 text-muted">{m.gender ? GENDER[m.gender] : "Not given yet"}</td>
+                <td className="px-4 py-3 text-muted">{m.gender ? GENDER_LABEL[m.gender] : "Not given yet"}</td>
                 <td className="px-4 py-3 whitespace-nowrap text-muted">{new Date(m.joined_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</td>
               </tr>
             ))}

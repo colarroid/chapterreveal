@@ -257,10 +257,8 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
     >
       <form className="space-y-5" onSubmit={(e) => void create(e)}>
         {error && <Notice tone="error">{error}</Notice>}
-        <div className="grid gap-5 sm:grid-cols-2">
-          <AuthField label="First name" autoComplete="given-name" required maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
-          <AuthField label="Last name" autoComplete="family-name" required maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
-        </div>
+        <AuthField label="First name" autoComplete="given-name" required maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+        <AuthField label="Last name" autoComplete="family-name" required maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
         <GenderPicker value={gender} onChange={setGender} />
         <AuthField label="Email address" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <AuthField label="Password" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} />
