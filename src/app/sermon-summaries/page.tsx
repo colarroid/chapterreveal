@@ -70,8 +70,8 @@ const FAQ: [string, string][] = [
     `Your church has one link and QR code. Members scan it, create an account with their name, email and a password, and they're connected to your church. There's no app to install. They can delete their account at any time.`,
   ],
   [
-    "When does it start for our church?",
-    `Once your church has used ${APP_NAME} for 4 hours. After that, a summary is drafted after each service with a real sermon. Test sessions and sound checks are left out. It's on the Free and Pro plans.`,
+    "When is a summary written?",
+    "After each service with a real sermon. Test sessions and sound checks are left out. It's on the Free and Pro plans.",
   ],
   [
     "Is the companion available now?",
