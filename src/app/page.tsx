@@ -415,10 +415,12 @@ export default async function Home() {
         <Reveal className="relative mx-auto grid w-full max-w-[80rem] items-center gap-12 px-5 pt-24 sm:px-12 sm:pt-32 lg:grid-cols-2 lg:gap-8 lg:py-12">
           <div className="max-w-[35rem]">
             <Image src="/brand/companion-logo.svg" alt={`${APP_NAME} Companion`} width={1015} height={153} unoptimized className="reveal-fade mb-6 h-7 w-auto sm:h-8" />
-            <h2 className="font-serif text-[clamp(2.1875rem,1.1rem+4.6vw,4rem)] leading-[1.1] font-[440] tracking-[-0.0025em]">
-              <Words text="The sermon" /> <br />
-              <Words text="doesn't end" delay={0.12} /> <br />
-              <Words text="on Sunday." delay={0.24} />
+            <h2 className="font-serif text-[clamp(1.5rem,8.5vw,4rem)] leading-[1.1] font-[440] tracking-[-0.0025em] lg:text-[clamp(3rem,4.44vw,4rem)]">
+              <span className="whitespace-nowrap">
+                <Words text="The sermon doesn't end" />
+              </span>
+              <br />
+              <Words text="on Sunday." delay={0.3} />
             </h2>
             <ul className="reveal-fade mt-6 list-disc space-y-1.5 pl-6 text-[18px] leading-[1.35] tracking-[-0.01em] sm:pl-8" style={{ "--delay": "0.5s" } as CSSProperties}>
               <li>{APP_NAME} drafts each sermon&apos;s summary with its scriptures</li>
@@ -436,14 +438,14 @@ export default async function Home() {
             </Link>
           </div>
           {/* Very large and never whole: the section's edge cuts it off at the foot, on every screen. */}
-          <div className="reveal-fade flex h-[26rem] items-start justify-center overflow-hidden sm:h-[30rem] lg:absolute lg:inset-y-0 lg:left-[56%] lg:h-auto lg:w-[min(44vw,42rem)] lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
+          <div className="reveal-fade flex h-[20rem] items-start justify-center overflow-hidden sm:h-[22rem] lg:absolute lg:inset-y-0 lg:left-[58%] lg:h-auto lg:w-[min(30.8vw,29.4rem)] lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
             <Image
               src="/brand/companion-phone.png"
               alt={`${APP_NAME} Companion on a phone, showing a church's sermons`}
               width={359}
               height={843}
-              sizes="(min-width: 1024px) 672px, 416px"
-              className="h-auto w-[min(92vw,26rem)] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] lg:mt-[12vh] lg:w-full"
+              sizes="(min-width: 1024px) 470px, 291px"
+              className="h-auto w-[min(64vw,18.2rem)] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] lg:mt-[22vh] lg:w-full"
             />
           </div>
         </Reveal>

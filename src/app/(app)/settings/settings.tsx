@@ -3,7 +3,7 @@
 import { BadgeCheck, Check, ChevronRight, Copy, Link2, LoaderCircle, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthField } from "@/components/auth";
 import { ChurchAddressFields, type ChurchAddress } from "@/components/church-address";
 import { Button, Chip, Field, IconButton, Notice } from "@/components/ui";
@@ -16,6 +16,7 @@ import { cleanTakeDown, TAKE_DOWN_MAX, TAKE_DOWN_MIN, TAKE_DOWN_MODES, type Take
 import { formatServiceTime, FREE_SERVICE_HOURS, FREE_SERVICE_SECONDS, planEnded } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useOrigin } from "@/lib/use-origin";
+import { SettingsNav, type NavGroup } from "./settings-nav";
 
 export interface Member {
   user_id: string;
@@ -43,19 +44,20 @@ interface Props {
   plan: { paid: boolean; until: string | null; usedSeconds: number | null };
 }
 
-function Section({ icon: Icon, title, description, children }: { icon: typeof Users; title: string; description?: string; children?: React.ReactNode }) {
+function Section({ id, icon: Icon, title, description, children }: { id: string; icon: typeof Users; title: string; description?: string; children?: React.ReactNode }) {
   return (
-    <section className="card p-5 sm:p-6">
+    // scroll-mt: clear of the sections strip on a narrow screen.
+    <section id={id} className="scroll-mt-16 card p-6 sm:p-7 lg:scroll-mt-6">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 text-ink">
           <Icon size={18} />
         </span>
         <div className="min-w-0">
           <h2 className="text-lg leading-tight font-bold">{title}</h2>
-          {description && <p className="text-sm leading-snug text-muted">{description}</p>}
+          {description && <p className="mt-0.5 text-sm leading-snug text-muted">{description}</p>}
         </div>
       </div>
-      {children && <div className="mt-5 space-y-4">{children}</div>}
+      {children && <div className="mt-6 space-y-5">{children}</div>}
     </section>
   );
 }
@@ -70,6 +72,7 @@ function PlanSection({ plan }: { plan: { paid: boolean; until: string | null; us
   const share = used === null ? 0 : Math.min(1, used / FREE_SERVICE_SECONDS);
   return (
     <Section
+      id="plan"
       icon={BadgeCheck}
       title={active ? "Pro plan" : "Free plan"}
       description={
@@ -132,7 +135,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   const { copied, copy } = useCopy();
   return (
     <div>
-      <p className="text-sm font-bold">{label}</p>
+      <p className="text-sm text-muted">{label}</p>
       <div className="mt-1.5 flex items-center gap-2">
         <input
           readOnly
@@ -169,6 +172,33 @@ export function Settings(p: Props) {
   const customAddress = !/^[0-9a-f]{36}$/.test(p.screenToken);
   const [screenAddress, setScreenAddress] = useState(customAddress ? p.screenToken : slugFrom(p.churchName));
 
+  // "Saved" clears itself; an error stays until the next try.
+  useEffect(() => {
+    if (msg?.tone !== "ok") return;
+    const t = setTimeout(() => setMsg(null), 5000);
+    return () => clearTimeout(t);
+  }, [msg]);
+
+  const groups: NavGroup[] = [
+    { label: "Account", items: [{ id: "details", label: "Your details", icon: UserRound }] },
+    {
+      label: "Church",
+      items: [
+        ...(p.isAdmin
+          ? [
+              { id: "church", label: "Church details", icon: ShieldCheck },
+              { id: "plan", label: "Plan", icon: BadgeCheck },
+            ]
+          : []),
+        { id: "team", label: "Media team", icon: Users },
+      ],
+    },
+    {
+      label: "Projection",
+      items: [...(p.isAdmin ? [{ href: "/settings/display", label: "Display", icon: Palette }] : []), { id: "output", label: "Output page", icon: MonitorPlay }],
+    },
+  ];
+
   async function run(fn: () => PromiseLike<{ error: { message: string } | null }>, ok: string, key: string) {
     setBusy(key);
     setMsg(null);
@@ -179,19 +209,242 @@ export function Settings(p: Props) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
+    <main className="mx-auto w-full max-w-[68rem] px-4 py-8">
       <h1 className="text-2xl font-bold">Settings</h1>
-      {msg && (
-        <div className="mt-4">
-          <Notice tone={msg.tone}>{msg.text}</Notice>
-        </div>
-      )}
 
-      <div className="mt-6 space-y-4">
+      <div className="mt-4 grid gap-4 lg:mt-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
+        <SettingsNav groups={groups} />
+        <div className="min-w-0 space-y-6">
+        <Section id="details" icon={UserRound} title="Your details" description="Your church admin sees these in the media team list.">
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(
+                () =>
+                  supabase
+                    .from("profiles")
+                    .update({ first_name: me.firstName.trim(), last_name: me.lastName.trim(), phone: me.phone.trim() || null, updated_at: new Date().toISOString() })
+                    .eq("id", p.userId),
+                "Your details are saved.",
+                "me",
+              );
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <AuthField label="First name" autoComplete="given-name" required maxLength={80} value={me.firstName} onChange={(e) => setMe({ ...me, firstName: e.target.value })} />
+              <AuthField label="Last name" autoComplete="family-name" required maxLength={80} value={me.lastName} onChange={(e) => setMe({ ...me, lastName: e.target.value })} />
+            </div>
+            <AuthField
+              label="Phone number"
+              type="tel"
+              autoComplete="tel"
+              inputMode="tel"
+              required
+              pattern="\+?[\d \(\)\-]{7,20}"
+              title="Digits, with an optional + and country code"
+              value={me.phone}
+              onChange={(e) => setMe({ ...me, phone: e.target.value })}
+            />
+            <Button type="submit" disabled={busy !== null} loading={busy === "me"}>
+              Save details
+            </Button>
+          </form>
+        </Section>
+
+        {p.isAdmin && (
+          <Section id="church" icon={ShieldCheck} title="Church details" description="Your church's name and address, its Bible, and how verses come off the screen.">
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const wait = cleanTakeDown({ take_down_seconds: takeSeconds }).seconds;
+                void run(
+                  async () => {
+                    // The newest settings are read and merged, so a look
+                    // changed from the console since this page opened isn't
+                    // overwritten with the copy this page loaded.
+                    const { data } = await supabase.from("churches").select("settings").eq("id", p.churchId).maybeSingle();
+                    const latest = (data?.settings as Record<string, unknown> | null) ?? p.settings;
+                    const res = await supabase
+                      .from("churches")
+                      .update({
+                        name: name.trim(),
+                        country_code: address.country,
+                        region: address.region.trim(),
+                        street_address: address.street.trim() || null,
+                        settings: { ...latest, translation, take_down: takeDown.mode, take_down_seconds: wait },
+                      })
+                      .eq("id", p.churchId);
+                    // Open consoles use it at once. The translation only if it
+                    // changed: saving the church's name mustn't switch the Bible.
+                    if (!res.error) {
+                      void publishToConsoles(supabase, p.churchId, {
+                        type: "settings",
+                        take_down: takeDown.mode,
+                        take_down_seconds: wait,
+                        ...(latest.translation !== translation ? { translation } : {}),
+                      });
+                    }
+                    return res;
+                  },
+                  "Saved.",
+                  "church",
+                );
+              }}
+            >
+              <Field label="Church name" value={name} onChange={(e) => setName(e.target.value)} required minLength={3} maxLength={120} />
+              <ChurchAddressFields value={address} onChange={setAddress} />
+              <div>
+                <span className="text-sm font-bold">Default translation</span>
+                <Dropdown
+                  ariaLabel="Default translation"
+                  value={translation}
+                  onChange={setTranslation}
+                  options={p.translations.map((t) => ({ value: t.id, label: t.short, hint: t.name }))}
+                  className="mt-1.5 h-11 w-full text-[15px]"
+                />
+                <span className="mt-1.5 block text-xs text-muted">
+                  What the console opens with. Operators can switch during a service.
+                </span>
+              </div>
+              <div>
+                <span className="text-sm font-bold">Take verses off the screen</span>
+                <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                  <Dropdown
+                    ariaLabel="Take verses off the screen"
+                    value={takeDown.mode}
+                    onChange={(v) => setTakeDown((t) => ({ ...t, mode: v as TakeDownMode }))}
+                    options={TAKE_DOWN_MODES.map((m) => ({ value: m.value, label: m.label }))}
+                    className="h-11 w-full min-w-0 text-[15px] sm:flex-1"
+                  />
+                  {takeDown.mode !== "manual" && (
+                    <label className="flex h-11 shrink-0 cursor-text items-center gap-2 rounded-full bg-surface-2 px-4 transition focus-within:ring-2 focus-within:ring-ink/80 hover:bg-surface-3 sm:w-40">
+                      <span className="sr-only">Seconds to wait</span>
+                      <input
+                        type="number"
+                        min={TAKE_DOWN_MIN}
+                        max={TAKE_DOWN_MAX}
+                        value={takeSeconds}
+                        onChange={(e) => setTakeSeconds(e.target.value)}
+                        className="w-full min-w-0 bg-transparent text-[15px] tabular-nums outline-none"
+                      />
+                      <span className="text-sm text-muted">seconds</span>
+                    </label>
+                  )}
+                </div>
+                <span className="mt-1.5 block text-xs text-muted">
+                  {takeDown.mode === "moves_on"
+                    ? "A verse stays up while it's being read, then comes off after this long. Only the words go; the background stays."
+                    : takeDown.mode === "time"
+                      ? "A verse comes off this long after it goes up. Only the words go; the background stays."
+                      : "Verses stay up until the operator presses Esc or shows another."}{" "}
+                  {takeDown.mode !== "manual" && "Works with Auto on. Operators can keep a verse up from the console."}
+                </span>
+              </div>
+              <Button type="submit" disabled={busy !== null} loading={busy === "church"}>
+                Save changes
+              </Button>
+            </form>
+          </Section>
+        )}
+
+        {p.isAdmin && <PlanSection plan={p.plan} />}
+        <Section id="team" icon={Users} title="Media team" description={p.isAdmin ? "Invite operators with a single-use code. Codes expire after 14 days." : undefined}>
+          <ul className="space-y-1">
+            {p.members.map((m) => (
+              <li key={m.user_id} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-2">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-3 text-sm font-bold uppercase">{(m.first_name || m.email)[0]}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">
+                    {[m.first_name, m.last_name].filter(Boolean).join(" ") || m.email}
+                    {m.user_id === p.userId && <span className="ml-1.5 font-normal text-faint">(you)</span>}
+                  </span>
+                  <span className="block truncate text-xs text-muted">
+                    {m.email}
+                    {m.phone && <> · {m.phone}</>}
+                  </span>
+                </span>
+                <Chip tone={m.role === "admin" ? "ok" : "neutral"}>{m.role === "admin" ? "Admin" : "Operator"}</Chip>
+                {p.isAdmin && m.user_id !== p.userId && (
+                  <IconButton
+                    label={`Remove ${m.email}`}
+                    className="hover:text-negative"
+                    onClick={async () => {
+                      if (await confirmDialog({ title: `Remove ${m.email}?`, body: "They lose access to this church straight away.", confirmLabel: "Remove", danger: true })) {
+                        void run(() => supabase.from("church_members").delete().eq("church_id", p.churchId).eq("user_id", m.user_id), "Removed.", `remove-${m.user_id}`);
+                      }
+                    }}
+                  >
+                    {busy === `remove-${m.user_id}` ? <LoaderCircle size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                  </IconButton>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {p.isAdmin && (
+            <>
+              {p.invites.length > 0 && (
+                <div>
+                  <p className="text-sm font-bold">Open invites</p>
+                  <ul className="mt-2 space-y-1">
+                    {p.invites.map((i) => {
+                      const link = `${origin}/signup?invite=${i.code}`;
+                      return (
+                        <li key={i.id} className="flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-3 py-2">
+                          <span className="font-mono text-sm font-bold tracking-widest">{i.code}</span>
+                          <Chip>{i.role === "admin" ? "Admin" : "Operator"}</Chip>
+                          <span className="text-xs text-faint">expires {new Date(i.expires_at).toLocaleDateString()}</span>
+                          <span className="ml-auto flex items-center gap-1">
+                            <Button variant="ghost" size="sm" onClick={() => copy(link)}>
+                              {copied === link ? <Check size={14} /> : <Link2 size={14} />}
+                              {copied === link ? "Copied" : "Signup link"}
+                            </Button>
+                            <IconButton
+                              label="Cancel invite"
+                              className="hover:text-negative"
+                              onClick={() => void run(() => supabase.from("church_invites").delete().eq("id", i.id), "Invite cancelled.", `cancel-${i.id}`)}
+                            >
+                              {busy === `cancel-${i.id}` ? <LoaderCircle size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                            </IconButton>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={busy !== null} loading={busy === "invite-operator"}
+                  onClick={() =>
+                    void run(
+                      () => supabase.from("church_invites").insert({ church_id: p.churchId, created_by: p.userId, role: "operator" }),
+                      "Invite created. Share the code or the signup link.",
+                      "invite-operator",
+                    )
+                  }
+                >
+                  <UserPlus size={16} /> Invite operator
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy !== null} loading={busy === "invite-admin"}
+                  onClick={() =>
+                    void run(() => supabase.from("church_invites").insert({ church_id: p.churchId, created_by: p.userId, role: "admin" }), "Admin invite created.", "invite-admin")
+                  }
+                >
+                  Invite admin
+                </Button>
+              </div>
+            </>
+          )}
+        </Section>
         {p.isAdmin && (
           <Link
             href="/settings/display"
-            className="flex items-center gap-3 card p-5 transition hover:bg-surface-2 sm:p-6"
+            className="flex items-center gap-3 card p-6 transition hover:bg-surface-2 sm:p-7"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 text-ink">
               <Palette size={18} />
@@ -203,16 +456,28 @@ export function Settings(p: Props) {
             <ChevronRight size={18} className="shrink-0 text-muted" />
           </Link>
         )}
-        <Section icon={MonitorPlay} title="Output page" description="Links for your projector, and for vMix or OBS on the livestream.">
+        <Section id="output" icon={MonitorPlay} title="Output page" description="Links for your projector, and for vMix or OBS on the livestream.">
           {out ? (
             <>
-              <CopyRow label="All projections: scripture, lyrics and slides (what Present opens)" value={out} />
-              <CopyRow label="Scripture only: full screen" value={`${out}/scripture`} />
-              <CopyRow label="Scripture only: lower third, green background" value={`${out}/scripture/lower`} />
-              <CopyRow label="Lyrics only: full screen" value={`${out}/lyrics`} />
-              <CopyRow label="Lyrics only: lower third, green background" value={`${out}/lyrics/lower`} />
-              <CopyRow label="Frame, scripture and lyrics: green background, any size" value={`${out}/frame?bg=green`} />
-              <CopyRow label="Frame, all projections: projector look, any size" value={`${out}/frame`} />
+              <div className="space-y-3">
+                <h3 className="text-sm font-bold">Projector</h3>
+                <CopyRow label="All projections: scripture, lyrics and slides (what Present opens)" value={out} />
+              </div>
+              <div className="space-y-3 border-t border-line pt-5">
+                <h3 className="text-sm font-bold">Scripture only</h3>
+                <CopyRow label="Full screen" value={`${out}/scripture`} />
+                <CopyRow label="Lower third, green background" value={`${out}/scripture/lower`} />
+              </div>
+              <div className="space-y-3 border-t border-line pt-5">
+                <h3 className="text-sm font-bold">Lyrics only</h3>
+                <CopyRow label="Full screen" value={`${out}/lyrics`} />
+                <CopyRow label="Lower third, green background" value={`${out}/lyrics/lower`} />
+              </div>
+              <div className="space-y-3 border-t border-line pt-5">
+                <h3 className="text-sm font-bold">Frames</h3>
+                <CopyRow label="Scripture and lyrics: green background, any size" value={`${out}/frame?bg=green`} />
+                <CopyRow label="All projections: projector look, any size" value={`${out}/frame`} />
+              </div>
               <p className="text-xs text-muted">
                 Set browser inputs to 1920 × 1080, except the Frames: set those to the size of the area in your own lower-third design, then place them on
                 it. The words fill the frame: on green to key out (change ?bg=green to ?bg=clear for a see-through background), or in the projector&apos;s
@@ -327,234 +592,15 @@ export function Settings(p: Props) {
           )}
         </Section>
 
-        {p.isAdmin && <PlanSection plan={p.plan} />}
-
-        {p.isAdmin && (
-          <Section icon={ShieldCheck} title="Church" description="Your church's name and address, its Bible, and how verses come off the screen.">
-            <form
-              className="space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const wait = cleanTakeDown({ take_down_seconds: takeSeconds }).seconds;
-                void run(
-                  async () => {
-                    // The newest settings are read and merged, so a look
-                    // changed from the console since this page opened isn't
-                    // overwritten with the copy this page loaded.
-                    const { data } = await supabase.from("churches").select("settings").eq("id", p.churchId).maybeSingle();
-                    const latest = (data?.settings as Record<string, unknown> | null) ?? p.settings;
-                    const res = await supabase
-                      .from("churches")
-                      .update({
-                        name: name.trim(),
-                        country_code: address.country,
-                        region: address.region.trim(),
-                        street_address: address.street.trim() || null,
-                        settings: { ...latest, translation, take_down: takeDown.mode, take_down_seconds: wait },
-                      })
-                      .eq("id", p.churchId);
-                    // Open consoles use it at once. The translation only if it
-                    // changed: saving the church's name mustn't switch the Bible.
-                    if (!res.error) {
-                      void publishToConsoles(supabase, p.churchId, {
-                        type: "settings",
-                        take_down: takeDown.mode,
-                        take_down_seconds: wait,
-                        ...(latest.translation !== translation ? { translation } : {}),
-                      });
-                    }
-                    return res;
-                  },
-                  "Saved.",
-                  "church",
-                );
-              }}
-            >
-              <Field label="Church name" value={name} onChange={(e) => setName(e.target.value)} required minLength={3} maxLength={120} />
-              <ChurchAddressFields value={address} onChange={setAddress} />
-              <div>
-                <span className="text-sm font-bold">Default translation</span>
-                <Dropdown
-                  ariaLabel="Default translation"
-                  value={translation}
-                  onChange={setTranslation}
-                  options={p.translations.map((t) => ({ value: t.id, label: t.short, hint: t.name }))}
-                  className="mt-1.5 h-11 w-full text-[15px]"
-                />
-                <span className="mt-1.5 block text-xs text-muted">
-                  What the console opens with. Operators can switch during a service.
-                </span>
-              </div>
-              <div>
-                <span className="text-sm font-bold">Take verses off the screen</span>
-                <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
-                  <Dropdown
-                    ariaLabel="Take verses off the screen"
-                    value={takeDown.mode}
-                    onChange={(v) => setTakeDown((t) => ({ ...t, mode: v as TakeDownMode }))}
-                    options={TAKE_DOWN_MODES.map((m) => ({ value: m.value, label: m.label }))}
-                    className="h-11 w-full min-w-0 text-[15px] sm:flex-1"
-                  />
-                  {takeDown.mode !== "manual" && (
-                    <label className="flex h-11 shrink-0 cursor-text items-center gap-2 rounded-full bg-surface-2 px-4 transition focus-within:ring-2 focus-within:ring-ink/80 hover:bg-surface-3 sm:w-40">
-                      <span className="sr-only">Seconds to wait</span>
-                      <input
-                        type="number"
-                        min={TAKE_DOWN_MIN}
-                        max={TAKE_DOWN_MAX}
-                        value={takeSeconds}
-                        onChange={(e) => setTakeSeconds(e.target.value)}
-                        className="w-full min-w-0 bg-transparent text-[15px] tabular-nums outline-none"
-                      />
-                      <span className="text-sm text-muted">seconds</span>
-                    </label>
-                  )}
-                </div>
-                <span className="mt-1.5 block text-xs text-muted">
-                  {takeDown.mode === "moves_on"
-                    ? "A verse stays up while it's being read, then comes off after this long. Only the words go; the background stays."
-                    : takeDown.mode === "time"
-                      ? "A verse comes off this long after it goes up. Only the words go; the background stays."
-                      : "Verses stay up until the operator presses Esc or shows another."}{" "}
-                  {takeDown.mode !== "manual" && "Works with Auto on. Operators can keep a verse up from the console."}
-                </span>
-              </div>
-              <Button type="submit" disabled={busy !== null} loading={busy === "church"}>
-                Save changes
-              </Button>
-            </form>
-          </Section>
-        )}
-
-        <Section icon={UserRound} title="Your details" description="Your church admin sees these in the media team list.">
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(
-                () =>
-                  supabase
-                    .from("profiles")
-                    .update({ first_name: me.firstName.trim(), last_name: me.lastName.trim(), phone: me.phone.trim() || null, updated_at: new Date().toISOString() })
-                    .eq("id", p.userId),
-                "Your details are saved.",
-                "me",
-              );
-            }}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <AuthField label="First name" autoComplete="given-name" required maxLength={80} value={me.firstName} onChange={(e) => setMe({ ...me, firstName: e.target.value })} />
-              <AuthField label="Last name" autoComplete="family-name" required maxLength={80} value={me.lastName} onChange={(e) => setMe({ ...me, lastName: e.target.value })} />
-            </div>
-            <AuthField
-              label="Phone number"
-              type="tel"
-              autoComplete="tel"
-              inputMode="tel"
-              required
-              pattern="\+?[\d \(\)\-]{7,20}"
-              title="Digits, with an optional + and country code"
-              value={me.phone}
-              onChange={(e) => setMe({ ...me, phone: e.target.value })}
-            />
-            <Button type="submit" disabled={busy !== null} loading={busy === "me"}>
-              Save details
-            </Button>
-          </form>
-        </Section>
-
-        <Section icon={Users} title="Media team" description={p.isAdmin ? "Invite operators with a single-use code. Codes expire after 14 days." : undefined}>
-          <ul className="space-y-1">
-            {p.members.map((m) => (
-              <li key={m.user_id} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-2">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-3 text-sm font-bold uppercase">{(m.first_name || m.email)[0]}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">
-                    {[m.first_name, m.last_name].filter(Boolean).join(" ") || m.email}
-                    {m.user_id === p.userId && <span className="ml-1.5 font-normal text-faint">(you)</span>}
-                  </span>
-                  <span className="block truncate text-xs text-muted">
-                    {m.email}
-                    {m.phone && <> · {m.phone}</>}
-                  </span>
-                </span>
-                <Chip tone={m.role === "admin" ? "ok" : "neutral"}>{m.role === "admin" ? "Admin" : "Operator"}</Chip>
-                {p.isAdmin && m.user_id !== p.userId && (
-                  <IconButton
-                    label={`Remove ${m.email}`}
-                    className="hover:text-negative"
-                    onClick={async () => {
-                      if (await confirmDialog({ title: `Remove ${m.email}?`, body: "They lose access to this church straight away.", confirmLabel: "Remove", danger: true })) {
-                        void run(() => supabase.from("church_members").delete().eq("church_id", p.churchId).eq("user_id", m.user_id), "Removed.", `remove-${m.user_id}`);
-                      }
-                    }}
-                  >
-                    {busy === `remove-${m.user_id}` ? <LoaderCircle size={16} className="animate-spin" /> : <Trash2 size={16} />}
-                  </IconButton>
-                )}
-              </li>
-            ))}
-          </ul>
-
-          {p.isAdmin && (
-            <>
-              {p.invites.length > 0 && (
-                <div>
-                  <p className="text-sm font-bold">Open invites</p>
-                  <ul className="mt-2 space-y-1">
-                    {p.invites.map((i) => {
-                      const link = `${origin}/signup?invite=${i.code}`;
-                      return (
-                        <li key={i.id} className="flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-3 py-2">
-                          <span className="font-mono text-sm font-bold tracking-widest">{i.code}</span>
-                          <Chip>{i.role === "admin" ? "Admin" : "Operator"}</Chip>
-                          <span className="text-xs text-faint">expires {new Date(i.expires_at).toLocaleDateString()}</span>
-                          <span className="ml-auto flex items-center gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => copy(link)}>
-                              {copied === link ? <Check size={14} /> : <Link2 size={14} />}
-                              {copied === link ? "Copied" : "Signup link"}
-                            </Button>
-                            <IconButton
-                              label="Cancel invite"
-                              className="hover:text-negative"
-                              onClick={() => void run(() => supabase.from("church_invites").delete().eq("id", i.id), "Invite cancelled.", `cancel-${i.id}`)}
-                            >
-                              {busy === `cancel-${i.id}` ? <LoaderCircle size={16} className="animate-spin" /> : <Trash2 size={16} />}
-                            </IconButton>
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  disabled={busy !== null} loading={busy === "invite-operator"}
-                  onClick={() =>
-                    void run(
-                      () => supabase.from("church_invites").insert({ church_id: p.churchId, created_by: p.userId, role: "operator" }),
-                      "Invite created. Share the code or the signup link.",
-                      "invite-operator",
-                    )
-                  }
-                >
-                  <UserPlus size={16} /> Invite operator
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy !== null} loading={busy === "invite-admin"}
-                  onClick={() =>
-                    void run(() => supabase.from("church_invites").insert({ church_id: p.churchId, created_by: p.userId, role: "admin" }), "Admin invite created.", "invite-admin")
-                  }
-                >
-                  Invite admin
-                </Button>
-              </div>
-            </>
-          )}
-        </Section>
+        </div>
       </div>
+
+      {/* Where it's seen wherever on the page the button was. */}
+      {msg && (
+        <div className="fixed inset-x-4 bottom-6 z-50 mx-auto max-w-md shadow-pop" role="status">
+          <Notice tone={msg.tone}>{msg.text}</Notice>
+        </div>
+      )}
     </main>
   );
 }
