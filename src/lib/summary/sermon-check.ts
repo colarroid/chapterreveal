@@ -28,6 +28,19 @@ export function notASermon(transcript: string): string | null {
   return null;
 }
 
+/** Churches trying ReedArk out don't get summaries until they've used it this much. */
+export const SUMMARIES_FROM_HOURS = 4;
+
+/**
+ * Why this church doesn't get summaries, or null when it does. settings:
+ * sermon_summaries false switches them off for a church (a demo church, say).
+ */
+export function summariesOff(settings: { sermon_summaries?: unknown } | null | undefined, audioSeconds: number): string | null {
+  if (settings?.sermon_summaries === false) return "Sermon summaries are switched off for this church.";
+  if (audioSeconds < SUMMARIES_FROM_HOURS * 3600) return `Sermon summaries start once your church has used ReedArk for ${SUMMARIES_FROM_HOURS} hours.`;
+  return null;
+}
+
 /** A service stopped and started again within this long is taken as the same sermon going on. */
 export const SAME_SERMON_GAP_MS = 30 * 60_000;
 

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BUILT_IN_TRANSLATIONS } from "@/lib/scripture/translations";
 import { collectServices } from "./collect";
 import { verseText, type BibleBooks } from "./scripture-text";
-import { notASermon, partsAround } from "./sermon-check";
+import { notASermon, partsAround, summariesOff } from "./sermon-check";
 
 // The draft of a sermon summary for the pastor to approve (app/(app)/sermons):
 // written by Kimi (Moonshot AI) from the live transcript, and never seen by
@@ -86,6 +86,9 @@ async function loadBible(supabase: SupabaseClient, id: string, origin: string): 
  * what the signed-in client may read.
  */
 export async function draftSermon(supabase: SupabaseClient, churchId: string, serviceIds: string[], origin: string): Promise<SermonSource | { skip: string }> {
+  // Every way to a draft comes through here, so nothing reaches the AI for these.
+  const off = await churchSummariesOff(supabase, churchId);
+  if (off) return { skip: off };
   // What went wrong goes in the message: the church can pass it on to us.
   const failed = (why: string) => ({ skip: `The summary couldn't be written just now. Try again in a little while. (${why})` });
   const key = process.env.MOONSHOT_API_KEY?.trim();
@@ -154,6 +157,16 @@ export async function draftSermon(supabase: SupabaseClient, churchId: string, se
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Why this church doesn't get summaries, or null when it does. */
+export async function churchSummariesOff(supabase: SupabaseClient, churchId: string): Promise<string | null> {
+  const [{ data: church }, { data: services }] = await Promise.all([
+    supabase.from("churches").select("settings").eq("id", churchId).maybeSingle(),
+    supabase.from("services").select("audio_seconds").eq("church_id", churchId).limit(1000),
+  ]);
+  const seconds = (services ?? []).reduce((sum, s) => sum + ((s.audio_seconds as number | null) ?? 0), 0);
+  return summariesOff(church?.settings as { sermon_summaries?: unknown } | null, seconds);
+}
 
 /**
  * Writes the summary of the sermon this service belongs to, joined to any

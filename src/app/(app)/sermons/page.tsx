@@ -3,30 +3,34 @@ import Link from "next/link";
 import { Chip } from "@/components/ui";
 import { formatDuration } from "@/lib/format";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
+import { collectServices } from "@/lib/summary/collect";
+import { notASermon } from "@/lib/summary/sermon-check";
 
 export const metadata = { title: "Sermons" };
 
-/** Lines in the transcript: fewer than this is a sound check or a test, not a service. */
-const MIN_LINES = 40;
-
-// Every service with something said in it, newest first, by its date and time.
-// Each opens to its summary, to check and approve.
+// Real sermons only, newest first, by date and time: anything with a summary,
+// and any service whose transcript passes the same check summaries do. Test
+// sessions and sound checks stay in History. One row a sermon, however many
+// parts it's in. Each opens to its summary, to check and approve.
 export default async function SermonsPage() {
   const m = await requireMembership();
   const supabase = await supabaseServer();
   const [{ data: services }, { data: summaries }] = await Promise.all([
     supabase
       .from("services")
-      .select("id, started_at, ended_at, transcript_segments(count)")
+      .select("id, started_at, ended_at")
       .eq("church_id", m.churchId)
       .not("ended_at", "is", null)
       .order("started_at", { ascending: false })
       .limit(100),
     supabase.from("sermon_summaries").select("service_id, part_ids, status, title").eq("church_id", m.churchId).limit(200),
   ]);
-  const summaryOf = new Map((summaries ?? []).flatMap((s) => [s.service_id as string, ...(s.part_ids as string[])].map((id) => [id, s] as const)));
-  const lines = (s: { transcript_segments: unknown }) => (s.transcript_segments as { count: number }[])[0]?.count ?? 0;
-  const rows = (services ?? []).filter((s) => lines(s) >= MIN_LINES);
+  const summaryOf = new Map((summaries ?? []).map((s) => [s.service_id as string, s]));
+  const laterParts = new Set((summaries ?? []).flatMap((s) => s.part_ids as string[]));
+  const oldest = services?.at(-1)?.started_at;
+  const digests = oldest ? await collectServices(supabase, m.churchId, new Date(oldest), new Date()) : [];
+  const said = new Map(digests.map((d) => [d.id, d.transcript]));
+  const rows = (services ?? []).filter((s) => !laterParts.has(s.id) && (summaryOf.has(s.id) || !notASermon(said.get(s.id) ?? "")));
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8">
@@ -38,8 +42,8 @@ export default async function SermonsPage() {
           <span className="grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
             <ScrollText size={24} />
           </span>
-          <p className="mt-4 font-bold">No services yet</p>
-          <p className="mt-0.5 text-sm leading-snug text-muted">They appear here after the first one ends.</p>
+          <p className="mt-4 font-bold">No sermons yet</p>
+          <p className="mt-0.5 text-sm leading-snug text-muted">They appear here after a service with a sermon ends. Test sessions stay in History.</p>
         </div>
       ) : (
         <ul className="card mt-6 space-y-1 p-2">

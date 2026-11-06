@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notASermon, partsAround } from "./sermon-check";
+import { notASermon, partsAround, summariesOff } from "./sermon-check";
 
 // Distinct lines of ordinary preaching, long enough to pass.
 const preaching = Array.from({ length: 80 }, (_, i) => `line ${i} the word of god is with you and we will pray for this church in the name of jesus`).join("\n");
@@ -22,6 +22,19 @@ describe("notASermon", () => {
   it("stops talk that isn't about faith", () => {
     const talk = Array.from({ length: 80 }, (_, i) => `item ${i} the meeting is on monday and we have to bring the chairs to the hall`).join("\n");
     expect(notASermon(talk)).toContain("read like a sermon");
+  });
+});
+
+describe("summariesOff", () => {
+  it("waits for a church's first four hours", () => {
+    expect(summariesOff({}, 3.9 * 3600)).toContain("4 hours");
+    expect(summariesOff({}, 4 * 3600)).toBeNull();
+  });
+  it("stays off for a church switched off, however much it's used", () => {
+    expect(summariesOff({ sermon_summaries: false }, 100 * 3600)).toContain("switched off");
+  });
+  it("copes with no settings", () => {
+    expect(summariesOff(null, 5 * 3600)).toBeNull();
   });
 });
 

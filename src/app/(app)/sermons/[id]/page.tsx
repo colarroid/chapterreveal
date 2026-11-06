@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
 import { collectServices } from "@/lib/summary/collect";
+import { churchSummariesOff } from "@/lib/summary/sermon";
 import { notASermon } from "@/lib/summary/sermon-check";
 import { SermonView, type Sermon } from "./editor";
 
@@ -62,8 +63,8 @@ export default async function ServiceSermonPage({ params }: { params: Promise<{ 
       sermon={sermon}
       parts={parts}
       nearby={others}
-      // Said up front, rather than after pressing Generate.
-      cantGenerate={notASermon(parts.map((p) => p.transcript).filter(Boolean).join("\n"))}
+      // Said up front, with nothing sent to the AI.
+      cantGenerate={(await churchSummariesOff(supabase, m.churchId)) ?? notASermon(parts.map((p) => p.transcript).filter(Boolean).join("\n"))}
       canApprove={canApprove === true}
       preachers={preachers}
       userId={m.userId}
