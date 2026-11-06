@@ -47,7 +47,8 @@ export async function searchSongOnline(query: string): Promise<{ song: WebSong }
       const res = await fetch(KIMI_URL, {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: KIMI_MODEL, messages, tools: [WEB_SEARCH], response_format: { type: "json_object" } }),
+        // No thinking: finding and copying lyrics doesn't need it, and it's the slow part.
+        body: JSON.stringify({ model: KIMI_MODEL, messages, tools: [WEB_SEARCH], response_format: { type: "json_object" }, thinking: { type: "disabled" } }),
         signal,
       });
       if (!res.ok) {
