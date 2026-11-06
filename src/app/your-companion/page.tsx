@@ -70,7 +70,7 @@ export default function SermonSummariesPage() {
               <Words text="The sermon doesn't end on Sunday." />
             </h1>
             <p className="reveal-fade type-body text-ink/80 lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.6s" } as CSSProperties}>
-              After the service, {APP_NAME} drafts a summary of the sermon with its scriptures. Your pastor approves it, and your members read it on their phones all week.
+              After the service, {APP_NAME} drafts a summary of the sermon with its scriptures. The pastor approves it, and members read it on their phones all week.
             </p>
           </Reveal>
         </section>

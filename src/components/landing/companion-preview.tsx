@@ -473,6 +473,7 @@ export function CompanionPreview() {
               <ArrowUp size={17} aria-hidden />
             </button>
           </form>
+          <p className="mt-3 text-center text-xs text-[#121212]/55">This is a preview. Nothing you type is sent anywhere.</p>
         </div>
       </div>
     </section>
