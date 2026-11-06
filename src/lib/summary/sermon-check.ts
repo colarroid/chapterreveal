@@ -41,11 +41,11 @@ export function summariesOff(settings: { sermon_summaries?: unknown } | null | u
   return null;
 }
 
-// One sermon stopped and started, or two services the same day? The time apart
-// settles the clear cases. Churches that hold several services often preach the
-// same sermon again, so a second part repeating the first is a second service,
-// however close. Everything between goes to the AI, with the end of one and the
-// start of the other (sermon.ts).
+// One sermon stopped and started, or two services the same day? The AI decides,
+// from the end of one and the start of the other (sermon.ts). These rules are
+// what stands if it can't answer: churches that hold several services often
+// preach the same sermon again, so a second part repeating the first is a second
+// service, however close.
 
 /** Closer than this, the operator stopped and started again. */
 export const SAME_SERMON_WITHIN_MS = 5 * 60_000;
