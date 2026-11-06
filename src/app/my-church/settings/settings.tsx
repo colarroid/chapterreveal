@@ -1,56 +1,102 @@
 "use client";
 
+import { CaretRight, Monitor, SignOut, type Icon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { confirmDialog } from "@/components/confirm";
+import { GenderPicker, type Gender } from "@/components/gender-picker";
 import { Button, Field, Notice } from "@/components/ui";
-import { GenderSetting } from "../gender";
 import { MIN_PASSWORD, passwordStrength } from "@/lib/password-strength";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
-// A church member's account: their name and password, signing out, and
-// deleting the account.
+type Note = { tone: "ok" | "error"; text: string } | null;
+
+/** One titled group, in the same card as the sermons. */
+function Group({ title, note, children }: { title: string; note?: Note; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h2 className="px-1 text-sm font-semibold text-muted">{title}</h2>
+      <div className="mt-2 rounded-xl border border-line-strong/60 p-4">
+        {note && (
+          <div className="mb-4">
+            <Notice tone={note.tone}>{note.text}</Notice>
+          </div>
+        )}
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function LinkRow({ href, icon: RowIcon, label }: { href: string; icon: Icon; label: string }) {
+  return (
+    <a href={href} className="flex h-12 items-center gap-3 px-4 text-[15px] font-medium transition-colors hover:bg-surface-2">
+      <RowIcon size={20} className="shrink-0 text-muted" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <CaretRight size={16} className="shrink-0 text-faint" />
+    </a>
+  );
+}
+
+// A church member's account. Who they are at the top, then their profile, their
+// password and their links, with deleting the account kept apart at the foot.
 export function MemberSettings({
   userId,
   email,
   firstName: initialFirst,
   lastName: initialLast,
   onTeam,
-  gender,
+  gender: initialGender,
 }: {
   userId: string;
   email: string;
   firstName: string;
   lastName: string;
   onTeam: boolean;
-  /** Null when they haven't joined a church. */
-  gender: "male" | "female" | "" | null;
+  /** Null when they haven't joined a church, so there's nothing to save it on. */
+  gender: Gender | "" | null;
 }) {
   const router = useRouter();
+  // What's saved, for knowing when there's something new to save.
+  const [saved, setSaved] = useState({ firstName: initialFirst, lastName: initialLast, gender: initialGender });
   const [firstName, setFirstName] = useState(initialFirst);
   const [lastName, setLastName] = useState(initialLast);
+  const [gender, setGender] = useState(initialGender);
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"name" | "password" | "delete" | null>(null);
-  const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState<"profile" | "password" | "delete" | null>(null);
+  const [profileNote, setProfileNote] = useState<Note>(null);
+  const [passwordNote, setPasswordNote] = useState<Note>(null);
+  const [deleteNote, setDeleteNote] = useState<Note>(null);
   const weak = passwordStrength(password, [firstName, lastName, email]) === "weak";
 
-  async function saveName(e: React.FormEvent) {
+  const name = [saved.firstName, saved.lastName].map((n) => n.trim()).filter(Boolean).join(" ");
+  const initials = `${saved.firstName.trim()[0] ?? ""}${saved.lastName.trim()[0] ?? ""}`.toUpperCase() || email[0]?.toUpperCase() || "?";
+  const nameChanged = firstName.trim() !== saved.firstName.trim() || lastName.trim() !== saved.lastName.trim();
+  const genderChanged = gender !== saved.gender;
+
+  async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
-    setBusy("name");
-    setNote(null);
-    const { error } = await supabaseBrowser().from("profiles").update({ first_name: firstName.trim(), last_name: lastName.trim(), updated_at: new Date().toISOString() }).eq("id", userId);
+    setBusy("profile");
+    setProfileNote(null);
+    const supabase = supabaseBrowser();
+    const { error } = nameChanged
+      ? await supabase.from("profiles").update({ first_name: firstName.trim(), last_name: lastName.trim(), updated_at: new Date().toISOString() }).eq("id", userId)
+      : { error: null };
+    const { error: genderError } = !error && genderChanged && gender ? await supabase.rpc("set_my_gender", { p_gender: gender }) : { error: null };
     setBusy(null);
-    setNote(error ? { tone: "error", text: error.message } : { tone: "ok", text: "Your name is saved." });
-    if (!error) router.refresh();
+    if (error || genderError) return setProfileNote({ tone: "error", text: "Couldn't save that just now. Try again." });
+    setSaved({ firstName: firstName.trim(), lastName: lastName.trim(), gender });
+    setProfileNote({ tone: "ok", text: "Saved." });
+    router.refresh();
   }
 
   async function savePassword(e: React.FormEvent) {
     e.preventDefault();
     setBusy("password");
-    setNote(null);
+    setPasswordNote(null);
     const { error } = await supabaseBrowser().auth.updateUser({ password });
     setBusy(null);
-    setNote(error ? { tone: "error", text: error.message } : { tone: "ok", text: "Your password is changed." });
+    setPasswordNote(error ? { tone: "error", text: error.message } : { tone: "ok", text: "Your password is changed." });
     if (!error) setPassword("");
   }
 
@@ -63,7 +109,7 @@ export function MemberSettings({
     });
     if (!yes) return;
     setBusy("delete");
-    setNote(null);
+    setDeleteNote(null);
     const res = await fetch("/api/account/delete", { method: "POST" }).catch(() => null);
     if (res?.ok) {
       await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});
@@ -72,50 +118,60 @@ export function MemberSettings({
     }
     const data = (await res?.json().catch(() => null)) as { error?: string } | null;
     setBusy(null);
-    setNote({ tone: "error", text: data?.error ?? "Couldn't reach ReedArk just now." });
-    window.scrollTo({ top: 0 });
+    setDeleteNote({ tone: "error", text: data?.error ?? "Couldn't reach ReedArk just now." });
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 space-y-8 px-4 pt-8 pb-10">
+    <main className="mx-auto w-full max-w-2xl flex-1 space-y-7 px-4 pt-8 pb-10">
       <h1 className="text-2xl font-bold">Settings</h1>
-      {note && <Notice tone={note.tone}>{note.text}</Notice>}
 
-      <form className="space-y-4" onSubmit={(e) => void saveName(e)}>
-        <h2 className="font-bold">Your details</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="First name" autoComplete="given-name" required maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
-          <Field label="Last name" autoComplete="family-name" required maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
+      <div className="flex items-center gap-3 px-1">
+        <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-black text-lg font-bold text-white">
+          {initials}
+        </span>
+        <div className="min-w-0">
+          {name && <p className="truncate text-[17px] font-bold">{name}</p>}
+          <p className="truncate text-sm text-muted">{email}</p>
         </div>
-        <p className="text-sm text-muted">Email: {email}</p>
-        <Button size="sm" variant="secondary" type="submit" loading={busy === "name"} disabled={busy !== null}>
-          Save details
-        </Button>
-      </form>
+      </div>
 
-      {gender !== null && <GenderSetting initial={gender} />}
+      <Group title="Profile" note={profileNote}>
+        <form className="space-y-4" onSubmit={(e) => void saveProfile(e)}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="First name" autoComplete="given-name" required maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+            <Field label="Last name" autoComplete="family-name" required maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
+          </div>
+          {initialGender !== null && <GenderPicker value={gender ?? ""} onChange={setGender} />}
+          <Button size="sm" variant="secondary" type="submit" loading={busy === "profile"} disabled={busy !== null || (!nameChanged && !genderChanged)}>
+            Save changes
+          </Button>
+        </form>
+      </Group>
 
-      <form className="space-y-4" onSubmit={(e) => void savePassword(e)}>
-        <h2 className="font-bold">Change password</h2>
-        <Field label="New password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} required value={password} onChange={(e) => setPassword(e.target.value)} hint={password && weak ? "Too weak: use more characters, or mix letters, numbers and symbols." : undefined} />
-        <Button size="sm" variant="secondary" type="submit" loading={busy === "password"} disabled={busy !== null || weak}>
-          Change password
-        </Button>
-      </form>
+      <Group title="Password" note={passwordNote}>
+        <form className="space-y-4" onSubmit={(e) => void savePassword(e)}>
+          <Field label="New password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} required value={password} onChange={(e) => setPassword(e.target.value)} hint={password && weak ? "Too weak: use more characters, or mix letters, numbers and symbols." : undefined} />
+          <Button size="sm" variant="secondary" type="submit" loading={busy === "password"} disabled={busy !== null || !password || weak}>
+            Change password
+          </Button>
+        </form>
+      </Group>
 
-      <nav className="flex gap-4 border-t border-line pt-6 text-sm">
-        {onTeam && (
-          <a href="/scriptures" className="underline underline-offset-4">
-            Open the console
-          </a>
-        )}
-        <a href="/auth/signout" className="underline underline-offset-4">
-          Sign out
-        </a>
-      </nav>
+      <section aria-label="Account">
+        <h2 className="px-1 text-sm font-semibold text-muted">Account</h2>
+        <div className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line-strong/60">
+          {onTeam && <LinkRow href="/scriptures" icon={Monitor} label="Open the console" />}
+          <LinkRow href="/auth/signout" icon={SignOut} label="Sign out" />
+        </div>
+      </section>
 
       {!onTeam && (
-        <section>
+        <section aria-label="Delete account" className="border-t border-line pt-6">
+          {deleteNote && (
+            <div className="mb-4">
+              <Notice tone={deleteNote.tone}>{deleteNote.text}</Notice>
+            </div>
+          )}
           <h2 className="font-bold">Delete account</h2>
           <p className="mt-1 text-sm text-muted">Removes your name, email, saved sermons and the churches you joined. This can&apos;t be undone.</p>
           <Button size="sm" variant="danger" className="mt-3" loading={busy === "delete"} disabled={busy !== null} onClick={() => void deleteAccount()}>

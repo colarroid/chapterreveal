@@ -414,24 +414,16 @@ export default async function Home() {
       <section className="sermon-glow relative isolate flex overflow-hidden text-[#f4f7f2] lg:min-h-svh">
         <Reveal className="relative mx-auto flex w-full max-w-[80rem] flex-col justify-center px-5 py-24 sm:px-12 sm:py-32">
           <div className="max-w-[35rem]">
-            <h2 className="text-[clamp(2.1875rem,1.1rem+4.6vw,4rem)] leading-[1.1] tracking-[-0.0025em]">
-              <span className="font-serif font-[440]">
-                <Words text="The sermon" />
-              </span>{" "}
-              <br />
-              <span className="font-sans font-medium">
-                <Words text="doesn't end" delay={0.12} />
-              </span>{" "}
-              <br />
-              <span className="font-serif font-[440]">
-                <Words text="on Sunday." delay={0.24} />
-              </span>
+            <h2 className="font-serif text-[clamp(2.1875rem,1.1rem+4.6vw,4rem)] leading-[1.1] font-[440] tracking-[-0.0025em]">
+              <Words text="The sermon" /> <br />
+              <Words text="doesn't end" delay={0.12} /> <br />
+              <Words text="on Sunday." delay={0.24} />
             </h2>
             <ul className="reveal-fade mt-6 list-disc space-y-1.5 pl-6 text-[18px] leading-[1.35] tracking-[-0.01em] sm:pl-8" style={{ "--delay": "0.5s" } as CSSProperties}>
-              <li>After the service, {APP_NAME} drafts a summary of the sermon with its scriptures</li>
+              <li>{APP_NAME} drafts each sermon&apos;s summary with its scriptures</li>
               <li>Your pastor approves it before anyone reads it</li>
-              <li>Members who scan your church&apos;s QR code read it on their phones all week</li>
-              <li>Coming later: a companion that helps members find the sermons and scriptures for the season they&apos;re in</li>
+              <li>Members scan your QR code and read it all week</li>
+              <li>Coming later: {APP_NAME} Companion, for the season they&apos;re in</li>
             </ul>
             <Link
               href="/sermon-summaries"

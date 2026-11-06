@@ -49,24 +49,3 @@ export function GenderPrompt() {
     </div>
   );
 }
-
-/** In a member's settings, to change it. */
-export function GenderSetting({ initial }: { initial: Gender | "" }) {
-  const [gender, setGender] = useState<Gender | "">(initial);
-  const { busy, note, save } = useSaveGender();
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (gender) void save(gender, "Saved.");
-      }}
-    >
-      {note && <Notice tone={note.tone}>{note.text}</Notice>}
-      <GenderPicker value={gender} onChange={setGender} />
-      <Button size="sm" variant="secondary" type="submit" loading={busy} disabled={busy || !gender || gender === initial}>
-        Save
-      </Button>
-    </form>
-  );
-}
