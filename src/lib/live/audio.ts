@@ -20,8 +20,6 @@ export async function unlockInputLabels(): Promise<void> {
 }
 
 export interface Capture {
-  /** The input itself, for recording it alongside (lib/live/recorder). */
-  stream: MediaStream;
   stop(): void;
 }
 
@@ -75,7 +73,6 @@ export async function startCapture(deviceId: string | undefined, h: CaptureHandl
   }
 
   return {
-    stream,
     stop() {
       node.port.onmessage = null;
       source.disconnect();

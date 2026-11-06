@@ -50,7 +50,6 @@ import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelMeter } from "../scriptures/console";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
-import type { OnScreen } from "@/lib/live/recorder";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { SwitchTrack } from "@/components/motion";
@@ -142,7 +141,6 @@ export function Worship({
   setlists: initialSetlists,
   display: initialDisplay,
   canEditDisplay,
-  recordWorship,
 }: {
   churchId: string;
   userId: string;
@@ -154,8 +152,6 @@ export function Worship({
   display: DisplaySettings;
   /** Church admins can change the look from the console. */
   canEditDisplay: boolean;
-  /** Record the worship for Song Lab (every church, unless switched off; migration 0051). */
-  recordWorship: boolean;
 }) {
   const active = useConsoleActive();
   const router = useRouter();
@@ -804,10 +800,7 @@ export function Worship({
   }, [activeSetlist, current, songs, byId]);
   const session = useCallback(() => ({ mode: "worship" as const, keyterms: songKeyterms(hintSongs.current) }), []);
 
-  // What's on screen, for the worship recording (lib/live/recorder).
-  const onScreen = useRef<OnScreen>({ kind: "none" });
-  const screenNow = useCallback(() => onScreen.current, []);
-  const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, record: recordWorship ? screenNow : undefined, name: "/songs", ready: true });
+  const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, name: "/songs", ready: true });
   const backLive = useLiveAfterReload("/songs", isLive, live.reconnected);
   useEffect(() => {
     if (!backLive || screen.current?.otherOnScreen()) return;
@@ -1125,9 +1118,6 @@ export function Worship({
   const resetRow = useCallback((id: string) => rowActions.current.reset(id), []);
 
   const onAir = isLive && !cleared ? selectedSlide : null;
-  useEffect(() => {
-    onScreen.current = onAir && current ? { kind: "song", song_id: current.id, slide: current.slide } : { kind: "none" };
-  });
   // Suggestions that aren't what's already up, with their titles.
   const picks = (live.phase === "idle" ? [] : suggestions)
     .filter((x) => current?.id !== x.id || current.slide !== x.slide)

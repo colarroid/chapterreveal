@@ -47,7 +47,7 @@ export interface Membership {
   churchId: string;
   churchName: string;
   role: "admin" | "operator";
-  settings: { translation: string; silence_end_minutes: number; display?: unknown; take_down?: unknown; take_down_seconds?: unknown; record_worship?: unknown };
+  settings: { translation: string; silence_end_minutes: number; display?: unknown; take_down?: unknown; take_down_seconds?: unknown };
   /** The secret in the church's output page URL. */
   screenToken: string;
   /** The name in the church's sign-up link for members: /c/<slug>. */

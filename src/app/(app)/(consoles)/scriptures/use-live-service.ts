@@ -5,7 +5,6 @@ import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
-import { resumeRecordingUploads, WorshipRecorder, type OnScreen } from "@/lib/live/recorder";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
@@ -163,21 +162,14 @@ interface Options {
   kjv?: TranslationInfo;
   /** Chapters on screen in the last few minutes, latest first: a reading can go back to one. */
   recentPassages?: () => { book: number; chapter: number }[];
-  /**
-   * Record the sound while listening, for Song Lab (lib/live/recorder), with
-   * what's on screen. Read at Start.
-   */
-  record?: () => OnScreen;
   /** Which console this is, so a reload picks the service back up in the one that had it. */
   name: ListeningConsole;
   /** Whether it could start now: Scriptures waits for its Bible. */
   ready: boolean;
 }
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, record, kjv: kjvInfo, name, ready }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, kjv: kjvInfo, name, ready }: Options) {
   const [phase, setPhase] = useState<Phase>("idle");
-  /** Whether this service's sound is being recorded for Song Lab. */
-  const [recording, setRecording] = useState(false);
   const [status, setStatus] = useState<TranscriberStatus>("closed");
   const [error, setError] = useState("");
   const [serviceId, setServiceId] = useState<string | null>(null);
@@ -236,7 +228,6 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const onCommandRef = useRef(onCommand);
   const onTextRef = useRef(onText);
   const sessionRef = useRef(session);
-  const recordRef = useRef(record);
   useEffect(() => {
     bibleRef.current = bible;
     currentVerseRef.current = currentVerse;
@@ -245,8 +236,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     onCommandRef.current = onCommand;
     onTextRef.current = onText;
     sessionRef.current = session;
-    recordRef.current = record;
-  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages, record]);
+  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages]);
 
   // Index the translation's words for recognising verses from what's said,
   // and the KJV's when another translation is on screen. Built in the
@@ -548,11 +538,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       live = false;
     };
   }, [phase, churchId]);
-  // Recordings left in this browser by an earlier session go up now.
-  const records = !!record;
+  // Worship audio an earlier version recorded and hadn't sent yet: recording
+  // has stopped, so it's cleared from this browser.
   useEffect(() => {
-    if (records) resumeRecordingUploads(supabaseBrowser());
-  }, [records]);
+    try {
+      indexedDB.deleteDatabase("reedark.recordings");
+    } catch {}
+  }, []);
   // Before the service open now: a page reloaded mid-service picks it back up.
   const timeUp = serviceTimeUp(serviceTime, "used_before_open");
 
@@ -715,21 +707,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           setClipping(clipSince.current !== null && now - clipSince.current > WARN_AFTER_MS);
         },
       });
-      // Recorded alongside listening, and stopped with the microphone
-      // wherever that happens (end, take-over, replaced, unmount).
-      const screen = recordRef.current;
-      const rec = screen ? WorshipRecorder.start(cap.stream, { churchId, serviceId: svc.id, screen }, supabase) : null;
-      setRecording(!!rec);
-      capture.current = rec
-        ? {
-            stream: cap.stream,
-            stop() {
-              rec.stop();
-              cap.stop();
-              setRecording(false);
-            },
-          }
-        : cap;
+      capture.current = cap;
       setPhase("live");
     } catch (e) {
       t.stop();
@@ -994,8 +972,6 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     end,
     /** This service was picked back up by itself after a reload. */
     reconnected: reconnecting && phase === "live",
-    /** Whether this service's sound is being recorded for Song Lab. */
-    recording,
     /** The church's service time (null until known, or before migration 0050), and whether Free's is used up. */
     serviceTime,
     timeUp,
