@@ -14,6 +14,7 @@ interface Sermon {
   reflection_questions: string[];
   scriptures: { label: string; translation: string; text?: string | null; credit?: string | null }[];
   preached_at: string;
+  service_name: string;
 }
 
 // One approved sermon, for someone who joined its church (the database gives it
@@ -44,7 +45,7 @@ export default async function MemberSermonPage({ params }: { params: Promise<{ i
 
       <h1 className="mt-5 text-[28px] leading-tight font-bold">{sermon.title}</h1>
       <div className="mt-2 text-[15px] leading-snug text-muted">
-        <p>{new Date(sermon.preached_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</p>
+        <p>{new Date(sermon.preached_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {sermon.service_name}</p>
         <p>
           at <span className="font-semibold">{sermon.church_name}</span>
           {sermon.preacher && (

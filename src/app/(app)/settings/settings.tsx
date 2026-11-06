@@ -34,8 +34,6 @@ interface Props {
   isAdmin: boolean;
   screenToken: string;
   members: Member[];
-  /** Operators who can approve sermon summaries; admins always can. */
-  approvers: string[];
   profile: { firstName: string; lastName: string; phone: string };
   address: ChurchAddress;
   invites: { id: string; code: string; role: string; expires_at: string }[];
@@ -480,19 +478,6 @@ export function Settings(p: Props) {
                     {m.phone && <> · {m.phone}</>}
                   </span>
                 </span>
-                {p.isAdmin && m.role !== "admin" && (
-                  <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={p.approvers.includes(m.user_id)}
-                      disabled={busy !== null}
-                      onChange={(e) =>
-                        void run(() => supabase.rpc("set_sermon_approver", { p_user: m.user_id, p_on: e.target.checked }), "Saved.", `approver-${m.user_id}`)
-                      }
-                    />
-                    Approves sermons
-                  </label>
-                )}
                 <Chip tone={m.role === "admin" ? "ok" : "neutral"}>{m.role === "admin" ? "Admin" : "Operator"}</Chip>
                 {p.isAdmin && m.user_id !== p.userId && (
                   <IconButton

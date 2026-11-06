@@ -1,5 +1,6 @@
 import "server-only";
 import { after } from "next/server";
+import { SITE_URL } from "@/lib/brand";
 import { cloudinaryConfig, destroy } from "@/lib/cloudinary";
 import { cleanDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { cleanTakeDown, type TakeDown } from "@/lib/live/take-down";
@@ -27,6 +28,8 @@ export interface ConsoleBase {
   takeDown: TakeDown;
   /** Worship is recorded for Song Lab (migration 0051): every church, unless platform admins switched it off. */
   recordWorship: boolean;
+  /** The church's sign-up link for members, for the QR code beside the consoles. */
+  memberLink: string;
 }
 
 export const baseFor = (m: Membership): ConsoleBase => ({
@@ -39,6 +42,7 @@ export const baseFor = (m: Membership): ConsoleBase => ({
   canEditDisplay: m.role === "admin",
   takeDown: cleanTakeDown(m.settings),
   recordWorship: m.settings.record_worship !== false,
+  memberLink: m.memberSlug ? `${SITE_URL}/c/${m.memberSlug}` : "",
 });
 
 export interface ScriptureData {

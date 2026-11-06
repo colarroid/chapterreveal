@@ -55,6 +55,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
+import { SideColumn } from "../member-card";
 import { SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
@@ -1302,7 +1303,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       </div>
 
       {/* Bible sidebar: find a verse, then browse its chapter. */}
-      <aside className="flex min-h-[460px] flex-col gap-3 card p-3 lg:min-h-0">
+      <SideColumn>
+      <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
         <div className="flex items-center gap-2 px-1 pt-1">
           <h2 className="font-bold">Bible</h2>
           <Dropdown
@@ -1458,6 +1460,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           </div>
         )}
       </aside>
+      </SideColumn>
     </div>
   );
 }

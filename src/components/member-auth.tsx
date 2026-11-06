@@ -6,6 +6,7 @@ import { MIN_PASSWORD, passwordStrength, type Strength } from "@/lib/password-st
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { AuthButton, AuthField, AuthShell } from "./auth";
 import { CODE_LENGTH, CodeBoxes } from "./code-boxes";
+import { GenderPicker, type Gender } from "./gender-picker";
 import { Notice } from "./ui";
 
 // A church's sign-up: an account with a password, connected to that church.
@@ -40,6 +41,7 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
   const [step, setStep] = useState<"create" | "signin" | "code">("create");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [gender, setGender] = useState<Gender | "">("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -58,7 +60,7 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
   const strength = passwordStrength(password, [firstName, lastName, email]);
 
   async function join() {
-    const { error } = await supabaseBrowser().rpc("join_church", { p_slug: church.slug });
+    const { error } = await supabaseBrowser().rpc("join_church", gender ? { p_slug: church.slug, p_gender: gender } : { p_slug: church.slug });
     if (error) {
       setError(error.message);
       setBusy(false);
@@ -80,7 +82,7 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
       password,
       // member_church: where they were joining, for when they confirm from
       // another browser and only sign in later (see the onboarding page).
-      options: { emailRedirectTo: callback(), data: { first_name: firstName.trim(), last_name: lastName.trim(), member_church: church.slug } },
+      options: { emailRedirectTo: callback(), data: { first_name: firstName.trim(), last_name: lastName.trim(), member_church: church.slug, gender } },
     });
     if (error) {
       setError(error.message);
@@ -259,11 +261,12 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
           <AuthField label="First name" autoComplete="given-name" required maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
           <AuthField label="Last name" autoComplete="family-name" required maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
         </div>
+        <GenderPicker value={gender} onChange={setGender} />
         <AuthField label="Email address" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <AuthField label="Password" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} />
         {password && <PasswordMeter strength={strength} />}
         {consent("By creating an account")}
-        <AuthButton type="submit" disabled={busy || !agreed || strength === "weak"}>
+        <AuthButton type="submit" disabled={busy || !agreed || !gender || strength === "weak"}>
           {busy ? "Creating your account…" : "Create account"}
         </AuthButton>
       </form>

@@ -105,7 +105,7 @@ export function MembersPanel({
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-bold">Members</h1>
+      <h1 className="text-2xl font-bold">QR code</h1>
       <p className="mt-1 text-sm text-muted">
         {count === 1 ? "1 person has" : `${count} people have`} joined. Anyone who scans this code signs up and is connected to {churchName}, and can read its approved sermons.
       </p>

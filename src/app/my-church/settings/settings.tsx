@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { Button, Field, Notice } from "@/components/ui";
+import { GenderSetting } from "../gender";
 import { MIN_PASSWORD, passwordStrength } from "@/lib/password-strength";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
@@ -15,12 +16,15 @@ export function MemberSettings({
   firstName: initialFirst,
   lastName: initialLast,
   onTeam,
+  gender,
 }: {
   userId: string;
   email: string;
   firstName: string;
   lastName: string;
   onTeam: boolean;
+  /** Null when they haven't joined a church. */
+  gender: "male" | "female" | "" | null;
 }) {
   const router = useRouter();
   const [firstName, setFirstName] = useState(initialFirst);
@@ -88,6 +92,8 @@ export function MemberSettings({
           Save details
         </Button>
       </form>
+
+      {gender !== null && <GenderSetting initial={gender} />}
 
       <form className="space-y-4" onSubmit={(e) => void savePassword(e)}>
         <h2 className="font-bold">Change password</h2>

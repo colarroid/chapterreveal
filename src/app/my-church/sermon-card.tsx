@@ -9,6 +9,7 @@ export interface MemberSermon {
   preacher: string | null;
   overview: string;
   preached_at: string;
+  service_name: string;
 }
 
 const when = (at: string) => new Date(at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -19,7 +20,7 @@ export function SermonCards({ sermons, showChurch }: { sermons: MemberSermon[]; 
       {sermons.map((s) => (
         <li key={s.id}>
           <Link href={`/my-church/${s.id}`} className="block rounded-xl border border-line-strong/60 p-4 transition hover:border-ink">
-            <p className="text-sm text-muted">{when(s.preached_at)}</p>
+            <p className="text-sm text-muted">{when(s.preached_at)} · {s.service_name}</p>
             <p className="mt-1.5 text-[17px] leading-snug font-bold">{s.title}</p>
             <p className="mt-1 text-sm">{[s.preacher, showChurch ? s.church_name : null].filter(Boolean).join(" · ")}</p>
             <p className="mt-2 line-clamp-2 text-sm leading-snug text-muted">{s.overview}</p>

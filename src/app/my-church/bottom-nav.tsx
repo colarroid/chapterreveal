@@ -1,10 +1,11 @@
 "use client";
 
-import { BookmarkSimple, GearSix, House, type Icon } from "@phosphor-icons/react";
+import { BookmarkSimple, ChatCircleText, GearSix, House, type Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const TABS: { href: string; label: string; icon: Icon; active: (path: string) => boolean }[] = [
+  { href: "/my-church/messages", label: "Messages", icon: ChatCircleText, active: (p) => p === "/my-church/messages" },
   { href: "/my-church/saved", label: "Saved", icon: BookmarkSimple, active: (p) => p === "/my-church/saved" },
   { href: "/my-church/settings", label: "Settings", icon: GearSix, active: (p) => p === "/my-church/settings" },
 ];
@@ -12,7 +13,7 @@ const HOME = { href: "/my-church", label: "Home", icon: House };
 
 // Along the foot of a member's pages: solid icons with no words, the open one
 // dark. Home is lit on a sermon too, as that's where they came from.
-export function BottomNav() {
+export function BottomNav({ unread }: { unread: number }) {
   const path = usePathname();
   const onTab = TABS.some((t) => t.active(path));
   const items = [{ ...HOME, on: !onTab }, ...TABS.map((t) => ({ ...t, on: t.active(path) }))];
@@ -23,11 +24,12 @@ export function BottomNav() {
           <li key={href}>
             <Link
               href={href}
-              aria-label={label}
+              aria-label={href === "/my-church/messages" && unread ? `${label}, ${unread} new` : label}
               aria-current={on ? "page" : undefined}
-              className={`grid h-12 w-12 place-items-center rounded-full transition-colors ${on ? "text-ink" : "text-faint hover:text-muted"}`}
+              className={`relative grid h-12 w-12 place-items-center rounded-full transition-colors ${on ? "text-ink" : "text-faint hover:text-muted"}`}
             >
               <Icon size={28} weight="fill" />
+              {href === "/my-church/messages" && unread > 0 && <span aria-hidden className="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-negative ring-2 ring-bg" />}
             </Link>
           </li>
         ))}

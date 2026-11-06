@@ -15,6 +15,7 @@ export interface Sermon {
   edited_at: string | null;
   status: "draft" | "published";
   title: string;
+  service_name: string;
   preacher: string | null;
   overview: string;
   key_points: string[];
@@ -31,6 +32,9 @@ export interface ServicePart {
 const clock = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const day = (at: string) => new Date(at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const stretch = (s: ServicePart) => `${clock(s.started_at)}${s.ended_at ? ` to ${clock(s.ended_at)}` : ""}`;
+
+/** Offered as they type; anything else is fine, like a conference's name. */
+const SERVICE_NAMES = ["Sunday Service", "First Service", "Second Service", "Midweek Service", "Bible Study", "Prayer Meeting", "Conference", "Special Service"];
 
 const AREA = "inset-field mt-1.5 block w-full rounded-md bg-bg px-3.5 py-3 text-[15px] leading-relaxed text-ink placeholder:text-faint";
 
@@ -254,6 +258,7 @@ function SummaryEditor({
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(sermon.title);
+  const [serviceName, setServiceName] = useState(sermon.service_name);
   const [preacher, setPreacher] = useState(sermon.preacher ?? "");
   const [overview, setOverview] = useState(sermon.overview);
   const [points, setPoints] = useState(sermon.key_points);
@@ -265,7 +270,7 @@ function SummaryEditor({
   const published = sermon.status === "published";
   const readOnly = !canApprove;
   const named = preacher.trim().length > 0;
-  const complete = named && title.trim().length > 0 && overview.trim().length > 0;
+  const complete = named && title.trim().length > 0 && serviceName.trim().length > 0 && overview.trim().length > 0;
 
   async function update(fields: Record<string, unknown>, which: NonNullable<typeof busy>, done: string) {
     setBusy(which);
@@ -275,6 +280,8 @@ function SummaryEditor({
       .from("sermon_summaries")
       .update({
         title: title.trim(),
+        // Never empty in the database, even on a draft saved with the box cleared.
+        service_name: serviceName.trim() || "Sunday Service",
         preacher: preacher.trim() || null,
         overview: overview.trim(),
         key_points: points.map((p) => p.trim()).filter(Boolean),
@@ -309,7 +316,7 @@ function SummaryEditor({
           <Notice>
             {canApprove
               ? "Written by AI from the transcript, so it may have mistakes. Check it says what was preached, and that nothing personal is in it (names, prayer requests, testimonies)."
-              : "Written by AI and waiting for your pastor or a church admin to approve it."}
+              : "Written by AI and waiting for a church admin to approve it."}
           </Notice>
         </div>
       )}
@@ -321,6 +328,20 @@ function SummaryEditor({
 
       <div className="mt-6 space-y-6">
         <Field label="Title" value={title} disabled={readOnly} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+        <Field
+          label="Service name"
+          hint={readOnly ? undefined : "Members see this with the sermon. Change it for a First or Second Service, a weekday service, or a special event or conference."}
+          value={serviceName}
+          disabled={readOnly}
+          list="sermon-service-names"
+          onChange={(e) => setServiceName(e.target.value)}
+          maxLength={80}
+        />
+        <datalist id="sermon-service-names">
+          {SERVICE_NAMES.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
         <Field
           label="Preacher"
           hint={readOnly ? undefined : "Required before approving. The AI never guesses who preached."}

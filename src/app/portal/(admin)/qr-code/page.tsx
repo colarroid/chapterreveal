@@ -1,12 +1,12 @@
 import { cleanDisplay } from "@/lib/display/theme";
 import { SITE_URL } from "@/lib/brand";
-import { requireMembership, supabaseServer } from "@/lib/supabase/server";
+import { requirePortalAdmin, supabaseServer } from "@/lib/supabase/server";
 import { MembersPanel } from "./panel";
 
-export const metadata = { title: "Members" };
+export const metadata = { title: "QR code" };
 
-export default async function MembersPage() {
-  const m = await requireMembership();
+export default async function QrCodePage() {
+  const m = await requirePortalAdmin();
   const supabase = await supabaseServer();
   const [{ data: church }, { count }] = await Promise.all([
     supabase.from("churches").select("member_slug").eq("id", m.churchId).maybeSingle(),

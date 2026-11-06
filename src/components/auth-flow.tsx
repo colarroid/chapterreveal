@@ -37,11 +37,16 @@ export function AuthFlow({
   invite = "",
   notice,
   initialEmail = "",
+  afterSignIn = "/scriptures",
+  heading,
 }: {
   mode: Mode;
   invite?: string;
   notice?: string;
   initialEmail?: string;
+  /** Where signing in leads: the console, unless it's the church admin platform. */
+  afterSignIn?: string;
+  heading?: { title: string; subtitle: string };
 }) {
   const router = useRouter();
   const copy = COPY[mode];
@@ -68,7 +73,7 @@ export function AuthFlow({
     if (mode === "signin" && initialEmail) passwordRef.current?.focus();
   }, [mode, initialEmail]);
 
-  const next = mode === "signup" ? (invite ? `/onboarding?invite=${encodeURIComponent(invite)}` : "/onboarding") : "/scriptures";
+  const next = mode === "signup" ? (invite ? `/onboarding?invite=${encodeURIComponent(invite)}` : "/onboarding") : afterSignIn;
   const callback = () => `${location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
   async function finish() {
@@ -84,7 +89,7 @@ export function AuthFlow({
         else setError(error.message === "Invalid login credentials" ? "That email and password don't match." : error.message);
         return;
       }
-      router.replace("/scriptures");
+      router.replace(afterSignIn);
       router.refresh();
       return;
     }
@@ -189,8 +194,8 @@ export function AuthFlow({
 
   return (
     <AuthShell
-      title={invite && mode === "signup" ? "Join your church's media team" : copy.title}
-      subtitle={invite && mode === "signup" ? "Create an account, then we'll add you with your invite code." : copy.subtitle}
+      title={heading?.title ?? (invite && mode === "signup" ? "Join your church's media team" : copy.title)}
+      subtitle={heading?.subtitle ?? (invite && mode === "signup" ? "Create an account, then we'll add you with your invite code." : copy.subtitle)}
       head={mode === "signin" ? <link rel="prefetch" href="/bibles/kjv.json" as="fetch" crossOrigin="anonymous" /> : undefined}
       footer={
         <>

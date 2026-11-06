@@ -30,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* The app is light only; the theme choice is the website's. */}
       <ForceLight />
       <UpgradeProvider locked={locked} price={priceFor(head.get("x-vercel-ip-country"))}>
-        <AppHeader churchName={m.churchName} email={m.email} firstName={m.firstName} lastName={m.lastName} />
+        <AppHeader churchName={m.churchName} email={m.email} firstName={m.firstName} lastName={m.lastName} isAdmin={m.role === "admin"} />
         {children}
         <UpdateNotice />
         <OfflineNotice />

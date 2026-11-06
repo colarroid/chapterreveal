@@ -17,6 +17,7 @@ import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type Cons
 import { PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { SideColumn } from "../member-card";
 import { AddSlideChoice } from "./add-slide";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel, VideoSource } from "./local-video";
@@ -1057,7 +1058,8 @@ export function Slides({
       </div>
 
       {/* Presentations, or the open one's slides */}
-      <aside className="flex min-h-[420px] flex-col gap-3 card p-3 lg:min-h-0">
+      <SideColumn>
+      <aside className="flex min-h-[420px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
         {!deck ? (
           <>
             <div className="flex items-center gap-2 px-1 pt-1">
@@ -1429,6 +1431,7 @@ export function Slides({
           }}
         />
       </aside>
+      </SideColumn>
     </div>
   );
 }

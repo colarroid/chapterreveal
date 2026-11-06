@@ -6,9 +6,10 @@ export const metadata = { title: "Settings" };
 export default async function MemberSettingsPage() {
   const supabase = await supabaseServer();
   const user = await getSessionUser();
-  const [{ data: profile }, { data: team }] = await Promise.all([
+  const [{ data: profile }, { data: team }, { data: joined }] = await Promise.all([
     supabase.from("profiles").select("first_name, last_name").eq("id", user?.id ?? "").maybeSingle(),
     supabase.from("church_members").select("church_id").eq("user_id", user?.id ?? "").maybeSingle(),
+    supabase.from("church_followers").select("gender").eq("user_id", user?.id ?? "").limit(1),
   ]);
   return (
     <MemberSettings
@@ -17,6 +18,7 @@ export default async function MemberSettingsPage() {
       firstName={(profile?.first_name as string | undefined) ?? ""}
       lastName={(profile?.last_name as string | undefined) ?? ""}
       onTeam={!!team}
+      gender={joined?.length ? ((joined[0].gender as "male" | "female" | null) ?? "") : null}
     />
   );
 }

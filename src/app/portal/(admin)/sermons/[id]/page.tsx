@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireMembership, supabaseServer } from "@/lib/supabase/server";
+import { requirePortalAdmin, supabaseServer } from "@/lib/supabase/server";
 import { collectServices } from "@/lib/summary/collect";
 import { churchSummariesOff } from "@/lib/summary/sermon";
 import { notASermon } from "@/lib/summary/sermon-check";
@@ -11,13 +11,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Too little was said in a shorter one to be part of a sermon. */
 const MIN_LINES = 10;
 
-const SUMMARY = "id, service_id, part_ids, status, title, preacher, overview, key_points, reflection_questions, scriptures, edited_at";
+const SUMMARY = "id, service_id, part_ids, status, title, service_name, preacher, overview, key_points, reflection_questions, scriptures, edited_at";
 
 // One service: everything that was said, and its summary, by the service's id.
 // A reminder email links by the summary's id, which comes back here.
 export default async function ServiceSermonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const m = await requireMembership();
+  const m = await requirePortalAdmin();
   const supabase = await supabaseServer();
   const { data: service } = await supabase.from("services").select("id, started_at, ended_at").eq("id", id).eq("church_id", m.churchId).maybeSingle();
   if (!service) {

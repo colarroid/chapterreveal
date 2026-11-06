@@ -27,8 +27,6 @@ export default async function SettingsPage() {
     // Service time used (migration 0050; before it, nothing shows).
     supabase.rpc("service_time"),
   ]);
-  // Who can approve sermon summaries, as well as admins (migration 0064).
-  const { data: approvers } = await supabase.from("church_members").select("user_id").eq("church_id", m.churchId).eq("can_approve_sermons", true);
   const row = planRow as { plan?: string; paid_until?: string | null } | null;
 
   return (
@@ -39,7 +37,6 @@ export default async function SettingsPage() {
       isAdmin={isAdmin}
       screenToken={m.screenToken}
       members={(members ?? []) as Member[]}
-      approvers={(approvers ?? []).map((a) => a.user_id as string)}
       profile={{ firstName: profile?.first_name ?? "", lastName: profile?.last_name ?? "", phone: profile?.phone ?? "" }}
       address={m.address}
       invites={(invites ?? []) as { id: string; code: string; role: string; expires_at: string }[]}

@@ -2,7 +2,7 @@ import { ChevronRight, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { Chip } from "@/components/ui";
 import { formatDuration } from "@/lib/format";
-import { requireMembership, supabaseServer } from "@/lib/supabase/server";
+import { requirePortalAdmin, supabaseServer } from "@/lib/supabase/server";
 import { collectServices } from "@/lib/summary/collect";
 import { notASermon } from "@/lib/summary/sermon-check";
 
@@ -13,7 +13,7 @@ export const metadata = { title: "Sermons" };
 // sessions and sound checks stay in History. One row a sermon, however many
 // parts it's in. Each opens to its summary, to check and approve.
 export default async function SermonsPage() {
-  const m = await requireMembership();
+  const m = await requirePortalAdmin();
   const supabase = await supabaseServer();
   const [{ data: services }, { data: summaries }] = await Promise.all([
     supabase
@@ -23,7 +23,7 @@ export default async function SermonsPage() {
       .not("ended_at", "is", null)
       .order("started_at", { ascending: false })
       .limit(100),
-    supabase.from("sermon_summaries").select("service_id, part_ids, status, title").eq("church_id", m.churchId).limit(200),
+    supabase.from("sermon_summaries").select("service_id, part_ids, status, title, service_name").eq("church_id", m.churchId).limit(200),
   ]);
   const summaryOf = new Map((summaries ?? []).map((s) => [s.service_id as string, s]));
   const laterParts = new Set((summaries ?? []).flatMap((s) => s.part_ids as string[]));
@@ -57,7 +57,7 @@ export default async function SermonsPage() {
                     <p className="truncate font-bold">{d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
                     <p className="truncate text-sm text-muted">
                       {d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {formatDuration(s.started_at, s.ended_at)}
-                      {summary && ` · ${summary.title}`}
+                      {summary && ` · ${summary.service_name} · ${summary.title}`}
                     </p>
                   </div>
                   {summary?.status === "published" ? <Chip tone="ok">Approved</Chip> : summary ? <Chip tone="warn">Waiting for approval</Chip> : null}

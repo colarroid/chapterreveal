@@ -50,6 +50,8 @@ export interface Membership {
   settings: { translation: string; silence_end_minutes: number; display?: unknown; take_down?: unknown; take_down_seconds?: unknown; record_worship?: unknown };
   /** The secret in the church's output page URL. */
   screenToken: string;
+  /** The name in the church's sign-up link for members: /c/<slug>. */
+  memberSlug: string;
   address: { country: string; region: string; street: string };
 }
 
@@ -66,7 +68,7 @@ export const requireMembership = cache(async (): Promise<Membership> => {
   const [{ data }, { data: profile }] = await Promise.all([
     supabase
       .from("church_members")
-      .select("role, church_id, churches(name, settings, country_code, region, street_address, screens(token))")
+      .select("role, church_id, churches(name, settings, member_slug, country_code, region, street_address, screens(token))")
       .eq("user_id", user.id)
       .maybeSingle(),
     supabase.from("profiles").select("first_name, last_name").eq("id", user.id).maybeSingle(),
@@ -80,6 +82,7 @@ export const requireMembership = cache(async (): Promise<Membership> => {
   const church = data.churches as unknown as {
     name: string;
     settings: Membership["settings"];
+    member_slug: string | null;
     country_code: string | null;
     region: string | null;
     street_address: string | null;
@@ -96,6 +99,17 @@ export const requireMembership = cache(async (): Promise<Membership> => {
     role: data.role,
     settings: church.settings,
     screenToken: screen?.token ?? "",
+    memberSlug: church.member_slug ?? "",
     address: { country: church.country_code ?? "", region: church.region ?? "", street: church.street_address ?? "" },
   };
+});
+
+/** The church admin platform (app/portal): a church admin, or they're sent to sign in or told it's for admins. */
+export const requirePortalAdmin = cache(async (): Promise<Membership> => {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  const supabase = await supabaseServer();
+  const { data } = await supabase.from("church_members").select("role").eq("user_id", user.id).maybeSingle();
+  if (data?.role !== "admin") redirect("/no-access");
+  return requireMembership();
 });

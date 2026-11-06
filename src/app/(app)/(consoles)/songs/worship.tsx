@@ -57,6 +57,7 @@ import { SwitchTrack } from "@/components/motion";
 import { ArrangeOrder } from "./arrange";
 import { PublicSongRow, usePublicSongSearch } from "./public-library";
 import { SetlistPanel, type Setlist } from "./setlist";
+import { SideColumn } from "../member-card";
 import { SongEditor, type SongFields } from "./song-editor";
 import { SongWebSearch } from "./song-web-search";
 
@@ -1492,8 +1493,9 @@ export function Worship({
 
       {/* Library, or the song form in its place. Outside the start panel, so
           songs can be added and edited before worship starts. */}
+      <SideColumn>
       {editing ? (
-        <aside className="flex min-h-[460px] flex-col overflow-hidden card lg:min-h-0">
+        <aside className="flex min-h-[460px] flex-1 flex-col overflow-hidden card lg:min-h-0">
           <SongEditor
             key={editing === "new" ? "new" : editing.id}
             initial={editing === "new" ? draft : editing}
@@ -1506,7 +1508,7 @@ export function Worship({
           />
         </aside>
       ) : (
-        <aside className="flex min-h-[460px] flex-col gap-3 card p-3 lg:min-h-0">
+        <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
           <div className="flex items-center gap-2 px-1 pt-1">
             <h2 className="sr-only">Songs</h2>
             <span className="text-xs font-bold">
@@ -1604,6 +1606,7 @@ export function Worship({
           </ol>
         </aside>
       )}
+      </SideColumn>
     </div>
   );
 }

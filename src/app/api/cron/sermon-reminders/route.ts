@@ -2,13 +2,14 @@ import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_URL } from "@/lib/brand";
+import { portalUrl } from "@/lib/portal";
 import { supabaseServer } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/summary/send";
 import { churchSummariesOff, draftAround } from "@/lib/summary/sermon";
 
 // Vercel Cron, daily (vercel.json). Services whose console closed before asking
 // for a summary get one now. A summary still waiting for approval after two
-// days gets one reminder, to everyone who can approve it. A platform admin can
+// days gets one reminder, to the church's admins. A platform admin can
 // also open this address while signed in, to run it and read what happened.
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -88,7 +89,7 @@ export async function GET(req: NextRequest) {
 
   let sent = 0;
   for (const r of (data ?? []) as { id: string; title: string; church_name: string; emails: string[] }[]) {
-    const link = `${SITE_URL}/sermons/${r.id}`;
+    const link = portalUrl(`/sermons/${r.id}`);
     try {
       await sendEmail(r.emails, {
         subject: `A sermon summary is waiting for approval at ${r.church_name}`,

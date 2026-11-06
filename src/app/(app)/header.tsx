@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, History, LoaderCircle, LogOut, Music, Presentation, QrCode, ScrollText, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, Church, History, LoaderCircle, LogOut, Music, Presentation, Settings, type LucideIcon } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { forgetBibleKey } from "@/lib/scripture/bible-crypto";
 import { forgetSongs } from "@/lib/songs/store";
 import { isConsolePath } from "./(consoles)/active";
 import { GlidingPill } from "@/components/motion";
+import { portalUrl } from "@/lib/portal";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 export const HEADER_ACTIONS_ID = "header-actions";
@@ -22,8 +23,6 @@ const NAV = [
 
 // Everything that is not a live view lives in the account menu.
 const MENU = [
-  { href: "/sermons", label: "Sermons", icon: ScrollText },
-  { href: "/members", label: "Members and QR code", icon: QrCode },
   { href: "/history", label: "History", icon: History },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -48,7 +47,7 @@ function initials({ firstName, lastName, email }: Person): string {
 
 // Spotify-style account button: a round avatar that opens a small menu with
 // who you are, Settings, the theme switch and Sign out.
-function AccountMenu({ person, churchName }: { person: Person; churchName: string }) {
+function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchName: string; isAdmin: boolean }) {
   const router = useRouter();
   // From a console, these open in their own tabs: leaving it would
   // end a service that's running. The same tab for each, each time.
@@ -115,6 +114,12 @@ function AccountMenu({ person, churchName }: { person: Person; churchName: strin
             </span>
           </div>
           <div className="my-1 h-px bg-line" />
+          {/* Sermons, members and the QR code: their own platform, in its own tab. */}
+          {isAdmin && (
+            <a href={portalUrl()} target="reedark-church" role="menuitem" onClick={() => setOpen(false)} className="flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] hover:bg-ink/10">
+              <Church size={17} className="text-muted" /> Church admin
+            </a>
+          )}
           {MENU.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
@@ -143,7 +148,7 @@ function AccountMenu({ person, churchName }: { person: Person; churchName: strin
   );
 }
 
-export function AppHeader({ churchName, email, firstName, lastName }: { churchName: string } & Person) {
+export function AppHeader({ churchName, email, firstName, lastName, isAdmin }: { churchName: string; isAdmin: boolean } & Person) {
   const path = usePathname();
   const tabs = useRef<HTMLElement>(null);
   // Until the gliding highlight has measured, the open tab has its own.
@@ -194,7 +199,7 @@ export function AppHeader({ churchName, email, firstName, lastName }: { churchNa
       <div className="ml-auto flex items-center gap-3">
         {/* Page-specific actions (the console's End service) render in here. */}
         <div id={HEADER_ACTIONS_ID} className="flex items-center gap-3 empty:hidden" />
-        <AccountMenu person={{ email, firstName, lastName }} churchName={churchName} />
+        <AccountMenu person={{ email, firstName, lastName }} churchName={churchName} isAdmin={isAdmin} />
       </div>
     </header>
   );
