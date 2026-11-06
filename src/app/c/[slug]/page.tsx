@@ -16,7 +16,7 @@ export default async function JoinChurchPage({ params }: { params: Promise<{ slu
   const user = await getSessionUser();
   if (user) {
     const { data: joined } = await supabase.from("church_followers").select("church_id").eq("church_id", church.id).eq("user_id", user.id).maybeSingle();
-    if (joined) redirect("/my-church");
+    if (joined) redirect("/companion");
   }
   return <MemberAuth church={{ name: church.name, slug: slug.toLowerCase() }} signedIn={!!user} />;
 }

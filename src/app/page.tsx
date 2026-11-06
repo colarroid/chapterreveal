@@ -412,8 +412,9 @@ export default async function Home() {
           congregation. Very large type on a grainy green glow, the words in a
           block on the left. The full story is on its own page. */}
       <section className="sermon-glow relative isolate flex overflow-hidden text-[#f4f7f2] lg:min-h-svh">
-        <Reveal className="relative mx-auto flex w-full max-w-[80rem] flex-col justify-center px-5 py-24 sm:px-12 sm:py-32">
+        <Reveal className="relative mx-auto grid w-full max-w-[80rem] items-center gap-12 px-5 pt-24 sm:px-12 sm:pt-32 lg:grid-cols-2 lg:gap-8 lg:py-12">
           <div className="max-w-[35rem]">
+            <Image src="/brand/companion-logo.svg" alt={`${APP_NAME} Companion`} width={1015} height={153} unoptimized className="reveal-fade mb-6 h-7 w-auto sm:h-8" />
             <h2 className="font-serif text-[clamp(2.1875rem,1.1rem+4.6vw,4rem)] leading-[1.1] font-[440] tracking-[-0.0025em]">
               <Words text="The sermon" /> <br />
               <Words text="doesn't end" delay={0.12} /> <br />
@@ -423,7 +424,7 @@ export default async function Home() {
               <li>{APP_NAME} drafts each sermon&apos;s summary with its scriptures</li>
               <li>Your pastor approves it before anyone reads it</li>
               <li>Members scan your QR code and read it all week</li>
-              <li>Coming later: {APP_NAME} Companion, for the season they&apos;re in</li>
+              <li>Coming soon: AI integration, to help with the season you are in.</li>
             </ul>
             <Link
               href="/sermon-summaries"
@@ -433,6 +434,17 @@ export default async function Home() {
               See how it works
               <ArrowRight size={18} strokeWidth={2} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
             </Link>
+          </div>
+          {/* On a phone it rises from the section's foot, cut off by it; on a wide screen it stands whole on the right. */}
+          <div className="reveal-fade flex h-[24rem] items-start justify-center overflow-hidden sm:h-[30rem] lg:h-auto lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
+            <Image
+              src="/brand/companion-phone.png"
+              alt={`${APP_NAME} Companion on a phone, showing a church's sermons`}
+              width={359}
+              height={843}
+              sizes="(min-width: 1024px) 340px, 300px"
+              className="h-auto w-[17rem] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] sm:w-[19rem] lg:h-[min(84svh,47rem)] lg:w-auto"
+            />
           </div>
         </Reveal>
       </section>

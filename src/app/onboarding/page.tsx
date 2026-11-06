@@ -21,7 +21,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   // Joined a church as a member, with no invite to its team: their sermons, not "create a church".
   if (!invite) {
     const { data: joined } = await supabase.from("church_followers").select("church_id").eq("user_id", user.id).limit(1);
-    if (joined?.length) redirect("/my-church");
+    if (joined?.length) redirect("/companion");
     // Signed up from a church's link but never got as far as joining: back to it.
     const joining = live.user.user_metadata?.member_church;
     if (typeof joining === "string" && joining) redirect(`/c/${encodeURIComponent(joining)}`);

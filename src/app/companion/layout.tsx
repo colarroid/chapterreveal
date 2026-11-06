@@ -13,7 +13,7 @@ export default async function MyChurchLayout({ children }: { children: React.Rea
   const status = (data as { unread: number; needs_gender: boolean }[] | null)?.[0];
   return (
     // Room at the foot for the navigation, so it never covers the last card.
-    <div className="flex min-h-dvh flex-col bg-bg pb-[calc(4.25rem+env(safe-area-inset-bottom))]">
+    <div className="flex min-h-dvh flex-col bg-bg pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
       <ForceLight />
       {children}
       <BottomNav unread={Number(status?.unread ?? 0)} />

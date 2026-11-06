@@ -22,7 +22,7 @@ export default async function MyChurchPage() {
     <>
       <header className="bg-black px-4 pt-4 pb-6 text-white">
         <div className="mx-auto w-full max-w-2xl">
-          <Logo href="/my-church" variant="header" white className="h-[20.4px]" />
+          <Logo href="/companion" variant="header" white className="h-[20.4px]" />
           <h1 className="mt-6 text-2xl font-bold">
             <Greeting name={(profile?.first_name as string | undefined)?.trim() ?? ""} />
           </h1>

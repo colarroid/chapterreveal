@@ -76,7 +76,7 @@ export const requireMembership = cache(async (): Promise<Membership> => {
   if (!data) {
     // A church member (the congregation) has no console: their church's sermons.
     const { data: joined } = await supabase.from("church_followers").select("church_id").eq("user_id", user.id).limit(1);
-    redirect(joined?.length ? "/my-church" : "/onboarding");
+    redirect(joined?.length ? "/companion" : "/onboarding");
   }
 
   const church = data.churches as unknown as {

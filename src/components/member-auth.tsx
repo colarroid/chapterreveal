@@ -66,7 +66,7 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
       setBusy(false);
       return;
     }
-    router.replace("/my-church");
+    router.replace("/companion");
     router.refresh();
   }
 

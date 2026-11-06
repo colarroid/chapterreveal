@@ -1,7 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BrandLogo } from "@/components/brand-logo";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { SaveButton } from "../save-button";
 
@@ -19,8 +18,7 @@ interface Sermon {
 
 // One approved sermon, for someone who joined its church (the database gives it
 // to no one else: member_sermon, migration 0066). Laid out like an event page:
-// back at the top, a rounded picture, a big title, the when and where, a rule,
-// then the sections.
+// back at the top, a big title, the when and where, a rule, then the sections.
 export default async function MemberSermonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await supabaseServer();
@@ -34,16 +32,11 @@ export default async function MemberSermonPage({ params }: { params: Promise<{ i
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-4 pb-12">
-      <Link href="/my-church" aria-label="Back to sermons" className="-ml-1.5 inline-grid h-10 w-10 place-items-center rounded-full transition hover:bg-surface-2">
+      <Link href="/companion" aria-label="Back to sermons" className="-ml-1.5 inline-grid h-10 w-10 place-items-center rounded-full transition hover:bg-surface-2">
         <ChevronLeft size={24} />
       </Link>
 
-      {/* Sermons have no picture of their own yet: the mark on the brand's dark green. */}
-      <div aria-hidden className="mt-3 grid h-[104px] w-[168px] place-items-center rounded-2xl bg-[#06371d]">
-        <BrandLogo mark className="h-9" />
-      </div>
-
-      <h1 className="mt-5 text-[28px] leading-tight font-bold">{sermon.title}</h1>
+      <h1 className="mt-3 text-[28px] leading-tight font-bold">{sermon.title}</h1>
       <div className="mt-2 text-[15px] leading-snug text-muted">
         <p>{new Date(sermon.preached_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {sermon.service_name}</p>
         <p>

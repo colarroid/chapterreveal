@@ -19,7 +19,7 @@ export function SermonCards({ sermons, showChurch }: { sermons: MemberSermon[]; 
     <ul className="mt-4 space-y-3">
       {sermons.map((s) => (
         <li key={s.id}>
-          <Link href={`/my-church/${s.id}`} className="block rounded-xl border border-line-strong/60 p-4 transition hover:border-ink">
+          <Link href={`/companion/${s.id}`} className="block rounded-xl border border-line-strong/60 p-4 transition hover:border-ink">
             <p className="text-sm text-muted">{when(s.preached_at)} · {s.service_name}</p>
             <p className="mt-1.5 text-[17px] leading-snug font-bold">{s.title}</p>
             <p className="mt-1 text-sm">{[s.preacher, showChurch ? s.church_name : null].filter(Boolean).join(" · ")}</p>

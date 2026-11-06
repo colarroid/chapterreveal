@@ -23,7 +23,7 @@ export function portalPath(pathname: string): string {
 }
 
 /** Pages of the main site asked for on the platform's address: they go to the main site. */
-export const MAIN_SITE_ONLY = /^\/(signup|forgot-password|reset-password|terms|privacy|pricing|my-church|c|scriptures|songs|slides|history|settings|onboarding)(\/|$)/;
+export const MAIN_SITE_ONLY = /^\/(signup|forgot-password|reset-password|terms|privacy|pricing|companion|c|scriptures|songs|slides|history|settings|onboarding)(\/|$)/;
 
 /** What the platform's address serves as it is: APIs, sign-in links and files. */
 export const PORTAL_PASSES = /^\/(api|auth)(\/|$)|\.[a-z0-9]+$/i;
