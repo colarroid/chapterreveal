@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { AuthButton, AuthField, AuthShell } from "./auth";
+import { CODE_LENGTH, CodeBoxes } from "./code-boxes";
 import { Notice } from "./ui";
 
 // Church members sign in with a code by email: no password to remember, on a
@@ -60,13 +61,13 @@ export function MemberAuth({ church, signedIn = false }: { church?: { name: stri
     setStep("code");
   }
 
-  async function checkCode(e: React.FormEvent) {
-    e.preventDefault();
+  async function checkCode(token: string) {
     setBusy(true);
     setError("");
-    const { error } = await supabaseBrowser().auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
+    const { error } = await supabaseBrowser().auth.verifyOtp({ email: email.trim(), token, type: "email" });
     if (error) {
       setError("That code isn't right, or it has expired. Check it, or go back and send a new one.");
+      setCode("");
       setBusy(false);
       return;
     }
@@ -111,13 +112,27 @@ export function MemberAuth({ church, signedIn = false }: { church?: { name: stri
   if (step === "code") {
     return (
       <AuthShell title="Check your email" subtitle={`We sent a code to ${email.trim()}. Enter it here, or use the link in the email.`}>
-        <form className="space-y-5" onSubmit={(e) => void checkCode(e)}>
+        <form
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void checkCode(code);
+          }}
+        >
           {error && <Notice tone="error">{error}</Notice>}
-          <AuthField label="Code" inputMode="numeric" autoComplete="one-time-code" required autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
-          <AuthButton type="submit" disabled={busy || code.trim().length < 6}>
+          <CodeBoxes value={code} onChange={setCode} onComplete={(c) => void checkCode(c)} disabled={busy} />
+          <AuthButton type="submit" disabled={busy || code.length < CODE_LENGTH}>
             {busy ? "Checking…" : church ? "Join" : "Sign in"}
           </AuthButton>
-          <button type="button" onClick={() => setStep("details")} className="block w-full text-center text-sm text-muted underline underline-offset-4">
+          <button
+            type="button"
+            onClick={() => {
+              setCode("");
+              setError("");
+              setStep("details");
+            }}
+            className="block w-full text-center text-sm text-muted underline underline-offset-4"
+          >
             Send a new code
           </button>
         </form>
