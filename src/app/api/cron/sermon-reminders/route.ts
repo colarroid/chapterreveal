@@ -2,12 +2,15 @@ import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_URL } from "@/lib/brand";
+import { supabaseServer } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/summary/send";
 import { draftAround } from "@/lib/summary/sermon";
 
 // Vercel Cron, daily (vercel.json). Services whose console closed before asking
 // for a summary get one now. A summary still waiting for approval after two
-// days gets one reminder, to everyone who can approve it.
+// days gets one reminder, to everyone who can approve it. A platform admin can
+// also open this address while signed in, to run it and read what happened.
+export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const CATCH_UP_DAYS = 3;
@@ -23,8 +26,10 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   const given = Buffer.from(req.headers.get("authorization") ?? "");
   const wanted = Buffer.from(`Bearer ${secret ?? ""}`);
-  if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const fromCron = !!secret && given.length === wanted.length && timingSafeEqual(given, wanted);
+  if (!fromCron) {
+    const { data: admin } = await (await supabaseServer()).rpc("is_platform_admin");
+    if (admin !== true) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -42,11 +47,13 @@ export async function GET(req: NextRequest) {
   const covered = new Set((done ?? []).flatMap((s) => [s.service_id as string, ...(s.part_ids as string[])]));
   const lines = (s: { transcript_segments: unknown }) => (s.transcript_segments as { count: number }[])[0]?.count ?? 0;
   const waiting = (recent ?? []).filter((s) => !covered.has(s.id) && lines(s) >= CATCH_UP_MIN_LINES).slice(0, CATCH_UP_MOST);
-  // Each one's outcome goes in the log, so a failure says why.
-  await Promise.all(
+  // Each one's outcome goes in the log and the answer, so a failure says why.
+  const catchUp = await Promise.all(
     waiting.map(async (s) => {
       const result = await draftAround(supabase, s.church_id, s.id, SITE_URL).catch((e) => ({ id: undefined, skip: `error: ${e}` }));
-      console.log(`Sermon catch-up ${s.id}: ${result.id ? `drafted ${result.id}` : result.skip}`);
+      const outcome = result.id ? `drafted ${result.id}` : (result.skip ?? "nothing");
+      console.log(`Sermon catch-up ${s.id}: ${outcome}`);
+      return { service: s.id, outcome };
     }),
   );
 
@@ -68,5 +75,5 @@ export async function GET(req: NextRequest) {
       console.error("Sermon reminder failed:", e);
     }
   }
-  return NextResponse.json({ sent });
+  return NextResponse.json({ sent, catchUp });
 }

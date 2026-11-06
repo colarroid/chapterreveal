@@ -13,8 +13,8 @@ import { ASSUME_SAME_WITHIN_MS, endOf, joinByRules, notASermon, partsAround, rep
 
 const KIMI_URL = "https://api.moonshot.ai/v1/chat/completions";
 const KIMI_MODEL = process.env.KIMI_SUMMARY_MODEL ?? "kimi-k2.6";
-/** Under the route's limit, so a stalled request ends with an error rather than being cut off. */
-const KIMI_TIMEOUT_MS = 270_000;
+/** Under the route's limit, with room for the joining first, so a stalled request ends with an error rather than being cut off. */
+const KIMI_TIMEOUT_MS = 180_000;
 
 const SermonDraft = z.object({
   /** False when the transcript holds no sermon: only singing, announcements or a test. */
@@ -142,6 +142,8 @@ Reply with one JSON object and nothing else: {"same_sermon": true} or {"same_ser
 
 /** Words from each side given to the AI. */
 const JOIN_WORDS = 400;
+/** Short: the time rules can answer, and the summary after it needs the time more. */
+const JOIN_TIMEOUT_MS = 45_000;
 
 /**
  * Whether two services in a row are one sermon. The AI decides every time,
@@ -167,6 +169,7 @@ function sameSermon(supabase: SupabaseClient, churchId: string) {
     const answer = await askKimi(
       JOIN_SYSTEM,
       `Minutes between them: ${Math.round(gap / 60_000)}\nRepeated word for word: ${Math.round(repeatedShare(first, second) * 100)}%\n\n<first_ends>\n${endOf(first, JOIN_WORDS)}\n</first_ends>\n\n<second_begins>\n${startOf(second, JOIN_WORDS)}\n</second_begins>`,
+      JOIN_TIMEOUT_MS,
     );
     const parsed = z.object({ same_sermon: z.boolean() }).safeParse(answer.ok ? answer.json : null);
     if (parsed.success) return parsed.data.same_sermon;
@@ -178,7 +181,7 @@ function sameSermon(supabase: SupabaseClient, churchId: string) {
 type KimiAnswer = { ok: true; json: unknown } | { ok: false; why: string };
 
 /** Asks Kimi for a JSON object. Failures say why, in a few words. */
-async function askKimi(system: string, user: string): Promise<KimiAnswer> {
+async function askKimi(system: string, user: string, timeoutMs = KIMI_TIMEOUT_MS): Promise<KimiAnswer> {
   const key = process.env.MOONSHOT_API_KEY?.trim();
   if (!key) return { ok: false, why: "Kimi key not set" };
   try {
@@ -193,7 +196,7 @@ async function askKimi(system: string, user: string): Promise<KimiAnswer> {
           { role: "user", content: user },
         ],
       }),
-      signal: AbortSignal.timeout(KIMI_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
       console.error(`Kimi failed (${res.status}):`, (await res.text()).slice(0, 300));
