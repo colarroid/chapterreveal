@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SITE_URL } from "@/lib/brand";
 import { supabaseServer } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/summary/send";
-import { draftAround } from "@/lib/summary/sermon";
+import { churchSummariesOff, draftAround } from "@/lib/summary/sermon";
 
 // Vercel Cron, daily (vercel.json). Services whose console closed before asking
 // for a summary get one now. A summary still waiting for approval after two
@@ -14,8 +14,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const CATCH_UP_DAYS = 3;
-/** At most this many a run, so the job ends in time: the rest wait for tomorrow. */
-const CATCH_UP_MOST = 8;
+/** How far back a platform admin can reach. */
+const MOST_DAYS = 120;
+/** No new service is started after this long, leaving time for those underway. */
+const START_WITHIN_MS = 25_000;
 /** Fewer lines than this is a sound check or a test: it shouldn't use up a place. */
 const CATCH_UP_MIN_LINES = 40;
 
@@ -36,26 +38,48 @@ export async function GET(req: NextRequest) {
   if (!url || !serviceKey) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY is not set" }, { status: 500 });
   const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-  // Newest first, leaving out what's too short to be a sermon.
+  // A platform admin can reach further back, for older sermons: ?days=60.
+  const asked = fromCron ? NaN : Number(new URL(req.url).searchParams.get("days"));
+  const days = asked > 0 ? Math.min(asked, MOST_DAYS) : CATCH_UP_DAYS;
+
+  // Newest first, leaving out what's too short to be a sermon and what's been settled.
   const { data: recent } = await supabase
     .from("services")
     .select("id, church_id, transcript_segments(count)")
     .not("ended_at", "is", null)
-    .gte("started_at", new Date(Date.now() - CATCH_UP_DAYS * 86_400_000).toISOString())
+    .is("summary_skip", null)
+    .gte("started_at", new Date(Date.now() - days * 86_400_000).toISOString())
     .order("started_at", { ascending: false });
-  const { data: done } = await supabase.from("sermon_summaries").select("service_id, part_ids").gte("created_at", new Date(Date.now() - (CATCH_UP_DAYS + 2) * 86_400_000).toISOString());
+  const { data: done } = await supabase.from("sermon_summaries").select("service_id, part_ids");
   const covered = new Set((done ?? []).flatMap((s) => [s.service_id as string, ...(s.part_ids as string[])]));
   const lines = (s: { transcript_segments: unknown }) => (s.transcript_segments as { count: number }[])[0]?.count ?? 0;
-  const waiting = (recent ?? []).filter((s) => !covered.has(s.id) && lines(s) >= CATCH_UP_MIN_LINES).slice(0, CATCH_UP_MOST);
-  // Each one's outcome goes in the log and the answer, so a failure says why.
-  const catchUp = await Promise.all(
-    waiting.map(async (s) => {
-      const result = await draftAround(supabase, s.church_id, s.id, SITE_URL).catch((e) => ({ id: undefined, skip: `error: ${e}` }));
-      const outcome = result.id ? `drafted ${result.id}` : (result.skip ?? "nothing");
-      console.log(`Sermon catch-up ${s.id}: ${outcome}`);
-      return { service: s.id, outcome };
+  const candidates = (recent ?? []).filter((s) => !covered.has(s.id) && lines(s) >= CATCH_UP_MIN_LINES);
+
+  // A church without summaries yet takes no place in the queue.
+  const churchIds = [...new Set(candidates.map((s) => s.church_id as string))];
+  const allowed = new Set((await Promise.all(churchIds.map(async (id) => ((await churchSummariesOff(supabase, id)) ? null : id)))).filter(Boolean));
+  const queue = candidates.filter((s) => allowed.has(s.church_id));
+
+  // One service at a time within a church, as joining its neighbours can cover
+  // the next one; churches side by side. No new one after a while, so the job
+  // ends in time: whatever's left waits for the next run.
+  const started = Date.now();
+  const catchUp: { service: string; outcome: string }[] = [];
+  await Promise.all(
+    churchIds.map(async (church) => {
+      for (const s of queue.filter((q) => q.church_id === church)) {
+        if (covered.has(s.id) || Date.now() - started > START_WITHIN_MS) continue;
+        const result = await draftAround(supabase, s.church_id, s.id, SITE_URL).catch((e): Awaited<ReturnType<typeof draftAround>> => ({ skip: `error: ${e}` }));
+        for (const part of result.parts ?? []) covered.add(part);
+        covered.add(s.id);
+        if (result.settled) await supabase.from("services").update({ summary_skip: result.skip }).eq("id", s.id);
+        const outcome = result.id ? `drafted ${result.id}` : (result.skip ?? "nothing");
+        console.log(`Sermon catch-up ${s.id}: ${outcome}`);
+        catchUp.push({ service: s.id, outcome });
+      }
     }),
   );
+  const left = queue.filter((s) => !covered.has(s.id)).length;
 
   const { data, error } = await supabase.rpc("sermon_reminders_due");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -75,5 +99,5 @@ export async function GET(req: NextRequest) {
       console.error("Sermon reminder failed:", e);
     }
   }
-  return NextResponse.json({ sent, catchUp });
+  return NextResponse.json({ sent, left, catchUp });
 }

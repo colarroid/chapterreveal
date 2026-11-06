@@ -86,7 +86,7 @@ async function loadBible(supabase: SupabaseClient, id: string, origin: string): 
  * checked here first, so only what could be a sermon is sent to the AI. Reads
  * what the signed-in client may read.
  */
-export async function draftSermon(supabase: SupabaseClient, churchId: string, serviceIds: string[], origin: string): Promise<SermonSource | { skip: string }> {
+export async function draftSermon(supabase: SupabaseClient, churchId: string, serviceIds: string[], origin: string): Promise<SermonSource | { skip: string; settled?: boolean }> {
   // Every way to a draft comes through here, so nothing reaches the AI for these.
   const off = await churchSummariesOff(supabase, churchId);
   if (off) return { skip: off };
@@ -104,7 +104,7 @@ export async function draftSermon(supabase: SupabaseClient, churchId: string, se
   const parts = digests.flatMap((d) => (d?.transcript ? [d.transcript] : []));
   const transcript = parts.join("\n");
   const problem = notASermon(transcript);
-  if (problem) return { skip: problem };
+  if (problem) return { skip: problem, settled: true };
 
   const { data: shown } = await supabase
     .from("verses_shown")
@@ -127,7 +127,7 @@ export async function draftSermon(supabase: SupabaseClient, churchId: string, se
     console.error("Sermon draft: Kimi's reply didn't fit:", parsed.error.message);
     return failed("Kimi's reply was incomplete");
   }
-  if (!parsed.data.has_sermon) return { skip: "The AI didn't find a sermon in this." };
+  if (!parsed.data.has_sermon) return { skip: "The AI didn't find a sermon in this.", settled: true };
   return { serviceIds: services.map((s) => s.id), churchId, draft: parsed.data, scriptures };
 }
 
@@ -226,7 +226,7 @@ export async function churchSummariesOff(supabase: SupabaseClient, churchId: str
  * services before or after it that are the same sermon stopped and started
  * again. Anything a person has edited or published stays as it is.
  */
-export async function draftAround(supabase: SupabaseClient, churchId: string, serviceId: string, origin: string): Promise<{ id?: string; skip?: string }> {
+export async function draftAround(supabase: SupabaseClient, churchId: string, serviceId: string, origin: string): Promise<{ id?: string; skip?: string; settled?: boolean; parts?: string[] }> {
   // Before anything else, so nothing reaches the AI for a church without summaries.
   const off = await churchSummariesOff(supabase, churchId);
   if (off) return { skip: off };
@@ -245,10 +245,10 @@ export async function draftAround(supabase: SupabaseClient, churchId: string, se
   const taken = new Set(kept.flatMap((s) => [s.service_id, ...s.part_ids]));
   if (taken.has(serviceId)) return { skip: "This summary has already been worked on." };
   const source = await draftSermon(supabase, churchId, around.filter((id) => !taken.has(id)), origin);
-  if ("skip" in source) return { skip: source.skip };
+  if ("skip" in source) return { skip: source.skip, settled: source.settled, parts: around };
   const { id, error } = await saveDraft(supabase, source, covering.filter((s) => !kept.includes(s)));
   if (error) console.error("Sermon draft not saved:", error);
-  return error ? { skip: "The summary couldn't be saved just now." } : { id };
+  return error ? { skip: "The summary couldn't be saved just now." } : { id, parts: source.serviceIds };
 }
 
 export interface CoveringSummary {
