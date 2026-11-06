@@ -21,8 +21,7 @@ const TIME_LIMIT_MS = 100_000;
 const GOOGLE_LIMIT_MS = 8_000;
 const PAGE_LIMIT_MS = 10_000;
 const POINT_LIMIT_MS = 30_000;
-/** Results asked for, and pages opened from them. */
-const RESULTS = 8;
+/** Pages opened from the results. */
 const PAGES = 4;
 
 const NOT_FOUND = "Couldn't find that song online. Try the title with the artist, or paste the lyrics yourself.";
@@ -89,22 +88,32 @@ async function openPage(link: string, key: string, overall: AbortSignal): Promis
   }
 }
 
-/** The song from Google's results, null if it isn't there. Throws if this way can't run, so the backup can. */
-async function searchGoogle(query: string, keys: { serper: string; kimi: string }, overall: AbortSignal): Promise<WebSong | null> {
-  const began = Date.now();
+/** The pages worth opening from one Google search. */
+async function googlePages(q: string, key: string, overall: AbortSignal): Promise<string[]> {
   const res = await fetch(SERPER_URL, {
     method: "POST",
-    headers: { "X-API-KEY": keys.serper, "Content-Type": "application/json" },
-    body: JSON.stringify({ q: lyricsQuery(query), num: RESULTS }),
+    headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+    body: JSON.stringify({ q }),
     signal: within(overall, GOOGLE_LIMIT_MS),
   });
   if (!res.ok) throw new Error(`Serper answered ${res.status}`);
-  const links = pagesToOpen(GoogleResults.parse(await res.json()).organic ?? [], PAGES);
+  const reply: unknown = await res.json();
+  const hits = GoogleResults.parse(reply).organic ?? [];
+  const links = pagesToOpen(hits, PAGES);
+  // What came back, for when a search finds nothing to open.
+  if (!links.length) console.log(`Song search: "${q}" gave ${hits.length} results; the reply had ${Object.keys(reply as object).join(", ")}; sites ${hits.map((hit) => hostnameOf(hit.link ?? "")).join(", ")}`);
+  return links;
+}
+
+/** The song from Google's results, null if it isn't there. Throws if this way can't run, so the backup can. */
+async function searchGoogle(query: string, keys: { serper: string; kimi: string }, overall: AbortSignal): Promise<WebSong | null> {
+  const began = Date.now();
+  // With "lyrics" first, then just what they typed if that gives nothing to open.
+  let links = await googlePages(lyricsQuery(query), keys.serper, overall);
+  if (!links.length && lyricsQuery(query) !== query) links = await googlePages(query, keys.serper, overall);
   const googled = Date.now();
-  if (!links.length) {
-    console.log(`Song search: ${googled - began} ms, no pages in the results`);
-    return null;
-  }
+  // Nothing to read isn't the same as the song not being online, so the backup has a go.
+  if (!links.length) throw new Error(`no pages to open after ${googled - began} ms`);
 
   const opened = await Promise.all(links.map((link) => openPage(link, keys.kimi, overall)));
   const pages = opened.filter((page): page is Page => page !== null);

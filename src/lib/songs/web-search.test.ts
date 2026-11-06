@@ -79,6 +79,19 @@ describe("searchSongOnline", () => {
     expect(calls).toMatchObject({ page: 0, backup: 1 });
   });
 
+  it("tries just what they typed when the lyrics search gives nothing to open", async () => {
+    let searches = 0;
+    const calls = stubFetch({ google: () => json(++searches === 1 ? { organic: [] } : GOOGLE) });
+    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "Kadosh" } });
+    expect(calls).toMatchObject({ google: 2, backup: 0 });
+  });
+
+  it("uses the backup when Google gives nothing to open, not 'couldn't find'", async () => {
+    const calls = stubFetch({ google: () => json({ searchParameters: {} }) });
+    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "From backup" } });
+    expect(calls).toMatchObject({ google: 2, page: 0, backup: 1 });
+  });
+
   it("uses the backup when no page can be read", async () => {
     const calls = stubFetch({ page: () => json({ error: { type: "security_risk" } }, 403) });
     expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "From backup" } });
