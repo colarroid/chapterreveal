@@ -22,10 +22,10 @@ const PRO_EXTRAS = ["Unlimited service time, every Sunday and midweek", "New fea
  * The plans with a Monthly / Annual switch. `upgrade`: Pro on its own, for
  * a church whose Free time is used (the app's upgrade sheet), its button
  * asking us to switch it on (no online payment yet: plans are set on the
- * admin site).
+ * admin site). `startYearly`: opens on Annual, from the offer bar.
  */
-export function PricingPlans({ price, upgrade = false }: { price: Price; upgrade?: boolean }) {
-  const [yearly, setYearly] = useState(false);
+export function PricingPlans({ price, upgrade = false, startYearly = false }: { price: Price; upgrade?: boolean; startYearly?: boolean }) {
+  const [yearly, setYearly] = useState(startYearly);
   const money = (n: number) => formatPrice(n, price.currency);
   const saving = Math.round((1 - price.yearly / (price.monthly * 12)) * 100);
   // A month of the yearly price, rounded to what reads naturally.

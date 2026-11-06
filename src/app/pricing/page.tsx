@@ -68,10 +68,10 @@ const FAQ: [string, string][] = [
   ],
 ];
 
-export default async function PricingPage({ searchParams }: { searchParams: Promise<{ country?: string }> }) {
+export default async function PricingPage({ searchParams }: { searchParams: Promise<{ country?: string; billing?: string }> }) {
   // Prices in the visitor's currency: Vercel says which country the request
   // came from. ?country=NG (or CA, US) shows another country's prices.
-  const { country } = await searchParams;
+  const { country, billing } = await searchParams;
   const price = priceFor(country ?? (await headers()).get("x-vercel-ip-country"));
   const signedIn = !!(await getSessionUser());
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
@@ -117,7 +117,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
         <Reveal className="mx-auto max-w-[80rem] px-5 pt-16 pb-28 sm:px-12 sm:pt-20 sm:pb-32">
           {/* The plans at their width before the redesign, lined up with the headline. */}
           <div className="reveal-fade max-w-[56rem]" style={{ "--delay": "0.3s" } as CSSProperties}>
-            <PricingPlans price={price} />
+            <PricingPlans price={price} startYearly={billing === "yearly"} />
           </div>
         </Reveal>
 
