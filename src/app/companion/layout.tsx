@@ -3,6 +3,7 @@ import { ForceLight } from "@/components/theme";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { BottomNav } from "./bottom-nav";
 import { GenderPrompt } from "./gender";
+import { ScrollArea } from "./scroll-area";
 
 export const metadata = { title: { default: "Sermons", template: "%s · ReedArk" }, robots: { index: false, follow: false } };
 
@@ -12,10 +13,10 @@ export default async function MyChurchLayout({ children }: { children: React.Rea
   const { data } = await (await supabaseServer()).rpc("member_status");
   const status = (data as { unread: number; needs_gender: boolean }[] | null)?.[0];
   return (
-    // Room at the foot for the navigation, so it never covers the last card.
-    <div className="flex min-h-dvh flex-col bg-bg pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+    // The whole screen, held still: the pages scroll inside it (see scroll-area.tsx).
+    <div className="fixed inset-0 flex flex-col bg-bg">
       <ForceLight />
-      {children}
+      <ScrollArea>{children}</ScrollArea>
       <BottomNav unread={Number(status?.unread ?? 0)} />
       {status?.needs_gender && <GenderPrompt />}
     </div>
