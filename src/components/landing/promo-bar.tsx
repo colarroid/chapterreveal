@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 const OFFER = {
   id: "first-year-33",
   text: "Limited time offer! Get 33% off your first year.",
-  cta: { href: "/signup", label: "Try for free" },
+  cta: { href: "/pricing", label: "See pricing" },
 };
 const KEY = `reedark.offer.${OFFER.id}`;
 

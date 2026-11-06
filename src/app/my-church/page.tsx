@@ -1,7 +1,6 @@
 import { ChevronRight, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
-import { LeaveChurch } from "./leave";
 
 interface Row {
   id: string;
@@ -46,16 +45,6 @@ export default async function MyChurchPage() {
                 </div>
                 <ChevronRight size={18} className="shrink-0 text-faint" />
               </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {joined.length > 0 && (
-        <ul className="mt-10 space-y-1 text-sm text-muted">
-          {joined.map((c) => (
-            <li key={c.id}>
-              <LeaveChurch churchId={c.id} name={c.name} />
             </li>
           ))}
         </ul>
