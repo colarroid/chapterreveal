@@ -435,15 +435,15 @@ export default async function Home() {
               <ArrowRight size={18} strokeWidth={2} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
             </Link>
           </div>
-          {/* On a phone it rises from the section's foot, cut off by it; on a wide screen it stands whole on the right. */}
-          <div className="reveal-fade flex h-[24rem] items-start justify-center overflow-hidden sm:h-[30rem] lg:h-auto lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
+          {/* Very large and never whole: the section's edge cuts it off at the foot, on every screen. */}
+          <div className="reveal-fade flex h-[26rem] items-start justify-center overflow-hidden sm:h-[30rem] lg:absolute lg:inset-y-0 lg:left-[56%] lg:h-auto lg:w-[min(44vw,42rem)] lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
             <Image
               src="/brand/companion-phone.png"
               alt={`${APP_NAME} Companion on a phone, showing a church's sermons`}
               width={359}
               height={843}
-              sizes="(min-width: 1024px) 340px, 300px"
-              className="h-auto w-[17rem] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] sm:w-[19rem] lg:h-[min(84svh,47rem)] lg:w-auto"
+              sizes="(min-width: 1024px) 672px, 416px"
+              className="h-auto w-[min(92vw,26rem)] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] lg:mt-[12vh] lg:w-full"
             />
           </div>
         </Reveal>
