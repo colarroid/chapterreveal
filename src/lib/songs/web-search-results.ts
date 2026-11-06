@@ -67,6 +67,39 @@ export function pageLines(markdown: string): string[] {
   return lines.filter((line, i) => line || (i > 0 && lines[i - 1]));
 }
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "\u2019", lsquo: "\u2018", rdquo: "\u201d", ldquo: "\u201c", ndash: "\u2013", mdash: "\u2014", hellip: "\u2026" };
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+    if (code[0] !== "#") return ENTITIES[code.toLowerCase()] ?? whole;
+    const n = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+  });
+}
+
+/** A page's title and its text as lines. Line breaks stay, because a song's lines and parts depend on them. */
+export function htmlToPage(html: string): { title: string; text: string } {
+  const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const text = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(head|script|style|noscript|svg|iframe|nav|form|select|template)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    // In HTML a line break in the source is only a space.
+    .replace(/\s+/g, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|h[1-6]|ul|ol|table|blockquote|section|article)\s*>/gi, "\n\n")
+    .replace(/<\/(div|li|tr|header|footer|aside)\s*>/gi, "\n")
+    .replace(/<[^>]+>/g, "");
+  return { title, text: decodeEntities(text) };
+}
+
+/** Whether a page's address may be opened from the server: the open web only, not anything on a private network. */
+export function isOpenWeb(link: string): boolean {
+  const host = hostOf(link);
+  if (!host || !host.includes(".")) return false;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith("[")) return false;
+  return !/\.(local|internal|localhost|lan|home|corp)$/.test(host);
+}
+
 /** How much of each page Kimi reads, and of each line: a long paragraph isn't lyrics anyway. */
 const PAGE_CHARS = 10_000;
 const LINE_CHARS = 200;

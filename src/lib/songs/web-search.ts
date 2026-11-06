@@ -1,11 +1,12 @@
 import "server-only";
 import { z } from "zod";
-import { cutLyrics, GoogleResults, hostnameOf, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
+import { cutLyrics, GoogleResults, hostnameOf, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
 
 // Looking a song up on the internet, when it isn't in the church's library or
-// ReedArk's. Google's results come through Serper, Kimi (Moonshot AI) fetches
-// the best pages, and Kimi then only points at the lines that are the song, so
-// it answers quickly and the words are copied from the page. If that can't run,
+// ReedArk's. Google's results come through Serper and the best pages are opened,
+// directly or else through Kimi's (Moonshot AI) fetch. Kimi then only points at
+// the lines that are the song, so it answers quickly and the words are copied
+// from the page. If that can't run,
 // Kimi's own web search is the backup, slower because every search is another
 // round with Kimi. The words go to the operator to check before anything is saved.
 
@@ -19,7 +20,13 @@ const MOST_TURNS = 6;
 const TIME_LIMIT_MS = 100_000;
 /** Each step's limit, leaving time for the backup if a step hangs. */
 const GOOGLE_LIMIT_MS = 8_000;
+const DIRECT_LIMIT_MS = 6_000;
 const PAGE_LIMIT_MS = 10_000;
+/** More than a page of lyrics needs, and stops anything huge being read. */
+const MOST_BYTES = 2_000_000;
+const MOST_REDIRECTS = 3;
+/** Fewer lines than this is a block or a "please wait" page, not a song's page. */
+const FEWEST_LINES = 8;
 const POINT_LIMIT_MS = 30_000;
 /** Pages opened from the results. */
 const PAGES = 4;
@@ -73,8 +80,67 @@ function note(steps: string[], step: string) {
   steps.push(step);
 }
 
-/** One page through Kimi's fetch, or null if it can't be read: plenty of sites refuse. */
+/** The start of a response's text, up to the limit. */
+async function readText(res: Response): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  while (size < MOST_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    size += value.length;
+  }
+  await reader.cancel().catch(() => {});
+  return Buffer.concat(parts).toString("utf8");
+}
+
+/** One page opened from here, following redirects only as far as the open web. Null if that doesn't work. */
+async function openDirectly(link: string, overall: AbortSignal, steps: string[]): Promise<Page | null> {
+  const site = hostnameOf(link);
+  const signal = within(overall, DIRECT_LIMIT_MS);
+  try {
+    let address = link;
+    for (let hop = 0; hop <= MOST_REDIRECTS; hop++) {
+      if (!isOpenWeb(address)) {
+        note(steps, `Song search: ${site} not opened directly: not the open web`);
+        return null;
+      }
+      const res = await fetch(address, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; ReedArk/1.0; +https://reedark.com)", Accept: "text/html" },
+        redirect: "manual",
+        signal,
+      });
+      const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (next) {
+        address = new URL(next, address).href;
+        continue;
+      }
+      if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "")) {
+        note(steps, `Song search: ${site} answered ${res.status} directly`);
+        return null;
+      }
+      const { title, text } = htmlToPage(await readText(res));
+      const lines = pageLines(text);
+      if (lines.filter(Boolean).length < FEWEST_LINES) {
+        note(steps, `Song search: ${site} had too little text directly`);
+        return null;
+      }
+      return { title: title || "Untitled", site, lines };
+    }
+    note(steps, `Song search: ${site} redirected too often`);
+    return null;
+  } catch (e) {
+    note(steps, `Song search: ${site} didn't open directly: ${e instanceof Error ? e.name : "error"}`);
+    return null;
+  }
+}
+
+/** One page: directly, which is quicker and free, else through Kimi's fetch. Null if neither can read it: plenty of sites refuse. */
 async function openPage(link: string, key: string, overall: AbortSignal, steps: string[]): Promise<Page | null> {
+  const direct = await openDirectly(link, overall, steps);
+  if (direct) return direct;
   const site = hostnameOf(link);
   try {
     const res = await fetch(`${KIMI_URL}/tools/fetch`, {

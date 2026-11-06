@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { searchSongOnline } from "./web-search";
-import { cutLyrics, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
+import { cutLyrics, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
 
 vi.mock("server-only", () => ({}));
 
@@ -16,17 +16,23 @@ const PAGE = { title: "Kadosh - Dunsi", markdown: "# Kadosh lyrics\n\nVerse 1\nH
 // Numbered lines: 1 "Kadosh lyrics", 2 "Verse 1", 3 "Holy holy", 4 "Kadosh", 5 "Share this song".
 const POINTED = { found: true, title: "Kadosh", author: "Dunsi", ranges: [[2, 4]] };
 
-type Stub = { google?: () => Response; page?: () => Response; point?: () => Response; backup?: () => Response };
+type Stub = { google?: () => Response; direct?: () => Response; page?: () => Response; point?: () => Response; backup?: () => Response };
+
+const refused = () => new Response("no", { status: 403, headers: { "content-type": "text/html" } });
 
 /** Answers each service separately, and counts the calls. */
 function stubFetch(stub: Stub) {
-  const calls = { google: 0, page: 0, point: 0, backup: 0 };
+  const calls = { google: 0, direct: 0, page: 0, point: 0, backup: 0 };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: { body: string }) => {
       if (url.includes("serper.dev")) {
         calls.google++;
         return (stub.google ?? (() => json(GOOGLE)))();
+      }
+      if (!url.includes("moonshot")) {
+        calls.direct++;
+        return (stub.direct ?? refused)();
       }
       if (url.endsWith("/tools/fetch")) {
         calls.page++;
@@ -59,7 +65,27 @@ describe("searchSongOnline", () => {
   it("copies the lines Kimi points at from the page, skipping video sites", async () => {
     const calls = stubFetch({});
     expect(await searchSongOnline("kadosh by dunsi")).toEqual({ song: { title: "Kadosh", author: "Dunsi", lyrics: "Verse 1\nHoly holy\nKadosh" } });
-    expect(calls).toEqual({ google: 1, page: 1, point: 1, backup: 0 });
+    expect(calls).toEqual({ google: 1, direct: 1, page: 1, point: 1, backup: 0 });
+  });
+
+  it("opens a page directly when it can, without Kimi's fetch", async () => {
+    const html = `<html><head><title>Kadosh</title></head><body>${"<p>Site text</p>".repeat(8)}<p>Verse 1<br>Holy holy</p></body></html>`;
+    const calls = stubFetch({ direct: () => new Response(html, { status: 200, headers: { "content-type": "text/html" } }), point: () => kimiSays({ ...POINTED, ranges: [[9, 10]] }) });
+    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { lyrics: "Verse 1\nHoly holy" } });
+    expect(calls).toMatchObject({ direct: 1, page: 0 });
+  });
+
+  it("uses Kimi's fetch when the page opened directly is too short to be the song", async () => {
+    const calls = stubFetch({ direct: () => new Response("<p>Please wait</p>", { status: 200, headers: { "content-type": "text/html" } }) });
+    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { lyrics: "Verse 1\nHoly holy\nKadosh" } });
+    expect(calls.page).toBe(1);
+  });
+
+  it("doesn't follow a redirect off the open web", async () => {
+    const calls = stubFetch({ direct: () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest" } }) });
+    await searchSongOnline("kadosh");
+    expect(calls.direct).toBe(1);
+    expect(calls.page).toBe(1);
   });
 
   it("says it isn't found when Kimi reads the pages and it isn't there, without the slow backup", async () => {
@@ -73,8 +99,8 @@ describe("searchSongOnline", () => {
     const steps: string[] = [];
     await searchSongOnline("kadosh", steps);
     expect(steps[0]).toContain("Opening: lyrics.example");
-    expect(steps[1]).toContain('reason "Not this song"');
-    expect(steps[1]).toContain("lyrics.example 5 lines");
+    expect(steps.at(-1)).toContain('reason "Not this song"');
+    expect(steps.at(-1)).toContain("lyrics.example 5 lines");
   });
 
   it("says it isn't found when Kimi's numbers lead nowhere", async () => {
@@ -140,6 +166,25 @@ describe("pagesToOpen", () => {
 
   it("doesn't mistake a site that only ends the same way", () => {
     expect(pagesToOpen([{ link: "https://netflix.com/a" }, { link: "https://mysoundcloud.com/b" }], 5)).toHaveLength(2);
+  });
+});
+
+describe("htmlToPage", () => {
+  it("keeps the song's lines and parts, and drops what isn't text", () => {
+    const html = `<head><title>Song &amp; Co</title><style>p{}</style></head><nav>Menu</nav><script>var a = 1</script><!-- note -->
+      <p>Line   one<br />Line&#8217;s two<br>
+      Line three</p><p>Chorus</p><div>End</div>`;
+    const { title, text } = htmlToPage(html);
+    expect(title).toBe("Song & Co");
+    expect(pageLines(text).filter(Boolean)).toEqual(["Line one", "Line\u2019s two", "Line three", "Chorus", "End"]);
+    expect(pageLines(text)).toContain("");
+  });
+});
+
+describe("isOpenWeb", () => {
+  it("allows ordinary sites and nothing on a private network", () => {
+    expect(isOpenWeb("https://africangospellyrics.com/a")).toBe(true);
+    for (const link of ["http://169.254.169.254/x", "http://127.0.0.1/", "http://localhost/", "http://[::1]/", "http://db.internal/", "ftp://a.example/", "not a link"]) expect(isOpenWeb(link)).toBe(false);
   });
 });
 
