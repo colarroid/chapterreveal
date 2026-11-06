@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MIN_PASSWORD, passwordStrength, type Strength } from "@/lib/password-strength";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { AuthButton, AuthField, AuthShell } from "./auth";
@@ -9,8 +9,11 @@ import { CODE_LENGTH, CodeBoxes } from "./code-boxes";
 import { Notice } from "./ui";
 
 // A church's sign-up: an account with a password, connected to that church.
-// One email to confirm the address, by code or link, and none after that:
+// One email to confirm the address, by code, and none after that:
 // members sign in with their password on the main sign-in page.
+
+/** Seconds before another code can be asked for: Supabase refuses sooner than this. */
+const RESEND_AFTER = 60;
 
 const METER: Record<Strength, { bars: number; label: string; colour: string }> = {
   weak: { bars: 1, label: "Weak: use more characters, or mix letters, numbers and symbols", colour: "bg-negative" },
@@ -44,6 +47,13 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const counting = resendIn > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const t = setInterval(() => setResendIn((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [counting]);
 
   const strength = passwordStrength(password, [firstName, lastName, email]);
 
@@ -68,7 +78,9 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
     const { data, error } = await supabaseBrowser().auth.signUp({
       email: email.trim(),
       password,
-      options: { emailRedirectTo: callback(), data: { first_name: firstName.trim(), last_name: lastName.trim() } },
+      // member_church: where they were joining, for when they confirm from
+      // another browser and only sign in later (see the onboarding page).
+      options: { emailRedirectTo: callback(), data: { first_name: firstName.trim(), last_name: lastName.trim(), member_church: church.slug } },
     });
     if (error) {
       setError(error.message);
@@ -86,6 +98,7 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
     }
     if (data.session) return void (await join());
     setBusy(false);
+    setResendIn(RESEND_AFTER);
     setStep("code");
   }
 
@@ -117,7 +130,9 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
 
   async function resend() {
     setError("");
+    setNote("");
     setCode("");
+    setResendIn(RESEND_AFTER);
     const { error } = await supabaseBrowser().auth.resend({ type: "signup", email: email.trim(), options: { emailRedirectTo: callback() } });
     if (error) setError(error.message);
     else setNote("We sent a new code.");
@@ -165,7 +180,7 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
 
   if (step === "code") {
     return (
-      <AuthShell title="Confirm your email" subtitle={`We sent a code to ${email.trim()}. Enter it here, or use the link in the email. You only need to do this once.`}>
+      <AuthShell title="Confirm your email" subtitle={`Enter the 6-digit code we sent to ${email.trim()}. You only need to do this once.`}>
         <form
           className="space-y-5"
           onSubmit={(e) => {
@@ -179,8 +194,13 @@ export function MemberAuth({ church, signedIn = false }: { church: { name: strin
           <AuthButton type="submit" disabled={busy || code.length < CODE_LENGTH}>
             {busy ? "Checking…" : "Join"}
           </AuthButton>
-          <button type="button" onClick={() => void resend()} className="block w-full text-center text-sm text-muted underline underline-offset-4">
-            Send a new code
+          <button
+            type="button"
+            disabled={counting}
+            onClick={() => void resend()}
+            className={`block w-full text-center text-sm text-muted tabular-nums ${counting ? "cursor-default" : "underline underline-offset-4"}`}
+          >
+            {counting ? `Send a new code in 0:${String(resendIn).padStart(2, "0")}` : "Send a new code"}
           </button>
         </form>
       </AuthShell>

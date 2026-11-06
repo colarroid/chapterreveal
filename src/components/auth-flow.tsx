@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { AuthButton, AuthField, AuthShell, GoogleMark, googleAuthEnabled } from "./auth";
+import { CodeBoxes } from "./code-boxes";
 import { Notice } from "./ui";
 
 // Email first, then password, as on terms.so. The password field is in the
@@ -58,6 +59,9 @@ export function AuthFlow({
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [resent, setResent] = useState(false);
   const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [codeError, setCodeError] = useState("");
   const [exists, setExists] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -136,6 +140,24 @@ export function AuthFlow({
   async function resend() {
     await supabaseBrowser().auth.resend({ type: "signup", email, options: { emailRedirectTo: `${location.origin}/auth/callback?next=/onboarding` } });
     setResent(true);
+    // Signing in before confirming: on to the code they've just been sent.
+    setUnconfirmed(false);
+    setSent(true);
+  }
+
+  // The code in the email confirms the account in this browser, whichever
+  // browser the email is read in.
+  async function checkCode(token: string) {
+    setChecking(true);
+    setCodeError("");
+    const { error } = await supabaseBrowser().auth.verifyOtp({ email, token, type: "signup" });
+    if (error) {
+      setCodeError("That code isn't right, or it has expired. Check it, or send a new one.");
+      setCode("");
+      setChecking(false);
+      return;
+    }
+    // Signed in now: useSignedInElsewhere moves on.
   }
 
   if (sent) {
@@ -144,7 +166,7 @@ export function AuthFlow({
         title="Check your email"
         subtitle={
           <>
-            Click the link we sent to <span className="font-medium text-ink">{email}</span> to verify your account. An account that isn&apos;t verified within 24 hours is removed, and you can sign up again.
+            Enter the 6-digit code we sent to <span className="font-medium text-ink">{email}</span> to verify your account. An account that isn&apos;t verified within 24 hours is removed, and you can sign up again.
           </>
         }
         footer={
@@ -153,7 +175,11 @@ export function AuthFlow({
           </button>
         }
       >
-        <ResendLink email={email} redirectTo={callback()} />
+        <div className="space-y-5">
+          {codeError && <Notice tone="error">{codeError}</Notice>}
+          <CodeBoxes value={code} onChange={setCode} onComplete={(c) => void checkCode(c)} disabled={checking} />
+          <ResendLink email={email} redirectTo={callback()} />
+        </div>
       </AuthShell>
     );
   }
@@ -290,10 +316,10 @@ export function AuthFlow({
           <Notice>
             Confirm your email first.{" "}
             {resent ? (
-              "We sent a new link."
+              "We sent a new code."
             ) : (
               <button type="button" onClick={resend} className="font-medium text-accent hover:underline">
-                Send the link again
+                Send a code
               </button>
             )}
           </Notice>
@@ -420,7 +446,7 @@ function ResendLink({ email, redirectTo }: { email: string; redirectTo: string }
       {state === "sent" && <Notice tone="ok">Sent again. Check your inbox and spam folder.</Notice>}
       {state === "error" && <Notice tone="error">{message}</Notice>}
       <AuthButton type="button" variant="secondary" onClick={resend} disabled={wait > 0 || state === "sending"}>
-        {state === "sending" ? "Sending…" : wait > 0 ? `Resend email in ${wait}s` : "Resend email"}
+        {state === "sending" ? "Sending…" : wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}
       </AuthButton>
     </div>
   );
