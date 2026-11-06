@@ -18,11 +18,11 @@ const LOGO_SIZE: Record<LogoVariant, string> = { header: "h-7", normal: "h-12", 
  * text colour, so it reads on light and dark. `className` sets the height
  * (h-8, say); the width follows.
  */
-export function Logo({ href = "/", variant = "normal", className }: { href?: string; variant?: LogoVariant; className?: string }) {
+export function Logo({ href = "/", variant = "normal", className, white = false }: { href?: string; variant?: LogoVariant; className?: string; white?: boolean }) {
   const size = className ?? LOGO_SIZE[variant];
   return (
-    <Link href={href} aria-label={`${APP_NAME} home`} className="inline-flex shrink-0 items-center text-ink">
-      <BrandLogo className={size} mark={variant === "icon"} />
+    <Link href={href} aria-label={`${APP_NAME} home`} className={`inline-flex shrink-0 items-center ${white ? "text-white" : "text-ink"}`}>
+      <BrandLogo className={size} mark={variant === "icon"} white={white} />
     </Link>
   );
 }

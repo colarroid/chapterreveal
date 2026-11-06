@@ -12,11 +12,11 @@ import { BRAND_GREEN, MARK_BOX, MARK_PATH, WORD_BOX, WORD_PATHS } from "@/lib/br
 
 const box = (b: { x: number; y: number; w: number; h: number }) => `${b.x} ${b.y} ${b.w} ${b.h}`;
 
-export function BrandLogo({ className = "h-8", mark = false, animate = false }: { className?: string; mark?: boolean; animate?: boolean }) {
+export function BrandLogo({ className = "h-8", mark = false, animate = false, white = false }: { className?: string; mark?: boolean; animate?: boolean; white?: boolean }) {
   return (
     <span role="img" aria-label={APP_NAME} className={`inline-flex shrink-0 items-center ${animate ? "brand-logo-in" : ""} ${className}`}>
       <svg viewBox={box(MARK_BOX)} className="brand-mark block h-full w-auto shrink-0" aria-hidden>
-        <path fill={BRAND_GREEN} d={MARK_PATH} />
+        <path fill={white ? "#fff" : BRAND_GREEN} d={MARK_PATH} />
       </svg>
       {!mark && (
         // The name's box begins where the mark ends; clipped, so it comes out from behind the mark.

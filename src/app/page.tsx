@@ -408,28 +408,38 @@ export default async function Home() {
         </div>
       </Reveal>
 
-      {/* Sermon summaries: the whole width, dark, the part of ReedArk that reaches
-          the congregation. The full story is on its own page. */}
-      <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
-        <Haze />
-        <Reveal className="relative mx-auto grid max-w-[80rem] items-center gap-12 px-5 py-24 sm:px-12 sm:py-32 lg:grid-cols-12 lg:gap-x-5">
-          <div className="lg:col-span-7">
-            <h2 className="type-display">
-              <Words text="The sermon doesn't end on Sunday." />
+      {/* Sermon summaries: the whole screen, the part of ReedArk that reaches the
+          congregation. Very large type on a grainy green glow, the words in a
+          block on the left. The full story is on its own page. */}
+      <section className="sermon-glow relative isolate flex overflow-hidden text-[#f4f7f2] lg:min-h-svh">
+        <Reveal className="relative mx-auto flex w-full max-w-[80rem] flex-col justify-center px-5 py-24 sm:px-12 sm:py-32">
+          <div className="max-w-[35rem]">
+            <h2 className="text-[clamp(2.1875rem,1.1rem+4.6vw,4rem)] leading-[1.1] tracking-[-0.0025em]">
+              <span className="font-serif font-[440]">
+                <Words text="The sermon" />
+              </span>{" "}
+              <br />
+              <span className="font-sans font-medium">
+                <Words text="doesn't end" delay={0.12} />
+              </span>{" "}
+              <br />
+              <span className="font-serif font-[440]">
+                <Words text="on Sunday." delay={0.24} />
+              </span>
             </h2>
-            <p className="reveal-fade mt-8 max-w-[34rem] type-body text-white/80" style={{ "--delay": "0.5s" } as CSSProperties}>
-              After the service, {APP_NAME} drafts a summary of the sermon with its scriptures. Your pastor approves it, and members who scan your church&apos;s QR code read it on their phones all week.
-            </p>
-            <p className="reveal-fade mt-5 max-w-[34rem] type-body text-white/60" style={{ "--delay": "0.6s" } as CSSProperties}>
-              Coming later: a companion that helps members find the sermons and scriptures for the season they&apos;re in, from their own pastor&apos;s teaching.
-            </p>
+            <ul className="reveal-fade mt-6 list-disc space-y-1.5 pl-6 text-[18px] leading-[1.35] tracking-[-0.01em] sm:pl-8" style={{ "--delay": "0.5s" } as CSSProperties}>
+              <li>After the service, {APP_NAME} drafts a summary of the sermon with its scriptures</li>
+              <li>Your pastor approves it before anyone reads it</li>
+              <li>Members who scan your church&apos;s QR code read it on their phones all week</li>
+              <li>Coming later: a companion that helps members find the sermons and scriptures for the season they&apos;re in</li>
+            </ul>
             <Link
               href="/sermon-summaries"
-              className="reveal-fade group mt-8 inline-flex items-center gap-1.5 text-[18px] leading-[1.4] font-[330] underline decoration-1 underline-offset-[5px] transition-colors hover:text-[#1ed760]"
-              style={{ "--delay": "0.7s" } as CSSProperties}
+              className="reveal-fade group mt-8 inline-flex h-[61px] items-center gap-2 rounded-full bg-[#1ed760] px-7 text-[18px] font-medium tracking-[-0.02em] text-black transition-transform duration-[var(--speed-md)] hover:scale-[1.02] active:scale-[0.98]"
+              style={{ "--delay": "0.65s" } as CSSProperties}
             >
               See how it works
-              <ArrowRight size={18} strokeWidth={1.5} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
+              <ArrowRight size={18} strokeWidth={2} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
             </Link>
           </div>
         </Reveal>

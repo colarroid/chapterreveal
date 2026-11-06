@@ -902,9 +902,12 @@ export function Slides({
                 <MonitorOff size={14} /> Stop presenting
               </Button>
             ) : (
-              <Button size="sm" className="h-9!" loading={presenting} disabled={!outputUrl} onClick={() => void present()}>
-                <MonitorUp size={14} /> Present
-              </Button>
+              // Stop presenting stays whatever is open; starting needs a presentation.
+              deck && (
+                <Button size="sm" className="h-9!" loading={presenting} disabled={!outputUrl} onClick={() => void present()}>
+                  <MonitorUp size={14} /> Present
+                </Button>
+              )
             )}
           </div>
         </div>
@@ -1050,7 +1053,7 @@ export function Slides({
                         : adding === "video"
                           ? "Choose where the video comes from, on the right."
                       : "Pick a slide on the right."
-                  : "Announcements, notices, welcome messages, flyers. Make a presentation, then add its slides: text, pictures or a video. They're kept for next week."}
+                  : "Announcements, notices, welcome messages, flyers. Make a presentation, then add its slides: text, pictures or a video."}
               </p>
               {!deck && (
                 <Button size="sm" className="mt-4" onClick={() => (decksFull ? setDeckUpsell(true) : setNaming("new"))}>

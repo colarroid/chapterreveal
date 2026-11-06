@@ -4,7 +4,7 @@ import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { Greeting } from "./greeting";
 import { Empty, SermonCards, type MemberSermon } from "./sermon-card";
 
-// A member's home, laid out like a jobs app's: a tinted greeting across the
+// A member's home, laid out like a jobs app's: a black greeting across the
 // top, then the sermons as bordered cards, newest first.
 export default async function MyChurchPage() {
   const supabase = await supabaseServer();
@@ -20,13 +20,13 @@ export default async function MyChurchPage() {
 
   return (
     <>
-      <header className="border-b border-accent-fill/30 bg-accent-fill/10 px-4 pt-4 pb-6">
+      <header className="bg-black px-4 pt-4 pb-6 text-white">
         <div className="mx-auto w-full max-w-2xl">
-          <Logo href="/my-church" variant="header" className="h-[20.4px]" />
+          <Logo href="/my-church" variant="header" white className="h-[20.4px]" />
           <h1 className="mt-6 text-2xl font-bold">
             <Greeting name={(profile?.first_name as string | undefined)?.trim() ?? ""} />
           </h1>
-          <p className="mt-1 text-[15px] leading-snug">{joined.length ? `Here's what's been preached at ${church}.` : "Join your church to read its sermons."}</p>
+          <p className="mt-1 text-[15px] leading-snug text-white/80">{joined.length ? `Here's what's been preached at ${church}.` : "Join your church to read its sermons."}</p>
         </div>
       </header>
 
