@@ -9,7 +9,7 @@ export const metadata = { title: { default: "Sermons", template: "%s · ReedArk"
 // on a church's media team also has the console, and a way back to it.
 export default async function MyChurchLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
-  if (!user) redirect("/member-sign-in");
+  if (!user) redirect("/login");
   const supabase = await supabaseServer();
   const { data: team } = await supabase.from("church_members").select("church_id").eq("user_id", user.id).maybeSingle();
   return (

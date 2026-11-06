@@ -2,71 +2,112 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { MIN_PASSWORD, passwordStrength, type Strength } from "@/lib/password-strength";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { AuthButton, AuthField, AuthShell } from "./auth";
 import { CODE_LENGTH, CodeBoxes } from "./code-boxes";
 import { Notice } from "./ui";
 
-// Church members sign in with a code by email: no password to remember, on a
-// phone, straight after scanning. With `church`, this is that church's sign-up
-// and connects them to it; without, it signs an existing member back in.
-// The email also carries a link, which lands them back here signed in.
+// A church's sign-up: an account with a password, connected to that church.
+// One email to confirm the address, by code or link, and none after that:
+// members sign in with their password on the main sign-in page.
 
-export function MemberAuth({ church, signedIn = false }: { church?: { name: string; slug: string }; signedIn?: boolean }) {
+const METER: Record<Strength, { bars: number; label: string; colour: string }> = {
+  weak: { bars: 1, label: "Weak: use more characters, or mix letters, numbers and symbols", colour: "bg-negative" },
+  fair: { bars: 2, label: "Good enough", colour: "bg-warning" },
+  strong: { bars: 3, label: "Strong", colour: "bg-accent-fill" },
+};
+
+function PasswordMeter({ strength }: { strength: Strength }) {
+  const { bars, label, colour } = METER[strength];
+  return (
+    <div className="px-1" aria-live="polite">
+      <div className="flex gap-1" aria-hidden>
+        {[1, 2, 3].map((n) => (
+          <span key={n} className={`h-1 flex-1 rounded-full ${n <= bars ? colour : "bg-surface-3"}`} />
+        ))}
+      </div>
+      <p className="mt-1.5 text-xs text-muted">{label}</p>
+    </div>
+  );
+}
+
+export function MemberAuth({ church, signedIn = false }: { church: { name: string; slug: string }; signedIn?: boolean }) {
   const router = useRouter();
-  const [step, setStep] = useState<"details" | "code">("details");
+  const [step, setStep] = useState<"create" | "signin" | "code">("create");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
 
-  const home = () => {
-    router.replace("/my-church");
-    router.refresh();
-  };
+  const strength = passwordStrength(password, [firstName, lastName, email]);
 
   async function join() {
-    if (!church) return home();
     const { error } = await supabaseBrowser().rpc("join_church", { p_slug: church.slug });
     if (error) {
       setError(error.message);
       setBusy(false);
       return;
     }
-    home();
+    router.replace("/my-church");
+    router.refresh();
   }
 
-  async function sendCode(e: React.FormEvent) {
+  const callback = () => `${location.origin}/auth/callback?next=${encodeURIComponent(`/c/${church.slug}`)}`;
+
+  async function create(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const next = church ? `/c/${church.slug}` : "/my-church";
-    const { error } = await supabaseBrowser().auth.signInWithOtp({
+    setNote("");
+    const { data, error } = await supabaseBrowser().auth.signUp({
       email: email.trim(),
-      options: {
-        // Only a church's link can make a new account here.
-        shouldCreateUser: !!church,
-        data: church ? { first_name: firstName.trim(), last_name: lastName.trim() } : undefined,
-        emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
-      },
+      password,
+      options: { emailRedirectTo: callback(), data: { first_name: firstName.trim(), last_name: lastName.trim() } },
     });
-    setBusy(false);
     if (error) {
-      setError(church ? error.message : "We couldn't find that email. To join, scan your church's QR code or open its link.");
+      setError(error.message);
+      setBusy(false);
       return;
     }
+    // A confirmed account already has this email: Supabase sends nothing and
+    // returns a user with no identities rather than an error.
+    if (data.user && data.user.identities?.length === 0) {
+      setNote("You already have a ReedArk account with this email. Sign in to join.");
+      setPassword("");
+      setStep("signin");
+      setBusy(false);
+      return;
+    }
+    if (data.session) return void (await join());
+    setBusy(false);
     setStep("code");
+  }
+
+  async function signIn(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const { error } = await supabaseBrowser().auth.signInWithPassword({ email: email.trim(), password });
+    if (error) {
+      setError("That email and password don't match.");
+      setBusy(false);
+      return;
+    }
+    await join();
   }
 
   async function checkCode(token: string) {
     setBusy(true);
     setError("");
-    const { error } = await supabaseBrowser().auth.verifyOtp({ email: email.trim(), token, type: "email" });
+    const { error } = await supabaseBrowser().auth.verifyOtp({ email: email.trim(), token, type: "signup" });
     if (error) {
-      setError("That code isn't right, or it has expired. Check it, or go back and send a new one.");
+      setError("That code isn't right, or it has expired. Check it, or send a new one.");
       setCode("");
       setBusy(false);
       return;
@@ -74,11 +115,23 @@ export function MemberAuth({ church, signedIn = false }: { church?: { name: stri
     await join();
   }
 
-  const consent = church && (
+  async function resend() {
+    setError("");
+    setCode("");
+    const { error } = await supabaseBrowser().auth.resend({ type: "signup", email: email.trim(), options: { emailRedirectTo: callback() } });
+    if (error) setError(error.message);
+    else setNote("We sent a new code.");
+  }
+
+  const consent = (lead: string) => (
     <label className="flex items-start gap-2.5 text-sm leading-snug text-muted">
       <input type="checkbox" required checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 shrink-0" />
       <span>
-        I agree that ReedArk stores my name and email and that I joined {church.name}, which may show my faith, so I can read its sermons. {church.name} can see that I joined. I can leave at any time. See the{" "}
+        {lead} I agree to the{" "}
+        <a href="/terms" target="_blank" rel="noopener" className="underline underline-offset-2">
+          Terms of Use
+        </a>{" "}
+        and{" "}
         <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-2">
           Privacy Policy
         </a>
@@ -86,10 +139,11 @@ export function MemberAuth({ church, signedIn = false }: { church?: { name: stri
       </span>
     </label>
   );
+  const subtitle = "Read its sermon summaries and the scriptures from each service.";
 
-  if (signedIn && church) {
+  if (signedIn) {
     return (
-      <AuthShell title={`Join ${church.name}`} subtitle="Read its sermon summaries and the scriptures from each service.">
+      <AuthShell title={`Join ${church.name}`} subtitle={subtitle}>
         <form
           className="space-y-5"
           onSubmit={(e) => {
@@ -100,7 +154,7 @@ export function MemberAuth({ church, signedIn = false }: { church?: { name: stri
           }}
         >
           {error && <Notice tone="error">{error}</Notice>}
-          {consent}
+          {consent("By joining")}
           <AuthButton type="submit" disabled={busy || !agreed}>
             {busy ? "Joining…" : "Join"}
           </AuthButton>
@@ -111,7 +165,7 @@ export function MemberAuth({ church, signedIn = false }: { church?: { name: stri
 
   if (step === "code") {
     return (
-      <AuthShell title="Check your email" subtitle={`We sent a code to ${email.trim()}. Enter it here, or use the link in the email.`}>
+      <AuthShell title="Confirm your email" subtitle={`We sent a code to ${email.trim()}. Enter it here, or use the link in the email. You only need to do this once.`}>
         <form
           className="space-y-5"
           onSubmit={(e) => {
@@ -120,19 +174,12 @@ export function MemberAuth({ church, signedIn = false }: { church?: { name: stri
           }}
         >
           {error && <Notice tone="error">{error}</Notice>}
+          {note && <Notice tone="ok">{note}</Notice>}
           <CodeBoxes value={code} onChange={setCode} onComplete={(c) => void checkCode(c)} disabled={busy} />
           <AuthButton type="submit" disabled={busy || code.length < CODE_LENGTH}>
-            {busy ? "Checking…" : church ? "Join" : "Sign in"}
+            {busy ? "Checking…" : "Join"}
           </AuthButton>
-          <button
-            type="button"
-            onClick={() => {
-              setCode("");
-              setError("");
-              setStep("details");
-            }}
-            className="block w-full text-center text-sm text-muted underline underline-offset-4"
-          >
+          <button type="button" onClick={() => void resend()} className="block w-full text-center text-sm text-muted underline underline-offset-4">
             Send a new code
           </button>
         </form>
@@ -140,23 +187,64 @@ export function MemberAuth({ church, signedIn = false }: { church?: { name: stri
     );
   }
 
+  if (step === "signin") {
+    return (
+      <AuthShell
+        title={`Join ${church.name}`}
+        subtitle="Sign in to your account to join."
+        footer={
+          <button type="button" onClick={() => setStep("create")} className="underline underline-offset-4">
+            Create an account instead
+          </button>
+        }
+      >
+        <form className="space-y-5" onSubmit={(e) => void signIn(e)}>
+          {error && <Notice tone="error">{error}</Notice>}
+          {note && <Notice>{note}</Notice>}
+          <AuthField label="Email address" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <AuthField label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          {consent("By joining")}
+          <AuthButton type="submit" disabled={busy || !agreed}>
+            {busy ? "Signing in…" : "Sign in and join"}
+          </AuthButton>
+        </form>
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell
-      title={church ? `Join ${church.name}` : "Sign in with a code"}
-      subtitle={church ? "Read its sermon summaries and the scriptures from each service." : "For church members. We'll email you a code."}
+      title={`Join ${church.name}`}
+      subtitle={subtitle}
+      footer={
+        <>
+          Already have an account?{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setNote("");
+              setStep("signin");
+            }}
+            className="underline underline-offset-4"
+          >
+            Sign in
+          </button>
+        </>
+      }
     >
-      <form className="space-y-5" onSubmit={(e) => void sendCode(e)}>
+      <form className="space-y-5" onSubmit={(e) => void create(e)}>
         {error && <Notice tone="error">{error}</Notice>}
-        {church && (
-          <div className="grid gap-5 sm:grid-cols-2">
-            <AuthField label="First name" autoComplete="given-name" required maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
-            <AuthField label="Last name" autoComplete="family-name" required maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
-          </div>
-        )}
+        <div className="grid gap-5 sm:grid-cols-2">
+          <AuthField label="First name" autoComplete="given-name" required maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+          <AuthField label="Last name" autoComplete="family-name" required maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
+        </div>
         <AuthField label="Email address" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        {consent}
-        <AuthButton type="submit" disabled={busy || (!!church && !agreed)}>
-          {busy ? "Sending…" : "Email me a code"}
+        <AuthField label="Password" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} />
+        {password && <PasswordMeter strength={strength} />}
+        {consent("By creating an account")}
+        <AuthButton type="submit" disabled={busy || !agreed || strength === "weak"}>
+          {busy ? "Creating your account…" : "Create account"}
         </AuthButton>
       </form>
     </AuthShell>
