@@ -6,7 +6,7 @@ import { Notice } from "@/components/ui";
 import { APP_NAME } from "@/lib/brand";
 import { ConsoleActive, isConsolePath, type ConsolePath } from "./active";
 import { DeskOnly, WIDE_SCREEN } from "./desk-only";
-import { MemberLink } from "./member-card";
+import { MemberCardProvider } from "./member-card";
 import type { ConsoleBase, ScriptureData, SlidesData, SongsData } from "./data";
 import { Console } from "./scriptures/console";
 import { ConsoleSkeleton } from "./skeleton";
@@ -83,11 +83,11 @@ export function Workspace({
   if (deskOnly) return <DeskOnly />;
 
   return (
-    <MemberLink.Provider value={base.memberLink}>
+    <MemberCardProvider link={base.memberLink} churchId={base.churchId} churchName={base.churchName} screenToken={base.screenToken} theme={base.display.scripture}>
       {panel("/scriptures", <ScripturePanel base={base} data={scripture} />)}
       {panel("/songs", <SongsPanel base={base} data={songs} />)}
       {panel("/slides", <SlidesPanel base={base} data={slides} />)}
-    </MemberLink.Provider>
+    </MemberCardProvider>
   );
 }
 

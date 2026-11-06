@@ -19,6 +19,7 @@ import type { LibrarySong } from "./songs/worship";
 /** Shared by all three consoles. */
 export interface ConsoleBase {
   churchId: string;
+  churchName: string;
   userId: string;
   screenToken: string;
   silenceEndMinutes: number;
@@ -34,6 +35,7 @@ export interface ConsoleBase {
 
 export const baseFor = (m: Membership): ConsoleBase => ({
   churchId: m.churchId,
+  churchName: m.churchName,
   userId: m.userId,
   screenToken: m.screenToken,
   // Set by platform admins (migration 0036); 10 minutes unless they change it.

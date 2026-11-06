@@ -1038,7 +1038,7 @@ export function Slides({
               />
             </div>
           ) : (
-            <div className="grid flex-1 place-items-center text-center text-sm text-muted">
+            <div className="flex flex-1 flex-col items-center justify-center text-center text-sm text-muted">
               <p className="max-w-xs">
                 {deck
                   ? adding === "text"
@@ -1052,6 +1052,11 @@ export function Slides({
                       : "Pick a slide on the right."
                   : "Announcements, notices, welcome messages, flyers. Make a presentation, then add its slides: text, pictures or a video. They're kept for next week."}
               </p>
+              {!deck && (
+                <Button size="sm" className="mt-4" onClick={() => (decksFull ? setDeckUpsell(true) : setNaming("new"))}>
+                  <Plus size={14} /> New presentation
+                </Button>
+              )}
             </div>
           )}
         </div>

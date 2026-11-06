@@ -31,8 +31,7 @@ export default function PrivacyPage() {
       <Clause n={1} title="What we collect">
         <ul>
           <li>
-            <b>Your account:</b> your name, email address, phone number and password. Passwords are stored only in hashed form by our sign-in provider. If you
-            sign in with Google, we receive your name and email address from Google.
+            <b>Your account:</b> your name, email address, phone number and password. Passwords are stored only in hashed form by our sign-in provider.
           </li>
           <li>
             <b>Your church:</b> its name, address, members and their roles, its plan and its settings.
@@ -96,7 +95,7 @@ export default function PrivacyPage() {
         <p>
           Speech recognition and some features, such as sermon summaries, are provided by AI services. For a summary, the service’s
           transcript and what was shown are sent to an AI provider, which is told to leave out personal details such as names, prayer requests and
-          testimonies. We use Kimi to write summaries.
+          testimonies.
         </p>
       </Clause>
 
@@ -109,28 +108,19 @@ export default function PrivacyPage() {
       </Clause>
 
       <Clause n={6} title="Who we share it with">
-        <p>We use a small number of providers to run {APP_NAME}:</p>
+        <p>We use a small number of service providers to run {APP_NAME}:</p>
         <ul>
           <li>
-            <b>Supabase</b>: database, file storage and sign-in. Data is stored in Dublin, Ireland.
+            <b>Hosting and storage:</b> the website and app, our database, sign-in and visit statistics. Our database is in Dublin, Ireland.
           </li>
           <li>
-            <b>Vercel</b>: hosting for the website and app, and visit statistics.
+            <b>Media:</b> storing, converting and delivering pictures, videos and imported presentations.
           </li>
           <li>
-            <b>Deepgram</b>: speech recognition, while {APP_NAME} is listening.
+            <b>AI and search:</b> speech recognition, sermon summaries and looking up songs online.
           </li>
           <li>
-            <b>Moonshot AI (Kimi)</b>: AI-written sermon summaries.
-          </li>
-          <li>
-            <b>Cloudinary</b>: storing, converting and delivering pictures, videos and imported presentations.
-          </li>
-          <li>
-            <b>Resend</b>: sending our emails.
-          </li>
-          <li>
-            <b>Google</b>: only if you choose to sign in with Google.
+            <b>Email:</b> sending our emails.
           </li>
         </ul>
         <p>
