@@ -1,7 +1,6 @@
 "use client";
 
-import { BadgeCheck, Check, ChevronRight, Copy, Link2, LoaderCircle, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
-import Link from "next/link";
+import { BadgeCheck, Check, Copy, Link2, LoaderCircle, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthField } from "@/components/auth";
@@ -199,6 +198,26 @@ export function Settings(p: Props) {
     },
   ];
 
+  // One section at a time. The address says which, so a reload stays on it and a link can open it.
+  const sections = groups.flatMap((g) => g.items.flatMap((i) => (i.id ? [i.id] : [])));
+  const [open, setOpen] = useState(sections[0]);
+  useEffect(() => {
+    const fromAddress = () => {
+      const id = window.location.hash.slice(1);
+      if (sections.includes(id)) setOpen(id);
+    };
+    fromAddress();
+    window.addEventListener("hashchange", fromAddress);
+    return () => window.removeEventListener("hashchange", fromAddress);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the sections don't change while the page is open
+  }, []);
+
+  function openSection(id: string) {
+    setOpen(id);
+    window.history.replaceState(null, "", `#${id}`);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
   async function run(fn: () => PromiseLike<{ error: { message: string } | null }>, ok: string, key: string) {
     setBusy(key);
     setMsg(null);
@@ -212,10 +231,11 @@ export function Settings(p: Props) {
     <main className="mx-auto w-full max-w-[68rem] px-4 py-8">
       <h1 className="text-2xl font-bold">Settings</h1>
 
-      <div className="mt-4 grid gap-4 lg:mt-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
-        <SettingsNav groups={groups} />
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4 lg:mt-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
+        <SettingsNav groups={groups} active={open} onOpen={openSection} />
         <div className="min-w-0 space-y-6">
-        <Section id="details" icon={UserRound} title="Your details" description="Your church admin sees these in the media team list.">
+        {open === "details" && (
+<Section id="details" icon={UserRound} title="Your details" description="Your church admin sees these in the media team list.">
           <form
             className="space-y-4"
             onSubmit={(e) => {
@@ -251,8 +271,9 @@ export function Settings(p: Props) {
             </Button>
           </form>
         </Section>
+        )}
 
-        {p.isAdmin && (
+        {p.isAdmin && open === "church" && (
           <Section id="church" icon={ShieldCheck} title="Church details" description="Your church's name and address, its Bible, and how verses come off the screen.">
             <form
               className="space-y-4"
@@ -349,8 +370,9 @@ export function Settings(p: Props) {
           </Section>
         )}
 
-        {p.isAdmin && <PlanSection plan={p.plan} />}
-        <Section id="team" icon={Users} title="Media team" description={p.isAdmin ? "Invite operators with a single-use code. Codes expire after 14 days." : undefined}>
+        {p.isAdmin && open === "plan" && <PlanSection plan={p.plan} />}
+        {open === "team" && (
+<Section id="team" icon={Users} title="Media team" description={p.isAdmin ? "Invite operators with a single-use code. Codes expire after 14 days." : undefined}>
           <ul className="space-y-1">
             {p.members.map((m) => (
               <li key={m.user_id} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-2">
@@ -441,22 +463,9 @@ export function Settings(p: Props) {
             </>
           )}
         </Section>
-        {p.isAdmin && (
-          <Link
-            href="/settings/display"
-            className="flex items-center gap-3 card p-6 transition hover:bg-surface-2 sm:p-7"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 text-ink">
-              <Palette size={18} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-lg leading-tight font-bold">Display</span>
-              <span className="block text-sm leading-snug text-muted">Backgrounds, fonts and colours for the projector, for scripture and songs.</span>
-            </span>
-            <ChevronRight size={18} className="shrink-0 text-muted" />
-          </Link>
         )}
-        <Section id="output" icon={MonitorPlay} title="Output page" description="Links for your projector, and for vMix or OBS on the livestream.">
+        {open === "output" && (
+<Section id="output" icon={MonitorPlay} title="Output page" description="Links for your projector, and for vMix or OBS on the livestream.">
           {out ? (
             <>
               <div className="space-y-3">
@@ -591,6 +600,7 @@ export function Settings(p: Props) {
             <p className="text-muted">Loading</p>
           )}
         </Section>
+        )}
 
         </div>
       </div>

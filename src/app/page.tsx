@@ -432,11 +432,10 @@ export default async function Home() {
             </ul>
             <Link
               href="/sermon-summaries"
-              className="reveal-fade group mt-8 inline-flex h-[61px] items-center gap-2 rounded-full bg-[#1ed760] px-7 text-[18px] font-medium tracking-[-0.02em] text-black transition-transform duration-[var(--speed-md)] hover:scale-[1.02] active:scale-[0.98]"
+              className="reveal-fade type-button inline-flex h-[34px] items-center rounded-md bg-[#1ed760] px-3.5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03] mt-8 gap-1.5"
               style={{ "--delay": "0.65s" } as CSSProperties}
             >
-              See how it works
-              <ArrowRight size={18} strokeWidth={2} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
+              See how it works <ArrowRight size={14} />
             </Link>
           </div>
           {/* Very large and never whole: the section's edge cuts it off at the foot, on every screen. */}
