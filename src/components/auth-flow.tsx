@@ -172,6 +172,14 @@ export function AuthFlow({
           <Link href={invite ? `${copy.switchHref}?invite=${encodeURIComponent(invite)}` : copy.switchHref} className="font-medium text-accent hover:underline">
             {copy.switchLabel}
           </Link>
+          {mode === "signin" && (
+            <p className="mt-2">
+              Church member?{" "}
+              <Link href="/member-sign-in" className="underline underline-offset-4">
+                Sign in with a code
+              </Link>
+            </p>
+          )}
         </>
       }
     >

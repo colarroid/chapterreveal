@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, History, LoaderCircle, LogOut, Music, Presentation, ScrollText, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, History, LoaderCircle, LogOut, Music, Presentation, QrCode, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +23,7 @@ const NAV = [
 // Everything that is not a live view lives in the account menu.
 const MENU = [
   { href: "/sermons", label: "Sermons", icon: ScrollText },
+  { href: "/members", label: "Members and QR code", icon: QrCode },
   { href: "/history", label: "History", icon: History },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

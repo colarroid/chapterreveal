@@ -11,7 +11,7 @@ export const LOCKED_THEME: "light" | "dark" | null = null;
  * The signed-in app (the consoles, history, settings and first-time setup) is
  * always light; the theme choice is the website's. Matched against the path.
  */
-export const LIGHT_ONLY = "^/(scriptures|dashboard|songs|slides|history|sermons|settings|onboarding)(/|$)";
+export const LIGHT_ONLY = "^/(scriptures|dashboard|songs|slides|history|sermons|members|my-church|member-sign-in|c|settings|onboarding)(/|$)";
 
 /** Runs before first paint so a saved theme never flashes the other one. */
 export const themeScript = LOCKED_THEME

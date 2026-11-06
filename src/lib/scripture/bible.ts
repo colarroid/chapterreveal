@@ -87,9 +87,12 @@ export interface Slide {
    * "text": a text slide (announcement), lines as written. "image" and
    * "video": a picture or video slide, `image` filling the screen. "word":
    * a Hebrew or Greek word behind a verse's English (`word`), its meaning
-   * as the one line and the English word as the heading.
+   * as the one line and the English word as the heading. "qr": the church's
+   * member sign-up code (`qr`), with `heading` above it and `message` below.
    */
-  kind?: "song" | "text" | "image" | "video" | "countdown" | "clock" | "word";
+  kind?: "song" | "text" | "image" | "video" | "countdown" | "clock" | "word" | "qr";
+  /** QR slides: the link the code opens. */
+  qr?: string;
   /** Word slides: the word as written, how it's said, its Strong's number and language. */
   word?: { lemma: string; xlit: string; strong: string; gloss: string; lang: "hebrew" | "greek" };
   /** Text slides: a heading above the lines ("Welcome"), when the slide shows one. */
@@ -119,7 +122,7 @@ export interface Slide {
 }
 
 /** Whether a slide has words to draw: lines, or numbers drawn live (a countdown or clock). A slide with none is "words cleared". */
-export const hasWords = (slide: Slide | null | undefined): boolean => !!slide && ((slide.lines?.length ?? 0) > 0 || slide.kind === "countdown" || slide.kind === "clock");
+export const hasWords = (slide: Slide | null | undefined): boolean => !!slide && ((slide.lines?.length ?? 0) > 0 || slide.kind === "countdown" || slide.kind === "clock" || slide.kind === "qr");
 
 /** Roughly what stays readable at projector size on a 16:9 screen. */
 export const SLIDE_CHARS = 280;

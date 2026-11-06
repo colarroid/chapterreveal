@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties 
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
+import { QrCode } from "./qr-code";
 import { wordKey } from "@/lib/scripture/words";
 import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
 
@@ -248,7 +249,21 @@ export const SlideView = memo(function SlideView({
   const moving = slide?.kind === "song" && (full || layout === "lower");
 
   const body =
-    slide?.kind === "countdown" || slide?.kind === "clock" ? (
+    slide?.kind === "qr" && slide.qr && slide.qr.length < 300 ? (
+      <div className="flex flex-col items-center" style={words}>
+        {slide.heading && (
+          <p className="mb-[0.5em] text-center font-bold" style={{ fontSize: sized(3.2 * scale) }}>
+            {slide.heading}
+          </p>
+        )}
+        <QrCode value={slide.qr} label={slide.heading ?? "QR code"} className="block rounded-[0.6cqw]" width="26cqw" />
+        {slide.message && (
+          <p className="mt-[0.6em] text-center" style={{ fontSize: sized(2 * scale) }}>
+            {slide.message}
+          </p>
+        )}
+      </div>
+    ) : slide?.kind === "countdown" || slide?.kind === "clock" ? (
       <TimerBody slide={slide} words={words} accent={accent} size={sized} scale={scale} />
     ) : slide?.kind === "word" && slide.word ? (
       // A Hebrew or Greek word: the English word and its verse, the word as

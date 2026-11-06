@@ -10,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/scriptures", "/dashboard", "/songs", "/slides", "/history", "/sermons", "/settings", "/onboarding", "/screen/", "/api/", "/auth/"],
+      disallow: ["/scriptures", "/dashboard", "/songs", "/slides", "/history", "/sermons", "/members", "/my-church", "/member-sign-in", "/c/", "/settings", "/onboarding", "/screen/", "/api/", "/auth/"],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

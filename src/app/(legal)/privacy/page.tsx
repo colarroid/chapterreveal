@@ -45,6 +45,9 @@ export default function PrivacyPage() {
             <b>Your church’s content:</b> songs it adds or edits, presentations, slides, pictures and videos it uploads, playlists and display designs.
           </li>
           <li>
+            <b>If you join a church as a member:</b> your name, your email, which church you joined and when you agreed to this. Joining a church may show your faith, so we only do this with your agreement when you sign up, and you can leave at any time.
+          </li>
+          <li>
             <b>Messages:</b> what you send us when you email us for help.
           </li>
           <li>
@@ -146,6 +149,9 @@ export default function PrivacyPage() {
       <Clause n={8} title="Who in your church can see what">
         <ul>
           <li>Members of your church can see its services, transcripts, songs, slides and settings. Church admins can also see members’ names, emails and phone numbers.</li>
+          <li>
+            If you join a church as a member, its media team can see that you joined. You can read its sermon summaries once its pastor or an admin has approved them. You can’t see its transcripts, recordings or settings, and other churches can’t see that you joined.
+          </li>
           <li>Other churches can’t see your church’s data, apart from songs in the shared library as explained above.</li>
           <li>
             Anyone with your church’s <b>output link</b> can see what’s on the screen, the same as the congregation. Keep it private, and replace it in

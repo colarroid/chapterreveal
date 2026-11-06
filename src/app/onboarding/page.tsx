@@ -18,6 +18,11 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   if (member) redirect("/scriptures");
 
   const { invite } = await searchParams;
+  // Joined a church as a member, with no invite to its team: their sermons, not "create a church".
+  if (!invite) {
+    const { data: joined } = await supabase.from("church_followers").select("church_id").eq("user_id", user.id).limit(1);
+    if (joined?.length) redirect("/my-church");
+  }
   return (
     <>
       {/* The app is light only (LIGHT_ONLY in lib/theme-script.ts). */}
