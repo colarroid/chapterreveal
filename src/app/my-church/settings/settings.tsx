@@ -7,28 +7,26 @@ import { Button, Field, Notice } from "@/components/ui";
 import { MIN_PASSWORD, passwordStrength } from "@/lib/password-strength";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
-// A church member's account: their name and password, the churches they
-// joined, and signing out.
+// A church member's account: their name and password, signing out, and
+// deleting the account.
 export function MemberSettings({
   userId,
   email,
   firstName: initialFirst,
   lastName: initialLast,
-  churches,
   onTeam,
 }: {
   userId: string;
   email: string;
   firstName: string;
   lastName: string;
-  churches: { id: string; name: string }[];
   onTeam: boolean;
 }) {
   const router = useRouter();
   const [firstName, setFirstName] = useState(initialFirst);
   const [lastName, setLastName] = useState(initialLast);
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"name" | "password" | null>(null);
+  const [busy, setBusy] = useState<"name" | "password" | "delete" | null>(null);
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const weak = passwordStrength(password, [firstName, lastName, email]) === "weak";
 
@@ -52,12 +50,26 @@ export function MemberSettings({
     if (!error) setPassword("");
   }
 
-  async function leave(church: { id: string; name: string }) {
-    const yes = await confirmDialog({ title: `Leave ${church.name}?`, body: "You stop seeing its sermons, and it no longer shows you as joined. You can join again from its link.", confirmLabel: "Leave", danger: true });
+  async function deleteAccount() {
+    const yes = await confirmDialog({
+      title: "Delete your account?",
+      body: "Your name, email, saved sermons and the churches you joined are removed for good. This can't be undone.",
+      confirmLabel: "Delete my account",
+      danger: true,
+    });
     if (!yes) return;
-    const { error } = await supabaseBrowser().from("church_followers").delete().eq("church_id", church.id).eq("user_id", userId);
-    if (error) setNote({ tone: "error", text: error.message });
-    else router.refresh();
+    setBusy("delete");
+    setNote(null);
+    const res = await fetch("/api/account/delete", { method: "POST" }).catch(() => null);
+    if (res?.ok) {
+      await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});
+      location.replace("/");
+      return;
+    }
+    const data = (await res?.json().catch(() => null)) as { error?: string } | null;
+    setBusy(null);
+    setNote({ tone: "error", text: data?.error ?? "Couldn't reach ReedArk just now." });
+    window.scrollTo({ top: 0 });
   }
 
   return (
@@ -85,22 +97,6 @@ export function MemberSettings({
         </Button>
       </form>
 
-      {churches.length > 0 && (
-        <section>
-          <h2 className="font-bold">Your {churches.length === 1 ? "church" : "churches"}</h2>
-          <ul className="mt-2 space-y-1">
-            {churches.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 py-1 text-[15px]">
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                <Button size="sm" variant="ghost" onClick={() => void leave(c)}>
-                  Leave
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <nav className="flex gap-4 border-t border-line pt-6 text-sm">
         {onTeam && (
           <a href="/scriptures" className="underline underline-offset-4">
@@ -111,6 +107,16 @@ export function MemberSettings({
           Sign out
         </a>
       </nav>
+
+      {!onTeam && (
+        <section>
+          <h2 className="font-bold">Delete account</h2>
+          <p className="mt-1 text-sm text-muted">Removes your name, email, saved sermons and the churches you joined. This can&apos;t be undone.</p>
+          <Button size="sm" variant="danger" className="mt-3" loading={busy === "delete"} disabled={busy !== null} onClick={() => void deleteAccount()}>
+            Delete my account
+          </Button>
+        </section>
+      )}
     </main>
   );
 }

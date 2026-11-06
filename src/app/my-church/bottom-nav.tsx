@@ -17,7 +17,7 @@ export function BottomNav() {
   const onTab = TABS.some((t) => t.active(path));
   const items = [{ ...HOME, on: !onTab }, ...TABS.map((t) => ({ ...t, on: t.active(path) }))];
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 bg-bg pb-[env(safe-area-inset-bottom)]">
       <ul className="mx-auto flex w-full max-w-2xl items-center gap-2 px-3 py-2">
         {items.map(({ href, label, icon: Icon, on }) => (
           <li key={href}>
