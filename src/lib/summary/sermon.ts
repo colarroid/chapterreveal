@@ -14,7 +14,7 @@ import { ASSUME_SAME_WITHIN_MS, endOf, joinByRules, notASermon, partsAround, rep
 const KIMI_URL = "https://api.moonshot.ai/v1/chat/completions";
 const KIMI_MODEL = process.env.KIMI_SUMMARY_MODEL ?? "kimi-k2.6";
 /** Under the route's limit, with room for the joining first, so a stalled request ends with an error rather than being cut off. */
-const KIMI_TIMEOUT_MS = 180_000;
+const KIMI_TIMEOUT_MS = 230_000;
 
 const SermonDraft = z.object({
   /** False when the transcript holds no sermon: only singing, announcements or a test. */
