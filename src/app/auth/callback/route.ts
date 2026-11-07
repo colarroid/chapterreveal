@@ -24,5 +24,8 @@ export async function GET(request: NextRequest) {
     ok = !(await supabase.auth.verifyOtp({ token_hash: tokenHash, type })).error;
   }
 
-  return NextResponse.redirect(new URL(ok ? next : "/login?link=expired", url.origin));
+  // Back on the address the link was opened on: the main site, or the church
+  // admin platform, whose sign-in is its own.
+  const origin = `${url.protocol}//${request.headers.get("host") ?? url.host}`;
+  return NextResponse.redirect(new URL(ok ? next : "/login?link=expired", origin));
 }

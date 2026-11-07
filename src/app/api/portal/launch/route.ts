@@ -1,18 +1,20 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { isPortalHost, mainHostOf } from "@/lib/portal";
+import { isPortalHost, mainHostOf, portalHostOf } from "@/lib/portal";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-// Launch console: the platform and the console are on different addresses, so
-// they don't share a sign-in. This makes a one-time sign-in link for the admin
-// asking, which signs them in to the console as they arrive and can't be used
-// twice. Nothing is sent to anyone.
+// The platform and the console are on different addresses, so they don't
+// share a sign-in. This makes a one-time sign-in link for the admin asking,
+// which signs them in on the other address as they arrive and can't be used
+// twice: Launch console on the platform, Church admin in the console's menu.
+// Nothing is sent to anyone.
 export async function POST(req: Request) {
   const url = new URL(req.url);
   const host = req.headers.get("host");
-  if (!isPortalHost(host)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!host) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const toConsole = isPortalHost(host);
 
   const user = await getSessionUser();
   if (!user?.email) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
@@ -31,6 +33,7 @@ export async function POST(req: Request) {
     console.error("Launch console:", error);
     return NextResponse.json({ error: "Couldn't open the console just now." }, { status: 500 });
   }
-  // The sign-in link's usual landing page signs them in, then opens the console.
-  return NextResponse.json({ url: `${url.protocol}//${mainHostOf(host!)}/auth/callback?token_hash=${encodeURIComponent(token)}&type=magiclink&next=/scriptures` });
+  // The sign-in link's usual landing page signs them in, then opens the console or the platform's home.
+  const there = toConsole ? mainHostOf(host) : portalHostOf(host);
+  return NextResponse.json({ url: `${url.protocol}//${there}/auth/callback?token_hash=${encodeURIComponent(token)}&type=magiclink&next=${toConsole ? "/scriptures" : "/"}` });
 }

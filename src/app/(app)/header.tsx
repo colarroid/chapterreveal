@@ -53,6 +53,22 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
   // end a service that's running. The same tab for each, each time.
   const inConsole = isConsolePath(usePathname());
   const [open, setOpen] = useState(false);
+
+  // Church admin: on its own address with its own sign-in, so the admin is
+  // signed in there as the tab opens (api/portal/launch). If that can't be
+  // done, the tab shows the platform's sign-in page, as a plain link would.
+  async function openPlatform(e: React.MouseEvent<HTMLAnchorElement>) {
+    setOpen(false);
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    // Opened now, in the click: a browser blocks a tab opened after waiting on the network.
+    const tab = window.open("", "reedark-church");
+    const res = await fetch("/api/portal/launch", { method: "POST" }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { url?: string } | null;
+    const to = data?.url ?? portalUrl();
+    if (tab) tab.location.href = to;
+    else window.location.assign(to);
+  }
   const [signingOut, setSigningOut] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const name = [person.firstName, person.lastName].filter(Boolean).join(" ");
@@ -116,7 +132,7 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
           <div className="my-1 h-px bg-line" />
           {/* Sermons, members and the QR code: their own platform, in its own tab. */}
           {isAdmin && (
-            <a href={portalUrl()} target="reedark-church" role="menuitem" onClick={() => setOpen(false)} className="flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] hover:bg-ink/10">
+            <a href={portalUrl()} target="reedark-church" role="menuitem" onClick={openPlatform} className="flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] hover:bg-ink/10">
               <Church size={17} className="text-muted" /> Church admin
             </a>
           )}
