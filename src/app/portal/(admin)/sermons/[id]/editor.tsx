@@ -153,7 +153,7 @@ export function SermonView({
 
   return (
     <main className="portal-main">
-      <Link href="/sermons" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+      <Link href="/sermons" className="-my-2 inline-flex items-center gap-1.5 py-2 text-sm text-muted hover:text-ink">
         <ArrowLeft size={15} /> Sermons
       </Link>
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -200,7 +200,7 @@ export function SermonView({
             )}
             {mayRewrite && nearby.length > 0 && (
               <div className={parts.length > 1 ? "mt-5" : ""}>
-                <button type="button" aria-expanded={showJoin} onClick={() => setShowJoin((v) => !v)} className="text-sm font-semibold underline underline-offset-4 hover:text-accent">
+                <button type="button" aria-expanded={showJoin} onClick={() => setShowJoin((v) => !v)} className="-my-2 py-2 text-sm font-semibold underline underline-offset-4 hover:text-accent">
                   Is part of this sermon missing?
                 </button>
               {showJoin && (

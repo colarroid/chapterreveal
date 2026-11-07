@@ -118,7 +118,7 @@ export function MembersPanel({
       )}
 
       <section className="card mt-10 grid gap-6 p-5 sm:grid-cols-[220px_1fr] sm:p-6">
-        <QrCode value={link} label={`QR code for ${churchName}`} className="w-full max-w-[220px] rounded-md ring-1 ring-line" />
+        <QrCode value={link} label={`QR code for ${churchName}`} className="mx-auto w-full max-w-[220px] rounded-md ring-1 ring-line sm:mx-0" />
         <div className="min-w-0">
           <p className="text-sm font-semibold">Your church&apos;s link</p>
           <p className="mt-1 text-[15px] break-all">{link}</p>

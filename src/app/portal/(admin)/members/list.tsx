@@ -55,7 +55,20 @@ export function MemberList({ members }: { members: Member[] }) {
         </label>
       </div>
 
-      <div className="card mt-4 overflow-x-auto">
+      <ul className="card mt-4 divide-y divide-line sm:hidden">
+        {shown.map((m) => (
+          <li key={m.user_id} className="p-4 text-sm">
+            <p className="font-semibold break-words">{[m.first_name, m.last_name].filter(Boolean).join(" ") || "No name"}</p>
+            <p className="mt-0.5 break-words text-muted">{m.email}</p>
+            <p className="mt-1 text-xs text-muted">
+              {m.gender ? GENDER_LABEL[m.gender] : "Not given yet"} · Joined {new Date(m.joined_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+            </p>
+          </li>
+        ))}
+        {!shown.length && <li className="px-4 py-8 text-center text-sm text-muted">No members match.</li>}
+      </ul>
+
+      <div className="card mt-4 hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[560px] text-left text-sm">
           <thead className="bg-surface text-xs text-muted">
             <tr>

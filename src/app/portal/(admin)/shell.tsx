@@ -61,7 +61,7 @@ export function PortalShell({ churchName, children }: { churchName: string; chil
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-surface p-4 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col overflow-y-auto border-r border-line bg-surface p-4 lg:flex">
         <div className="pt-2 pb-6">
           <Who name={churchName} />
         </div>
@@ -89,7 +89,7 @@ export function PortalShell({ churchName, children }: { churchName: string; chil
             })}
           </ul>
         </nav>
-        <div className="mt-auto space-y-3">
+        <div className="mt-auto space-y-3 pt-6">
           <LaunchConsole />
           <div className="flex items-center justify-between gap-3 px-2">
             <Logo href="/" variant="header" className="h-[16px]" />

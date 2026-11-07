@@ -955,3 +955,11 @@ html {
     font-size: 18px;
   }
 }
+.portal .portal-select > button {
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: var(--inset);
+}
+.portal-title {
+  overflow-wrap: anywhere;
+}
