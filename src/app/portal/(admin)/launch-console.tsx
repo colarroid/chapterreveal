@@ -11,13 +11,19 @@ export function LaunchConsole() {
   async function launch() {
     setBusy(true);
     setProblem("");
+    // Opened now, in the click: a browser blocks a tab opened after waiting on the network.
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
     const res = await fetch("/api/portal/launch", { method: "POST" }).catch(() => null);
     const data = (await res?.json().catch(() => null)) as { url?: string; error?: string } | null;
+    setBusy(false);
     if (data?.url) {
-      window.location.assign(data.url);
+      // If the browser blocked the tab anyway, go there in this one.
+      if (tab) tab.location.href = data.url;
+      else window.location.assign(data.url);
       return;
     }
-    setBusy(false);
+    tab?.close();
     setProblem(data?.error ?? "Couldn't open the console just now.");
   }
 
