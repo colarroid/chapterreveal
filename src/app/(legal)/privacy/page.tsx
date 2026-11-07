@@ -75,7 +75,7 @@ export default function PrivacyPage() {
       <Clause n={3} title="How we use it">
         <ul>
           <li>To provide {APP_NAME}: sign you in, recognise verses and songs, put them on screen, and keep your church’s history, content and settings.</li>
-          <li>To send emails about your account and church, such as confirming your email, resetting your password, plan changes and sermon summaries waiting for approval.</li>
+          <li>To send emails about your account and church, such as confirming your email, resetting your password, plan changes, sermon summaries waiting for approval and, for members, new sermons from their church. Members can turn those off.</li>
           <li>To answer your questions and give support.</li>
           <li>To improve recognition and the song library, for example by learning which songs are sung and how, across churches.</li>
           <li>To keep {APP_NAME} secure, prevent abuse, and meet our legal obligations.</li>

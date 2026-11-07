@@ -47,6 +47,7 @@ export function MemberSettings({
   lastName: initialLast,
   onTeam,
   gender: initialGender,
+  emailUpdates: initialEmailUpdates,
 }: {
   userId: string;
   email: string;
@@ -55,6 +56,8 @@ export function MemberSettings({
   onTeam: boolean;
   /** Null when they haven't joined a church, so there's nothing to save it on. */
   gender: Gender | "" | null;
+  /** Null when they haven't joined a church. */
+  emailUpdates: boolean | null;
 }) {
   const router = useRouter();
   // What's saved, for knowing when there's something new to save.
@@ -63,6 +66,8 @@ export function MemberSettings({
   const [lastName, setLastName] = useState(initialLast);
   const [gender, setGender] = useState(initialGender);
   const [password, setPassword] = useState("");
+  const [emailUpdates, setEmailUpdates] = useState(initialEmailUpdates);
+  const [emailNote, setEmailNote] = useState<Note>(null);
   const [busy, setBusy] = useState<"profile" | "password" | "delete" | null>(null);
   const [profileNote, setProfileNote] = useState<Note>(null);
   const [passwordNote, setPasswordNote] = useState<Note>(null);
@@ -88,6 +93,17 @@ export function MemberSettings({
     setSaved({ firstName: firstName.trim(), lastName: lastName.trim(), gender });
     setProfileNote({ tone: "ok", text: "Saved." });
     router.refresh();
+  }
+
+  async function saveEmailUpdates(on: boolean) {
+    const before = emailUpdates;
+    setEmailUpdates(on);
+    setEmailNote(null);
+    const { error } = await supabaseBrowser().rpc("set_my_email_updates", { p_on: on });
+    if (error) {
+      setEmailUpdates(before);
+      setEmailNote({ tone: "error", text: "Couldn't save that just now. Try again." });
+    }
   }
 
   async function savePassword(e: React.FormEvent) {
@@ -147,6 +163,18 @@ export function MemberSettings({
           </Button>
         </form>
       </Group>
+
+      {emailUpdates !== null && (
+        <Group title="Emails" note={emailNote}>
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <span className="min-w-0">
+              <span className="block text-[15px] font-medium">New sermons</span>
+              <span className="mt-0.5 block text-sm leading-snug text-muted">Email me when my church approves a new sermon.</span>
+            </span>
+            <input type="checkbox" checked={emailUpdates} onChange={(e) => void saveEmailUpdates(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#121212]" />
+          </label>
+        </Group>
+      )}
 
       <Group title="Password" note={passwordNote}>
         <form className="space-y-4" onSubmit={(e) => void savePassword(e)}>

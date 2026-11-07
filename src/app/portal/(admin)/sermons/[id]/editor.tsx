@@ -295,9 +295,17 @@ function SummaryEditor({
     setBusy(null);
     setNote(error ? { tone: "error", text: error.message } : { tone: "ok", text: done });
     if (!error) router.refresh();
+    return !error;
   }
 
-  const publish = () => update({ status: "published", published_at: new Date().toISOString(), published_by: userId }, "publish", "Approved and published.");
+  async function publish() {
+    const done = await update({ status: "published", published_at: new Date().toISOString(), published_by: userId }, "publish", "Approved and published.");
+    if (!done) return;
+    // Members hear about it once. If this doesn't get through, the daily job sends it.
+    const res = await fetch("/api/sermons/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sermon.id }) }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { sent?: number } | null;
+    if (data?.sent) setNote({ tone: "ok", text: `Approved and published. We emailed ${data.sent === 1 ? "1 member" : `${data.sent.toLocaleString()} members`}.` });
+  }
 
   async function unpublish() {
     const yes = await confirmDialog({ title: "Unpublish this sermon?", body: "It goes back to waiting for approval, and nobody else can see it.", confirmLabel: "Unpublish", danger: true });

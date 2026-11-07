@@ -5,6 +5,7 @@ import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
+import { SoundCheck } from "@/lib/live/sound-check";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
@@ -180,6 +181,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [notFound, setNotFound] = useState<NotFound[]>([]);
   const [silent, setSilent] = useState(false);
   const [clipping, setClipping] = useState(false);
+  const [poorSound, setPoorSound] = useState(false);
   const [offline, setOffline] = useState(false);
   const [inputs, setInputs] = useState<AudioInput[]>([]);
   const [deviceId, setDeviceIdState] = useState<string>("");
@@ -214,6 +216,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const transcriber = useRef<Transcriber | null>(null);
   const capture = useRef<Capture | null>(null);
   const lastSpeech = useRef(0);
+  const soundCheck = useRef(new SoundCheck());
+  const transcriberUp = useRef(false);
   const segStart = useRef(0);
   const segOpen = useRef(false);
   const quietSince = useRef<number | null>(null);
@@ -485,6 +489,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const seq = ++seqRef.current;
       const now = Date.now();
       lastSpeech.current = now;
+      soundCheck.current.words(text);
       fireCommands(text);
       onTextRef.current?.(text, true, lagMs);
       // The next stretch of speech starts counting from zero.
@@ -571,6 +576,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const onStatusChange = useCallback(
     (st: TranscriberStatus) => {
       setStatus(st);
+      transcriberUp.current = st === "live";
       const now = Date.now();
       if (st === "reconnecting") downAt.current ??= now;
       else if (st === "live" && downAt.current !== null) {
@@ -694,6 +700,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         onChunk: (pcm) => t.send(pcm),
         onLevel: (rms, peak) => {
           levelRef.current = { rms, peak };
+          soundCheck.current.level(rms);
           const now = Date.now();
           if (rms < SILENT_RMS) quietSince.current ??= now;
           else quietSince.current = null;
@@ -900,6 +907,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           if (data?.end_reason === "replaced" && serviceRef.current === service) stopReplacedRef.current();
         });
     }, 30_000);
+    // Minutes of low or unclear sound (lib/live/sound-check.ts). A dropped
+    // connection has its own notice and starts the count again.
+    soundCheck.current.reset(Date.now());
+    const sound = setInterval(() => {
+      if (!transcriberUp.current) soundCheck.current.reset(Date.now());
+      setPoorSound(soundCheck.current.isPoor(Date.now()));
+    }, 5_000);
     const silence = setInterval(() => {
       if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) void endRef.current("silence");
     }, 30_000);
@@ -913,6 +927,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     return () => {
       clearInterval(usage);
       clearInterval(silence);
+      clearInterval(sound);
+      setPoorSound(false);
       others?.close();
     };
   }, [phase, silenceEndMinutes]);
@@ -959,7 +975,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     notFound,
     dismissNotFound,
     levelRef,
-    warnings: { silent, clipping, offline },
+    warnings: { silent, clipping, offline, poorSound },
     /** Records stored in this browser, waiting for the connection. */
     unsaved,
     inputs,

@@ -12,6 +12,8 @@ export default async function MemberSettingsPage() {
     supabase.from("church_members").select("church_id").eq("user_id", user?.id ?? "").maybeSingle(),
     supabase.from("church_followers").select("gender").eq("user_id", user?.id ?? "").limit(1),
   ]);
+  // On its own, so a problem with this one can't take the page's other details with it.
+  const { data: emails } = await supabase.from("church_followers").select("email_updates").eq("user_id", user?.id ?? "").limit(1);
   return (
     <MemberSettings
       userId={user?.id ?? ""}
@@ -20,6 +22,7 @@ export default async function MemberSettingsPage() {
       lastName={(profile?.last_name as string | undefined) ?? ""}
       onTeam={!!team}
       gender={joined?.length ? ((joined[0].gender as Gender | null) ?? "") : null}
+      emailUpdates={emails?.length ? (emails[0].email_updates as boolean) : null}
     />
   );
 }

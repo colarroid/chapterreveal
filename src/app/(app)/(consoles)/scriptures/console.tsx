@@ -58,6 +58,7 @@ import { useConsoleActive } from "../active";
 import { SideColumn } from "../member-card";
 import { SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
+import { SoundNotice } from "./sound-notice";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
 
 /**
@@ -1073,6 +1074,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         )}
   
         <EndServiceButton live={live} />
+        <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           {(live.phase === "idle" || live.phase === "starting") && <StartOverlay live={live} ready={!!bible} />}
           {/* Suggestions */}

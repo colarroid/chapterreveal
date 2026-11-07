@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SITE_URL } from "@/lib/brand";
 import { portalUrl } from "@/lib/portal";
 import { supabaseServer } from "@/lib/supabase/server";
+import { emailMembers } from "@/lib/summary/member-email";
 import { sendEmail } from "@/lib/summary/send";
 import { churchSummariesOff, draftAround } from "@/lib/summary/sermon";
 
@@ -102,5 +103,16 @@ export async function GET(req: NextRequest) {
       console.error("Sermon reminder failed:", e);
     }
   }
-  return NextResponse.json({ sent, left, catchUp });
+
+  // Approved sermons whose email to members didn't go at the time.
+  const { data: untold } = await supabase
+    .from("sermon_summaries")
+    .select("id")
+    .eq("status", "published")
+    .is("members_emailed_at", null)
+    .gte("published_at", new Date(Date.now() - CATCH_UP_DAYS * 86_400_000).toISOString());
+  let membersEmailed = 0;
+  for (const s of untold ?? []) membersEmailed += await emailMembers(supabase, s.id as string);
+
+  return NextResponse.json({ sent, membersEmailed, left, catchUp });
 }
