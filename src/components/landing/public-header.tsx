@@ -33,7 +33,7 @@ const LINKS = [
 const FEATURES = {
   overview: { href: "/features", label: "Features overview" },
   boxes: [
-    { href: "/features", label: "Features", title: "All features", items: ["Scriptures", "Song lyrics", "Slides"] },
+    { href: "/features", label: "All features", title: "Projections", items: ["Scriptures", "Song lyrics", "Slides"] },
     { href: "/your-companion", label: "Sermon Summary", title: "Companion", items: ["Members Signup", "Sermon summary", "AI Chat"] },
   ],
 };
@@ -319,7 +319,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
         <div className={`overflow-hidden ${open ? "" : "invisible"}`}>
           <div className="mx-auto max-w-[80rem] px-5 pt-2 pb-8 sm:px-12">
             <ul>
-              {[{ href: "/features", label: "All features" }, { href: "/your-companion", label: "Companion" }, ...LINKS.slice(0, 2), ...RESOURCES.links, ...LINKS.slice(2)].map((l) => (
+              {[{ href: "/features", label: "Projections" }, { href: "/your-companion", label: "Companion" }, ...LINKS.slice(0, 2), ...RESOURCES.links, ...LINKS.slice(2)].map((l) => (
                 <li key={l.href} className="border-b border-line">
                   <Link href={l.href} onClick={() => setOpen(false)} className="flex h-14 items-center font-serif text-2xl font-[440] tracking-[-0.01em] transition-colors hover:text-accent">
                     {l.label}
