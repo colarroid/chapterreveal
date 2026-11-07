@@ -37,7 +37,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "How do members join?",
-    `Your church has one link and QR code. Members scan it, create an account with their name, email and a password, and they're connected to your church. There's no app to install. They can delete their account at any time.`,
+    `Your church shares its own sign-up link and QR code with its members. They open the link or scan the code, create an account with their name, email and a password, and they're connected to your church. There's no app to install. They can delete their account at any time.`,
   ],
   [
     "When is a summary written?",
