@@ -1,14 +1,34 @@
-// The demo videos, newest first, for /videos. Each opens where it's hosted
-// (YouTube, say). Empty for now: the page shows a "coming soon" card instead.
+// The how-to videos for /videos, one task each, grouped by what they're about.
+// Each opens where it's hosted. A section shows once it has a video, in the
+// order of CATEGORIES; within one, list the newest first.
+
+export const CATEGORIES = ["Getting started", "Scriptures", "Song lyrics", "Slides and announcements", "Livestream", "Design", "After the service"] as const;
 
 export interface DemoVideo {
   title: string;
+  category: (typeof CATEGORIES)[number];
   /** Where it plays. */
   url: string;
-  /** A few words for the cover, e.g. "Auto in a Sunday service". */
-  cover: string;
-  /** Shown above the title, e.g. "4 min". */
+  /** In public/, 16:9. */
+  thumbnail: string;
+  /** Shown above the title, e.g. "5 min". */
   length: string;
+  /** For search engines: how long, as PT5M32S, and when it went up. */
+  duration: string;
+  uploaded: string;
+  /** For search engines: a line on what it shows. */
+  about: string;
 }
 
-export const VIDEOS: DemoVideo[] = [];
+export const VIDEOS: DemoVideo[] = [
+  {
+    title: "How to project scriptures automatically during a sermon using ReedArk",
+    category: "Scriptures",
+    url: "https://youtu.be/ChmHQ4YBxs4",
+    thumbnail: "/landing/video-project-scriptures.webp",
+    length: "5 min",
+    duration: "PT5M32S",
+    uploaded: "2026-11-07T10:53:52-08:00",
+    about: "How ReedArk listens to the sermon and puts each Bible verse on screen as it's preached.",
+  },
+];
