@@ -171,7 +171,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                         key={box.title}
                         href={box.href}
                         onClick={() => setMenu(null)}
-                        className={`group relative flex h-[246px] flex-col rounded-md p-6 transition-colors hover:bg-surface ${i ? "before:absolute before:inset-y-0 before:-left-[5px] before:w-px before:bg-line" : ""}`}
+                        className={`group relative flex h-[246px] flex-col rounded-md p-6 transition-colors hover:bg-surface hover:before:opacity-0 focus-visible:before:opacity-0 [&:hover+a]:before:opacity-0 [&:focus-visible+a]:before:opacity-0 ${i ? "before:absolute before:inset-y-0 before:-left-[5px] before:w-px before:bg-line" : ""}`}
                       >
                         <span className="text-[13px] leading-[15.6px] font-light text-faint">{box.label}</span>
                         <span className="mt-3 text-[18px] leading-[25.2px] font-medium transition-colors group-hover:text-accent">{box.title}</span>
