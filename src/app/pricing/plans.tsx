@@ -68,9 +68,8 @@ export function PricingPlans({ price, upgrade = false, startYearly = false }: { 
             <div className="flex h-full flex-col">
               <h2 className="type-eyebrow text-muted">Free</h2>
               <p className="mt-6 type-body text-muted">Every feature, to try on real services.</p>
-              <p className="mt-8 flex items-baseline gap-2">
+              <p className="mt-8">
                 <span className="type-display tabular-nums">{money(0)}</span>
-                <span className="type-small text-muted">forever</span>
               </p>
               <p className="mt-4 type-small text-muted">{FREE_SERVICE_HOURS} hours of service time. No card needed.</p>
               <Link href="/signup" className={`${cta} bg-ink text-bg hover:opacity-90`}>
