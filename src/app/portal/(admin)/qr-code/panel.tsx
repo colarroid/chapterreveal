@@ -9,6 +9,7 @@ import { Button, Field, IconButton, Notice } from "@/components/ui";
 import type { DisplayTheme } from "@/lib/display/theme";
 import { ScreenSender } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { PageHead } from "../ui";
 
 const MESSAGE = "Scan to read this week's sermon";
 
@@ -104,21 +105,22 @@ export function MembersPanel({
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-bold">QR code</h1>
-      <p className="mt-1 text-sm text-muted">
-        {count === 1 ? "1 person has" : `${count} people have`} joined. Anyone who scans this code signs up and is connected to {churchName}, and can read its approved sermons.
-      </p>
+    <main className="portal-main">
+      <PageHead
+        title="QR code"
+        then="for joining your church."
+        lead={`${count === 1 ? "1 person has" : `${count} people have`} joined. Anyone who scans this code signs up and is connected to ${churchName}, and can read its approved sermons.`}
+      />
       {note && (
         <div className="mt-4">
           <Notice tone={note.tone}>{note.text}</Notice>
         </div>
       )}
 
-      <section className="card mt-6 grid gap-6 p-5 sm:grid-cols-[220px_1fr] sm:p-6">
+      <section className="card mt-10 grid gap-6 p-5 sm:grid-cols-[220px_1fr] sm:p-6">
         <QrCode value={link} label={`QR code for ${churchName}`} className="w-full max-w-[220px] rounded-md ring-1 ring-line" />
         <div className="min-w-0">
-          <p className="text-sm font-bold">Your church&apos;s link</p>
+          <p className="text-sm font-semibold">Your church&apos;s link</p>
           <p className="mt-1 text-[15px] break-all">{link}</p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => void copy()}>

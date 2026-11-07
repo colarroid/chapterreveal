@@ -42,7 +42,7 @@ const AREA = "inset-field mt-1.5 block w-full rounded-md bg-bg px-3.5 py-3 text-
 function Lines({ label, items, onChange, disabled, add }: { label: string; items: string[]; onChange: (v: string[]) => void; disabled: boolean; add: string }) {
   return (
     <div>
-      <p className="text-sm font-bold">{label}</p>
+      <p className="text-sm font-semibold">{label}</p>
       <ul className="mt-1.5 space-y-2">
         {items.map((text, i) => (
           <li key={i} className="flex items-start gap-2">
@@ -152,14 +152,14 @@ export function SermonView({
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
+    <main className="portal-main">
       <Link href="/sermons" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
         <ArrowLeft size={15} /> Sermons
       </Link>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">{day(parts[0].started_at)}</h1>
-          <p className="mt-0.5 text-sm text-muted">{parts.map(stretch).join(" and ")}</p>
+          <h1 className="portal-title">{day(parts[0].started_at)}</h1>
+          <p className="portal-lead mt-3">{parts.map(stretch).join(" and ")}</p>
         </div>
       </div>
       {!sermon && cantGenerate && <p className="mt-2 text-sm text-muted">There&apos;s no summary for this service. {cantGenerate}</p>}
@@ -170,7 +170,7 @@ export function SermonView({
         </div>
       )}
 
-      <div className="mt-6 max-w-3xl space-y-6">
+      <div className="mt-10 space-y-6">
         {sermon && (
           <SummaryEditor
             key={sermon.id}
@@ -185,7 +185,7 @@ export function SermonView({
           <section aria-label="Parts of this sermon" className="card p-5 sm:p-6">
             {canApprove && !published && parts.length > 1 && (
               <>
-                <h2 className="font-bold">This sermon is in {parts.length} parts</h2>
+                <h2 className="font-semibold">This sermon is in {parts.length} parts</h2>
                 <ul className="mt-2 space-y-1">
                   {parts.map((p) => (
                     <li key={p.id} className="flex items-center gap-3 text-sm">
@@ -307,7 +307,7 @@ function SummaryEditor({
   return (
     <section aria-label="Summary" className="card p-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="min-w-0 flex-1 font-bold">Summary</h2>
+        <h2 className="min-w-0 flex-1 font-semibold">Summary</h2>
         {published ? <Chip tone="ok">Approved</Chip> : <Chip tone="warn">Waiting for approval</Chip>}
       </div>
 
@@ -357,12 +357,12 @@ function SummaryEditor({
           ))}
         </datalist>
         <label className="block">
-          <span className="text-sm font-bold">Overview</span>
+          <span className="text-sm font-semibold">Overview</span>
           <textarea rows={5} value={overview} disabled={readOnly} onChange={(e) => setOverview(e.target.value)} className={AREA} />
         </label>
         <Lines label="Key point" items={points} onChange={setPoints} disabled={readOnly} add="Add a point" />
         <div>
-          <p className="text-sm font-bold">Scriptures</p>
+          <p className="text-sm font-semibold">Scriptures</p>
           {scriptures.length ? (
             <ul className="mt-1.5 space-y-2">
               {scriptures.map((s) => (

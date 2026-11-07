@@ -6,6 +6,7 @@ import { useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { Button, Chip, Field, IconButton, Notice } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { PageHead } from "../ui";
 
 type Audience = "all" | "male" | "female";
 
@@ -63,14 +64,13 @@ export function Messages({ churchId, userId, sent, counts }: { churchId: string;
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
-      <h1 className="text-2xl font-bold">Messages</h1>
-      <p className="mt-1 text-sm text-muted">Members read these in the Notifications tab of their app. No email is sent.</p>
+    <main className="portal-main">
+      <PageHead title="Messages" then="to your members." lead="Members read these in the Notifications tab of their app. No email is sent." />
 
-      <form className="card mt-6 space-y-5 p-5 sm:p-6" onSubmit={(e) => void send(e)}>
+      <form className="card mt-10 space-y-5 p-5 sm:p-6" onSubmit={(e) => void send(e)}>
         {note && <Notice tone={note.tone}>{note.text}</Notice>}
         <fieldset>
-          <legend className="text-sm font-bold">Send to</legend>
+          <legend className="text-sm font-semibold">Send to</legend>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
             {AUDIENCES.map((a) => (
               <label key={a.value} className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2.5 text-sm ring-1 transition has-[:focus-visible]:ring-2 ${audience === a.value ? "bg-accent-fill/10 font-semibold ring-accent-fill" : "ring-line-strong hover:bg-surface-2"}`}>
@@ -86,7 +86,7 @@ export function Messages({ churchId, userId, sent, counts }: { churchId: string;
         </fieldset>
         <Field label="Title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
         <label className="block">
-          <span className="text-sm font-bold">Message</span>
+          <span className="text-sm font-semibold">Message</span>
           <textarea required rows={5} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} className="inset-field mt-1.5 block w-full rounded-md bg-bg px-3.5 py-3 text-[15px] leading-relaxed text-ink" />
         </label>
         <Button type="submit" loading={busy} disabled={busy || !reach || !title.trim() || !body.trim()}>
@@ -94,7 +94,7 @@ export function Messages({ churchId, userId, sent, counts }: { churchId: string;
         </Button>
       </form>
 
-      <h2 className="mt-8 font-bold">Sent</h2>
+      <h2 className="mt-12 text-base leading-6 font-semibold tracking-[-0.02em]">Sent</h2>
       {!sent.length ? (
         <p className="mt-1 text-sm text-muted">Messages you send appear here.</p>
       ) : (
@@ -103,7 +103,7 @@ export function Messages({ churchId, userId, sent, counts }: { churchId: string;
             <li key={m.id} className="card flex items-start gap-3 p-4">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-bold">{m.title}</p>
+                  <p className="text-sm font-semibold">{m.title}</p>
                   <Chip>{nameOf(m.audience)}</Chip>
                 </div>
                 <p className="mt-1 text-sm leading-relaxed whitespace-pre-line text-muted">{m.body}</p>
