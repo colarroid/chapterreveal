@@ -129,7 +129,7 @@ function sceneFor(text: string): Scene {
 type Message = { id: number; from: "companion"; text: string } | { id: number; from: "member"; text: string; read: boolean } | { id: number; from: "companion"; sermon: Sermon };
 
 function Avatar() {
-  return <span aria-hidden className="mb-0.5 h-7 w-7 shrink-0 rounded-full bg-[radial-gradient(circle_at_35%_30%,#ffffff_0%,#39d5f2_30%,#1f4fe0_62%,#06103f_100%)] shadow-[0_2px_8px_rgba(31,79,224,0.35)]" />;
+  return <span aria-hidden className="mb-0.5 h-7 w-7 shrink-0 rounded-full bg-[radial-gradient(circle_at_35%_30%,#a5f0bb,#1ed760_55%,#0e8a3e)] shadow-[0_2px_8px_rgba(14,138,62,0.35)]" />;
 }
 
 function Dots() {
@@ -145,7 +145,7 @@ function Dots() {
 const RISE = "animate-[rise-in_0.35s_var(--ease-soft)_both] motion-reduce:animate-none";
 // Each side stays clear of the orb on a wide screen.
 const SIDE = "max-w-[85%] lg:max-w-[min(calc(50%-13.5rem),27rem)]";
-const COMPANION_BUBBLE = "rounded-2xl rounded-bl-md bg-white px-4 py-2.5 text-[15px] leading-snug text-[#121212] shadow-[0_4px_18px_rgba(20,40,120,0.08)]";
+const COMPANION_BUBBLE = "rounded-2xl rounded-bl-md bg-white px-4 py-2.5 text-[15px] leading-snug text-[#121212] shadow-[0_4px_18px_rgba(0,0,0,0.06)]";
 
 function FromCompanion({ children, avatar = true }: { children: React.ReactNode; avatar?: boolean }) {
   return (
@@ -164,7 +164,7 @@ function SermonCard({ sermon }: { sermon: Sermon }) {
       <p className="text-xs text-[#5e6066]">{sermon.when}</p>
       <h3 className="mt-1 flex items-start gap-1.5 text-[15px] leading-snug font-bold">
         <span className="min-w-0 flex-1">{sermon.title}</span>
-        <ArrowRight size={15} className="mt-0.5 shrink-0 text-[#1f4fe0]" aria-hidden />
+        <ArrowRight size={15} className="mt-0.5 shrink-0 text-[#0e8a3e]" aria-hidden />
       </h3>
       <p className="text-[13px] text-[#121212]/80">{sermon.by}</p>
       <p className="mt-1.5 text-[13px] leading-snug text-[#5e6066]">{sermon.why}</p>
@@ -175,14 +175,14 @@ function SermonCard({ sermon }: { sermon: Sermon }) {
             type="button"
             aria-expanded={open === v.ref}
             onClick={() => setOpen(open === v.ref ? null : v.ref)}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${open === v.ref ? "bg-[#1f4fe0] text-white" : "bg-[#eef1fb] text-[#1f4fe0] hover:bg-[#dfe6fb]"}`}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${open === v.ref ? "bg-[#0b7133] text-white" : "bg-[#e7f8ed] text-[#0b7133] hover:bg-[#d3f3de]"}`}
           >
             <BookOpen size={12} aria-hidden /> {v.ref}
             <ChevronDown size={12} aria-hidden className={`transition-transform ${open === v.ref ? "rotate-180" : ""}`} />
           </button>
         ))}
       </div>
-      {verse && <p className={`${RISE} mt-2.5 border-l-2 border-[#1f4fe0] pl-3 font-serif text-[14px] leading-relaxed`}>{verse.text}</p>}
+      {verse && <p className={`${RISE} mt-2.5 border-l-2 border-[#0e8a3e] pl-3 font-serif text-[14px] leading-relaxed`}>{verse.text}</p>}
     </article>
   );
 }
@@ -369,7 +369,7 @@ export function CompanionPreview() {
         <div className="mx-auto max-w-[44rem] text-center">
           <h2 className="type-display">A companion for the season you&apos;re in.</h2>
           <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-white/70 px-3 py-1 text-xs font-semibold ring-1 ring-black/5">
-            <Sparkles size={13} className="text-[#1f4fe0]" aria-hidden /> Coming soon
+            <Sparkles size={13} className="text-[#0e8a3e]" aria-hidden /> Coming soon
           </p>
           <p className="mt-5 type-body text-[#121212]/70">Every approved sermon adds to a library of what your own pastor has taught. It will point to that teaching and to scripture, and back to your pastor and church.</p>
         </div>
@@ -389,7 +389,7 @@ export function CompanionPreview() {
               // Edges faded, so no line shows where the video meets the page.
               className={`aspect-[4/3] w-full object-cover transition-transform duration-700 [mask-image:radial-gradient(closest-side,black_82%,transparent)] ${looking ? "scale-125 lg:scale-[1.35]" : "scale-110 lg:scale-125"}`}
             />
-            {looking && <p className={`${RISE} absolute inset-x-0 -bottom-1 text-center text-xs font-semibold text-[#1f4fe0] lg:bottom-0`}>{looking}</p>}
+            {looking && <p className={`${RISE} absolute inset-x-0 -bottom-1 text-center text-xs font-semibold text-[#0b7133] lg:bottom-0`}>{looking}</p>}
           </div>
 
           <div
@@ -441,14 +441,14 @@ export function CompanionPreview() {
                 type="button"
                 disabled={busy}
                 onClick={() => void send(s.said)}
-                className="rounded-full bg-white/70 px-3 py-1.5 text-[13px] font-semibold ring-1 ring-black/5 transition hover:bg-white hover:ring-[#1f4fe0] disabled:opacity-40 disabled:hover:bg-white/70 disabled:hover:ring-black/5"
+                className="rounded-full bg-white/70 px-3 py-1.5 text-[13px] font-semibold ring-1 ring-black/5 transition hover:bg-white hover:ring-[#0e8a3e] disabled:opacity-40 disabled:hover:bg-white/70 disabled:hover:ring-black/5"
               >
                 {s.chip}
               </button>
             ))}
           </div>
           <form
-            className="mt-3 flex items-center gap-2 rounded-full bg-white py-1.5 pr-1.5 pl-5 shadow-[0_6px_24px_rgba(20,40,120,0.1)] ring-1 ring-black/5 transition focus-within:ring-[#1f4fe0]"
+            className="mt-3 flex items-center gap-2 rounded-full bg-white py-1.5 pr-1.5 pl-5 shadow-[0_6px_24px_rgba(0,0,0,0.08)] ring-1 ring-black/5 transition focus-within:ring-[#0e8a3e]"
             onSubmit={(e) => {
               e.preventDefault();
               void send(draft);
