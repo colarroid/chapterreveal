@@ -29,7 +29,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "How accurate is it?",
-    "It's summarized by AI from a live transcript, and your pastor always checks it first before it's sent to the church members weekly.",
+    "It's summarized by AI from a live transcript, and your pastor always checks it before members can read it.",
   ],
   [
     "Can members read the full transcript?",
