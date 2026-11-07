@@ -66,11 +66,14 @@ export default function SermonSummariesPage() {
         {/* After parloa.com/events: a tall light header, the headline at the foot on the left, the words beside its last line. */}
         <section className="bg-bg text-ink">
           <Reveal className="mx-auto flex min-h-svh max-w-[80rem] flex-col justify-end gap-6 px-5 pb-12 sm:px-12 lg:grid lg:min-h-0 lg:grid-cols-12 lg:items-end lg:gap-x-5 lg:pt-[17.4rem] lg:pb-[5.4rem]">
-            <h1 className="font-serif text-[46px] leading-[1.05] font-[440] tracking-[-0.01em] sm:text-[60px] lg:col-span-7 lg:text-[clamp(3.75rem,5.14vw,4.625rem)]">
-              <Words text="The sermon doesn't end on Sunday." />
-            </h1>
+            <div className="lg:col-span-7">
+              <p className="reveal-fade type-eyebrow text-muted">Introducing Companion</p>
+              <h1 className="mt-5 font-serif text-[46px] leading-[1.05] font-[440] tracking-[-0.01em] sm:text-[60px] lg:text-[clamp(3.75rem,5.14vw,4.625rem)]">
+                <Words text="Every sermon, in one place for your members." />
+              </h1>
+            </div>
             <p className="reveal-fade type-body text-ink/80 lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.6s" } as CSSProperties}>
-              Sermon summaries for your church members. After the service, {APP_NAME} drafts one with its scriptures. The pastor approves it, and members read it on their phones all week.
+              Sermon summaries for your church members, written after every service with their scriptures. The pastor approves each one, and members read it on their phones all week.
             </p>
           </Reveal>
         </section>

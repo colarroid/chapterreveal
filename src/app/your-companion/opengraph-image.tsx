@@ -7,8 +7,8 @@ export const contentType = "image/png";
 
 export default function Image() {
   return shareImage({
-    eyebrow: "Sermon summaries",
-    title: "The sermon doesn't end on Sunday.",
+    eyebrow: "Introducing Companion",
+    title: "Every sermon, in one place for your members.",
     line: "The pastor approves each summary, and members read it on their phones all week.",
   });
 }
