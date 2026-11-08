@@ -50,7 +50,7 @@ import { bookLabel, completeOnSpace, suggestBooks, typingBook } from "@/lib/scri
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
-import { ReadAlong } from "@/lib/live/read-along";
+import { ReadAlong, VerseStart } from "@/lib/live/read-along";
 import { readTo } from "@/lib/live/read-to";
 import { PointTracker } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -853,7 +853,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [step]);
   useEffect(() => {
     commandRef.current = (cmd) => {
-      if (autoRef.current) stepRef.current(cmd === "next" ? 1 : -1);
+      if (!autoRef.current) return;
+      if (cmd === "next" || cmd === "prev") return stepRef.current(cmd === "next" ? 1 : -1);
+      // A verse named on its own ("Twenty six."): only within the passage being read.
+      const sel = selectionRef.current;
+      if (!sel?.oneByOne) return;
+      const index = sel.slides.findIndex((s) => s.lines[0]?.verse === cmd.verse);
+      if (index >= 0 && index !== sel.index) putUp({ ...sel, index }, "detected");
     };
   });
 
@@ -1033,11 +1039,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, []);
   // ---- Reading along a range --------------------------------------------------
   // "Matthew 3:13-15" goes up a verse at a time (slidesFor, above). With Auto
-  // on, the next verse goes up as the reader reaches the second-to-last word
-  // of the one on screen (lib/live/read-along.ts), so it's there before they
-  // start it; the last stays. In whichever translation is up: a switch
-  // redraws the range in it and the reading is followed in its words.
-  const along = useRef<{ key: string; tracker: ReadAlong } | null>(null);
+  // on, the next verse goes up once the one on screen has been read and the
+  // reader starts the next (lib/live/read-along.ts): a preacher who stops to
+  // explain a verse keeps it on screen while they do. The last stays. In
+  // whichever translation is up: a switch redraws the range in it and the
+  // reading is followed in its words.
+  const along = useRef<{ key: string; tracker: ReadAlong; next: VerseStart; read: boolean } | null>(null);
   useEffect(() => {
     alongRef.current = (text) => {
       const sel = selectionRef.current;
@@ -1045,8 +1052,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const slide = sel.slides[sel.index];
       if (!slide || slide.kind === "word" || sel.index >= sel.slides.length - 1) return;
       const key = `${slide.label}|${slide.translation}`;
-      if (along.current?.key !== key) along.current = { key, tracker: new ReadAlong(slide.lines.map((l) => l.text).join(" ")) };
-      if (along.current.tracker.heard(text)) {
+      if (along.current?.key !== key) {
+        const after = sel.slides[sel.index + 1];
+        along.current = { key, tracker: new ReadAlong(slide.lines.map((l) => l.text).join(" ")), next: new VerseStart(after.lines.map((l) => l.text).join(" ")), read: false };
+      }
+      const a = along.current;
+      if (!a.read && a.tracker.heard(text)) a.read = true;
+      if (a.read && a.next.heard(text)) {
         along.current = null;
         putUp({ ...sel, index: sel.index + 1 }, "detected");
       }

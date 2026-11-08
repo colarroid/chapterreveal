@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Translation } from "@/lib/scripture/bible";
-import { ReadAlong } from "./read-along";
+import { ReadAlong, VerseStart } from "./read-along";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const MATTHEW = 39;
@@ -63,5 +63,27 @@ describe("reading along a verse", () => {
     // A new line of the transcript after a breath.
     expect(r.heard("to Jordan unto John to be baptized")).toBe(false);
     expect(r.heard("to Jordan unto John to be baptized of")).toBe(true);
+  });
+});
+
+describe("the next verse, started", () => {
+  const v14 = verse(MATTHEW, 3, 14); // "But John forbad him, saying, I have need to be baptized of thee, and comest thou to me?"
+
+  it("is heard once its opening words are said", () => {
+    const start = new VerseStart(v14);
+    expect(start.heard("to be baptized of him.")).toBe(false);
+    expect(start.heard("to be baptized of him. But John forbad")).toBe(false);
+    expect(start.heard("to be baptized of him. But John forbad him")).toBe(true);
+  });
+
+  it("waits while the preacher explains the verse before", () => {
+    const start = new VerseStart(v14);
+    expect(start.heard("So you see, Jesus came all the way from Galilee to be baptized. Are you following me?")).toBe(false);
+    expect(start.heard("John knew who he was. He didn't want to do it.")).toBe(false);
+  });
+
+  it("is heard after the explaining, whenever the reading starts again", () => {
+    const start = new VerseStart(v14);
+    expect(start.heard("Are you following me? Now, but John forbad him, saying")).toBe(true);
   });
 });

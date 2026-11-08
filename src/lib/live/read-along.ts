@@ -70,3 +70,35 @@ export class ReadAlong {
     return n;
   }
 }
+
+/** Words a verse often opens with that say little on their own: one more opening word is wanted after them. */
+const FILLER = new Set(["and", "but", "for", "then", "so", "now", "the", "a", "and the", "therefore", "behold"]);
+/** How many of the next verse's opening words, heard in order, mean the reader has started it. */
+const OPENING = 3;
+/** Only the end of what's heard counts: the words the reader is saying now. */
+const RECENT = 10;
+
+/**
+ * The next verse of a passage, started. A preacher often stops after a verse
+ * to explain it (Hope Nation, 2026-11-08, read Matthew 6:24-34 that way), so
+ * the next verse goes up when its opening words are heard, not as the one on
+ * screen ends.
+ */
+export class VerseStart {
+  private readonly opening: string[];
+
+  constructor(text: string) {
+    const w = verseWords(text);
+    const need = OPENING + (FILLER.has(w[0] ?? "") ? 1 : 0);
+    this.opening = w.slice(0, Math.min(need, w.length));
+  }
+
+  /** Whether the latest words heard include the verse's opening words, in order. */
+  heard(text: string): boolean {
+    const o = this.opening;
+    if (o.length < 2) return false;
+    const h = verseWords(text).slice(-RECENT);
+    for (let i = 0; i + o.length <= h.length; i++) if (o.every((w, k) => same(w, h[i + k]))) return true;
+    return false;
+  }
+}

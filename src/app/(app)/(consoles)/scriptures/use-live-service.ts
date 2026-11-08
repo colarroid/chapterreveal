@@ -5,6 +5,7 @@ import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
+import { commandsIn, cuesIn, type VoiceCommand } from "@/lib/live/spoken-commands";
 import { SoundCheck } from "@/lib/live/sound-check";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
@@ -153,12 +154,8 @@ function closeHandoff(reason: "silence" | "abandoned") {
  */
 export type HeardHandler = (detections: Detection[], text: string, final: boolean, lagMs: number) => void;
 
-/** Spoken operator commands: "next verse", "previous verse". */
-export type VoiceCommand = "next" | "prev";
-
-const COMMAND_RE = /\b(next|previous|prev)\s+verse\b/gi;
-const commandsIn = (text: string): VoiceCommand[] =>
-  [...text.matchAll(COMMAND_RE)].map((m) => (m[1].toLowerCase() === "next" ? "next" : "prev"));
+/** Spoken operator commands: "next verse", "Next.", "go back one", "Twenty six." (lib/live/spoken-commands.ts). */
+export type { VoiceCommand };
 
 interface Options {
   churchId: string;
@@ -166,7 +163,7 @@ interface Options {
   bible: Translation | null;
   silenceEndMinutes: number;
   onHeard?: HeardHandler;
-  /** Called once per spoken "next verse" / "previous verse", as soon as it's heard. */
+  /** Called once per spoken command: "next verse" as soon as it's heard, "Next." or "Twenty six." once the sentence is finished. */
   onCommand?: (cmd: VoiceCommand) => void;
   /** Every transcript update, references or not: worship mode follows the singing with it. */
   onText?: (text: string, final: boolean, lagMs: number) => void;
@@ -562,6 +559,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       lastSpeech.current = now;
       soundCheck.current.words(text);
       fireCommands(text);
+      // The short ones ("Next.", "Twenty six.") only from a finished sentence that is nothing else.
+      for (const cue of cuesIn(text)) onCommandRef.current?.(cue);
       onTextRef.current?.(text, true, lagMs);
       // The next stretch of speech starts counting from zero.
       commandsFired.current = 0;
