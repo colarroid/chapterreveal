@@ -116,10 +116,10 @@ function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] 
 
 type ShowSource = "detected" | "search" | "step";
 
-/** A point the preacher numbered out loud, and its title once the AI has written it. */
+/** A point the preacher numbered out loud, and the title the AI wrote for it. */
 interface SermonPoint {
   label: string;
-  title: string | null;
+  title: string;
 }
 
 export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown: initialTakeDown }: Props) {
@@ -521,10 +521,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const shownRef = useRef<{ key: string; ref: VerseRef } | null>(null);
 
   // ---- Sermon points --------------------------------------------------------
-  // Each point the preacher numbers out loud becomes a card with a short
+  // The point the preacher has just numbered out loud, as a card with a short
   // title from the AI (api/sermons/point); the operator puts it on screen.
+  // One at a time: the next point replaces it, on the card and on screen.
+  // The card only shows once the AI has a title, so what turns out not to be
+  // a point (an aside, a story) never appears.
   const [points, setPoints] = useState<SermonPoint[]>([]);
   const pointsRef = useRef<SermonPoint[]>([]);
+  /** Every point titled this service, for the AI to keep the wording consistent. */
+  const titled = useRef<string[]>([]);
   const tracker = useRef<PointTracker | null>(null);
   useEffect(() => {
     const change = (f: (list: SermonPoint[]) => SermonPoint[]) => {
@@ -533,8 +538,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     };
     const t = new PointTracker(
       (p) => {
-        const earlier = pointsRef.current.filter((x) => x.title).map((x) => `${x.label}: ${x.title}`);
-        change((list) => [...list.filter((x) => x.label !== p.label), { label: p.label, title: null }]);
+        const earlier = titled.current;
         void (async () => {
           const res = await fetch("/api/sermons/point", {
             method: "POST",
@@ -542,8 +546,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             body: JSON.stringify({ label: p.label, text: p.text, earlier }),
           }).catch(() => null);
           const data = (await res?.json().catch(() => null)) as { title?: string | null } | null;
-          // Not a point after all, or no title to be had: the card goes.
-          change((list) => (data?.title ? list.map((x) => (x.label === p.label ? { ...x, title: data.title! } : x)) : list.filter((x) => x.label !== p.label)));
+          if (!data?.title) return;
+          titled.current = [...titled.current, `${p.label}: ${data.title}`].slice(-12);
+          change(() => [{ label: p.label, title: data.title! }]);
         })();
       },
       (label) => change((list) => list.filter((x) => x.label !== label)),
@@ -560,12 +565,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     tracker.current?.reset();
     pointsRef.current = [];
+    titled.current = [];
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a new service, known only from the live service
     setPoints([]);
     setPointUp(null);
   }, [live.serviceId]);
   const showPoint = (p: SermonPoint) => {
-    if (!p.title || !liveRef.current) return;
+    if (!liveRef.current) return;
     void screen.current?.show({ kind: "text", label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" });
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.
@@ -1156,14 +1162,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <ListOrdered size={15} className="shrink-0 text-accent" aria-hidden />
                   <span className="min-w-0 flex-1 leading-snug">
                     <b>{p.label}</b>
-                    {p.title ? <> · {p.title}</> : <span className="text-muted"> · Writing the title…</span>}
+                    {" · "}
+                    {p.title}
                   </span>
                   {pointUp === p.label ? (
                     <Chip tone="ok">On screen</Chip>
                   ) : (
                     <button
                       type="button"
-                      disabled={!p.title || !isLive}
+                      disabled={!isLive}
                       title={isLive ? undefined : "Turn on Live to show it"}
                       onClick={() => showPoint(p)}
                       className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"

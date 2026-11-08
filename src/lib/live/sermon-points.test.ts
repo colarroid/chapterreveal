@@ -23,7 +23,30 @@ describe("findCue", () => {
     expect(cue("The fifth is the renewed mind", "pillar")).toBe("pillar 5");
   });
 
-  it("leaves asides alone", () => {
+  it("hears the other ways preachers number points", () => {
+    expect(cue("Number one: faith comes by hearing.")).toBe("point 1");
+    expect(cue("Amen. Number two, we must pray.")).toBe("point 2");
+    expect(cue("Firstly, God is faithful.")).toBe("point 1");
+    expect(cue("Secondly, he never fails.")).toBe("point 2");
+    expect(cue("The second thing I want you to see is grace")).toBe("point 2");
+    expect(cue("Key number three: obedience.")).toBe("key 3");
+    expect(cue("Lesson one, wait on the Lord.")).toBe("lesson 1");
+    expect(cue("The first nugget is this")).toBe("nugget 1");
+  });
+
+  it("keeps plain words inside a series numbered with another word", () => {
+    expect(cue("The first thing you need to know is that your father knows", "pillar")).toBe("none");
+    expect(cue("The second thing you need to know is grace", "point")).toBe("point 2");
+  });
+
+  it("hears 'finally' as the point after the last one, once a series has started", () => {
+    expect(cue("Finally, my brethren, be strong.")).toBe("none");
+    expect(findCue("Finally, give yourself to prayer.", "point", 3)?.number).toBe(4);
+  });
+
+  it("leaves scripture and asides alone", () => {
+    expect(cue("Turn with me to Mark one verse fifteen")).toBe("none");
+    expect(cue("Revelation one, verse five")).toBe("none");
     expect(cue("Which is characteristic number one, good.")).toBe("none");
     expect(cue("an economy that number one, your father knows")).toBe("none");
     expect(cue("At this point one of them stood up")).toBe("none");

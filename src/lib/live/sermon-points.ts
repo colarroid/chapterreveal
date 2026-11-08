@@ -8,23 +8,41 @@
 // renewed mind on ability", alongside asides like "number one, your father
 // knows" and "the first one is for your tithe": all handled here or by the AI.
 
-const NOUNS = ["pillar", "point", "principle", "lesson", "key", "step", "truth", "secret", "reason", "law", "pointer"];
+// The words preachers number their points with: "Pillar number one", "Key
+// three", "the second nugget"… Each shows as itself ("Key 3"), except the
+// plain ones ("the second thing"), which show as "Point". No book of the
+// Bible here: "Mark one" or "Revelation one" is scripture, not a point.
+const NOUNS = [
+  "pillar", "point", "principle", "lesson", "key", "step", "truth", "secret", "reason", "law", "pointer", "nugget", "insight",
+  "thing", "factor", "way", "rule", "habit", "sign", "area", "dimension", "level", "stage", "phase", "quality", "benefit",
+  "mystery", "strategy", "instruction", "pillar", "fact",
+];
+const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact"]);
 const NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
 const ORDINALS: Record<string, number> = {
   first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12,
 };
-const NOUN = `(${NOUNS.join("|")})s?`;
+const ADVERBS: Record<string, number> = { firstly: 1, secondly: 2, thirdly: 3, fourthly: 4, fifthly: 5, sixthly: 6, seventhly: 7 };
+const NOUN = `(${[...new Set(NOUNS)].join("|")})s?`;
 const NUM = `(${Object.keys(NUMBERS).join("|")}|\\d{1,2})`;
 const ORD = `(${Object.keys(ORDINALS).join("|")})`;
+/** The start of a sentence, or of the stretch heard. */
+const START = String.raw`(?:^|[.!?:;]\s+)`;
 
 /** "Pillar number one", "point two", "principle 3". Not "at this point, one…". */
 const NAMED = new RegExp(`(?<!\\b(?:this|that|a|which|what|some|any|every|no|turning|boiling|main)\\s+)\\b${NOUN}\\s+(?:number\\s+|no\\.?\\s+)?${NUM}\\b`, "gi");
-/** "The third point", "my second principle". */
+/** "The third point", "my second principle", "the second thing". */
 const ORDINAL = new RegExp(`\\b${ORD}\\s+${NOUN}\\b`, "gi");
+/** "Number one, faith comes by hearing." Only starting a sentence: not "…an economy that number one, your father knows". */
+const NUMBER_FIRST = new RegExp(`${START}number\\s+${NUM}\\b`, "gi");
+/** "Firstly…", "Secondly…", starting a sentence. */
+const ADVERB = new RegExp(`${START}(${Object.keys(ADVERBS).join("|")})\\b`, "gi");
 /** "The fifth is…", once the preacher has started a series. */
 const BARE = new RegExp(`\\bthe\\s+${ORD}\\s+(?:one\\s+)?is\\b`, "gi");
+/** "Lastly…", "Finally…", starting a sentence, once a series has started: the point after the last one. */
+const LAST = new RegExp(`${START}(lastly|finally)\\b`, "gi");
 
 /** How long to listen after the signpost for the point itself. */
 export const POINT_WINDOW_MS = 8_000;
@@ -54,22 +72,36 @@ interface Cue {
 
 const toNumber = (w: string) => NUMBERS[w.toLowerCase()] ?? ORDINALS[w.toLowerCase()] ?? Number(w);
 const label = (series: string, n: number) => `${series[0].toUpperCase()}${series.slice(1)} ${n}`;
+const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) ? "point" : noun.toLowerCase());
 
-/** The last numbered point signposted in a sentence, if any. */
-export function findCue(text: string, series: string | null): Cue | null {
+/**
+ * The last numbered point signposted in a sentence, if any. `series` is
+ * the word the preacher has been numbering with, and `lastNumber` the
+ * last point heard, for "the fifth is…" and "finally…".
+ */
+export function findCue(text: string, series: string | null, lastNumber = 0): Cue | null {
   let found = null as Cue | null;
-  const at = (series: string, n: number, end: number) => {
-    if (n >= 1 && n <= 12) found = { series, number: n, end };
+  const at = (s: string, n: number, end: number) => {
+    if (n >= 1 && n <= 12 && (!found || end > found.end)) found = { series: s, number: n, end };
   };
-  for (const m of text.matchAll(NAMED)) at(m[1].toLowerCase(), toNumber(m[2]), m.index + m[0].length);
-  for (const m of text.matchAll(ORDINAL)) if (!found || m.index + m[0].length > found.end) at(m[2].toLowerCase(), toNumber(m[1]), m.index + m[0].length);
-  if (series) for (const m of text.matchAll(BARE)) if (!found || m.index + m[0].length > found.end) at(series, toNumber(m[1]), m.index + m[0].length);
+  const plain = series ?? "point";
+  // Plain words ("the first thing you need to know") are a point only when
+  // the preacher isn't numbering with another word: inside "Pillar number
+  // three", they're part of the pillar.
+  const fits = (noun: string) => !AS_POINT.has(noun.toLowerCase()) || !series || series === "point";
+  for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length);
+  for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length);
+  for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length);
+  for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length);
+  if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length);
+  if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length);
   return found;
 }
 
 export class PointTracker {
   private series: string | null = null;
   private seriesAt = 0;
+  private lastNumber = 0;
   private done = new Set<string>();
   private open: { cue: Cue; at: number; words: string[] } | null = null;
   private last: { key: string; label: string; at: number } | null = null;
@@ -83,6 +115,7 @@ export class PointTracker {
   /** A new service: nothing carried over. */
   reset() {
     this.series = null;
+    this.lastNumber = 0;
     this.done.clear();
     this.open = null;
     this.last = null;
@@ -91,7 +124,7 @@ export class PointTracker {
   /** A finished sentence of the transcript. */
   heard(text: string, now: number) {
     if (this.series && now - this.seriesAt > SERIES_MS) this.series = null;
-    const cue = findCue(text, this.series);
+    const cue = findCue(text, this.series, this.lastNumber);
     // "Pillar number five." … "No, pillar number four.", after five already went.
     if (cue && !this.open && this.last && CORRECTING.test(text) && now - this.last.at < CORRECTION_MS && this.last.key !== `${cue.series}|${cue.number}`) {
       this.done.delete(this.last.key);
@@ -107,6 +140,7 @@ export class PointTracker {
         // A new point, or a correction of the one being heard ("five. No, pillar number four").
         this.series = cue.series;
         this.seriesAt = now;
+        this.lastNumber = cue.number;
         this.open = { cue, at: now, words: text.split(/\s+/) };
       } else if (this.open) {
         this.open.words.push(...text.split(/\s+/));
