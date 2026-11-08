@@ -59,10 +59,19 @@ export function isReading(verse: Set<number>, heard: string): boolean {
 }
 
 // Words too common in sermons to say the verse is still the subject.
+// ("give" is not one: at SOGIZ, Acts 20:35 was taught as "check your giving".)
 const COMMON = new Set(
   ("unto shall that this with have they them their there which what when were will your from said says into upon also then than thee thou thy hath doth "
-    + "lord jesus christ gods lords father spirit people because about know just like going come came give would could should things thing").split(" "),
+    + "lord jesus christ gods lords father spirit people because about know just like going come came would could should things thing").split(" "),
 );
+/**
+ * One form for a word's family, so the preacher's "giving", "receiving",
+ * "blessing" match the verse's "give", "receive", "blessed".
+ */
+export function stem(w: string): string {
+  for (const end of ["ing", "ed", "es", "e", "s"]) if (w.length - end.length >= 3 && w.endsWith(end)) return w.slice(0, -end.length);
+  return w;
+}
 /** How many of the verse's own words, in the latest words, mean it is still being taught on. */
 const TALK_WORDS = 2;
 /**
@@ -73,13 +82,13 @@ export const TALK_MAX_MS = 8 * 60_000;
 
 /** The verse's own words worth listening for ("blessed", "receive"), built once when it goes up. */
 export const verseKeywords = (lines: { text: string }[]): Set<string> =>
-  new Set(verseWords(lines.map((l) => l.text).join(" ")).filter((w) => w.length >= 4 && !COMMON.has(w)));
+  new Set(verseWords(lines.map((l) => l.text).join(" ")).filter((w) => w.length >= 4 && !COMMON.has(w)).map(stem));
 
 /** Whether the latest words keep coming back to the verse on screen: "it is more blessed to… you are blessed when you support the weak". */
 export function isTalkedAbout(keywords: Set<string>, heard: string): boolean {
   if (!keywords.size) return false;
   const seen = new Set<string>();
-  for (const w of verseWords(heard).slice(-RECENT_WORDS)) if (keywords.has(w) && seen.add(w).size >= TALK_WORDS) return true;
+  for (const w of verseWords(heard).slice(-RECENT_WORDS).map(stem)) if (keywords.has(w) && seen.add(w).size >= TALK_WORDS) return true;
   return false;
 }
 
@@ -97,6 +106,13 @@ export function waitingSince(t: OnScreenTimes, mode: TakeDownMode): number {
   const anchor = Math.max(t.since, t.readAt, t.namedAt);
   return t.talkedAt - anchor < TALK_MAX_MS ? Math.max(anchor, t.talkedAt) : anchor;
 }
+
+/**
+ * The operator putting a verse back this soon after it came off by itself
+ * means it came off too early: it stays up (Keep up) until the next verse.
+ * At SOGIZ (2026-11-08) verses were put back 13 times.
+ */
+export const PUT_BACK_MS = 3 * 60_000;
 
 /** After a verse came off by itself, how long "look at the screen" brings it back. */
 export const BRING_BACK_MS = 5 * 60_000;

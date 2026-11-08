@@ -39,7 +39,7 @@ import { Button, Chip, IconButton, Kbd, PixelLoader, SignalBars } from "@/compon
 import { AutoShow } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
-import { asksForScreen, BRING_BACK_MS, cleanTakeDown, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
+import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
 import { lastSpokenTranslation, matchSpokenTranslation } from "@/lib/scripture/spoken-translations";
 import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scripture/translations";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
@@ -491,7 +491,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         setPointUp(null);
         leaveQr();
         markCleared(false);
+        // Put back by hand soon after it came off by itself: it came off too early, so it stays up now.
+        const off = takenDown.current;
+        const putBack = source !== "detected" && !!off && Date.now() - off.at < PUT_BACK_MS && off.sel?.slides[off.sel.index]?.label === slide.label;
         wentUp(slide);
+        if (putBack) {
+          takenDown.current = null;
+          setKept(true);
+        }
         shownRef.current = { key: shownKey(sel, slide), ref: sel.ref };
         // A range read along goes into History once, as the range, not a
         // line per verse as the reading moves through it.

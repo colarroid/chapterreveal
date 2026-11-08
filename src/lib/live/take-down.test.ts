@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksForScreen, cleanTakeDown, isReading, isTalkedAbout, TALK_MAX_MS, verseKeywords, versePhrases, waitingSince } from "./take-down";
+import { asksForScreen, cleanTakeDown, isReading, isTalkedAbout, stem, TALK_MAX_MS, verseKeywords, versePhrases, waitingSince } from "./take-down";
 
 const john316 = versePhrases([
   { text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life." },
@@ -61,6 +61,14 @@ describe("a verse still being taught on", () => {
   it("is heard in the preacher's own words", () => {
     expect(isTalkedAbout(acts, "So when you receive, you are blessed. Are you hearing me?")).toBe(true);
     expect(isTalkedAbout(acts, "Support the weak in your church.")).toBe(true);
+  });
+
+  // SOGIZ, 15:53: Acts 20:35 taught as giving and receiving.
+  it("is heard in other forms of the verse's words", () => {
+    expect(isTalkedAbout(acts, "Check your giving. If what you are receiving is not matching up")).toBe(true);
+    expect(stem("giving")).toBe(stem("give"));
+    expect(stem("received")).toBe(stem("receive"));
+    expect(stem("blessing")).toBe(stem("blessed"));
   });
 
   it("is not heard from words every sermon uses", () => {
