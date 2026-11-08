@@ -184,7 +184,7 @@ function sameSermon(supabase: SupabaseClient, churchId: string) {
 type KimiAnswer = { ok: true; json: unknown } | { ok: false; why: string };
 
 /** Asks Kimi for a JSON object. Failures say why, in a few words. */
-async function askKimi(system: string, user: string, { timeoutMs = KIMI_TIMEOUT_MS, think = true } = {}): Promise<KimiAnswer> {
+export async function askKimi(system: string, user: string, { timeoutMs = KIMI_TIMEOUT_MS, think = true } = {}): Promise<KimiAnswer> {
   const key = process.env.MOONSHOT_API_KEY?.trim();
   if (!key) return { ok: false, why: "Kimi key not set" };
   try {

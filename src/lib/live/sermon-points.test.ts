@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { findCue, POINT_WINDOW_MS, PointTracker, type HeardPoint } from "./sermon-points";
+
+const cue = (text: string, series: string | null = null) => {
+  const c = findCue(text, series);
+  return c ? `${c.series} ${c.number}` : "none";
+};
+
+describe("findCue", () => {
+  it("hears a numbered point however it's said", () => {
+    expect(cue("Pillar number one, the world's pattern.")).toBe("pillar 1");
+    expect(cue("of the warning about two masters. Pillar number two, oh God.")).toBe("pillar 2");
+    expect(cue("My third point is this")).toBe("point 3");
+    expect(cue("Principle 4: give first")).toBe("principle 4");
+  });
+
+  it("takes the last one in a sentence, for a preacher correcting himself", () => {
+    expect(cue("Pillar number five. No, pillar number four.")).toBe("pillar 4");
+  });
+
+  it("hears 'the fifth is' only once a series has started", () => {
+    expect(cue("The fifth is the renewed mind")).toBe("none");
+    expect(cue("The fifth is the renewed mind", "pillar")).toBe("pillar 5");
+  });
+
+  it("leaves asides alone", () => {
+    expect(cue("Which is characteristic number one, good.")).toBe("none");
+    expect(cue("an economy that number one, your father knows")).toBe("none");
+    expect(cue("At this point one of them stood up")).toBe("none");
+    expect(cue("That is the key, two things matter")).toBe("none");
+  });
+});
+
+describe("PointTracker on a real sermon", () => {
+  // Hope Nation, 8 November 2026: the finished sentences around each pillar, a few seconds apart.
+  const SERMON: [number, string][] = [
+    [0, "He said you will learn the will of God. Which is characteristic number one, good."],
+    [3, "When you say your God is good, it's because he does good things."],
+    [100, "Pillar number one, the world's pattern."],
+    [103, "Money as master. Write it down."],
+    [105, "Pillar number one, the world's pattern, money as master. I'm going to be rushing very fast."],
+    [110, "Now this is going from Matthew six twenty four. The world's pattern, Monday as master."],
+    [200, "of the warning about two masters. Pillar number two, oh God."],
+    [202, "Transformation starts with God's mercy, not will power. Now the Bible says, if you go back to Romans twelve, it says let God."],
+    [215, "A lot of times, we want to transform ourselves."],
+    [300, "Pillar number three,"],
+    [301, "the renewed man on matters of provision. I'm going to rush verify."],
+    [306, "The first thing you need to know on matters of provision is that your Lord knows, your father knows."],
+    [400, "Pillar number five."],
+    [402, "No, pillar number four."],
+    [403, "The renewed man on priority. Now we start to see here that what actually makes our mind renewed is a realignment of priority."],
+    [420, "the economy that you operate in is an economy that number one, your father knows that you need money."],
+    [500, "The fifth is the renewed mind"],
+    [502, "On ability. And what is ability? Ability is gift. Now every gift is given by grace."],
+    [520, "account numbers for a reason. The first one is for your tithe offering."],
+    [530, "The other one is for the hope fund."],
+  ];
+
+  it("finds the five pillars once each, in order, and nothing else", () => {
+    const found: HeardPoint[] = [];
+    const tracker = new PointTracker((p) => found.push(p));
+    // The clock runs on between sentences, as it does in a service.
+    let clock = 0;
+    for (const [s, text] of SERMON) {
+      for (; clock < s * 1000; clock += 1000) tracker.tick(clock);
+      tracker.heard(text, s * 1000);
+    }
+    tracker.tick(clock + POINT_WINDOW_MS);
+    expect(found.map((p) => p.label)).toEqual(["Pillar 1", "Pillar 2", "Pillar 3", "Pillar 4", "Pillar 5"]);
+    expect(found[0].text).toContain("Money as master");
+    expect(found[2].text).toContain("matters of provision");
+    expect(found[3].text).toContain("on priority");
+    expect(found[4].text).toContain("On ability");
+  });
+
+  it("waits for the point's words before asking for a title", () => {
+    const found: HeardPoint[] = [];
+    const tracker = new PointTracker((p) => found.push(p));
+    tracker.heard("Pillar number three,", 0);
+    expect(found).toEqual([]);
+    tracker.heard("the renewed man on matters of provision.", 1000);
+    tracker.tick(POINT_WINDOW_MS - 1);
+    expect(found).toEqual([]);
+    tracker.tick(POINT_WINDOW_MS);
+    expect(found.map((p) => p.text)).toEqual(["Pillar number three, the renewed man on matters of provision."]);
+  });
+
+  it("takes a point back when the preacher corrects it after it went", () => {
+    const found: string[] = [];
+    const taken: string[] = [];
+    const tracker = new PointTracker((p) => found.push(p.label), (l) => taken.push(l));
+    tracker.heard("Pillar number five, the renewed man on priority and everything that goes with it.", 0);
+    tracker.tick(POINT_WINDOW_MS);
+    tracker.heard("No, pillar number four. The renewed man on priority.", POINT_WINDOW_MS + 2000);
+    tracker.tick(2 * POINT_WINDOW_MS + 2000);
+    tracker.heard("The fifth is the renewed mind on ability.", 600_000);
+    tracker.tick(600_000 + POINT_WINDOW_MS);
+    expect(found).toEqual(["Pillar 5", "Pillar 4", "Pillar 5"]);
+    expect(taken).toEqual(["Pillar 5"]);
+  });
+
+  it("starts afresh for a new service", () => {
+    const found: HeardPoint[] = [];
+    const tracker = new PointTracker((p) => found.push(p));
+    tracker.heard("Point number one, faith.", 0);
+    tracker.tick(POINT_WINDOW_MS);
+    tracker.reset();
+    tracker.heard("Point number one, hope.", 100_000);
+    tracker.tick(100_000 + POINT_WINDOW_MS);
+    expect(found.map((p) => p.label)).toEqual(["Point 1", "Point 1"]);
+  });
+});

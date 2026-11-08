@@ -1,0 +1,131 @@
+// Points a preacher numbers out loud: "Pillar number one, the world's
+// pattern. Money as master." Heard from the finished sentences of the
+// transcript; the words after each one go to the AI for a short title
+// (api/sermons/point), and the operator puts it on screen.
+//
+// A real sermon (Hope Nation, 2026-11-08) said "Pillar number one" twice,
+// "Pillar number five. No, pillar number four", and "The fifth is the
+// renewed mind on ability", alongside asides like "number one, your father
+// knows" and "the first one is for your tithe": all handled here or by the AI.
+
+const NOUNS = ["pillar", "point", "principle", "lesson", "key", "step", "truth", "secret", "reason", "law", "pointer"];
+const NUMBERS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+};
+const ORDINALS: Record<string, number> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12,
+};
+const NOUN = `(${NOUNS.join("|")})s?`;
+const NUM = `(${Object.keys(NUMBERS).join("|")}|\\d{1,2})`;
+const ORD = `(${Object.keys(ORDINALS).join("|")})`;
+
+/** "Pillar number one", "point two", "principle 3". Not "at this point, one…". */
+const NAMED = new RegExp(`(?<!\\b(?:this|that|a|which|what|some|any|every|no|turning|boiling|main)\\s+)\\b${NOUN}\\s+(?:number\\s+|no\\.?\\s+)?${NUM}\\b`, "gi");
+/** "The third point", "my second principle". */
+const ORDINAL = new RegExp(`\\b${ORD}\\s+${NOUN}\\b`, "gi");
+/** "The fifth is…", once the preacher has started a series. */
+const BARE = new RegExp(`\\bthe\\s+${ORD}\\s+(?:one\\s+)?is\\b`, "gi");
+
+/** How long to listen after the signpost for the point itself. */
+export const POINT_WINDOW_MS = 8_000;
+/** Enough words to be sure the point was said, before the window ends early. */
+const ENOUGH_WORDS = 45;
+/** A series the preacher started this long ago no longer turns "the fifth is" into a point. */
+const SERIES_MS = 45 * 60_000;
+/** "No, pillar number four" this soon after a point went for its title takes that one back. */
+const CORRECTION_MS = 20_000;
+const CORRECTING = /^\W*(?:no|sorry|i mean|correction)\b/i;
+
+export interface HeardPoint {
+  /** "Pillar 3". */
+  label: string;
+  series: string;
+  number: number;
+  /** The signpost and the words after it, for the AI. */
+  text: string;
+}
+
+interface Cue {
+  series: string;
+  number: number;
+  /** Where in the text the point's own words start. */
+  end: number;
+}
+
+const toNumber = (w: string) => NUMBERS[w.toLowerCase()] ?? ORDINALS[w.toLowerCase()] ?? Number(w);
+const label = (series: string, n: number) => `${series[0].toUpperCase()}${series.slice(1)} ${n}`;
+
+/** The last numbered point signposted in a sentence, if any. */
+export function findCue(text: string, series: string | null): Cue | null {
+  let found = null as Cue | null;
+  const at = (series: string, n: number, end: number) => {
+    if (n >= 1 && n <= 12) found = { series, number: n, end };
+  };
+  for (const m of text.matchAll(NAMED)) at(m[1].toLowerCase(), toNumber(m[2]), m.index + m[0].length);
+  for (const m of text.matchAll(ORDINAL)) if (!found || m.index + m[0].length > found.end) at(m[2].toLowerCase(), toNumber(m[1]), m.index + m[0].length);
+  if (series) for (const m of text.matchAll(BARE)) if (!found || m.index + m[0].length > found.end) at(series, toNumber(m[1]), m.index + m[0].length);
+  return found;
+}
+
+export class PointTracker {
+  private series: string | null = null;
+  private seriesAt = 0;
+  private done = new Set<string>();
+  private open: { cue: Cue; at: number; words: string[] } | null = null;
+  private last: { key: string; label: string; at: number } | null = null;
+
+  constructor(
+    private onPoint: (p: HeardPoint) => void,
+    /** A point taken back by the preacher's correction, by its label. */
+    private onTakeBack: (label: string) => void = () => {},
+  ) {}
+
+  /** A new service: nothing carried over. */
+  reset() {
+    this.series = null;
+    this.done.clear();
+    this.open = null;
+    this.last = null;
+  }
+
+  /** A finished sentence of the transcript. */
+  heard(text: string, now: number) {
+    if (this.series && now - this.seriesAt > SERIES_MS) this.series = null;
+    const cue = findCue(text, this.series);
+    // "Pillar number five." … "No, pillar number four.", after five already went.
+    if (cue && !this.open && this.last && CORRECTING.test(text) && now - this.last.at < CORRECTION_MS && this.last.key !== `${cue.series}|${cue.number}`) {
+      this.done.delete(this.last.key);
+      this.onTakeBack(this.last.label);
+      this.last = null;
+    }
+    if (cue) {
+      const key = `${cue.series}|${cue.number}`;
+      if (this.open && this.open.cue.series === cue.series && this.open.cue.number === cue.number) {
+        // Said again straight away ("Pillar number one… Pillar number one, the world's pattern").
+        this.open.words.push(...text.split(/\s+/));
+      } else if (!this.done.has(key)) {
+        // A new point, or a correction of the one being heard ("five. No, pillar number four").
+        this.series = cue.series;
+        this.seriesAt = now;
+        this.open = { cue, at: now, words: text.split(/\s+/) };
+      } else if (this.open) {
+        this.open.words.push(...text.split(/\s+/));
+      }
+    } else if (this.open) {
+      this.open.words.push(...text.split(/\s+/));
+    }
+    this.tick(now);
+  }
+
+  /** Call every second or so: a point goes for its title once enough has been said. */
+  tick(now: number) {
+    const o = this.open;
+    if (!o) return;
+    if (now - o.at < POINT_WINDOW_MS && o.words.length < ENOUGH_WORDS) return;
+    this.open = null;
+    const key = `${o.cue.series}|${o.cue.number}`;
+    this.done.add(key);
+    this.last = { key, label: label(o.cue.series, o.cue.number), at: now };
+    this.onPoint({ label: label(o.cue.series, o.cue.number), series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim() });
+  }
+}

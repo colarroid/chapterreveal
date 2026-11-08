@@ -25,6 +25,7 @@ import {
   X,
   Zap,
   CircleOff,
+  ListOrdered,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -51,6 +52,7 @@ import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
 import { ReadAlong } from "@/lib/live/read-along";
 import { readTo } from "@/lib/live/read-to";
+import { PointTracker } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useUpgrade } from "../../upgrade";
@@ -114,6 +116,12 @@ function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] 
 
 type ShowSource = "detected" | "search" | "step";
 
+/** A point the preacher numbered out loud, and its title once the AI has written it. */
+interface SermonPoint {
+  label: string;
+  title: string | null;
+}
+
 export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown: initialTakeDown }: Props) {
   // A Bible uploaded again on the admin site (a new NLT) reaches an open
   // console without a reload: its new version's address replaces the old.
@@ -130,6 +138,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // Esc: the words come off the screen, the background stays and Live stays
   // on, so the next verse goes straight up.
   const [cleared, setCleared] = useState(false);
+  /** The sermon point on screen now, by its label ("Pillar 3"). */
+  const [pointUp, setPointUp] = useState<string | null>(null);
   const clearedRef = useRef(false);
   const markCleared = useCallback((on: boolean) => {
     clearedRef.current = on;
@@ -172,7 +182,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const wordRef = useRef<((text: string) => void) | null>(null);
   // …and to move a range read along on to its next verse.
   const alongRef = useRef<((text: string) => void) | null>(null);
-  const onText = useCallback((text: string) => {
+  // …and for points the preacher numbers out loud ("Pillar number one…").
+  const pointRef = useRef<((text: string) => void) | null>(null);
+  const onText = useCallback((text: string, final: boolean) => {
+    if (final) pointRef.current?.(text);
     textRef.current?.(text);
     readRef.current?.(text);
     backRef.current?.(text);
@@ -448,6 +461,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (liveRef.current) {
         // The screen first: the broadcast leaves before React re-renders here.
         void screen.current?.show(slide);
+        setPointUp(null);
         markCleared(false);
         wentUp(slide);
         shownRef.current = { key: shownKey(sel, slide), ref: sel.ref };
@@ -505,6 +519,60 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // Stable across renders so memoised cards don't re-render on every partial.
   const showRefLatest = useRef(showRef);
   const shownRef = useRef<{ key: string; ref: VerseRef } | null>(null);
+
+  // ---- Sermon points --------------------------------------------------------
+  // Each point the preacher numbers out loud becomes a card with a short
+  // title from the AI (api/sermons/point); the operator puts it on screen.
+  const [points, setPoints] = useState<SermonPoint[]>([]);
+  const pointsRef = useRef<SermonPoint[]>([]);
+  const tracker = useRef<PointTracker | null>(null);
+  useEffect(() => {
+    const change = (f: (list: SermonPoint[]) => SermonPoint[]) => {
+      pointsRef.current = f(pointsRef.current);
+      setPoints(pointsRef.current);
+    };
+    const t = new PointTracker(
+      (p) => {
+        const earlier = pointsRef.current.filter((x) => x.title).map((x) => `${x.label}: ${x.title}`);
+        change((list) => [...list.filter((x) => x.label !== p.label), { label: p.label, title: null }]);
+        void (async () => {
+          const res = await fetch("/api/sermons/point", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ label: p.label, text: p.text, earlier }),
+          }).catch(() => null);
+          const data = (await res?.json().catch(() => null)) as { title?: string | null } | null;
+          // Not a point after all, or no title to be had: the card goes.
+          change((list) => (data?.title ? list.map((x) => (x.label === p.label ? { ...x, title: data.title! } : x)) : list.filter((x) => x.label !== p.label)));
+        })();
+      },
+      (label) => change((list) => list.filter((x) => x.label !== label)),
+    );
+    tracker.current = t;
+    pointRef.current = (text) => t.heard(text, Date.now());
+    const tick = setInterval(() => t.tick(Date.now()), 1000);
+    return () => {
+      clearInterval(tick);
+      pointRef.current = null;
+    };
+  }, []);
+  // A new service starts with no points.
+  useEffect(() => {
+    tracker.current?.reset();
+    pointsRef.current = [];
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a new service, known only from the live service
+    setPoints([]);
+    setPointUp(null);
+  }, [live.serviceId]);
+  const showPoint = (p: SermonPoint) => {
+    if (!p.title || !liveRef.current) return;
+    void screen.current?.show({ kind: "text", label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" });
+    markCleared(false);
+    // Nothing from the Bible is up now, so the next verse heard goes up.
+    // eslint-disable-next-line react-hooks/immutability -- a ref, changed here and never read while rendering
+    shownRef.current = null;
+    setPointUp(p.label);
+  };
   useEffect(() => {
     showRefLatest.current = showRef;
   }, [showRef]);
@@ -618,6 +686,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       liveRef.current = on;
       setIsLive(on);
       markCleared(false);
+      setPointUp(null);
       if (!on) {
         void screen.current?.show(null);
         // eslint-disable-next-line react-hooks/immutability -- a ref, changed here and never read while rendering
@@ -653,6 +722,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // eslint-disable-next-line react-hooks/immutability -- a ref, changed here and never read while rendering
     shownRef.current = null;
     markCleared(true);
+    setPointUp(null);
   }, [markCleared]);
 
   // Switching translation redraws what's selected in the new wording, and
@@ -1081,6 +1151,37 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           <section className="flex min-h-0 flex-col card">
             <PanelTitle title="Heard references" right={<span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>} />
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
+              {[...points].reverse().map((p) => (
+                <div key={p.label} className="flex items-center gap-2.5 rounded-lg bg-accent-fill/10 py-2 pr-1.5 pl-3 text-sm">
+                  <ListOrdered size={15} className="shrink-0 text-accent" aria-hidden />
+                  <span className="min-w-0 flex-1 leading-snug">
+                    <b>{p.label}</b>
+                    {p.title ? <> · {p.title}</> : <span className="text-muted"> · Writing the title…</span>}
+                  </span>
+                  {pointUp === p.label ? (
+                    <Chip tone="ok">On screen</Chip>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!p.title || !isLive}
+                      title={isLive ? undefined : "Turn on Live to show it"}
+                      onClick={() => showPoint(p)}
+                      className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
+                    >
+                      Show
+                    </button>
+                  )}
+                  <IconButton
+                    label={`Dismiss ${p.label}`}
+                    onClick={() => {
+                      pointsRef.current = pointsRef.current.filter((x) => x.label !== p.label);
+                      setPoints(pointsRef.current);
+                    }}
+                  >
+                    <X size={14} />
+                  </IconButton>
+                </div>
+              ))}
               {wordAsked && (
                 <button
                   type="button"
@@ -1120,7 +1221,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   onDismiss={live.dismiss}
                 />
               ))}
-              {liveCards.length === 0 && live.suggestions.length === 0 && live.notFound.length === 0 && <EmptyState phase={live.phase} />}
+              {liveCards.length === 0 && live.suggestions.length === 0 && live.notFound.length === 0 && points.length === 0 && <EmptyState phase={live.phase} />}
             </div>
           </section>
   
