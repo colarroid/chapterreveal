@@ -14,7 +14,7 @@ export function portalUrl(path = "/"): string {
 }
 
 /** The platform's address beside a main site's host, and the other way round: works on localhost too. */
-export const portalHostOf = (host: string): string => `${PREFIX}${host.replace(/^www\./i, "")}`;
+export const portalHostOf = (host: string): string => `${PREFIX}${host.replace(/^(www|app)\./i, "")}`;
 export const mainHostOf = (host: string): string => host.slice(PREFIX.length);
 
 /** A page's path on the platform's address, as the app knows it. */

@@ -30,7 +30,7 @@ interface Gap {
   id: number;
   started_at: string;
   ended_at: string;
-  reason: "connection" | "restarted";
+  reason: "connection" | "restarted" | "poor_sound";
 }
 
 export default async function ServicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -137,7 +137,7 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
           {/* When nothing was being heard, and why. */}
           {!!gaps?.length && (
             <>
-              <h2 className="mt-6 font-bold">Not listening</h2>
+              <h2 className="mt-6 font-bold">Listening problems</h2>
               <ol className="mt-3 space-y-2 text-sm">
                 {(gaps as Gap[]).map((g) => {
                   const at = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -147,7 +147,7 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
                       <span className="w-14 shrink-0 font-mono text-xs text-faint tabular-nums">{at(g.started_at)}</span>
                       <span className="min-w-0">
                         <span className="font-bold">{mins} min</span>{" "}
-                        <span className="text-faint">{g.reason === "connection" ? "connection lost" : "service ended, then started again"}</span>
+                        <span className="text-faint">{g.reason === "connection" ? "connection lost" : g.reason === "poor_sound" ? "sound low or hard to hear" : "service ended, then started again"}</span>
                       </span>
                     </li>
                   );

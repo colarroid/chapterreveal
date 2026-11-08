@@ -14,6 +14,15 @@ export const AUTO_MIN_CONFIDENCE = 0.85;
 /** A reference auto-shown once is not brought back by auto mode for this long. */
 export const AUTO_REPEAT_MS = 20_000;
 
+/**
+ * For this long after auto mode puts a verse up, another verse in the same
+ * chapter waits for the finished sentence. Half-heard words go wrong there
+ * most: a real service showed Galatians 5:3 for "Galatians five twenty two",
+ * and Philippians 4:18 for "Philippians four seven", while the right verse
+ * was up. New books and chapters stay instant.
+ */
+export const SAME_CHAPTER_CARE_MS = 30_000;
+
 /** How long to wait for the next word when a reference might still grow. */
 export const HOLD_MS = 250;
 
@@ -100,6 +109,17 @@ export interface AutoShowOptions {
   now?: () => number;
 }
 
+/** "John 3:16" then "to 18": the same verse, read on into a range. */
+function widens(cur: OnScreen | null, d: Detection): boolean {
+  return (
+    !!cur &&
+    cur.ref.book === d.ref.book &&
+    cur.ref.chapter === d.ref.chapter &&
+    cur.ref.verseStart === d.ref.verseStart &&
+    (d.ref.verseEnd ?? 0) > (cur.ref.verseEnd ?? cur.ref.verseStart ?? 0)
+  );
+}
+
 /**
  * Takes every detection as it is heard and decides which go to the screen
  * without a click: only clear citations, once they can no longer grow, not
@@ -110,6 +130,8 @@ export class AutoShow {
   private hold: ReturnType<typeof setTimeout> | null = null;
   /** When each reference last went up by itself. */
   private recent = new Map<string, number>();
+  /** What auto mode itself last put up, and when. */
+  private mine: { key: string; at: number } | null = null;
   private now: () => number;
 
   constructor(
@@ -126,6 +148,7 @@ export class AutoShow {
     const candidates = dets.filter(eligible);
     const d = candidates[candidates.length - 1];
     if (!d) return;
+    if (!final && this.mightBeMisheard(d)) return;
     const r = readiness(text, d, this.bible, final);
     if (r === "now") this.fire(d, lagMs, heardAt);
     else if (r === "hold") this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), holdMs(text, d));
@@ -137,23 +160,33 @@ export class AutoShow {
     this.hold = null;
   }
 
+  /**
+   * Half-heard, another verse in the chapter auto mode just put up: likely a
+   * word or two misheard ("five twenty two" as "five three"), so it waits
+   * for the finished sentence. Reading on into a range doesn't wait.
+   */
+  private mightBeMisheard(d: Detection): boolean {
+    const cur = this.opts.current();
+    if (!cur || !this.mine || cur.key !== this.mine.key || this.now() - this.mine.at >= SAME_CHAPTER_CARE_MS) return false;
+    return cur.ref.book === d.ref.book && cur.ref.chapter === d.ref.chapter && refKey(d.ref) !== cur.key && !widens(cur, d);
+  }
+
   private fire(d: Detection, lagMs: number, heardAt: number) {
     this.hold = null;
     const key = refKey(d.ref);
     const cur = this.opts.current();
     if (cur?.key === key) return;
-    // "John 3:16" then "to 18": widen what is already up.
-    const widens =
-      !!cur &&
-      cur.ref.book === d.ref.book &&
-      cur.ref.chapter === d.ref.chapter &&
-      cur.ref.verseStart === d.ref.verseStart &&
-      (d.ref.verseEnd ?? 0) > (cur.ref.verseEnd ?? cur.ref.verseStart ?? 0);
     // Don't bring back something the operator just cleared or stepped past.
+    // When what's up is auto mode's own pick, nobody moved away from the
+    // earlier one: putting it back corrects a misheard verse.
+    const ownPick = !!cur && cur.key === this.mine?.key;
     const last = this.recent.get(key);
-    if (!widens && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return;
+    if (!widens(cur, d) && !ownPick && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return;
     // Remembered only if it went up: one the console let pass mustn't stop
     // "go back to verse three" a few seconds later.
-    if (this.opts.show(d, lagMs, heardAt) !== false) this.recent.set(key, this.now());
+    if (this.opts.show(d, lagMs, heardAt) !== false) {
+      this.recent.set(key, this.now());
+      this.mine = { key, at: this.now() };
+    }
   }
 }

@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, HOLD_MS, HOLD_NUMBER_MS, holdMs, readiness, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, HOLD_MS, HOLD_NUMBER_MS, holdMs, readiness, SAME_CHAPTER_CARE_MS, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -128,6 +128,40 @@ describe("AutoShow", () => {
     partial(auto, "John 3:16 says", true);
     partial(auto, "John 3:16 to 18 says", true);
     expect(shown).toEqual(["John 3:16", "John 3:16-18"]);
+  });
+
+  // Today's services (2026-11-08): the half-heard words put a wrong verse up
+  // in the chapter already showing, and the right one couldn't come back.
+  it("waits for the finished sentence before changing verse within the chapter it just put up", () => {
+    partial(auto, "In Galatians chapter five and verse number twenty two.", true);
+    expect(shown).toEqual(["Galatians 5:22"]);
+    partial(auto, "as selected in Galatians five three is");
+    expect(shown).toEqual(["Galatians 5:22"]);
+    partial(auto, "as selected in Galatians five twenty two, is", true);
+    expect(shown).toEqual(["Galatians 5:22"]);
+  });
+
+  it("puts the right verse back when its own pick was misheard", () => {
+    partial(auto, "Let's read Philippians chapter four verse seven.", true);
+    partial(auto, "Philippians four eighteen.", true);
+    partial(auto, "Philippians four seven.", true);
+    expect(shown).toEqual(["Philippians 4:7", "Philippians 4:18", "Philippians 4:7"]);
+  });
+
+  it("still doesn't bring back a verse the operator stepped past", () => {
+    partial(auto, "John 3:16 says", true);
+    current = { key: "operator", ref: { book: 43, chapter: 3, verseStart: 17 } };
+    partial(auto, "John 3:16 again", true);
+    expect(shown).toEqual(["John 3:16"]);
+  });
+
+  it("stays instant for a new book or chapter, and once the care has passed", () => {
+    partial(auto, "John 3:16 says", true);
+    partial(auto, "Romans eight twenty eight says");
+    expect(shown).toEqual(["John 3:16", "Romans 8:28"]);
+    vi.setSystemTime(Date.now() + SAME_CHAPTER_CARE_MS);
+    partial(auto, "Romans eight thirty says");
+    expect(shown).toEqual(["John 3:16", "Romans 8:28", "Romans 8:30"]);
   });
 
   it("forgets a held reference on cancel", () => {

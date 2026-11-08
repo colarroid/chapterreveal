@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { APP_HOST } from "@/lib/app-host";
 import { isPortalHost, mainHostOf, portalHostOf } from "@/lib/portal";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 
@@ -34,6 +35,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Couldn't open the console just now." }, { status: 500 });
   }
   // The sign-in link's usual landing page signs them in, then opens the console or the platform's home.
-  const there = toConsole ? mainHostOf(host) : portalHostOf(host);
+  const there = toConsole ? (APP_HOST ?? mainHostOf(host)) : portalHostOf(host);
   return NextResponse.json({ url: `${url.protocol}//${there}/auth/callback?token_hash=${encodeURIComponent(token)}&type=magiclink&next=${toConsole ? "/scriptures" : "/"}` });
 }

@@ -14,7 +14,7 @@ import { CONSOLE_CHANNEL, publishToConsoles, type ConsoleMessage } from "@/lib/l
 import { cleanTakeDown, TAKE_DOWN_MAX, TAKE_DOWN_MIN, TAKE_DOWN_MODES, type TakeDownMode } from "@/lib/live/take-down";
 import { formatServiceTime, FREE_SERVICE_HOURS, FREE_SERVICE_SECONDS, planEnded } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { useOrigin } from "@/lib/use-origin";
+import { useSiteOrigin } from "@/lib/use-origin";
 import { SettingsNav, type NavGroup } from "./settings-nav";
 
 export interface Member {
@@ -155,7 +155,8 @@ export function Settings(p: Props) {
   const router = useRouter();
   const supabase = supabaseBrowser();
   const { copied, copy } = useCopy();
-  const origin = useOrigin();
+  // The main site's, so the addresses copied into OBS and vMix never change.
+  const origin = useSiteOrigin();
   const [name, setName] = useState(p.churchName);
   const [translation, setTranslation] = useState(String(p.settings.translation ?? DEFAULT_TRANSLATION));
   const [takeDown, setTakeDown] = useState(() => cleanTakeDown(p.settings));

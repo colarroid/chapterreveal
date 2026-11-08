@@ -1143,7 +1143,7 @@ export function Worship({
               ariaLabel="Audio input"
               value={live.deviceId}
               onChange={live.setDeviceId}
-              disabled={live.phase !== "idle"}
+              disabled={live.phase === "starting" || live.phase === "ending"}
               placeholder="No inputs found"
               options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
               className="h-9 w-64 max-w-full text-sm font-semibold"

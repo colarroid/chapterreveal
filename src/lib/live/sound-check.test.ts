@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POOR_SOUND_MS, SoundCheck } from "./sound-check";
+import { EARLY_MS, POOR_SOUND_MS, SoundCheck } from "./sound-check";
 
 const MINUTE = 60_000;
 const START = 1_000_000_000;
@@ -54,6 +54,23 @@ describe("SoundCheck", () => {
     check.reset(START);
     expect(run(check, START, 10, 0.002)).toBe(true);
     expect(run(check, START + 10 * MINUTE, 1, 0.1, GOOD)).toBe(false);
+  });
+
+  it("says so early when sound comes in but not one word has been made out", () => {
+    const check = new SoundCheck();
+    check.reset(START);
+    for (let i = 0; i < 40; i++) check.level(0.1);
+    expect(check.isPoor(START + EARLY_MS - 1)).toBe(false);
+    expect(check.isPoor(START + EARLY_MS)).toBe(true);
+    check.words("good morning church");
+    expect(check.isPoor(START + EARLY_MS + 1)).toBe(false);
+  });
+
+  it("leaves a silent start to the silent-input warning", () => {
+    const check = new SoundCheck();
+    check.reset(START);
+    for (let i = 0; i < 40; i++) check.level(0.001);
+    expect(check.isPoor(START + EARLY_MS)).toBe(false);
   });
 
   it("starts again after a reset, for a dropped connection", () => {

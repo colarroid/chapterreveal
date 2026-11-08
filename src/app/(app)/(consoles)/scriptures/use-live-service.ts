@@ -121,6 +121,20 @@ let listening: { suspend: () => void } | null = null;
 /** Whether a console in this tab is listening to a service now (the update notice waits for it to end). */
 export const isListening = () => listening !== null;
 
+/**
+ * Asks for the sermon summary of a service that has ended. The server waits
+ * a moment for the end to be saved, skips what isn't a sermon, and never
+ * writes two for one service.
+ */
+function draftSummary(serviceId: string) {
+  void fetch("/api/sermons/draft", {
+    method: "POST",
+    keepalive: true,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ service_id: serviceId }),
+  }).catch(() => {});
+}
+
 function closeHandoff(reason: "silence" | "abandoned") {
   if (!handoff) return;
   clearTimeout(handoff.timer);
@@ -129,6 +143,7 @@ function closeHandoff(reason: "silence" | "abandoned") {
     end_reason: reason,
     audio_seconds: Math.round(handoff.audioSeconds),
   });
+  draftSummary(handoff.serviceId);
   handoff = null;
 }
 
@@ -375,13 +390,69 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }
   }, [deviceId, refreshInputs, stopTest]);
 
-  const setDeviceId = (id: string) => {
-    // A test runs on one input; switching inputs ends it.
-    stopTest();
+  // The input's level, while listening: what the silent and clipping warnings and the sound check go by.
+  const hearLevel = useCallback((rms: number, peak: number) => {
+    levelRef.current = { rms, peak };
+    soundCheck.current.level(rms);
+    const now = Date.now();
+    if (rms < SILENT_RMS) quietSince.current ??= now;
+    else quietSince.current = null;
+    setSilent(quietSince.current !== null && now - quietSince.current > WARN_AFTER_MS);
+    if (peak >= 0.98) {
+      clipSince.current ??= now;
+      lastClip.current = now;
+    } else if (now - lastClip.current > 1500) {
+      clipSince.current = null;
+    }
+    setClipping(clipSince.current !== null && now - clipSince.current > WARN_AFTER_MS);
+  }, []);
+
+  const rememberInput = (id: string) => {
     setDeviceIdState(id);
     try {
       localStorage.setItem(DEVICE_KEY, id);
     } catch {}
+  };
+
+  // Another input during a service, with no need to end it. The new one opens
+  // first and takes over when it's ready, so the transcription stays connected
+  // and the service keeps listening on the old one if the new one won't open.
+  const switchInput = async (id: string, before: string) => {
+    const t = transcriber.current;
+    if (!t) return;
+    let taken = false;
+    try {
+      const next = await startCapture(id || undefined, {
+        onChunk: (pcm) => {
+          if (taken) t.send(pcm);
+        },
+        onLevel: hearLevel,
+      });
+      // The service ended while it was opening.
+      if (transcriber.current !== t) {
+        next.stop();
+        return;
+      }
+      capture.current?.stop();
+      capture.current = next;
+      taken = true;
+      quietSince.current = null;
+      setSilent(false);
+      // A fresh count for the new input.
+      soundCheck.current.reset(Date.now());
+      setPoorSound(false);
+    } catch {
+      rememberInput(before);
+      setError("That input wouldn't open, so ReedArk is still listening on the one before.");
+    }
+  };
+
+  const setDeviceId = (id: string) => {
+    // A test runs on one input; switching inputs ends it.
+    stopTest();
+    const before = deviceId;
+    rememberInput(id);
+    if (phase === "live") void switchInput(id, before);
   };
 
   const unlock = async () => {
@@ -560,7 +631,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // a gap from a dropped connection is kept even while it's still offline.
   const downAt = useRef<number | null>(null);
   const logGap = useCallback(
-    (serviceId: string | null, from: number, to: number, reason: "connection" | "restarted") => {
+    (serviceId: string | null, from: number, to: number, reason: "connection" | "restarted" | "poor_sound") => {
       if (!serviceId || to - from < GAP_MIN_MS) return;
       outbox(supabaseBrowser()).add("listening_gaps", {
         client_id: crypto.randomUUID(),
@@ -672,6 +743,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         supabase.from("services").update({ ended_at: new Date(leftOpen ? heard : Date.now()).toISOString(), end_reason: reason }).eq("id", o.id).is("ended_at", null);
       const { error } = await end(leftOpen ? "abandoned" : "replaced");
       if (error) await end("abandoned");
+      draftSummary(o.id);
     }
 
     serviceRef.current = svc.id;
@@ -698,21 +770,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       await t.start();
       const cap = await startCapture(deviceId || undefined, {
         onChunk: (pcm) => t.send(pcm),
-        onLevel: (rms, peak) => {
-          levelRef.current = { rms, peak };
-          soundCheck.current.level(rms);
-          const now = Date.now();
-          if (rms < SILENT_RMS) quietSince.current ??= now;
-          else quietSince.current = null;
-          setSilent(quietSince.current !== null && now - quietSince.current > WARN_AFTER_MS);
-          if (peak >= 0.98) {
-            clipSince.current ??= now;
-            lastClip.current = now;
-          } else if (now - lastClip.current > 1500) {
-            clipSince.current = null;
-          }
-          setClipping(clipSince.current !== null && now - clipSince.current > WARN_AFTER_MS);
-        },
+        onLevel: hearLevel,
       });
       capture.current = cap;
       setPhase("live");
@@ -729,7 +787,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setError((e as Error).message || "Could not start listening.");
       setPhase("idle");
     }
-  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, stopTest, logGap, onStatusChange, name]);
+  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, hearLevel, stopTest, logGap, onStatusChange, name]);
 
   // Reloaded mid-service: pick the running service back up without waiting
   // for Start, in the console that had it. Not if another tab has it, it has
@@ -786,13 +844,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       });
       rememberRunning(churchId, null);
       letGoListening();
-      // The AI drafts the sermon summary for approval (app/(app)/sermons).
-      void fetch("/api/sermons/draft", {
-        method: "POST",
-        keepalive: true,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ service_id: service }),
-      }).catch(() => {});
+      // The AI drafts the sermon summary for approval (church.reedark.com).
+      draftSummary(service);
       transcriber.current = null;
       serviceRef.current = null;
       setServiceId(null);
@@ -910,9 +963,17 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // Minutes of low or unclear sound (lib/live/sound-check.ts). A dropped
     // connection has its own notice and starts the count again.
     soundCheck.current.reset(Date.now());
+    let poorSince: number | null = null;
     const sound = setInterval(() => {
-      if (!transcriberUp.current) soundCheck.current.reset(Date.now());
-      setPoorSound(soundCheck.current.isPoor(Date.now()));
+      const now = Date.now();
+      if (!transcriberUp.current) soundCheck.current.reset(now);
+      const poor = soundCheck.current.isPoor(now);
+      setPoorSound(poor);
+      if (poor) poorSince ??= now;
+      else if (poorSince !== null) {
+        logGap(serviceRef.current, poorSince, now, "poor_sound");
+        poorSince = null;
+      }
     }, 5_000);
     const silence = setInterval(() => {
       if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) void endRef.current("silence");
@@ -928,10 +989,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       clearInterval(usage);
       clearInterval(silence);
       clearInterval(sound);
+      if (poorSince !== null) logGap(serviceRef.current, poorSince, Date.now(), "poor_sound");
       setPoorSound(false);
       others?.close();
     };
-  }, [phase, silenceEndMinutes]);
+  }, [phase, silenceEndMinutes, logGap]);
 
   // Ask before a refresh or close while a service is starting, live or ending.
   useLeaveWarning(phase !== "idle");
@@ -954,6 +1016,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           audio_seconds: Math.round(audioBaseRef.current + (transcriber.current?.audioSeconds ?? 0)),
         });
         rememberRunning(churchId, null);
+        draftSummary(service);
         serviceRef.current = null;
       }
     },

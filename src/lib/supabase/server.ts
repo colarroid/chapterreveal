@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { COOKIE_DOMAIN } from "@/lib/app-host";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
@@ -12,6 +13,7 @@ import { cache } from "react";
 export const supabaseServer = cache(async () => {
   const store = await cookies();
   return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookieOptions: COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : undefined,
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {
