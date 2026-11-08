@@ -12,6 +12,25 @@ export interface ShownVerse {
   verse_end: number | null;
 }
 
+/** A verse auto mode put up and replaced with another this soon was misheard, not preached. */
+export const FLASH_MS = 10_000;
+
+/**
+ * The verses shown, without the ones that only flashed up: put there by auto
+ * mode and replaced with a different verse within seconds, never shown for
+ * longer. A real service (Hope Nation, 2026-11-08) showed Philippians 4:18
+ * for seven seconds between two showings of 4:7, and it reached the summary.
+ */
+export function withoutFlashes<T extends ShownVerse & { shown_at: string; source: string | null }>(shown: T[]): T[] {
+  const time = (v: T) => new Date(v.shown_at).getTime();
+  const flash = (v: T, i: number) => {
+    const next = shown[i + 1];
+    return v.source === "detected" && !!next && next.label !== v.label && time(next) - time(v) < FLASH_MS;
+  };
+  const stayed = new Set(shown.filter((v, i) => !flash(v, i)).map((v) => v.label));
+  return shown.filter((v) => stayed.has(v.label));
+}
+
 /**
  * The verses shown in a service, each once, in order, for its summary. A long
  * verse goes up in slides ("Job 1:5 (1/2)"), and a verse is often shown before
