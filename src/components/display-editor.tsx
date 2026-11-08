@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, ImagePlus, LoaderCircle, Play, Plus, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, ImagePlus, LoaderCircle, Music, Play, Plus, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -232,17 +232,24 @@ export function DisplayEditor({
           <h1 className="text-2xl font-bold">Display</h1>
           <p className="mt-0.5 text-sm text-muted">How the projector and livestream look. Scripture and songs each have their own look.</p>
         </div>
-        <div className="inline-flex rounded-full bg-surface p-1">
-          {(["scripture", "songs"] as Kind[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setKind(k)}
-              className={`h-8 rounded-full px-4 text-sm transition ${kind === k ? "bg-surface-3 font-bold text-ink" : "text-muted hover:text-ink"}`}
-            >
-              {k === "scripture" ? "Scripture" : "Songs"}
-            </button>
-          ))}
+        {/* Which look is being edited: a solid switch, unlike the section tabs below. */}
+        <div role="radiogroup" aria-label="Look to edit" className="inline-flex gap-1 rounded-xl bg-surface p-1 ring-1 ring-line">
+          {(["scripture", "songs"] as Kind[]).map((k) => {
+            const Icon = k === "scripture" ? BookOpen : Music;
+            return (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={kind === k}
+                onClick={() => setKind(k)}
+                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-bold transition ${kind === k ? "bg-accent-fill text-on-accent shadow-card" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
+              >
+                <Icon size={16} />
+                {k === "scripture" ? "Scripture" : "Songs"}
+              </button>
+            );
+          })}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" disabled={!changed || saving} onClick={() => setDraft(display)}>
@@ -308,7 +315,8 @@ export function DisplayEditor({
 
         {/* Controls, a section at a time. */}
         <div className="min-w-0">
-          <div role="tablist" aria-label="Display settings" className="flex gap-1 overflow-x-auto rounded-full bg-surface p-1 [scrollbar-width:none]">
+          {/* The settings' sections: plain underlined tabs, so they never read as the Scripture / Songs switch. */}
+          <div role="tablist" aria-label="Display settings" className="flex gap-5 overflow-x-auto border-b border-line [scrollbar-width:none]">
             {sections.map((x) => (
               <button
                 key={x.key}
@@ -316,7 +324,7 @@ export function DisplayEditor({
                 aria-selected={shown === x.key}
                 type="button"
                 onClick={() => setSection(x.key)}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-sm transition ${shown === x.key ? "bg-surface-3 font-bold text-ink" : "text-muted hover:text-ink"}`}
+                className={`-mb-px shrink-0 border-b-2 pt-1 pb-2.5 text-sm transition ${shown === x.key ? "border-accent font-bold text-ink" : "border-transparent text-muted hover:text-ink"}`}
               >
                 {x.label}
               </button>

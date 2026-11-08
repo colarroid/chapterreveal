@@ -196,7 +196,21 @@ export const SlideView = memo(function SlideView({
     const el = box.current;
     if (!(lower || full) || !el) return;
     const fitText = () => {
-      const fits = () => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+      // The words' size at rest: offsets ignore the transforms of a lyric
+      // transition (words starting half a line low, the slide's gentle float
+      // scaling it a little), which scrollHeight and scrollWidth count, and
+      // which shrank the lyrics to a fraction of their size.
+      const tall = () => {
+        const kids = Array.from(el.children) as HTMLElement[];
+        if (!kids.length) return 0;
+        const css = getComputedStyle(el);
+        const top = Math.min(...kids.map((c) => c.offsetTop));
+        const bottom = Math.max(...kids.map((c) => c.offsetTop + c.offsetHeight));
+        return bottom - top + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+      };
+      // A child's own scrollWidth: a word too long for the line, without the child's own transform.
+      const wide = () => Math.max(0, ...(Array.from(el.children) as HTMLElement[]).map((c) => c.offsetLeft + c.scrollWidth));
+      const fits = () => tall() <= el.clientHeight + 1 && wide() <= el.clientWidth - parseFloat(getComputedStyle(el).paddingRight) + 1;
       el.style.setProperty("--fit", "1");
       if (fits()) return;
       let lo = MIN_FIT;
@@ -216,7 +230,7 @@ export const SlideView = memo(function SlideView({
     fonts?.addEventListener("loadingdone", fitText);
     let frame = requestAnimationFrame(() => {
       frame = 0;
-      if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) fitText();
+      fitText();
     });
     void fonts?.ready.then(fitText);
     // And when the screen or frame changes size (a resized OBS source). Its
@@ -448,7 +462,7 @@ export const SlideView = memo(function SlideView({
               height (of the screen's, 56.25cqw on 16:9) come from the settings. */}
           <div
             ref={box}
-            className={`overflow-hidden ${lt.align === "center" ? "mx-auto" : lt.align === "right" ? "ml-auto" : ""}`}
+            className={`relative overflow-hidden ${lt.align === "center" ? "mx-auto" : lt.align === "right" ? "ml-auto" : ""}`}
             style={{ width: `${lt.width}%`, maxHeight: `${((lt.height / 100) * 56.25).toFixed(2)}cqw` }}
           >
             {body}
@@ -467,7 +481,7 @@ export const SlideView = memo(function SlideView({
         {!chroma && <Backdrop background={t.background} dim={t.dim} />}
         <div className={`absolute inset-0 flex flex-col px-[7cqw] py-[5cqw] ${justify} transition-opacity duration-300 ${text ? "opacity-100" : "opacity-0"} ${t.align === "left" ? "items-start text-left" : "items-center text-center"}`}>
           {/* The words' box: as wide as the margins allow, never taller than the screen (see the fit above). */}
-          <div ref={box} className="max-h-full max-w-[86cqw] overflow-hidden" style={{ color: textColor }}>
+          <div ref={box} className="relative max-h-full max-w-[86cqw] overflow-hidden" style={{ color: textColor }}>
             {body}
           </div>
         </div>
