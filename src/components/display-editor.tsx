@@ -243,7 +243,7 @@ export function DisplayEditor({
                 role="radio"
                 aria-checked={kind === k}
                 onClick={() => setKind(k)}
-                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-bold transition ${kind === k ? "bg-accent-fill text-on-accent shadow-card" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
+                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-bold transition ${kind === k ? "bg-ink text-bg shadow-card" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
               >
                 <Icon size={16} />
                 {k === "scripture" ? "Scripture" : "Songs"}
