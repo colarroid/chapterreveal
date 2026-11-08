@@ -11,7 +11,8 @@ import { ScreenSender } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { PageHead } from "../ui";
 
-const MESSAGE = "Scan to read this week's sermon";
+// True whenever it's shown: a summary reaches members once the pastor approves it, often days after the service.
+const MESSAGE = "Scan to read our sermons on your phone";
 
 // The church's one sign-up link and its QR code: to view, copy, download, show
 // full screen on this computer, or put on the projector and livestream screens.
@@ -84,7 +85,7 @@ export function MembersPanel({
   }
 
   function project(on: boolean) {
-    void screen.current?.show(on ? { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: MESSAGE, message: churchName } : null);
+    void screen.current?.show(on ? { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: MESSAGE } : null);
     setOnScreen(on);
   }
 
@@ -164,7 +165,6 @@ export function MembersPanel({
           </IconButton>
           <p className="text-center text-3xl font-bold">{MESSAGE}</p>
           <QrCode value={link} label={`QR code for ${churchName}`} className="w-[min(70vh,80vw)]" />
-          <p className="text-xl">{churchName}</p>
         </div>
       )}
     </main>

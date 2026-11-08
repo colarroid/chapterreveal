@@ -9,7 +9,8 @@ import type { Slide } from "@/lib/scripture/bible";
 import { SCREEN_TAKEN, ScreenSender } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
-const MESSAGE = "Scan to read this week's sermon";
+// True whenever it's shown: a summary reaches members once the pastor approves it, often days after the service.
+const MESSAGE = "Scan to read our sermons on your phone";
 
 /**
  * Project and Take off, handed to the console open now (Scriptures or Song
@@ -71,14 +72,12 @@ const Card = createContext<MemberCard | null>(null);
 export function MemberCardProvider({
   link,
   churchId,
-  churchName,
   screenToken,
   theme,
   children,
 }: {
   link: string;
   churchId: string;
-  churchName: string;
   screenToken: string;
   theme: DisplayTheme;
   children: ReactNode;
@@ -105,7 +104,7 @@ export function MemberCardProvider({
       canProject: !!screenToken,
       onScreen,
       project(on) {
-        const slide: Slide = { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: MESSAGE, message: churchName, theme };
+        const slide: Slide = { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: MESSAGE, theme };
         // The console open now takes it, so its preview shows what's on screen.
         const detail: QrProject = { on, slide, handled: false };
         window.dispatchEvent(new CustomEvent(QR_PROJECT, { detail }));
@@ -117,7 +116,7 @@ export function MemberCardProvider({
         setOnScreen(on);
       },
     }),
-    [link, churchId, churchName, screenToken, theme, onScreen],
+    [link, churchId, screenToken, theme, onScreen],
   );
   return <Card.Provider value={value}>{children}</Card.Provider>;
 }

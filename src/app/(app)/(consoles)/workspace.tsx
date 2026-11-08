@@ -83,7 +83,7 @@ export function Workspace({
   if (deskOnly) return <DeskOnly />;
 
   return (
-    <MemberCardProvider link={base.memberLink} churchId={base.churchId} churchName={base.churchName} screenToken={base.screenToken} theme={base.display.scripture}>
+    <MemberCardProvider link={base.memberLink} churchId={base.churchId} screenToken={base.screenToken} theme={base.display.scripture}>
       {panel("/scriptures", <ScripturePanel base={base} data={scripture} />)}
       {panel("/songs", <SongsPanel base={base} data={songs} />)}
       {panel("/slides", <SlidesPanel base={base} data={slides} />)}
