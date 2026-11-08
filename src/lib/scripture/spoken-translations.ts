@@ -89,10 +89,14 @@ export function spokenTranslations(text: string): SpokenTranslation[] {
   return found.sort((a, b) => a.start - b.start).map((f) => ({ short: f.short, at: f.start }));
 }
 
-/** The translation asked for last in the text, if any. */
+/** The translation asked for last in the text, if any; one said "first" ("the NLT first, then the NKJV") wins. */
 export function lastSpokenTranslation(text: string): SpokenTranslation | null {
   const all = spokenTranslations(text);
-  return all.length ? all[all.length - 1] : null;
+  if (!all.length) return null;
+  // "Give it to me in the NLT first, then … the NKJV" (Hope Nation, 2026-11-08):
+  // the one said "first" goes up now; the other is asked for again later.
+  const first = all.find((t, i) => i < all.length - 1 && /\bfirst\b/i.test(text.slice(t.at, all[i + 1].at).slice(0, 20)));
+  return first ?? all[all.length - 1];
 }
 
 // When the church doesn't have the exact one asked for, the nearest edition

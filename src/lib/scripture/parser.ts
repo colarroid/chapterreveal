@@ -65,6 +65,12 @@ const READ_KW = new Set(["read", "reading"]);
 const READ_CONFIDENCE = 0.75;
 const RANGE_KW = new Set(["to", "till", "until", "through", "thru", "-", "–", "—"]);
 const LIST_KW = new Set(["and", ","]);
+/** "fifteen or so to twenty one": a verse said roughly, the range still goes on. */
+const HEDGE = new Set(["so", "thereabouts", "something"]);
+/** "from verse 27 downwards": to the end of the chapter. */
+const ONWARD = new Set(["downwards", "downward", "onwards", "onward"]);
+/** Where a sentence stops: "from verse 27." */
+const STOP = new Set([".", "?", "!"]);
 // Words a preacher puts between chapter and verse: "chapter 3 and verse 16",
 // "chapter 3, from verse 16", "chapter 3 at verse 16".
 const BRIDGE = new Set([",", ".", ";", "and", "from", "at", "number", "in", "the"]);
@@ -236,8 +242,28 @@ function parseNumbers(
 // After the first verse: ranges ("to 18", "-18") and lists ("and 6", ", 7").
 function finishVerses(tokens: Token[], res: NumberParse, mode: Mode, bible: BibleShape, book: number): NumberParse | null {
   let k = res.end;
+  // "from verse 27" (or "from 27"): the reading starts there and may not say where it ends.
+  const from = res.verses.length === 1 && (tokens[k - 2]?.text === "from" || (VERSE_KW.has(tokens[k - 2]?.text ?? "") && tokens[k - 3]?.text === "from"));
+  const toEnd = () => {
+    if (res.chapter < 1 || res.chapter > bible.chapters(book)) return;
+    const last = res.verses[res.verses.length - 1];
+    last[1] = Math.max(last[1], bible.verses(book, res.chapter));
+  };
   for (;;) {
+    // "fifteen or so to twenty one"
+    if (tokens[k]?.text === "or" && HEDGE.has(tokens[k + 1]?.text ?? "")) k += 2;
     const w = tokens[k]?.text ?? "";
+    // Open-ended, read verse by verse to the chapter's end (Habitat, 2026-11-08:
+    // "Luke six from verse twenty seven to… It's a long read" showed 6:27 only).
+    // "Luke 6 from verse 27 downwards", "verse 27 to the end", "from verse 27 to" with nothing after.
+    const open =
+      (from && res.verses.length === 1 && res.verses[0][0] === res.verses[0][1] && (ONWARD.has(w) || STOP.has(w) || (RANGE_KW.has(w) && (tokens[k + 1] === undefined || STOP.has(tokens[k + 1].text))))) ||
+      (RANGE_KW.has(w) && tokens[k + 1]?.text === "the" && tokens[k + 2]?.text === "end");
+    if (open) {
+      toEnd();
+      if (!STOP.has(w)) res.end = w === "to" && tokens[k + 1]?.text === "the" ? k + 3 : k + 1;
+      break;
+    }
     const isRange = RANGE_KW.has(w);
     const isList = LIST_KW.has(w);
     if (!isRange && !isList) break;

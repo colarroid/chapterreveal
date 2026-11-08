@@ -3,6 +3,7 @@
 import { ScreenReceipts } from "@/components/screen-receipts";
 import {
   AudioLines,
+  BookOpen,
   ChevronLeft,
   EarOff,
   ChevronRight,
@@ -47,6 +48,9 @@ import { MIN_SHOWN_MS, pickSounds, soundsBySong, type HeardLine } from "@/lib/so
 import { fetchAllSongs, keepSongs, songsAreFresh, songsInMemory, storedSongs, type FullSong } from "@/lib/songs/store";
 import { firstLine, songBody, textToSlides } from "@/lib/songs/songs";
 import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
+import { PrayerVerse } from "@/lib/songs/prayer-verse";
+import { openVerse } from "@/lib/live/open-verse";
+import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelMeter } from "../scriptures/console";
 import { SoundNotice } from "../scriptures/sound-notice";
@@ -778,6 +782,9 @@ export function Worship({
   const unknown = useRef(new UnknownSinging());
   const [unknownHeard, setUnknownHeard] = useState(false);
   const unknownQuietUntil = useRef(0);
+  // A verse said in prayer, between songs (lib/songs/prayer-verse.ts): offered to open in Scriptures.
+  const prayer = useRef(new PrayerVerse());
+  const [prayerVerse, setPrayerVerse] = useState<VerseRef | null>(null);
 
   const onText = useCallback(
     (text: string, final: boolean) => {
@@ -797,7 +804,10 @@ export function Worship({
       if (final) {
         const matched = o.sung || o.decision === "auto" || o.decision === "early" || o.decision === "stay" || (o.candidates[0]?.score ?? 0) >= WEAK_SCORE;
         unknown.current.hear(text, matched, now);
-        setUnknownHeard(now >= unknownQuietUntil.current && unknown.current.likely(now));
+        const likely = unknown.current.likely(now);
+        setUnknownHeard(now >= unknownQuietUntil.current && likely);
+        const verse = prayer.current.hear(text, matched || likely, now);
+        if (verse) setPrayerVerse(verse);
       }
       // One log line per finished line of singing.
       if (final) {
@@ -847,7 +857,11 @@ export function Worship({
     if (listeningRef.current) updateSession.current();
   }, [playlistKey]);
   useEffect(() => {
-    if (live.phase === "idle") sung.current = "";
+    if (live.phase !== "idle") return;
+    sung.current = "";
+    prayer.current.reset();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the service ended, known only from the live service
+    setPrayerVerse(null);
   }, [live.phase]);
 
   useEffect(() => {
@@ -1300,6 +1314,29 @@ export function Worship({
                         </IconButton>
                       </span>
                     ))}
+                  </div>
+                )}
+
+                {/* A verse said in prayer, not sung: open it in Scriptures to put it up. */}
+                {prayerVerse && (
+                  <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
+                    <BookOpen size={15} className="shrink-0 text-muted" />
+                    <span className="min-w-0 flex-1">
+                      Heard <span className="font-semibold">{formatRef(prayerVerse)}</span>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        openVerse(prayerVerse);
+                        setPrayerVerse(null);
+                      }}
+                    >
+                      Open in Scriptures
+                    </Button>
+                    <IconButton label="Dismiss" onClick={() => setPrayerVerse(null)} className="h-8 w-8">
+                      <X size={14} />
+                    </IconButton>
                   </div>
                 )}
 

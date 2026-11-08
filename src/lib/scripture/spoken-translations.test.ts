@@ -132,3 +132,14 @@ describe("matching what was heard to the church's list", () => {
     expect(matchSpokenTranslation(list, "ESV")).toBeUndefined();
   });
 });
+
+describe("a translation asked for first", () => {
+  it("goes up before the one asked for after it", () => {
+    expect(last("You will give it to me in the NLT first, then you now give it to me in the NKJV.")).toBe("NLT");
+    expect(last("Read it in the NIV first and then the KJV")).toBe("NIV");
+  });
+  it("still lets the last one win otherwise", () => {
+    expect(last("Not the KJV, give me the NIV")).toBe("NIV");
+  });
+});
+

@@ -38,7 +38,8 @@ import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/t
 import { Button, Chip, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
 import { AutoShow } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
-import { asksForScreen, BRING_BACK_MS, cleanTakeDown, isReading, versePhrases, type TakeDown } from "@/lib/live/take-down";
+import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
+import { asksForScreen, BRING_BACK_MS, cleanTakeDown, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
 import { lastSpokenTranslation, matchSpokenTranslation } from "@/lib/scripture/spoken-translations";
 import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scripture/translations";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
@@ -146,12 +147,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     setCleared(on);
   }, []);
   // The words on screen, for taking them down on their own (see the
-  // take-down section below): their phrases, when they went up, and when
-  // they were last heard being read. Keep up pins them until the next verse.
-  const onScreen = useRef({ phrases: new Set<number>(), since: 0, readAt: 0 });
+  // take-down section below): their phrases and words, when they went up, and
+  // when they were last read, named again or talked about. Keep up pins them
+  // until the next verse.
+  const onScreen = useRef({ phrases: new Set<number>(), keywords: new Set<string>(), since: 0, readAt: 0, namedAt: 0, talkedAt: 0 });
   const [kept, setKept] = useState(false);
   const wentUp = useCallback((slide: Slide) => {
-    onScreen.current = { phrases: versePhrases(slide.lines), since: Date.now(), readAt: 0 };
+    onScreen.current = { phrases: versePhrases(slide.lines), keywords: verseKeywords(slide.lines), since: Date.now(), readAt: 0, namedAt: 0, talkedAt: 0 };
     setKept(false);
   }, []);
   const selectionRef = useRef<Selection | null>(null);
@@ -808,6 +810,18 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     [showRef],
   );
 
+  // A verse opened from Song Lyrics (said in prayer there; lib/live/open-verse.ts).
+  useEffect(() => {
+    if (!bible) return;
+    const take = () => {
+      const r = takeOpenVerse();
+      if (r) showRef(r, "search");
+    };
+    take();
+    window.addEventListener(OPEN_VERSE_EVENT, take);
+    return () => window.removeEventListener(OPEN_VERSE_EVENT, take);
+  }, [bible, showRef]);
+
   // Typing a number (not in a text box) jumps to that verse in the chapter.
   // It waits briefly for a second digit, unless no longer number can exist.
   const [typedVerse, setTypedVerse] = useState("");
@@ -918,6 +932,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     autoShow.current = a;
     heardRef.current = (dets, text, final, lagMs) => {
       if (!autoRef.current) return;
+      // The verse up named again ("Acts twenty thirty five says…"): still the subject, for take-down.
+      const sel = selectionRef.current;
+      const v = sel?.slides[sel.index]?.lines[0]?.verse;
+      if (sel && v !== undefined && dets.some((d) => d.ref.book === sel.ref.book && d.ref.chapter === sel.ref.chapter && d.ref.verseStart !== undefined && d.ref.verseStart <= v && v <= (d.ref.verseEnd ?? d.ref.verseStart)))
+        onScreen.current.namedAt = Date.now();
       // "Read to verse 27" with verse 25 up: 25 to 27 (lib/live/read-to.ts).
       const up = selectionRef.current?.ref ?? null;
       a.heard(dets.map((d) => readTo(d, text, up)), text, final, lagMs, performance.now());
@@ -1036,7 +1055,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // preview; Keep up (K) pins the verse until the next one.
   useEffect(() => {
     readRef.current = (text) => {
-      if (isReading(onScreen.current.phrases, text)) onScreen.current.readAt = Date.now();
+      const o = onScreen.current;
+      if (isReading(o.phrases, text)) o.readAt = Date.now();
+      else if (isTalkedAbout(o.keywords, text)) o.talkedAt = Date.now();
     };
   }, []);
   // ---- Reading along a range --------------------------------------------------
@@ -1085,12 +1106,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     if (!armed) return;
     const tick = () => {
-      const { since, readAt } = onScreen.current;
+      const { readAt } = onScreen.current;
       const now = Date.now();
       const follow = takeDown.mode === "moves_on";
       // Words matching in the last few seconds: still being read.
       setReading(follow && now - readAt < READING_HOLD_MS);
-      const left = takeDown.seconds - (now - (follow ? Math.max(since, readAt) : since)) / 1000;
+      const left = takeDown.seconds - (now - waitingSince(onScreen.current, takeDown.mode)) / 1000;
       if (left <= 0) {
         clear();
         takenDown.current = { at: now, sel: selectionRef.current };

@@ -365,3 +365,28 @@ describe("phrasings from the pulpit", () => {
     expect(detect("Psalm one twenty one verse one", bible).missing).toEqual([]);
   });
 });
+
+// Habitat, 8 November 2026: readings that didn't say where they end, or said it roughly.
+describe("open-ended readings", () => {
+  it.each([
+    ["maybe help us project that that should be Luke six from verse twenty seven to", "Luke 6:27-49"],
+    ["Luke six from verse twenty seven to. It's a long read.", "Luke 6:27-49"],
+    ["Luke 6 from verse 27.", "Luke 6:27-49"],
+    ["Luke six from verse twenty seven downwards", "Luke 6:27-49"],
+    ["Luke 6 verse 27 to the end", "Luke 6:27-49"],
+    ["Exodus one verse fifteen or so to twenty one", "Exodus 1:15-21"],
+    ["Luke six from verse twenty seven to thirty three", "Luke 6:27-33"],
+  ])("%s", (text, ref) => {
+    expect(refs(text)).toEqual([ref]);
+  });
+
+  it("follows a chapter named just before", () => {
+    expect(refs("In Exodus one, I think from verse fifteen or so to twenty one.")).toContain("Exodus 1:15-21");
+  });
+
+  it("leaves a verse that is only being quoted from", () => {
+    expect(refs("Luke 6 from verse 27 it says love your enemies")).toEqual(["Luke 6:27"]);
+    expect(refs("John 3:16 to")).toEqual(["John 3:16"]);
+  });
+});
+

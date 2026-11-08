@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksForScreen, cleanTakeDown, isReading, versePhrases } from "./take-down";
+import { asksForScreen, cleanTakeDown, isReading, isTalkedAbout, TALK_MAX_MS, verseKeywords, versePhrases, waitingSince } from "./take-down";
 
 const john316 = versePhrases([
   { text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life." },
@@ -30,9 +30,9 @@ describe("isReading", () => {
 });
 
 describe("cleanTakeDown", () => {
-  it("defaults to when the preacher moves on, after 45 seconds", () => {
-    expect(cleanTakeDown(undefined)).toEqual({ mode: "moves_on", seconds: 45 });
-    expect(cleanTakeDown({ take_down: "sometimes", take_down_seconds: "x" })).toEqual({ mode: "moves_on", seconds: 45 });
+  it("defaults to when the preacher moves on, after 60 seconds", () => {
+    expect(cleanTakeDown(undefined)).toEqual({ mode: "moves_on", seconds: 60 });
+    expect(cleanTakeDown({ take_down: "sometimes", take_down_seconds: "x" })).toEqual({ mode: "moves_on", seconds: 60 });
   });
 
   it("keeps a valid choice and bounds the wait", () => {
@@ -53,3 +53,27 @@ describe("the preacher asking for the verse back", () => {
 
   it.each(["Write the amount, write your phone number.", "Where is your faith?", "I saw it on TV"])("not: %s", (line) => expect(asksForScreen(line)).toBe(false));
 });
+
+// SOGIZ, 8 November 2026: Acts 20:35 taught on for minutes after it was read.
+describe("a verse still being taught on", () => {
+  const acts = verseKeywords([{ text: "I have shewed you all things, how that so labouring ye ought to support the weak, and to remember the words of the Lord Jesus, how he said, It is more blessed to give than to receive." }]);
+
+  it("is heard in the preacher's own words", () => {
+    expect(isTalkedAbout(acts, "So when you receive, you are blessed. Are you hearing me?")).toBe(true);
+    expect(isTalkedAbout(acts, "Support the weak in your church.")).toBe(true);
+  });
+
+  it("is not heard from words every sermon uses", () => {
+    expect(isTalkedAbout(acts, "The Lord Jesus said that you should come to him")).toBe(false);
+    expect(isTalkedAbout(acts, "Let us turn to the next thing")).toBe(false);
+  });
+
+  it("holds the wait while it's talked about, but not forever", () => {
+    const t = { since: 0, readAt: 10_000, namedAt: 0, talkedAt: 200_000 };
+    expect(waitingSince(t, "moves_on")).toBe(200_000);
+    expect(waitingSince({ ...t, talkedAt: 10_000 + TALK_MAX_MS }, "moves_on")).toBe(10_000);
+    expect(waitingSince({ ...t, namedAt: 300_000, talkedAt: 400_000 }, "moves_on")).toBe(400_000);
+    expect(waitingSince(t, "time")).toBe(0);
+  });
+});
+
