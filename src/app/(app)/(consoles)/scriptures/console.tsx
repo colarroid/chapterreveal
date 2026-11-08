@@ -900,6 +900,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (!bible) return;
     const a = new AutoShow(shapeOf(bible), {
       current: () => shownRef.current,
+      // The verse up is being read: heard since it went up (take-down's reading check).
+      reading: () => onScreen.current.readAt > onScreen.current.since,
       show: (d, lagMs, heardAt) => {
         const key = refKey(d.ref);
         // Transcription lag, plus our own time (including any hold) up to the send.

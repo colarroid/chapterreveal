@@ -23,6 +23,15 @@ export const AUTO_REPEAT_MS = 20_000;
  */
 export const SAME_CHAPTER_CARE_MS = 30_000;
 
+/**
+ * Passages named one after another are a list being announced, not read:
+ * "Two scriptures I'm gonna be using is Romans twelve one to two… I'm also to
+ * be using Matthew six twenty four to thirty four" (Hope Nation, 2026-11-08)
+ * put both up in turn. Within this long of the passage up being named, another
+ * book or chapter waits as a card; the first, which they read first, stays.
+ */
+export const LIST_MS = 15_000;
+
 /** How long to wait for the next word when a reference might still grow. */
 export const HOLD_MS = 250;
 
@@ -100,6 +109,8 @@ export interface OnScreen {
 export interface AutoShowOptions {
   /** What is on screen now, as the console knows it (by any route). */
   current: () => OnScreen | null;
+  /** Whether the verse up is being read aloud now: then a new passage is a new turn, not a list. */
+  reading?: () => boolean;
   /**
    * Put a heard reference on the screen. `heardAt` is performance.now() when
    * the words arrived. False when the console let it pass (a verse read
@@ -132,6 +143,8 @@ export class AutoShow {
   private recent = new Map<string, number>();
   /** What auto mode itself last put up, and when. */
   private mine: { key: string; at: number } | null = null;
+  /** When the passage auto mode put up was last named, for telling a list from a turn to the next passage. */
+  private named = 0;
   private now: () => number;
 
   constructor(
@@ -145,6 +158,8 @@ export class AutoShow {
   heard(dets: Detection[], text: string, final: boolean, lagMs: number, heardAt: number): void {
     // Newer words replace any reference we were waiting on.
     this.cancel();
+    const cur = this.opts.current();
+    if (cur && cur.key === this.mine?.key && dets.some((x) => refKey(x.ref) === cur.key)) this.named = this.now();
     const candidates = dets.filter(eligible);
     const d = candidates[candidates.length - 1];
     if (!d) return;
@@ -180,6 +195,8 @@ export class AutoShow {
     // When what's up is auto mode's own pick, nobody moved away from the
     // earlier one: putting it back corrects a misheard verse.
     const ownPick = !!cur && cur.key === this.mine?.key;
+    // Another passage named straight after the one up, before any of it was read: a list. It waits as a card.
+    if (ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.()) return;
     const last = this.recent.get(key);
     if (!widens(cur, d) && !ownPick && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return;
     // Remembered only if it went up: one the console let pass mustn't stop
@@ -187,6 +204,7 @@ export class AutoShow {
     if (this.opts.show(d, lagMs, heardAt) !== false) {
       this.recent.set(key, this.now());
       this.mine = { key, at: this.now() };
+      this.named = this.now();
     }
   }
 }

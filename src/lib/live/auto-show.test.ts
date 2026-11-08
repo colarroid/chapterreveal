@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, HOLD_MS, HOLD_NUMBER_MS, holdMs, readiness, SAME_CHAPTER_CARE_MS, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, HOLD_MS, HOLD_NUMBER_MS, holdMs, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -157,11 +157,49 @@ describe("AutoShow", () => {
 
   it("stays instant for a new book or chapter, and once the care has passed", () => {
     partial(auto, "John 3:16 says", true);
+    // Past a list's moment (LIST_MS): a new passage, heard half-way, goes straight up.
+    vi.setSystemTime(Date.now() + LIST_MS);
     partial(auto, "Romans eight twenty eight says");
     expect(shown).toEqual(["John 3:16", "Romans 8:28"]);
     vi.setSystemTime(Date.now() + SAME_CHAPTER_CARE_MS);
     partial(auto, "Romans eight thirty says");
     expect(shown).toEqual(["John 3:16", "Romans 8:28", "Romans 8:30"]);
+  });
+
+  // Hope Nation, 8 November 2026: two passages announced, then read one after the other.
+  it("keeps the first of a list of passages named together, and takes the next when the preacher turns to it", () => {
+    partial(auto, "Two scriptures I'm gonna be using is Romans twelve one to two, that you know,", true);
+    partial(auto, "I'm also to be using Matthew six twenty four to thirty four.", true);
+    vi.setSystemTime(Date.now() + 4000);
+    partial(auto, "Want to write that down. Romans twelve one to two", true);
+    partial(auto, "and Matthew six twenty four to thirty four. Now, I found out", true);
+    expect(shown).toEqual(["Romans 12:1-2"]);
+    vi.setSystemTime(Date.now() + 9 * 60_000);
+    partial(auto, "Matthew six verse twenty four. It says no one can serve two masters", true);
+    expect(shown).toEqual(["Romans 12:1-2", "Matthew 6:24"]);
+  });
+
+  it("takes a new passage straight away once the one up is being read", () => {
+    let reading = false;
+    const reader = new AutoShow(bible, {
+      current: () => current,
+      reading: () => reading,
+      show: (d) => {
+        shown.push(formatRef(d.ref));
+        current = { key: refKey(d.ref), ref: d.ref };
+      },
+    });
+    partial(reader, "Romans 12:1 says", true);
+    reading = true;
+    partial(reader, "compare that with Ephesians 2:8 says", true);
+    expect(shown).toEqual(["Romans 12:1", "Ephesians 2:8"]);
+  });
+
+  it("takes a new passage once the list's moment has passed", () => {
+    partial(auto, "Romans 12:1 says", true);
+    vi.setSystemTime(Date.now() + LIST_MS);
+    partial(auto, "Ephesians 2:8 says", true);
+    expect(shown).toEqual(["Romans 12:1", "Ephesians 2:8"]);
   });
 
   it("forgets a held reference on cancel", () => {
