@@ -14,6 +14,17 @@ export type Background =
 
 export type FontKey = "serif" | "sans" | "bold" | "elegant";
 
+/** How a new lyric slide comes onto the screen (songs; on by default). */
+export type LyricTransition = "drop" | "rise" | "fade" | "zoom" | "none";
+
+export const TRANSITIONS: { key: LyricTransition; label: string; hint: string }[] = [
+  { key: "drop", label: "Drop in", hint: "Word by word from above, then a gentle float" },
+  { key: "rise", label: "Rise", hint: "Word by word from below, then a gentle float" },
+  { key: "fade", label: "Fade", hint: "The whole slide fades in" },
+  { key: "zoom", label: "Zoom", hint: "The slide grows softly into place" },
+  { key: "none", label: "None", hint: "The words change at once" },
+];
+
 /**
  * The lower third (the livestream outputs), set apart from the projector
  * look: where the words sit, how big, and whether in capitals.
@@ -54,6 +65,8 @@ export interface DisplayTheme {
   /** A soft shadow under the words, for busy backgrounds. */
   shadow: boolean;
   uppercase: boolean;
+  /** How new lyrics come in (songs only; scripture ignores it). */
+  transition: LyricTransition;
   /** The livestream lower third. */
   lower: LowerThird;
 }
@@ -80,6 +93,7 @@ const base: Omit<DisplayTheme, "preset" | "background"> = {
   position: "middle",
   shadow: false,
   uppercase: false,
+  transition: "drop",
   lower: DEFAULT_LOWER,
 };
 
@@ -188,6 +202,7 @@ export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {
     position: t.position === "top" || t.position === "bottom" ? t.position : "middle",
     shadow: t.shadow === true,
     uppercase: t.uppercase === true,
+    transition: TRANSITIONS.some((x) => x.key === t.transition) ? (t.transition as LyricTransition) : (fallback.transition ?? "drop"),
     lower: cleanLower(t.lower),
   };
 }

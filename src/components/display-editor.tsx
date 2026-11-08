@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, ImagePlus, LoaderCircle, Plus, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, Check, ImagePlus, LoaderCircle, Play, Plus, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { Button, IconButton, Notice } from "@/components/ui";
-import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, PRESETS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
+import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, PRESETS, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
 import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, saveGradient, uploadBackground, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
 import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import { publishToConsoles } from "@/lib/live/screen";
@@ -17,6 +17,15 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
 type Kind = keyof DisplaySettings;
+
+type Section = "theme" | "background" | "text" | "transition" | "livestream";
+const SECTIONS: { key: Section; label: string }[] = [
+  { key: "theme", label: "Theme" },
+  { key: "background", label: "Background" },
+  { key: "text", label: "Text" },
+  { key: "transition", label: "Transition" },
+  { key: "livestream", label: "Livestream" },
+];
 
 const SAMPLE: Record<Kind, Slide> = {
   scripture: {
@@ -73,6 +82,9 @@ export function DisplayEditor({
   const [error, setError] = useState("");
   const theme = draft[kind];
   const changed = JSON.stringify(draft) !== JSON.stringify(display);
+  const [section, setSection] = useState<Section>("theme");
+  // Bumped to play the songs transition again in the preview.
+  const [replay, setReplay] = useState(0);
 
   const set = (patch: Partial<DisplayTheme>) => {
     setSaved(false);
@@ -200,6 +212,13 @@ export function DisplayEditor({
     );
   };
 
+  // The sections of the editor, one at a time so the page stays short.
+  // Transition is for songs only.
+  const sections = SECTIONS.filter((x) => x.key !== "transition" || kind === "songs");
+  const shown = sections.some((x) => x.key === section) ? section : "theme";
+  // The livestream section previews the lower third large; everything else the projector.
+  const bigLower = shown === "livestream";
+
   return (
     <Shell variant={variant}>
       {variant === "page" && (
@@ -207,10 +226,23 @@ export function DisplayEditor({
           <ArrowLeft size={15} /> Settings
         </Link>
       )}
-      <div className={`flex flex-wrap items-end gap-3 ${variant === "page" ? "mt-2" : ""}`}>
+      {/* Title, Scripture / Songs and Save: in the modal they stay in view while the controls scroll. */}
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 ${variant === "page" ? "mt-2" : "sticky top-0 z-10 -mx-5 -mt-5 border-b border-line bg-bg px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6"}`}>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">Display</h1>
-          <p className="mt-1 text-sm text-muted">How the projector looks behind the words. Scripture and songs each have their own look.</p>
+          <p className="mt-0.5 text-sm text-muted">How the projector and livestream look. Scripture and songs each have their own look.</p>
+        </div>
+        <div className="inline-flex rounded-full bg-surface p-1">
+          {(["scripture", "songs"] as Kind[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setKind(k)}
+              className={`h-8 rounded-full px-4 text-sm transition ${kind === k ? "bg-surface-3 font-bold text-ink" : "text-muted hover:text-ink"}`}
+            >
+              {k === "scripture" ? "Scripture" : "Songs"}
+            </button>
+          ))}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" disabled={!changed || saving} onClick={() => setDraft(display)}>
@@ -228,255 +260,309 @@ export function DisplayEditor({
         </div>
       </div>
 
-      {/* Scripture / Songs */}
-      <div className="mt-5 inline-flex rounded-full bg-surface p-1">
-        {(["scripture", "songs"] as Kind[]).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setKind(k)}
-            className={`h-8 rounded-full px-4 text-sm transition ${kind === k ? "bg-surface-3 font-bold text-ink" : "text-muted hover:text-ink"}`}
-          >
-            {k === "scripture" ? "Scripture" : "Songs"}
-          </button>
-        ))}
-      </div>
-
       {error && (
         <div className="mt-4">
           <Notice tone="error">{error}</Notice>
         </div>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:items-start">
-        {/* Controls */}
-        <div className="space-y-4">
-          <Panel title="Start from">
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 lg:grid-cols-4">
-              {PRESETS.map((p) => {
-                const f = FONTS.find((x) => x.key === p.theme.font)!;
-                const active = theme.preset === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => set({ ...p.theme, uppercase: kind === "songs" ? theme.uppercase : false, lower })}
-                    title={p.name}
-                    className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ${active ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-line-strong"}`}
-                  >
-                    <span className="grid aspect-video place-items-center" style={{ background: backgroundCss(p.theme.background) }}>
-                      <span style={{ fontFamily: f.family, fontWeight: f.weight, color: p.theme.textColor, fontSize: 16 }}>Aa</span>
-                    </span>
-                    <span className="block truncate bg-surface-2 px-2 py-1 text-[11px] font-bold">{p.name}</span>
-                  </button>
-                );
-              })}
+      <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
+        {/* Preview: the output this section is about, large; the others small underneath. */}
+        <div className={`space-y-3 lg:sticky ${variant === "page" ? "lg:top-4" : "lg:top-28"}`}>
+          <figure>
+            <div className="overflow-hidden rounded-lg shadow-pop ring-1 ring-line">
+              <div className="aspect-video" key={replay}>
+                {bigLower ? <SlideView slide={SAMPLE[kind]} theme={theme} layout="lower" chroma={CHROMA_GREEN} /> : <SlideView slide={SAMPLE[kind]} theme={theme} />}
+              </div>
             </div>
-          </Panel>
-
-          <Panel title="Background">
-            <Segmented
-              value={bgType}
-              options={[
-                ["color", "Colour"],
-                ["gradient", "Gradient"],
-                ["image", "Picture"],
-                ["video", "Video"],
-              ]}
-              onChange={(t) => {
-                if (t === "color") setBackground({ type: "color", color: theme.background.type === "gradient" ? theme.background.from : "#000000" });
-                else if (t === "gradient") setBackground({ type: "gradient", from: "#0b1a3a", to: "#020617", angle: 160 });
-                else {
-                  const first = uploads.find((u) => u.video === (t === "video"));
-                  if (first) setBackground({ type: t as "image" | "video", url: first.url });
-                  else set({ background: { type: t as "image" | "video", url: "" } as Background });
-                }
-              }}
-            />
-            {theme.background.type === "color" && (
-              <ColorField label="Colour" value={theme.background.color} onChange={(c) => setBackground({ type: "color", color: c })} />
-            )}
-            {theme.background.type === "gradient" && (
-              <GradientControls churchId={churchId} gradientLimit={PLAN_LIMITS[plan].gradient} plan={plan} background={theme.background} onChange={setBackground} />
-            )}
-            {(bgType === "image" || bgType === "video") && (
-              <div className="space-y-2">
-                {library.length > 0 && (
-                  <>
-                    <p className="text-xs font-bold text-muted">Library</p>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{library.map(thumb)}</div>
-                    <p className="pt-1 text-xs font-bold text-muted">Your uploads</p>
-                  </>
-                )}
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {own.map(thumb)}
-                  <button
-                    type="button"
-                    onClick={() => fileInput.current?.click()}
-                    disabled={progress !== null || full}
-                    title={full ? `The ${planName(plan)} plan includes ${limitText(mediaKind, limit)}` : "Upload"}
-                    className="grid aspect-video place-items-center rounded-lg border-2 border-dashed border-line-strong text-muted transition hover:text-ink disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    {progress !== null ? (
-                      <span className="flex flex-col items-center gap-1 text-xs font-bold tabular-nums">
-                        <LoaderCircle size={18} className="animate-spin" />
-                        {Math.round(progress * 100)}%
-                      </span>
-                    ) : (
-                      <ImagePlus size={18} />
-                    )}
-                  </button>
+            <figcaption className="mt-2 flex items-center gap-2 text-xs text-muted">
+              <span className="font-bold text-ink">{bigLower ? "Lower third, on green" : "Projector"}</span>
+              {kind === "songs" && theme.transition !== "none" && (
+                <button type="button" onClick={() => setReplay((n) => n + 1)} className="ml-auto inline-flex items-center gap-1 font-semibold text-accent hover:underline">
+                  <Play size={12} /> Play transition
+                </button>
+              )}
+            </figcaption>
+          </figure>
+          <div className="grid grid-cols-2 gap-3">
+            <figure>
+              <div className="overflow-hidden rounded-lg ring-1 ring-line">
+                <div className="aspect-video">
+                  {bigLower ? <SlideView slide={SAMPLE[kind]} theme={theme} /> : <SlideView slide={SAMPLE[kind]} theme={theme} layout="lower" chroma={CHROMA_GREEN} />}
                 </div>
-                <p className="text-xs text-muted">
-                  {bgType === "video"
-                    ? `MP4, MOV or WebM, up to ${VIDEO_SECONDS} seconds and ${VIDEO_MAX / 1024 / 1024} MB. It loops silently.`
-                    : "JPG, PNG or WebP, up to 8 MB. 1920 × 1080 is ideal."}
-                </p>
-                {/* The plan's allowance: pictures and videos together. */}
-                {Number.isFinite(limit) &&
-                  (full ? (
-                    <p className="rounded-lg bg-warning/12 px-3 py-2 text-xs font-semibold text-warning">
-                      You&apos;ve used {ownCount} of {limitText(mediaKind, limit)} on the {planName(plan)} plan. Delete one to upload another, or upgrade to a paid plan for more.
-                    </p>
-                  ) : (
-                    <p className="text-xs text-faint">
-                      {ownCount} of {limitText(mediaKind, limit)} used on the {planName(plan)} plan.
-                    </p>
-                  ))}
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept={bgType === "video" ? "video/mp4,video/quicktime,video/webm" : "image/jpeg,image/png,image/webp"}
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void upload(f);
-                    e.target.value = "";
-                  }}
-                />
               </div>
-            )}
-            <Slider label="Darken behind the words" value={Math.round(theme.dim * 100)} min={0} max={80} step={5} format={(v) => `${v}%`} onChange={(v) => set({ dim: v / 100 })} />
-          </Panel>
-
-          <Panel title="Words">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <span className="text-sm font-bold">Font</span>
-                <Dropdown
-                  ariaLabel="Font"
-                  value={theme.font}
-                  onChange={(v) => set({ font: v as FontKey })}
-                  options={FONTS.map((f) => ({ value: f.key, label: f.label }))}
-                  className="mt-1.5 h-10 w-full text-sm"
-                />
+              <figcaption className="mt-1.5 text-xs text-muted">{bigLower ? "Projector" : "Lower third, on green"}</figcaption>
+            </figure>
+            {/* A frame as wide and short as a typical lower-third text area: what OBS keys over the church's own design. */}
+            <figure>
+              <div className="grid aspect-video place-items-center overflow-hidden rounded-lg bg-surface-2 ring-1 ring-line">
+                <div className="aspect-[1100/160] w-full">
+                  <SlideView slide={SAMPLE[kind]} theme={theme} layout="frame" chroma={CHROMA_GREEN} />
+                </div>
               </div>
-              <Slider label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} format={(v) => `${v}%`} onChange={(v) => set({ scale: v / 100 })} />
-              <ColorField label="Text colour" value={theme.textColor} onChange={(c) => set({ textColor: c })} />
-              <ColorField label={kind === "scripture" ? "Reference and verse numbers" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
-            </div>
-            <div className="flex flex-wrap gap-x-6 gap-y-3">
-              <div>
-                <span className="mb-1.5 block text-sm font-bold">Position</span>
-                <Segmented
-                  value={theme.position}
-                  options={[
-                    ["top", "Top"],
-                    ["middle", "Middle"],
-                    ["bottom", "Bottom"],
-                  ]}
-                  onChange={(v) => set({ position: v as DisplayTheme["position"] })}
-                />
-              </div>
-              <div>
-                <span className="mb-1.5 block text-sm font-bold">Align</span>
-                <Segmented
-                  value={theme.align}
-                  options={[
-                    ["center", "Centre"],
-                    ["left", "Left"],
-                  ]}
-                  onChange={(v) => set({ align: v as DisplayTheme["align"] })}
-                />
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={theme.shadow} onChange={(e) => set({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
-                Shadow under the words
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={theme.uppercase} onChange={(e) => set({ uppercase: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
-                ALL CAPITALS
-              </label>
-            </div>
-          </Panel>
-
-          {/* The livestream outputs: separate from the projector look above. */}
-          <Panel title="Lower third (livestream)">
-            <div className="flex flex-wrap gap-x-6 gap-y-3">
-              <div>
-                <span className="mb-1.5 block text-sm font-bold">Position</span>
-                <Segmented
-                  value={lower.position}
-                  options={[
-                    ["top", "Top"],
-                    ["bottom", "Bottom"],
-                  ]}
-                  onChange={(v) => setLower({ position: v as LowerThird["position"] })}
-                />
-              </div>
-              <div>
-                <span className="mb-1.5 block text-sm font-bold">Align</span>
-                <Segmented
-                  value={lower.align}
-                  options={[
-                    ["left", "Left"],
-                    ["center", "Centre"],
-                    ["right", "Right"],
-                  ]}
-                  onChange={(v) => setLower({ align: v as LowerThird["align"] })}
-                />
-              </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Slider label="Box width" value={lower.width} min={30} max={100} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ width: v })} />
-              <Slider label="Box height" value={lower.height} min={15} max={60} step={1} format={(v) => `${v}%`} onChange={(v) => setLower({ height: v })} />
-            </div>
-            <Slider label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ scale: v / 100 })} />
-            <label className="flex items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" checked={lower.uppercase} onChange={(e) => setLower({ uppercase: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
-              ALL CAPITALS
-            </label>
-            <ColorField label="Text colour in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
-            <p className="text-xs text-muted">
-              For the {kind === "scripture" ? "Scripture" : "Lyrics"} Lower Third outputs. The words wrap across the box and size themselves to fill it, up to the largest size, so long verses always fit. The Frame outputs use the same capitals, size and alignment, filling whatever size your OBS source is. The font comes from Words above; the projector isn&apos;t affected.
-            </p>
-          </Panel>
+              <figcaption className="mt-1.5 text-xs text-muted">Frame output, 1100 × 160</figcaption>
+            </figure>
+          </div>
+          <p className="text-xs text-faint">After saving, open consoles on this computer switch at once; others the next time they&apos;re opened.</p>
         </div>
 
-        {/* Preview */}
-        <div className="lg:sticky lg:top-4">
-          <div className="overflow-hidden rounded-lg shadow-pop ring-1 ring-line">
-            <div className="aspect-video">
-              <SlideView slide={SAMPLE[kind]} theme={theme} />
-            </div>
+        {/* Controls, a section at a time. */}
+        <div className="min-w-0">
+          <div role="tablist" aria-label="Display settings" className="flex gap-1 overflow-x-auto rounded-full bg-surface p-1 [scrollbar-width:none]">
+            {sections.map((x) => (
+              <button
+                key={x.key}
+                role="tab"
+                aria-selected={shown === x.key}
+                type="button"
+                onClick={() => setSection(x.key)}
+                className={`h-8 shrink-0 rounded-full px-3.5 text-sm transition ${shown === x.key ? "bg-surface-3 font-bold text-ink" : "text-muted hover:text-ink"}`}
+              >
+                {x.label}
+              </button>
+            ))}
           </div>
-          <div className="mt-3 overflow-hidden rounded-lg ring-1 ring-line">
-            <div className="aspect-video">
-              <SlideView slide={SAMPLE[kind]} theme={theme} layout="lower" chroma={CHROMA_GREEN} />
-            </div>
+
+          <div className="mt-4 space-y-4">
+            {shown === "theme" && (
+              <Panel title="Start from a theme" hint="A ready-made look. Change anything after in the other sections.">
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 lg:grid-cols-4">
+                  {PRESETS.map((p) => {
+                    const f = FONTS.find((x) => x.key === p.theme.font)!;
+                    const active = theme.preset === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => set({ ...p.theme, uppercase: kind === "songs" ? theme.uppercase : false, transition: theme.transition, lower })}
+                        title={p.name}
+                        className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ${active ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-line-strong"}`}
+                      >
+                        <span className="grid aspect-video place-items-center" style={{ background: backgroundCss(p.theme.background) }}>
+                          <span style={{ fontFamily: f.family, fontWeight: f.weight, color: p.theme.textColor, fontSize: 16 }}>Aa</span>
+                        </span>
+                        <span className="block truncate bg-surface-2 px-2 py-1 text-[11px] font-bold">{p.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Panel>
+            )}
+
+            {shown === "background" && (
+              <Panel title="Background">
+                <Segmented
+                  value={bgType}
+                  options={[
+                    ["color", "Colour"],
+                    ["gradient", "Gradient"],
+                    ["image", "Picture"],
+                    ["video", "Video"],
+                  ]}
+                  onChange={(t) => {
+                    if (t === "color") setBackground({ type: "color", color: theme.background.type === "gradient" ? theme.background.from : "#000000" });
+                    else if (t === "gradient") setBackground({ type: "gradient", from: "#0b1a3a", to: "#020617", angle: 160 });
+                    else {
+                      const first = uploads.find((u) => u.video === (t === "video"));
+                      if (first) setBackground({ type: t as "image" | "video", url: first.url });
+                      else set({ background: { type: t as "image" | "video", url: "" } as Background });
+                    }
+                  }}
+                />
+                {theme.background.type === "color" && (
+                  <ColorField label="Colour" value={theme.background.color} onChange={(c) => setBackground({ type: "color", color: c })} />
+                )}
+                {theme.background.type === "gradient" && (
+                  <GradientControls churchId={churchId} gradientLimit={PLAN_LIMITS[plan].gradient} plan={plan} background={theme.background} onChange={setBackground} />
+                )}
+                {(bgType === "image" || bgType === "video") && (
+                  <div className="space-y-2">
+                    {library.length > 0 && (
+                      <>
+                        <p className="text-xs font-bold text-muted">Library</p>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{library.map(thumb)}</div>
+                        <p className="pt-1 text-xs font-bold text-muted">Your uploads</p>
+                      </>
+                    )}
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                      {own.map(thumb)}
+                      <button
+                        type="button"
+                        onClick={() => fileInput.current?.click()}
+                        disabled={progress !== null || full}
+                        title={full ? `The ${planName(plan)} plan includes ${limitText(mediaKind, limit)}` : "Upload"}
+                        className="grid aspect-video place-items-center rounded-lg border-2 border-dashed border-line-strong text-muted transition hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+                      >
+                        {progress !== null ? (
+                          <span className="flex flex-col items-center gap-1 text-xs font-bold tabular-nums">
+                            <LoaderCircle size={18} className="animate-spin" />
+                            {Math.round(progress * 100)}%
+                          </span>
+                        ) : (
+                          <ImagePlus size={18} />
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-xs text-muted">
+                      {bgType === "video"
+                        ? `MP4, MOV or WebM, up to ${VIDEO_SECONDS} seconds and ${VIDEO_MAX / 1024 / 1024} MB. It loops silently.`
+                        : "JPG, PNG or WebP, up to 8 MB. 1920 × 1080 is ideal."}
+                    </p>
+                    {/* The plan's allowance: pictures and videos together. */}
+                    {Number.isFinite(limit) &&
+                      (full ? (
+                        <p className="rounded-lg bg-warning/12 px-3 py-2 text-xs font-semibold text-warning">
+                          You&apos;ve used {ownCount} of {limitText(mediaKind, limit)} on the {planName(plan)} plan. Delete one to upload another, or upgrade to a paid plan for more.
+                        </p>
+                      ) : (
+                        <p className="text-xs text-faint">
+                          {ownCount} of {limitText(mediaKind, limit)} used on the {planName(plan)} plan.
+                        </p>
+                      ))}
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      accept={bgType === "video" ? "video/mp4,video/quicktime,video/webm" : "image/jpeg,image/png,image/webp"}
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void upload(f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </div>
+                )}
+                <Slider label="Darken behind the words" value={Math.round(theme.dim * 100)} min={0} max={80} step={5} format={(v) => `${v}%`} onChange={(v) => set({ dim: v / 100 })} />
+              </Panel>
+            )}
+
+            {shown === "text" && (
+              <Panel title="Words">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <span className="text-sm font-bold">Font</span>
+                    <Dropdown
+                      ariaLabel="Font"
+                      value={theme.font}
+                      onChange={(v) => set({ font: v as FontKey })}
+                      options={FONTS.map((f) => ({ value: f.key, label: f.label }))}
+                      className="mt-1.5 h-10 w-full text-sm"
+                    />
+                  </div>
+                  <Slider label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} format={(v) => `${v}%`} onChange={(v) => set({ scale: v / 100 })} />
+                  <ColorField label="Text colour" value={theme.textColor} onChange={(c) => set({ textColor: c })} />
+                  <ColorField label={kind === "scripture" ? "Reference and verse numbers" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
+                </div>
+                <div className="flex flex-wrap gap-x-6 gap-y-3">
+                  <div>
+                    <span className="mb-1.5 block text-sm font-bold">Position</span>
+                    <Segmented
+                      value={theme.position}
+                      options={[
+                        ["top", "Top"],
+                        ["middle", "Middle"],
+                        ["bottom", "Bottom"],
+                      ]}
+                      onChange={(v) => set({ position: v as DisplayTheme["position"] })}
+                    />
+                  </div>
+                  <div>
+                    <span className="mb-1.5 block text-sm font-bold">Align</span>
+                    <Segmented
+                      value={theme.align}
+                      options={[
+                        ["center", "Centre"],
+                        ["left", "Left"],
+                      ]}
+                      onChange={(v) => set({ align: v as DisplayTheme["align"] })}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={theme.shadow} onChange={(e) => set({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
+                    Shadow under the words
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={theme.uppercase} onChange={(e) => set({ uppercase: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
+                    ALL CAPITALS
+                  </label>
+                </div>
+              </Panel>
+            )}
+
+            {shown === "transition" && (
+              <Panel title="Transition" hint="How each new lyric slide comes onto the screen, on the projector and the lower third. The Frame outputs stay still.">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {TRANSITIONS.map((x) => {
+                    const active = theme.transition === x.key;
+                    return (
+                      <button
+                        key={x.key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          set({ transition: x.key });
+                          setReplay((n) => n + 1);
+                        }}
+                        className={`rounded-lg px-3 py-2.5 text-left transition ${active ? "bg-accent-fill/10 ring-2 ring-accent" : "bg-surface-2 ring-1 ring-line hover:ring-line-strong"}`}
+                      >
+                        <span className="flex items-center gap-1.5 text-sm font-bold">
+                          {x.label}
+                          {x.key === "drop" && <span className="text-xs font-normal text-muted">default</span>}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted">{x.hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Panel>
+            )}
+
+            {/* The livestream outputs: separate from the projector look. */}
+            {shown === "livestream" && (
+              <Panel title="Lower third (livestream)">
+                <div className="flex flex-wrap gap-x-6 gap-y-3">
+                  <div>
+                    <span className="mb-1.5 block text-sm font-bold">Position</span>
+                    <Segmented
+                      value={lower.position}
+                      options={[
+                        ["top", "Top"],
+                        ["bottom", "Bottom"],
+                      ]}
+                      onChange={(v) => setLower({ position: v as LowerThird["position"] })}
+                    />
+                  </div>
+                  <div>
+                    <span className="mb-1.5 block text-sm font-bold">Align</span>
+                    <Segmented
+                      value={lower.align}
+                      options={[
+                        ["left", "Left"],
+                        ["center", "Centre"],
+                        ["right", "Right"],
+                      ]}
+                      onChange={(v) => setLower({ align: v as LowerThird["align"] })}
+                    />
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Slider label="Box width" value={lower.width} min={30} max={100} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ width: v })} />
+                  <Slider label="Box height" value={lower.height} min={15} max={60} step={1} format={(v) => `${v}%`} onChange={(v) => setLower({ height: v })} />
+                </div>
+                <Slider label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ scale: v / 100 })} />
+                <label className="flex items-center gap-2 text-sm font-semibold">
+                  <input type="checkbox" checked={lower.uppercase} onChange={(e) => setLower({ uppercase: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
+                  ALL CAPITALS
+                </label>
+                <ColorField label="Text colour in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
+                <p className="text-xs text-muted">
+                  For the {kind === "scripture" ? "Scripture" : "Lyrics"} Lower Third outputs. The words wrap across the box and size themselves to fill it, up to the largest size, so long verses always fit. The Frame outputs use the same capitals, size and alignment, filling whatever size your OBS source is. The font comes from Text; the projector isn&apos;t affected.
+                </p>
+              </Panel>
+            )}
           </div>
-          {/* A frame as wide and short as a typical lower-third text area: what
-              OBS keys over the church's own design. */}
-          <div className="mt-3 overflow-hidden rounded-lg ring-1 ring-line">
-            <div className="aspect-[1100/160]">
-              <SlideView slide={SAMPLE[kind]} theme={theme} layout="frame" chroma={CHROMA_GREEN} />
-            </div>
-          </div>
-          <p className="mt-2 text-xs text-muted">
-            Top: the projector. Then the lower third on green, and a Frame output on green at 1100 × 160. After saving, open consoles on this computer switch at once; others the next time they&apos;re opened.
-          </p>
         </div>
       </div>
     </Shell>
@@ -609,10 +695,13 @@ function GradientControls({
   );
 }
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3 card p-4">
-      <h2 className="text-sm font-bold text-muted">{title}</h2>
+      <div>
+        <h2 className="text-sm font-bold text-muted">{title}</h2>
+        {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
+      </div>
       {children}
     </section>
   );

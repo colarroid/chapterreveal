@@ -244,9 +244,14 @@ export const SlideView = memo(function SlideView({
       ? `calc(min(40cqh, 9cqw) * ${(cqw / LOWER_MAX).toFixed(3)} * var(--fit, 1))`
       : `calc(${cqw.toFixed(3)}cqw * var(--fit, 1))`;
   const small = (n: number) => sized(lower ? n * 0.75 : n);
-  // Song lyrics move, full screen and in the lower third (on green too);
-  // see the song body below. The words-in-a-box frame stays still.
-  const moving = slide?.kind === "song" && (full || layout === "lower");
+  // Song lyrics move, full screen and in the lower third (on green too), as
+  // the church chose (Design → Transition); see the song body below. The
+  // words-in-a-box frame stays still.
+  const transition = t.transition ?? "drop";
+  const moving = slide?.kind === "song" && (full || layout === "lower") && transition !== "none";
+  // Drop in and Rise bring the words one by one; Fade and Zoom the whole slide.
+  const perWord = transition === "drop" || transition === "rise";
+  const lyricMotion = !moving ? "" : perWord ? "animate-lyric-float" : transition === "fade" ? "animate-lyric-fade" : "animate-lyric-zoom";
 
   const body =
     slide?.kind === "qr" && slide.qr && slide.qr.length < 300 ? (
@@ -314,12 +319,12 @@ export const SlideView = memo(function SlideView({
           // lyric replays it. On green they come in sharp: a blurred edge
           // is half see-through, and would key out as a green haze.
           key={moving ? slide.lines.map((l) => l.text).join("|") : undefined}
-          className={`leading-[1.25] text-balance ${moving ? "animate-lyric-float motion-reduce:animate-none" : ""}`}
+          className={`leading-[1.25] text-balance ${moving ? `${lyricMotion} motion-reduce:animate-none` : ""}`}
           style={{ ...words, fontSize: sized(songSize(chars, slide.lines.length, layout) * scale) }}
         >
           {slide.lines.map((l, i) => (
             <span key={i} className="block">
-              {moving ? <DroppingWords text={l.text} from={slide.lines.slice(0, i).reduce((n, x) => n + x.text.split(" ").length, 0)} sharp={!!chroma} /> : l.text}
+              {moving && perWord ? <DroppingWords text={l.text} from={slide.lines.slice(0, i).reduce((n, x) => n + x.text.split(" ").length, 0)} sharp={!!chroma} rise={transition === "rise"} /> : l.text}
             </span>
           ))}
         </p>
@@ -476,10 +481,11 @@ export const SlideView = memo(function SlideView({
  * before (`from`: words on the lines above). `sharp`: without the blur, for
  * a key colour.
  */
-function DroppingWords({ text, from, sharp }: { text: string; from: number; sharp: boolean }) {
+function DroppingWords({ text, from, sharp, rise = false }: { text: string; from: number; sharp: boolean; rise?: boolean }) {
+  const name = `animate-lyric-${rise ? "rise" : "word"}${sharp ? "-sharp" : ""}`;
   return text.split(" ").map((w, i) => (
     <span key={i}>
-      <span className={`${sharp ? "animate-lyric-word-sharp" : "animate-lyric-word"} inline-block motion-reduce:animate-none`} style={{ animationDelay: `${(from + i) * 45}ms` }}>
+      <span className={`${name} inline-block motion-reduce:animate-none`} style={{ animationDelay: `${(from + i) * 45}ms` }}>
         {w}
       </span>
       {" "}
