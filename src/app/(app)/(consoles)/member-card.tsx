@@ -2,13 +2,60 @@
 
 import { MonitorUp, MonitorX } from "lucide-react";
 import Link from "next/link";
-import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { QrCode } from "@/components/qr-code";
 import type { DisplayTheme } from "@/lib/display/theme";
+import type { Slide } from "@/lib/scripture/bible";
 import { SCREEN_TAKEN, ScreenSender } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 const MESSAGE = "Scan to read this week's sermon";
+
+/**
+ * Project and Take off, handed to the console open now (Scriptures or Song
+ * Lyrics), which shows the QR code in its preview, goes Live, and puts back
+ * what it had when it comes off. `handled` is set by the console that took it.
+ */
+const QR_PROJECT = "reedark:qr-project";
+interface QrProject {
+  on: boolean;
+  slide: Slide;
+  handled: boolean;
+}
+
+/**
+ * For a console: the QR code it has on screen for the member card, if any.
+ * `take` puts it up (Live on); `give` puts back what was there. `drop` is for
+ * when the operator puts something else up: the code is no longer showing,
+ * and nothing is put back.
+ */
+export function useMemberQr(active: boolean, take: (slide: Slide) => void, give: () => void): { qr: Slide | null; drop: () => void } {
+  const [qr, setQr] = useState<Slide | null>(null);
+  const holding = useRef(false);
+  useEffect(() => {
+    const onProject = (e: Event) => {
+      const d = (e as CustomEvent<QrProject>).detail;
+      // Project goes to the console open now; Take off to the one that has it up, open or not.
+      if (d.on ? !active || d.handled : !holding.current) return;
+      d.handled = true;
+      holding.current = d.on;
+      if (d.on) {
+        take(d.slide);
+        setQr(d.slide);
+      } else {
+        setQr(null);
+        give();
+      }
+    };
+    window.addEventListener(QR_PROJECT, onProject);
+    return () => window.removeEventListener(QR_PROJECT, onProject);
+  }, [active, take, give]);
+  const drop = useCallback(() => {
+    holding.current = false;
+    setQr(null);
+  }, []);
+  return { qr, drop };
+}
 
 interface MemberCard {
   link: string;
@@ -58,9 +105,15 @@ export function MemberCardProvider({
       canProject: !!screenToken,
       onScreen,
       project(on) {
-        sender.current ??= new ScreenSender(supabaseBrowser(), churchId, screenToken);
-        sender.current.theme = theme;
-        void sender.current.show(on ? { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: MESSAGE, message: churchName } : null);
+        const slide: Slide = { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: MESSAGE, message: churchName, theme };
+        // The console open now takes it, so its preview shows what's on screen.
+        const detail: QrProject = { on, slide, handled: false };
+        window.dispatchEvent(new CustomEvent(QR_PROJECT, { detail }));
+        if (!detail.handled) {
+          sender.current ??= new ScreenSender(supabaseBrowser(), churchId, screenToken);
+          sender.current.theme = theme;
+          void sender.current.show(on ? slide : null);
+        }
         setOnScreen(on);
       },
     }),

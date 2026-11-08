@@ -57,7 +57,7 @@ import { SwitchTrack } from "@/components/motion";
 import { ArrangeOrder } from "./arrange";
 import { PublicSongRow, usePublicSongSearch } from "./public-library";
 import { SetlistPanel, type Setlist } from "./setlist";
-import { SideColumn } from "../member-card";
+import { SideColumn, useMemberQr } from "../member-card";
 import { SongEditor, type SongFields } from "./song-editor";
 import { SongWebSearch } from "./song-web-search";
 
@@ -354,6 +354,27 @@ export function Worship({
     if (liveRef.current && cur?.id === songId && cur.slide === index && song) void screen.current?.show(toSlide(song, index));
   }, [songById, churchId]);
   const selectedSlide = currentSong && current ? toSlide(currentSong, current.slide) : null;
+  // The member card's QR code, when it's on screen from this console (member-card.tsx).
+  const qrBefore = useRef<{ live: boolean } | null>(null);
+  const goLiveRef = useRef<(on: boolean) => void>(() => {});
+  const takeQr = useCallback((slide: Slide) => {
+    qrBefore.current ??= { live: liveRef.current };
+    liveRef.current = true;
+    setIsLive(true);
+    void screen.current?.show(slide);
+    setCleared(false);
+  }, []);
+  const giveQr = useCallback(() => {
+    const before = qrBefore.current;
+    qrBefore.current = null;
+    if (before) goLiveRef.current(before.live);
+  }, []);
+  const { qr, drop: dropQr } = useMemberQr(active, takeQr, giveQr);
+  // Something else going up: the code is off, and isn't put back.
+  const leaveQr = useCallback(() => {
+    qrBefore.current = null;
+    dropQr();
+  }, [dropQr]);
 
   // ---- The order songs are sung in ------------------------------------------
   // This church's order for a song (learned in its services, or arranged by
@@ -617,6 +638,7 @@ export function Worship({
     if (liveRef.current) {
       void screen.current?.show(toSlide(song, i));
       markCleared(false);
+      leaveQr();
       logDetection.current?.({ kind: "shown", decision: how, song_id: id, slide: i, current_song_id: before?.id ?? null, current_slide: before?.slide ?? null });
       // Remembered, to learn the order it's sung in once it's over.
       if (path.current?.id !== id) {
@@ -638,16 +660,20 @@ export function Worship({
     const next = { id, slide: i, pos: at >= 0 ? at : undefined };
     currentRef.current = next;
     setCurrent(next);
-  }, [songById, markCleared, finishSong, churchId, userId, router]);
+  }, [songById, markCleared, finishSong, churchId, userId, router, leaveQr]);
 
   const goLive = useCallback((on: boolean) => {
     liveRef.current = on;
     setIsLive(on);
     markCleared(false);
+    leaveQr();
     const cur = currentRef.current;
     const song = cur ? songById(cur.id) : null;
     void screen.current?.show(on && song && cur ? toSlide(song, cur.slide) : null);
-  }, [songById, markCleared]);
+  }, [songById, markCleared, leaveQr]);
+  useEffect(() => {
+    goLiveRef.current = goLive;
+  }, [goLive]);
   // Going live asks first when another computer (or tab) has something on
   // the screen (lib/live/present-check.ts); going off never asks.
   const liveOn = useCallback(async () => {
@@ -663,7 +689,8 @@ export function Worship({
     if (!liveRef.current) return;
     void screen.current?.clearWords("song");
     markCleared(true);
-  }, [markCleared]);
+    leaveQr();
+  }, [markCleared, leaveQr]);
 
   // Wrong song (W): off the screen (the background stays), no longer
   // followed, and not put up or suggested again for a couple of minutes.
@@ -1118,7 +1145,7 @@ export function Worship({
   const removeRow = useCallback((id: string) => rowActions.current.remove(id), []);
   const resetRow = useCallback((id: string) => rowActions.current.reset(id), []);
 
-  const onAir = isLive && !cleared ? selectedSlide : null;
+  const onAir = isLive && !cleared ? (qr ?? selectedSlide) : null;
   // Suggestions that aren't what's already up, with their titles.
   const picks = (live.phase === "idle" ? [] : suggestions)
     .filter((x) => current?.id !== x.id || current.slide !== x.slide)
@@ -1430,8 +1457,8 @@ export function Worship({
                 <div className="flex h-[60vw] items-center justify-center [container-type:size] lg:h-auto lg:min-h-[150px] lg:flex-1">
                   <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
                     <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
-                      <SlideView slide={selectedSlide} theme={display.songs} />
-                      {!selectedSlide && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>}
+                      <SlideView slide={qr ?? selectedSlide} theme={display.songs} />
+                      {!selectedSlide && !qr && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>}
                     </div>
                   </div>
                 </div>

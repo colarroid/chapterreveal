@@ -57,7 +57,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
-import { SideColumn } from "../member-card";
+import { SideColumn, useMemberQr } from "../member-card";
 import { SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
 import { SoundNotice } from "./sound-notice";
@@ -162,6 +162,31 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
   const screen = useRef<ScreenSender | null>(null);
+  // What auto mode last put up, by key, as the screen has it now.
+  const shownRef = useRef<{ key: string; ref: VerseRef } | null>(null);
+  // The member card's QR code, when it's on screen from this console (member-card.tsx).
+  const qrBefore = useRef<{ live: boolean } | null>(null);
+  const goLiveRef = useRef<(on: boolean) => void>(() => {});
+  const takeQr = useCallback((slide: Slide) => {
+    qrBefore.current ??= { live: liveRef.current };
+    liveRef.current = true;
+    setIsLive(true);
+    void screen.current?.show(slide);
+    setCleared(false);
+    shownRef.current = null;
+    setPointUp(null);
+  }, []);
+  const giveQr = useCallback(() => {
+    const before = qrBefore.current;
+    qrBefore.current = null;
+    if (before) goLiveRef.current(before.live);
+  }, []);
+  const { qr, drop: dropQr } = useMemberQr(active, takeQr, giveQr);
+  // Something else going up: the code is off, and isn't put back.
+  const leaveQr = useCallback(() => {
+    qrBefore.current = null;
+    dropQr();
+  }, [dropQr]);
 
   // The hook reports detections the instant they're heard; auto mode (below)
   // installs the real handler once showRef exists.
@@ -462,6 +487,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         // The screen first: the broadcast leaves before React re-renders here.
         void screen.current?.show(slide);
         setPointUp(null);
+        leaveQr();
         markCleared(false);
         wentUp(slide);
         shownRef.current = { key: shownKey(sel, slide), ref: sel.ref };
@@ -479,7 +505,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const { book, chapter } = sel.ref;
       recentRef.current = [{ book, chapter, at: Date.now() }, ...recentRef.current.filter((r) => r.book !== book || r.chapter !== chapter)].slice(0, 6);
     },
-    [logShown, setContext, markCleared, wentUp],
+    [logShown, setContext, markCleared, wentUp, leaveQr],
   );
 
   const showRef = useCallback(
@@ -518,7 +544,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // Stable across renders so memoised cards don't re-render on every partial.
   const showRefLatest = useRef(showRef);
-  const shownRef = useRef<{ key: string; ref: VerseRef } | null>(null);
 
   // ---- Sermon points --------------------------------------------------------
   // The point the preacher has just numbered out loud, as a card with a short
@@ -575,7 +600,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     void screen.current?.show({ kind: "text", label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" });
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.
-    // eslint-disable-next-line react-hooks/immutability -- a ref, changed here and never read while rendering
     shownRef.current = null;
     setPointUp(p.label);
   };
@@ -693,9 +717,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       setIsLive(on);
       markCleared(false);
       setPointUp(null);
+      leaveQr();
       if (!on) {
         void screen.current?.show(null);
-        // eslint-disable-next-line react-hooks/immutability -- a ref, changed here and never read while rendering
         shownRef.current = null;
         return;
       }
@@ -709,8 +733,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         logShown(slide, sel.ref, "step");
       }
     },
-    [logShown, markCleared, wentUp],
+    [logShown, markCleared, wentUp, leaveQr],
   );
+  useEffect(() => {
+    goLiveRef.current = goLive;
+  }, [goLive]);
   // Going live asks first when another computer (or tab) has something on
   // the screen (lib/live/present-check.ts); going off never asks.
   const liveOn = useCallback(async () => {
@@ -725,11 +752,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const clear = useCallback(() => {
     if (!liveRef.current) return;
     void screen.current?.clearWords();
-    // eslint-disable-next-line react-hooks/immutability -- a ref, changed here and never read while rendering
     shownRef.current = null;
     markCleared(true);
     setPointUp(null);
-  }, [markCleared]);
+    leaveQr();
+  }, [markCleared, leaveQr]);
 
   // Switching translation redraws what's selected in the new wording, and
   // updates the screen when live.
@@ -1273,11 +1300,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       the screen, PREVIEW when it is not. */}
                   <div
                     className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${
-                      onAir ? "ring-2 ring-negative" : "ring-1 ring-line"
+                      onAir || (isLive && qr) ? "ring-2 ring-negative" : "ring-1 ring-line"
                     }`}
                   >
-                    <SlideView slide={selectedSlide} theme={display.scripture} study={wordLinks} />
-                    {!selectedSlide && (
+                    <SlideView slide={qr ?? selectedSlide} theme={display.scripture} study={wordLinks} />
+                    {!selectedSlide && !qr && (
                       <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>
                     )}
                     {selectedSlide && (
