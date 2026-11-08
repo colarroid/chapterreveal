@@ -14,6 +14,7 @@ export default async function MemberSettingsPage() {
   ]);
   // On its own, so a problem with this one can't take the page's other details with it.
   const { data: emails } = await supabase.from("church_followers").select("email_updates").eq("user_id", user?.id ?? "").limit(1);
+  const { data: churches } = await supabase.rpc("member_churches");
   return (
     <MemberSettings
       userId={user?.id ?? ""}
@@ -23,6 +24,7 @@ export default async function MemberSettingsPage() {
       onTeam={!!team}
       gender={joined?.length ? ((joined[0].gender as Gender | null) ?? "") : null}
       emailUpdates={emails?.length ? (emails[0].email_updates as boolean) : null}
+      churches={(churches ?? []) as { id: string; name: string }[]}
     />
   );
 }

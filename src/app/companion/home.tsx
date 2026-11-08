@@ -13,9 +13,14 @@ import { Empty, SermonCards, type MemberSermon } from "./sermon-card";
 export function MemberHome({ firstName, churches, sermons }: { firstName: string; churches: { id: string; name: string }[]; sermons: MemberSermon[] }) {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
+  // One church's sermons, or all of them; only offered when they've joined more than one.
+  const [only, setOnly] = useState<string | null>(null);
+  const tabs = churches.length > 1;
+  const showing = tabs && only && churches.some((c) => c.id === only) ? only : null;
   const box = useRef<HTMLInputElement>(null);
   const church = churches.length === 1 ? churches[0].name : "your church";
-  const shown = searching ? sermons.filter((s) => matchesSermon(s, query)) : sermons;
+  const inChurch = showing ? sermons.filter((s) => s.church_id === showing) : sermons;
+  const shown = searching ? inChurch.filter((s) => matchesSermon(s, query)) : inChurch;
 
   useEffect(() => {
     if (searching) box.current?.focus();
@@ -72,14 +77,37 @@ export function MemberHome({ firstName, churches, sermons }: { firstName: string
 
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-10">
         <h2 className="text-xl font-bold">{query.trim() ? "Results" : "Sermons"}</h2>
+        {tabs && (
+          <div role="tablist" aria-label="Churches" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+            {[{ id: null as string | null, name: "All" }, ...churches].map((c) => {
+              const on = showing === c.id;
+              return (
+                <button
+                  key={c.id ?? "all"}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setOnly(c.id)}
+                  className={`h-9 shrink-0 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors ${on ? "bg-black text-white" : "bg-surface-2 text-ink hover:bg-surface-3"}`}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {!churches.length ? (
           <Empty icon={ScrollText} title="You haven't joined a church yet" line="Scan your church's QR code, or open the link it shared, to join." />
         ) : !sermons.length ? (
           <Empty icon={ScrollText} title="No sermons yet" line="Sermons appear here once your church has approved them." />
         ) : !shown.length ? (
-          <Empty icon={SearchX} title="No sermons match" line="Try a different word, or part of the title." />
+          searching && query.trim() ? (
+            <Empty icon={SearchX} title="No sermons match" line="Try a different word, or part of the title." />
+          ) : (
+            <Empty icon={ScrollText} title="No sermons yet" line="This church's sermons appear here once it has approved them." />
+          )
         ) : (
-          <SermonCards sermons={shown} showChurch={churches.length > 1} />
+          <SermonCards sermons={shown} showChurch={tabs && !showing} />
         )}
       </main>
     </>

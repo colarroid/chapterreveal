@@ -48,6 +48,7 @@ export function MemberSettings({
   onTeam,
   gender: initialGender,
   emailUpdates: initialEmailUpdates,
+  churches,
 }: {
   userId: string;
   email: string;
@@ -58,6 +59,8 @@ export function MemberSettings({
   gender: Gender | "" | null;
   /** Null when they haven't joined a church. */
   emailUpdates: boolean | null;
+  /** The churches they've joined. */
+  churches: { id: string; name: string }[];
 }) {
   const router = useRouter();
   // What's saved, for knowing when there's something new to save.
@@ -68,6 +71,8 @@ export function MemberSettings({
   const [password, setPassword] = useState("");
   const [emailUpdates, setEmailUpdates] = useState(initialEmailUpdates);
   const [emailNote, setEmailNote] = useState<Note>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [churchNote, setChurchNote] = useState<Note>(null);
   const [busy, setBusy] = useState<"profile" | "password" | "delete" | null>(null);
   const [profileNote, setProfileNote] = useState<Note>(null);
   const [passwordNote, setPasswordNote] = useState<Note>(null);
@@ -104,6 +109,25 @@ export function MemberSettings({
       setEmailUpdates(before);
       setEmailNote({ tone: "error", text: "Couldn't save that just now. Try again." });
     }
+  }
+
+  // Leaving a church: its sermons, messages and emails stop, and they're no
+  // longer among its members. They can join again from its link or code.
+  async function leaveChurch(church: { id: string; name: string }) {
+    const yes = await confirmDialog({
+      title: `Leave ${church.name}?`,
+      body: "You'll stop seeing its sermons and messages, and it won't email you. You can join again by scanning its code.",
+      confirmLabel: "Leave",
+      danger: true,
+    });
+    if (!yes) return;
+    setLeaving(church.id);
+    setChurchNote(null);
+    const { error } = await supabaseBrowser().from("church_followers").delete().eq("church_id", church.id).eq("user_id", userId);
+    setLeaving(null);
+    if (error) return setChurchNote({ tone: "error", text: "Couldn't leave just now. Try again." });
+    setChurchNote({ tone: "ok", text: `You've left ${church.name}.` });
+    router.refresh();
   }
 
   async function savePassword(e: React.FormEvent) {
@@ -163,6 +187,21 @@ export function MemberSettings({
           </Button>
         </form>
       </Group>
+
+      {churches.length > 0 && (
+        <Group title="Your churches" note={churchNote}>
+          <ul className="-my-1 divide-y divide-line">
+            {churches.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
+                <span className="min-w-0 truncate text-[15px] font-medium">{c.name}</span>
+                <Button size="sm" variant="secondary" loading={leaving === c.id} disabled={leaving !== null} onClick={() => void leaveChurch(c)}>
+                  Leave
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Group>
+      )}
 
       {emailUpdates !== null && (
         <Group title="Emails" note={emailNote}>
