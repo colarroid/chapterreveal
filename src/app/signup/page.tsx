@@ -1,5 +1,7 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuthFlow } from "@/components/auth-flow";
+import { knownCountry } from "@/lib/geo";
 import { pageMetadata } from "@/lib/seo";
 import { getSessionUser } from "@/lib/supabase/server";
 
@@ -15,5 +17,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   const { invite, email } = await searchParams;
   // Already signed in: to the console, or to join with the invite.
   if (await getSessionUser()) redirect(invite ? `/onboarding?invite=${encodeURIComponent(invite)}` : "/scriptures");
-  return <AuthFlow mode="signup" invite={invite ?? ""} initialEmail={email ?? ""} />;
+  // Where the visitor is, from the hosting: a church in Canada starts on Canada.
+  const country = knownCountry((await headers()).get("x-vercel-ip-country"));
+  return <AuthFlow mode="signup" invite={invite ?? ""} initialEmail={email ?? ""} country={country} />;
 }

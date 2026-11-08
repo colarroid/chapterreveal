@@ -1,6 +1,8 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { ForceLight } from "@/components/theme";
+import { knownCountry } from "@/lib/geo";
 import { OnboardingForm } from "./form";
 
 export const metadata = { title: "Your church", robots: { index: false, follow: false } };
@@ -26,11 +28,14 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     const joining = live.user.user_metadata?.member_church;
     if (typeof joining === "string" && joining) redirect(`/c/${encodeURIComponent(joining)}`);
   }
+  // The country chosen on sign up, or where the visitor is.
+  const chosen = live.user.user_metadata?.country;
+  const country = knownCountry(typeof chosen === "string" && chosen ? chosen : (await headers()).get("x-vercel-ip-country"));
   return (
     <>
       {/* The app is light only (LIGHT_ONLY in lib/theme-script.ts). */}
       <ForceLight />
-      <OnboardingForm invite={invite ?? ""} />
+      <OnboardingForm invite={invite ?? ""} country={country} />
     </>
   );
 }

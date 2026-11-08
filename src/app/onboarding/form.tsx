@@ -5,14 +5,13 @@ import { useState } from "react";
 import { AuthButton, AuthField, AuthShell } from "@/components/auth";
 import { ChurchAddressFields, type ChurchAddress } from "@/components/church-address";
 import { Notice } from "@/components/ui";
-import { DEFAULT_COUNTRY } from "@/lib/geo";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
-export function OnboardingForm({ invite }: { invite: string }) {
+export function OnboardingForm({ invite, country }: { invite: string; country: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<"create" | "join">(invite ? "join" : "create");
   const [name, setName] = useState("");
-  const [address, setAddress] = useState<ChurchAddress>({ country: DEFAULT_COUNTRY, region: "", street: "" });
+  const [address, setAddress] = useState<ChurchAddress>({ country, region: "", street: "" });
   const [code, setCode] = useState(invite);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { COUNTRIES, DEFAULT_COUNTRY, dialCode, withDialCode } from "@/lib/geo";
 import { AuthButton, AuthField, AuthShell, GoogleMark, googleAuthEnabled } from "./auth";
+import { Dropdown } from "./dropdown";
+
+const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.code, label: c.name }));
 import { CodeBoxes } from "./code-boxes";
 import { Notice } from "./ui";
 
@@ -39,6 +43,7 @@ export function AuthFlow({
   initialEmail = "",
   afterSignIn = "/scriptures",
   heading,
+  country: initialCountry = DEFAULT_COUNTRY,
 }: {
   mode: Mode;
   invite?: string;
@@ -47,6 +52,8 @@ export function AuthFlow({
   /** Where signing in leads: the console, unless it's the church admin platform. */
   afterSignIn?: string;
   heading?: { title: string; subtitle: string };
+  /** Sign up starts on the visitor's own country, for the phone number and the church after. */
+  country?: string;
 }) {
   const router = useRouter();
   const copy = COPY[mode];
@@ -59,6 +66,8 @@ export function AuthFlow({
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
+  const [country, setCountry] = useState(initialCountry);
+  const dial = dialCode(country);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -99,7 +108,8 @@ export function AuthFlow({
       options: {
         emailRedirectTo: callback(),
         // Copied into the profiles table by a database trigger.
-        data: { first_name: firstName.trim(), last_name: lastName.trim(), phone: phone.trim() },
+        // The country starts the church's address on the next step.
+        data: { first_name: firstName.trim(), last_name: lastName.trim(), phone: withDialCode(phone, country), country },
       },
     });
     setBusy(false);
@@ -264,13 +274,28 @@ export function AuthFlow({
                 onChange={(e) => setLastName(e.target.value)}
               />
             </div>
+            {/* Outlined like the fields around it (globals.css, .gender-picker), its label resting on the outline as theirs do once filled. */}
+            <div className="gender-picker relative">
+              <span className="pointer-events-none absolute -top-[9px] left-[18px] z-10 bg-bg px-1 text-[13px] leading-[18px] font-medium">Country</span>
+              <Dropdown
+                ariaLabel="Country"
+                searchable
+                required
+                name="country"
+                value={country}
+                onChange={setCountry}
+                options={COUNTRY_OPTIONS}
+                className="h-12 w-full text-[15px]"
+              />
+            </div>
             <AuthField
               label="Phone number"
               type="tel"
               name="tel"
               autoComplete="tel"
               inputMode="tel"
-              placeholder="+234 803 000 0000"
+              placeholder={dial ? `${dial} …` : "+ country code and number"}
+              hint={dial ? `${dial} is added for you if you leave it out.` : undefined}
               required
               pattern="\+?[\d \(\)\-]{7,20}"
               title="Digits, with an optional + and country code"
