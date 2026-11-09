@@ -322,7 +322,8 @@ export const SlideView = memo(function SlideView({
       // A text slide may carry a heading above its lines.
       <>
         {slide.kind === "text" && slide.heading && (
-          <p className="mb-[0.5em] font-sans font-bold tracking-wide" style={{ color: accent, fontSize: sized(songSize(chars, slide.lines.length + 1, layout) * scale * 0.8), textShadow: words.textShadow }}>
+          // A sermon point's number sits close to its words: half the usual gap.
+          <p className={`${slide.point ? "mb-[0.25em]" : "mb-[0.5em]"} font-sans font-bold tracking-wide`} style={{ color: accent, fontSize: sized(songSize(chars, slide.lines.length + 1, layout) * scale * 0.8), textShadow: words.textShadow }}>
             {slide.heading}
           </p>
         )}

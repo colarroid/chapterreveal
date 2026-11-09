@@ -148,6 +148,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const [cleared, setCleared] = useState(false);
   /** The sermon point on screen now, by its label ("Pillar 3"). */
   const [pointUp, setPointUp] = useState<string | null>(null);
+  /**
+   * A point heard with Auto on while Live was off: it waits in the preview,
+   * so turning Live on puts it up (not the verse that was there before).
+   */
+  const [pointNext, setPointNextState] = useState<SermonPoint | null>(null);
+  const pointNextRef = useRef<SermonPoint | null>(null);
+  const setPointNext = useCallback((p: SermonPoint | null) => {
+    pointNextRef.current = p;
+    setPointNextState(p);
+  }, []);
   const clearedRef = useRef(false);
   const markCleared = useCallback((on: boolean) => {
     clearedRef.current = on;
@@ -492,6 +502,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         previousRef.current = was;
         setPrevious(was);
       }
+      // A verse picked after the point: the verse is the preview now.
+      setPointNext(null);
       if (liveRef.current) {
         // The screen first: the broadcast leaves before React re-renders here.
         void screen.current?.show(slide);
@@ -521,7 +533,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const { book, chapter } = sel.ref;
       recentRef.current = [{ book, chapter, at: Date.now() }, ...recentRef.current.filter((r) => r.book !== book || r.chapter !== chapter)].slice(0, 6);
     },
-    [logShown, setContext, markCleared, wentUp, leaveQr],
+    [logShown, setContext, markCleared, wentUp, leaveQr, setPointNext],
   );
 
   const showRef = useCallback(
@@ -593,8 +605,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           titled.current = [...titled.current, `${p.label}: ${data.title}`].slice(-12);
           const point = { label: p.label, title: data.title };
           change(() => [point]);
-          // Auto: a title the AI is sure of goes up, unless a verse is being read right now.
-          if (data.sure && autoRef.current && liveRef.current && Date.now() - onScreen.current.readAt > POINT_AFTER_READING_MS) showPointRef.current(point);
+          // Auto: a title the AI is sure of goes up, unless a verse is being read
+          // right now. With Live off it waits in the preview, for Live to put it up.
+          if (!data.sure || !autoRef.current) return;
+          if (!liveRef.current) setPointNext(point);
+          else if (Date.now() - onScreen.current.readAt > POINT_AFTER_READING_MS) showPointRef.current(point);
         })();
       },
       (label) => change((list) => list.filter((x) => x.label !== label)),
@@ -606,7 +621,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       clearInterval(tick);
       pointRef.current = null;
     };
-  }, []);
+  }, [setPointNext]);
   // A new service starts with no points.
   useEffect(() => {
     tracker.current?.reset();
@@ -641,6 +656,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     setPoints(pointsRef.current);
     titled.current = titled.current.map((t) => (t.startsWith(`${e.label}: `) ? `${e.label}: ${title}` : t));
     if (pointUp === e.label) showPoint({ label: e.label, title });
+    if (pointNextRef.current?.label === e.label) setPointNext({ label: e.label, title });
   };
   useEffect(() => {
     showRefLatest.current = showRef;
@@ -762,6 +778,17 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         shownRef.current = null;
         return;
       }
+      // A sermon point waiting in the preview goes up first.
+      const next = pointNextRef.current;
+      if (next) {
+        setPointNext(null);
+        const slide = pointSlideOf(next);
+        void screen.current?.show(slide);
+        shownRef.current = null;
+        setPointUp(next.label);
+        wentUp(slide);
+        return;
+      }
       // Going live sends whatever is selected (the preview) to the screen.
       const sel = selectionRef.current;
       const slide = sel?.slides[sel.index] ?? null;
@@ -772,7 +799,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         logShown(slide, sel.ref, "step");
       }
     },
-    [logShown, markCleared, wentUp, leaveQr],
+    [logShown, markCleared, wentUp, leaveQr, setPointNext],
   );
   useEffect(() => {
     goLiveRef.current = goLive;
@@ -1217,7 +1244,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
   const pointOnAir = isLive && !cleared && pointShown ? pointSlideOf(pointShown) : null;
-  const previewSlide = qr ?? pointOnAir ?? selectedSlide;
+  const pointWaiting = !isLive && pointNext ? pointSlideOf(pointNext) : null;
+  const previewSlide = qr ?? pointOnAir ?? pointWaiting ?? selectedSlide;
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
 
   const warnings: { icon: typeof TriangleAlert; text: string }[] = [];
@@ -1316,6 +1344,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     onClick={() => {
                       pointsRef.current = pointsRef.current.filter((x) => x.label !== p.label);
                       setPoints(pointsRef.current);
+                      if (pointNextRef.current?.label === p.label) setPointNext(null);
                     }}
                   >
                     <X size={14} />
