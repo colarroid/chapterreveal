@@ -615,7 +615,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [live.serviceId]);
   const showPoint = (p: SermonPoint) => {
     if (!liveRef.current) return;
-    const slide: Slide = { kind: "text", label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
+    // `point`: every output scripture goes to shows it too (output.tsx).
+    const slide: Slide = { kind: "text", point: true, label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
     void screen.current?.show(slide);
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.

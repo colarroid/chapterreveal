@@ -97,6 +97,8 @@ export interface Slide {
   word?: { lemma: string; xlit: string; strong: string; gloss: string; lang: "hebrew" | "greek" };
   /** Text slides: a heading above the lines ("Welcome"), when the slide shows one. */
   heading?: string;
+  /** Text slides: a sermon point, which goes to every output scripture goes to (the lower thirds included). */
+  point?: boolean;
   /** Countdown slides: the instant counted down to (ms since the epoch). */
   until?: number;
   /** Countdown and clock slides: the words above the numbers, and (countdown) once it reaches zero. */

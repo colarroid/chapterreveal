@@ -145,7 +145,8 @@ export function OutputScreen({
         new Image().src = url;
       }
       // Scripture carries no kind (a word from a verse's Hebrew or Greek goes with it); a song is lyrics; everything else (text, pictures, video, a countdown) is a slide.
-      const kind = p.slide ? (p.slide.kind === "song" ? "song" : p.slide.kind && p.slide.kind !== "word" ? "slide" : "scripture") : null;
+      // A sermon point goes wherever scripture goes.
+      const kind = p.slide ? (p.slide.kind === "song" ? "song" : p.slide.kind && p.slide.kind !== "word" && !(p.slide.kind === "text" && p.slide.point === true) ? "slide" : "scripture") : null;
       if (p.slide && ((only && kind !== only) || (noSlides && kind === "slide"))) {
         // The other kind went up: this output goes blank.
         setVisible(false);
