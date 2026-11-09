@@ -6,12 +6,12 @@ import { Logo } from "@/components/ui";
 import { matchesSermon } from "@/lib/member-search";
 import { Greeting } from "./greeting";
 import { EmptyArt, SermonsArt } from "./empty-art";
-import { Empty, SermonCards, type MemberSermon } from "./sermon-card";
+import { Empty, SermonCards, type MemberSermon, type SaveCounts } from "./sermon-card";
 
 // A member's home, laid out like a jobs app's: a black greeting across the top,
 // then the sermons as bordered cards, newest first. The search at the top right
 // opens a box under the greeting and narrows the sermons as they type.
-export function MemberHome({ firstName, churches, sermons }: { firstName: string; churches: { id: string; name: string }[]; sermons: MemberSermon[] }) {
+export function MemberHome({ firstName, churches, sermons, saves }: { firstName: string; churches: { id: string; name: string }[]; sermons: MemberSermon[]; saves: SaveCounts }) {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   // One church's sermons, or all of them; only offered when they've joined more than one.
@@ -108,7 +108,7 @@ export function MemberHome({ firstName, churches, sermons }: { firstName: string
             <EmptyArt art={<SermonsArt />} title="No sermons yet" line="This church's sermons appear here once it has approved them." />
           )
         ) : (
-          <SermonCards sermons={shown} showChurch={tabs && !showing} />
+          <SermonCards sermons={shown} showChurch={tabs && !showing} saves={saves} />
         )}
       </main>
     </>

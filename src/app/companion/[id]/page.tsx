@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { SaveButton } from "../save-button";
+import { saveCounts } from "../sermon-card";
 
 interface Sermon {
   church_name: string;
@@ -22,10 +23,11 @@ interface Sermon {
 export default async function MemberSermonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await supabaseServer();
-  const [{ data }, { data: saved }, user] = await Promise.all([
+  const [{ data }, { data: saved }, user, saves] = await Promise.all([
     supabase.rpc("member_sermon", { p_id: id }),
     supabase.from("saved_sermons").select("summary_id").eq("summary_id", id).maybeSingle(),
     getSessionUser(),
+    saveCounts(supabase),
   ]);
   const sermon = (data as Sermon[] | null)?.[0];
   if (!sermon) notFound();
@@ -50,7 +52,7 @@ export default async function MemberSermonPage({ params }: { params: Promise<{ i
         </p>
       </div>
 
-      {user && <SaveButton summaryId={id} userId={user.id} saved={!!saved} />}
+      {user && <SaveButton summaryId={id} userId={user.id} saved={!!saved} saves={saves[id] ?? 0} />}
 
       <hr className="my-6 border-line" />
 

@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Info, LoaderCircle } from "lucide-react";
+import { CircleAlert, CircleCheck, Info } from "lucide-react";
 import { Tooltip } from "./motion";
 import Link from "next/link";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
@@ -50,6 +50,20 @@ export const buttonStyles: Record<Variant, string> = {
   ghost: "text-muted hover:text-ink",
 };
 
+/**
+ * Three small dots fading in turn: something is loading. Quiet enough for a
+ * button or a card, in the colour of the text around it.
+ */
+export function Dots({ className = "", label = "Loading" }: { className?: string; label?: string }) {
+  return (
+    <span role="status" aria-label={label} className={`inline-flex items-center gap-[3px] ${className}`}>
+      {[0, 1, 2].map((i) => (
+        <span key={i} aria-hidden className="h-[5px] w-[5px] rounded-full bg-current animate-dot motion-reduce:animate-none" style={{ animationDelay: `${i * 160}ms` }} />
+      ))}
+    </span>
+  );
+}
+
 export function Button({
   variant = "primary",
   size = "md",
@@ -60,8 +74,8 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; loading?: boolean }) {
   const sizing = size === "sm" ? "h-8 px-4 text-[11px]" : "h-11 px-6 text-xs";
-  // While loading: a spinner, full colour (not faded like disabled), and no
-  // second click.
+  // While loading: three dots before the label, full colour (not faded like
+  // disabled), and no second click.
   const state = loading ? "pointer-events-none" : "disabled:pointer-events-none disabled:opacity-40";
   return (
     <button
@@ -70,7 +84,7 @@ export function Button({
       aria-busy={loading || undefined}
       className={`label-caps inline-flex shrink-0 items-center justify-center gap-2 rounded-full transition active:scale-[0.97] ${state} ${sizing} ${buttonStyles[variant]} ${className}`}
     >
-      {loading && <LoaderCircle size={15} className="animate-spin" />}
+      {loading && <Dots />}
       {children}
     </button>
   );
