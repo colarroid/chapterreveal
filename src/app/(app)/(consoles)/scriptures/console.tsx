@@ -26,6 +26,7 @@ import {
   Zap,
   CircleOff,
   ListOrdered,
+  Pencil,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -117,11 +118,14 @@ function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] 
 
 type ShowSource = "detected" | "search" | "step";
 
-/** A point the preacher numbered out loud, and the title the AI wrote for it. */
+/** A point the preacher numbered out loud, and the title the AI wrote for it (or the operator's edit of it). */
 interface SermonPoint {
   label: string;
   title: string;
 }
+
+/** Since a verse was last heard being read: a point heard now waits rather than cut the reading off. */
+const POINT_AFTER_READING_MS = 8_000;
 
 export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown: initialTakeDown }: Props) {
   // A Bible uploaded again on the admin site (a new NLT) reaches an open
@@ -565,6 +569,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   /** Every point titled this service, for the AI to keep the wording consistent. */
   const titled = useRef<string[]>([]);
   const tracker = useRef<PointTracker | null>(null);
+  // Put up by the point tracker's callback (set below, once showPoint exists).
+  const showPointRef = useRef<(p: SermonPoint) => void>(() => {});
   useEffect(() => {
     const change = (f: (list: SermonPoint[]) => SermonPoint[]) => {
       pointsRef.current = f(pointsRef.current);
@@ -579,10 +585,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ label: p.label, text: p.text, earlier }),
           }).catch(() => null);
-          const data = (await res?.json().catch(() => null)) as { title?: string | null } | null;
+          const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean } | null;
           if (!data?.title) return;
           titled.current = [...titled.current, `${p.label}: ${data.title}`].slice(-12);
-          change(() => [{ label: p.label, title: data.title! }]);
+          const point = { label: p.label, title: data.title };
+          change(() => [point]);
+          // Auto: a title the AI is sure of goes up, unless a verse is being read right now.
+          if (data.sure && autoRef.current && liveRef.current && Date.now() - onScreen.current.readAt > POINT_AFTER_READING_MS) showPointRef.current(point);
         })();
       },
       (label) => change((list) => list.filter((x) => x.label !== label)),
@@ -606,11 +615,29 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [live.serviceId]);
   const showPoint = (p: SermonPoint) => {
     if (!liveRef.current) return;
-    void screen.current?.show({ kind: "text", label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" });
+    const slide: Slide = { kind: "text", label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
+    void screen.current?.show(slide);
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.
     shownRef.current = null;
     setPointUp(p.label);
+    // The take-down timer follows the point like a verse: it stays up while the preacher talks about it.
+    wentUp(slide);
+  };
+  useEffect(() => {
+    showPointRef.current = showPoint;
+  });
+  // Editing a point's title on its card (like a song's lyrics); one on screen changes there too.
+  const [editingPoint, setEditingPoint] = useState<{ label: string; title: string } | null>(null);
+  const savePoint = () => {
+    const e = editingPoint;
+    setEditingPoint(null);
+    const title = e?.title.trim();
+    if (!e || !title) return;
+    pointsRef.current = pointsRef.current.map((x) => (x.label === e.label ? { ...x, title } : x));
+    setPoints(pointsRef.current);
+    titled.current = titled.current.map((t) => (t.startsWith(`${e.label}: `) ? `${e.label}: ${title}` : t));
+    if (pointUp === e.label) showPoint({ label: e.label, title });
   };
   useEffect(() => {
     showRefLatest.current = showRef;
@@ -1105,7 +1132,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       putUp(t.sel, "detected");
     };
   }, [putUp]);
-  const armed = takeDown.mode !== "manual" && auto && !!onAir && !kept;
+  const armed = takeDown.mode !== "manual" && auto && (!!onAir || (isLive && !!pointUp)) && !kept;
   const [takeDownLeftNow, setTakeDownLeft] = useState<number | null>(null);
   const [readingNow, setReading] = useState(false);
   const takeDownLeft = armed ? takeDownLeftNow : null;
@@ -1229,13 +1256,42 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               {[...points].reverse().map((p) => (
                 <div key={p.label} className="flex items-center gap-2.5 rounded-lg bg-accent-fill/10 py-2 pr-1.5 pl-3 text-sm">
                   <ListOrdered size={15} className="shrink-0 text-accent" aria-hidden />
-                  <span className="min-w-0 flex-1 leading-snug">
-                    <b>{p.label}</b>
-                    {" · "}
-                    {p.title}
-                  </span>
+                  {editingPoint?.label === p.label ? (
+                    <input
+                      autoFocus
+                      aria-label={`${p.label} title`}
+                      value={editingPoint.title}
+                      maxLength={90}
+                      onChange={(e) => setEditingPoint({ label: p.label, title: e.target.value })}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === "Enter") savePoint();
+                        if (e.key === "Escape") setEditingPoint(null);
+                      }}
+                      onBlur={savePoint}
+                      className="h-8 min-w-0 flex-1 rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none focus:ring-accent"
+                    />
+                  ) : (
+                    <span className="min-w-0 flex-1 leading-snug">
+                      <b>{p.label}</b>
+                      {" · "}
+                      {p.title}
+                    </span>
+                  )}
+                  {editingPoint?.label !== p.label && (
+                    <IconButton label={`Edit ${p.label}`} onClick={() => setEditingPoint({ label: p.label, title: p.title })}>
+                      <Pencil size={13} />
+                    </IconButton>
+                  )}
                   {pointUp === p.label ? (
-                    <Chip tone="ok">On screen</Chip>
+                    <button
+                      type="button"
+                      onClick={clear}
+                      title="Take it off the screen (Esc)"
+                      className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15"
+                    >
+                      Take off
+                    </button>
                   ) : (
                     <button
                       type="button"
