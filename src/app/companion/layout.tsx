@@ -9,7 +9,7 @@ export const metadata = { title: { default: "Sermons", template: "%s · ReedArk"
 
 // Where church members read their church's sermons, made for a phone.
 export default async function MyChurchLayout({ children }: { children: React.ReactNode }) {
-  if (!(await getSessionUser())) redirect("/login");
+  if (!(await getSessionUser())) redirect("/login?next=/companion&for=member");
   const { data } = await (await supabaseServer()).rpc("member_status");
   const status = (data as { unread: number; needs_gender: boolean }[] | null)?.[0];
   return (

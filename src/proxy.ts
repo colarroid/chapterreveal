@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { APP_HOST, APP_PASSES, CONSOLE_PATHS, COOKIE_DOMAIN, hostOnlyFixes, isAppHost, SHARED_MARK, siteHostOf } from "@/lib/app-host";
+import { APP_HOST, APP_PASSES, AUTH_PATHS, centralSignIn, CONSOLE_PATHS, COOKIE_DOMAIN, hostOnlyFixes, isAppHost, SHARED_MARK, siteHostOf } from "@/lib/app-host";
 import { isPortalHost, MAIN_SITE_ONLY, mainHostOf, MOVED_TO_PORTAL, PORTAL_PASSES, portalHostOf, portalPath } from "@/lib/portal";
 
 /** As long as Supabase keeps a sign-in: 400 days. */
@@ -13,6 +13,8 @@ export async function proxy(request: NextRequest) {
   const host = request.headers.get("host") ?? "";
   const path = request.nextUrl.pathname;
   const elsewhere = (toHost: string) => NextResponse.redirect(`${request.nextUrl.protocol}//${toHost}${path}${request.nextUrl.search}`);
+  // Signing in is on the console's address only, coming back here after (lib/app-host.ts).
+  const signIn = (church: boolean) => NextResponse.redirect(centralSignIn(path, request.nextUrl.search, `${request.nextUrl.protocol}//${host}`, APP_HOST!, church));
 
   let inPortal: URL | null = null;
   if (isAppHost(host)) {
@@ -21,6 +23,7 @@ export async function proxy(request: NextRequest) {
     if (MOVED_TO_PORTAL.test(path)) return elsewhere(portalHostOf(host));
     if (!APP_PASSES.test(path)) return elsewhere(siteHostOf(host));
   } else if (isPortalHost(host)) {
+    if (APP_HOST && AUTH_PATHS.test(path)) return signIn(true);
     if (APP_HOST && CONSOLE_PATHS.test(path)) return elsewhere(APP_HOST);
     if (MAIN_SITE_ONLY.test(path)) return elsewhere(mainHostOf(host));
     if (!PORTAL_PASSES.test(path)) {
@@ -29,6 +32,8 @@ export async function proxy(request: NextRequest) {
     }
   } else if (MOVED_TO_PORTAL.test(path)) {
     return elsewhere(portalHostOf(host));
+  } else if (APP_HOST && AUTH_PATHS.test(path)) {
+    return signIn(false);
   } else if (APP_HOST && CONSOLE_PATHS.test(path)) {
     return elsewhere(APP_HOST);
   } else if (path === "/portal" || path.startsWith("/portal/")) {

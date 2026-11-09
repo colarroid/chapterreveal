@@ -20,6 +20,53 @@ export const isAppHost = (host: string | null | undefined, appHost: string | nul
 /** The main site's host, from any of its addresses: app.reedark.com, church.reedark.com or www.reedark.com give reedark.com. */
 export const siteHostOf = (host: string): string => host.replace(/^(app|church|www)\./i, "");
 
+// ---- One sign-in page ---------------------------------------------------------
+// Signing in happens on the console's address only (app.reedark.com/login):
+// one page for password managers to remember, and one sign-in address for
+// Google and email links. The main site's and the church platform's sign-in
+// addresses send people there, and signing in brings them back.
+
+/** The sign-in pages, which live on the console's address. */
+export const AUTH_PATHS = /^\/(login|signup|forgot-password|reset-password)(\/|$)/;
+
+/**
+ * Where to go after signing in, if it's safe: a path on this address, or a
+ * page on one of ReedArk's own addresses (the main site, the console, the
+ * church platform). Anything else is ignored.
+ */
+export function safeReturn(raw: string | null | undefined, host: string): string | null {
+  if (!raw) return null;
+  // One leading slash, then anything but another slash or a backslash (browsers read "/\evil.com" as "//evil.com").
+  if (/^\/(?![/\\])/.test(raw)) return raw;
+  try {
+    const u = new URL(raw);
+    const site = siteHostOf(host.toLowerCase());
+    const h = u.host.toLowerCase();
+    const local = /^(.+\.)?localhost(:\d+)?$/.test(h);
+    if (!(u.protocol === "https:" || (local && u.protocol === "http:"))) return null;
+    return h === site || h.endsWith(`.${site}`) ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The central sign-in page for a sign-in address elsewhere, keeping its
+ * query (an invite, an email) and coming back to where it started: `next` on
+ * that address, or the platform's home. `church`: from the church admin
+ * platform, which says so on the page.
+ */
+export function centralSignIn(path: string, search: string, origin: string, appHost: string, church: boolean): string {
+  const q = new URLSearchParams(search);
+  const next = q.get("next");
+  if (next && /^\/(?![/\\])/.test(next)) q.set("next", `${origin}${next}`);
+  else if (next) q.delete("next");
+  if (!q.get("next") && church) q.set("next", `${origin}/`);
+  if (church && path === "/login") q.set("for", "church");
+  const query = q.toString();
+  return `${new URL(origin).protocol}//${appHost}${path}${query ? `?${query}` : ""}`;
+}
+
 // ---- One sign-in across the addresses ---------------------------------------
 
 /** Set once a browser's sign-in has been moved onto the parent domain. */

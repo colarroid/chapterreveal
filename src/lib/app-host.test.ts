@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_PASSES, CONSOLE_PATHS, hostOnlyFixes, isAppHost, siteHostOf } from "./app-host";
+import { APP_PASSES, AUTH_PATHS, centralSignIn, CONSOLE_PATHS, hostOnlyFixes, isAppHost, safeReturn, siteHostOf } from "./app-host";
 
 describe("the console's address", () => {
   it("knows its own host, and only when it's set up", () => {
@@ -48,3 +48,42 @@ describe("hostOnlyFixes", () => {
     expect(hostOnlyFixes("theme=light", false)).toEqual({ remove: [], reshare: [] });
   });
 });
+
+describe("one sign-in page", () => {
+  it("knows the sign-in pages", () => {
+    for (const p of ["/login", "/signup", "/forgot-password", "/reset-password"]) expect(AUTH_PATHS.test(p)).toBe(true);
+    for (const p of ["/", "/auth/callback", "/loginx", "/companion"]) expect(AUTH_PATHS.test(p)).toBe(false);
+  });
+
+  it("sends the main site's sign-in to the console's address, coming back after", () => {
+    expect(centralSignIn("/login", "?next=/companion&for=member", "https://reedark.com", "app.reedark.com", false)).toBe(
+      "https://app.reedark.com/login?next=https%3A%2F%2Freedark.com%2Fcompanion&for=member",
+    );
+    expect(centralSignIn("/login", "", "https://reedark.com", "app.reedark.com", false)).toBe("https://app.reedark.com/login");
+    expect(centralSignIn("/signup", "?invite=abc", "https://reedark.com", "app.reedark.com", false)).toBe("https://app.reedark.com/signup?invite=abc");
+  });
+
+  it("brings the church platform back to itself, and says it's for church admins", () => {
+    expect(centralSignIn("/login", "", "https://church.reedark.com", "app.reedark.com", true)).toBe(
+      "https://app.reedark.com/login?next=https%3A%2F%2Fchurch.reedark.com%2F&for=church",
+    );
+  });
+
+  it("drops a return address that isn't a path", () => {
+    expect(centralSignIn("/login", "?next=https://evil.com", "https://reedark.com", "app.reedark.com", false)).toBe("https://app.reedark.com/login");
+  });
+
+  it("only goes back to ReedArk's own addresses", () => {
+    expect(safeReturn("/companion", "app.reedark.com")).toBe("/companion");
+    expect(safeReturn("https://church.reedark.com/", "app.reedark.com")).toBe("https://church.reedark.com/");
+    expect(safeReturn("https://reedark.com/companion", "app.reedark.com")).toBe("https://reedark.com/companion");
+    expect(safeReturn("https://evil.com/", "app.reedark.com")).toBeNull();
+    expect(safeReturn("https://reedark.com.evil.com/", "app.reedark.com")).toBeNull();
+    expect(safeReturn("http://church.reedark.com/", "app.reedark.com")).toBeNull();
+    expect(safeReturn("//evil.com", "app.reedark.com")).toBeNull();
+    expect(safeReturn("/\\evil.com", "app.reedark.com")).toBeNull();
+    expect(safeReturn("javascript:alert(1)", "app.reedark.com")).toBeNull();
+    expect(safeReturn("http://church.localhost:3020/", "app.localhost:3020")).toBe("http://church.localhost:3020/");
+  });
+});
+

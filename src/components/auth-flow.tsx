@@ -98,6 +98,8 @@ export function AuthFlow({
         else setError(error.message === "Invalid login credentials" ? "That email and password don't match." : error.message);
         return;
       }
+      // Back to another of ReedArk's addresses (the church platform, the members' app) as a full page load.
+      if (/^https?:/.test(afterSignIn)) return location.assign(afterSignIn);
       router.replace(afterSignIn);
       router.refresh();
       return;
@@ -418,6 +420,7 @@ function useSignedInElsewhere(active: boolean, next: string) {
     const go = () => {
       if (done) return;
       done = true;
+      if (/^https?:/.test(next)) return location.assign(next);
       router.replace(next);
       router.refresh();
     };

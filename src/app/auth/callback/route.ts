@@ -1,5 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeReturn } from "@/lib/app-host";
 import { supabaseServer } from "@/lib/supabase/server";
 
 // Where email links land: signup confirmation and password reset. Handles
@@ -7,10 +8,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 // Supabase email template is in use.
 export async function GET(request: NextRequest) {
   const url = request.nextUrl;
-  const rawNext = url.searchParams.get("next") ?? "/scriptures";
-  // Only ever redirect within this site: one leading slash, then anything
-  // but another slash or a backslash (browsers read "/\evil.com" as "//evil.com").
-  const next = /^\/(?![/\\])/.test(rawNext) ? rawNext : "/scriptures";
+  // Only ever on to this site or another of ReedArk's own addresses (lib/app-host.ts).
+  const next = safeReturn(url.searchParams.get("next"), request.headers.get("host") ?? url.host) ?? "/scriptures";
   const supabase = await supabaseServer();
 
   const code = url.searchParams.get("code");
