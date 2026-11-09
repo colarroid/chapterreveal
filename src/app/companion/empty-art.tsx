@@ -70,8 +70,10 @@ export function NotificationsArt() {
 
 /** One saved sermon card: a picture, a title and two lines. */
 function Card({ className, mark }: { className: string; mark?: boolean }) {
+  // The front one, the sermon just saved, lit like the newest notification.
+  const look = mark ? "ring-[1.5px] ring-accent-fill shadow-[0_8px_28px_rgba(30,215,96,0.25)]" : "ring-1 ring-black/10 shadow-[0_6px_24px_rgba(0,0,0,0.06)]";
   return (
-    <div className={`absolute flex w-60 gap-3 rounded-2xl bg-white p-2.5 ring-1 ring-black/10 shadow-[0_6px_24px_rgba(0,0,0,0.06)] ${className}`}>
+    <div className={`absolute flex w-60 gap-3 rounded-2xl bg-white p-2.5 ${look} ${className}`}>
       <span className="h-16 w-16 shrink-0 rounded-xl bg-black/[0.05]" />
       <span className="flex min-w-0 flex-1 flex-col justify-center gap-2">
         <span className="h-3 w-4/5 rounded-full bg-black/[0.08]" />
