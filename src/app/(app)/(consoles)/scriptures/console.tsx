@@ -124,6 +124,9 @@ interface SermonPoint {
   title: string;
 }
 
+/** A sermon point as a slide. `point`: every output scripture goes to shows it too (output.tsx). */
+const pointSlideOf = (p: SermonPoint): Slide => ({ kind: "text", point: true, label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" });
+
 /** Since a verse was last heard being read: a point heard now waits rather than cut the reading off. */
 const POINT_AFTER_READING_MS = 8_000;
 
@@ -615,8 +618,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [live.serviceId]);
   const showPoint = (p: SermonPoint) => {
     if (!liveRef.current) return;
-    // `point`: every output scripture goes to shows it too (output.tsx).
-    const slide: Slide = { kind: "text", point: true, label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
+    const slide = pointSlideOf(p);
     void screen.current?.show(slide);
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.
@@ -1212,6 +1214,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   const liveCards = live.partial.detections.filter((d) => !live.suggestions.some((s) => s.key === refKey(d.ref)));
   const onAirKey = selection && onAir ? refKey(selection.ref) : null;
+  // The preview shows what the screens show: the QR code, a sermon point, or the verse.
+  const pointShown = points.find((p) => p.label === pointUp);
+  const pointOnAir = isLive && !cleared && pointShown ? pointSlideOf(pointShown) : null;
+  const previewSlide = qr ?? pointOnAir ?? selectedSlide;
+  const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
 
   const warnings: { icon: typeof TriangleAlert; text: string }[] = [];
   if (bibleError) warnings.push({ icon: TriangleAlert, text: bibleError });
@@ -1399,24 +1406,24 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       the screen, PREVIEW when it is not. */}
                   <div
                     className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${
-                      onAir || (isLive && qr) ? "ring-2 ring-negative" : "ring-1 ring-line"
+                      previewLive ? "ring-2 ring-negative" : "ring-1 ring-line"
                     }`}
                   >
-                    <SlideView slide={qr ?? selectedSlide} theme={display.scripture} study={wordLinks} />
-                    {!selectedSlide && !qr && (
+                    <SlideView slide={previewSlide} theme={display.scripture} study={pointOnAir || qr ? undefined : wordLinks} />
+                    {!previewSlide && (
                       <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>
                     )}
-                    {selectedSlide && (
+                    {previewSlide && (
                       <span className="absolute top-2 left-2 flex items-center gap-1.5">
                         <span
                           className={`rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
-                            onAir ? "bg-negative text-white" : "bg-white/15 text-white/80"
+                            previewLive ? "bg-negative text-white" : "bg-white/15 text-white/80"
                           }`}
                         >
-                          {onAir ? "Live" : "Preview"}
+                          {previewLive ? "Live" : "Preview"}
                         </span>
                         {/* How fast the last auto-shown verse went up, from the words being spoken. */}
-                        {onAir && speechToScreen !== null && (
+                        {onAir && !pointOnAir && !qr && speechToScreen !== null && (
                           <Tooltip label="Last auto-shown verse: time from the words being spoken to the screens" side="bottom">
                             <span
                               className={`inline-flex h-[19px] items-center gap-1 rounded bg-black/55 px-1.5 text-[10px] font-bold tabular-nums ring-1 ring-white/15 backdrop-blur-sm ${
@@ -1430,7 +1437,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       </span>
                     )}
                     {/* The take-down countdown: on this preview only, never on the projector. */}
-                    {onAir && auto && takeDown.mode !== "manual" && (
+                    {(onAir || pointOnAir) && !qr && auto && takeDown.mode !== "manual" && (
                       <TakeDownBadge kept={kept} reading={reading} left={takeDownLeft} total={takeDown.seconds} onToggle={() => setKept((v) => !v)} />
                     )}
                   </div>

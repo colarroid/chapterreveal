@@ -19,9 +19,13 @@ Write this point's title for the projector screen:
 - Fix words the speech recognition clearly misheard, using the context and the earlier points (e.g. "the renewed man" in a series on "the renewed mind").
 - At most 10 words. Sentence case: a capital only for the first word, names, and words for God. No full stop at the end. Don't repeat the signpost or number in the title.
 - If these words aren't the preacher stating a numbered point of the sermon (an aside such as "number one, your father knows", an announcement, the offering), say it isn't a point.
-- "sure": true only when the preacher clearly stated the point in the words heard and your title keeps his wording. false when the words are cut off, garbled, or you had to guess or fill in what he meant. The title goes on the church's screen by itself only when sure, so be strict.
+- "sure": true only when the preacher clearly stated the whole point in the words heard and your title keeps his wording. false when the words are cut off or stop mid-phrase (e.g. "you should give one tenth of your"), garbled, or you had to guess or fill in what he meant. The title goes on the church's screen by itself only when sure, so be strict.
+- Never end a title mid-phrase. If the words heard stop before the point is finished, write what was said and set "sure" to false.
 
 Answer in JSON only: {"point": true, "title": "...", "sure": true} or {"point": false}.`;
+
+/** A title ending on one of these stopped mid-phrase. */
+const DANGLING = /\b(?:of|your|my|our|his|her|their|the|a|an|to|and|or|but|for|in|on|with|by|from|at|as|that|is|are|be|will|should|shall|must|can)$/i;
 
 const clip = (s: unknown, n: number) => (typeof s === "string" ? s.slice(0, n) : "");
 
@@ -41,7 +45,8 @@ export async function POST(req: Request) {
   if (!answer.ok) return NextResponse.json({ error: answer.why }, { status: 502 });
   const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown } | null;
   const title = reply?.point === true && typeof reply.title === "string" ? reply.title.trim().replace(/[.。]+$/, "").slice(0, 90) : "";
-  // Short and plainly worded too: a long title is usually the explanation, not the point.
-  const sure = !!title && reply?.sure === true && title.split(/\s+/).length <= 10;
+  // Short and plainly worded too: a long title is usually the explanation, not
+  // the point; one ending on "of", "your" or "the" was cut off mid-phrase.
+  const sure = !!title && reply?.sure === true && title.split(/\s+/).length <= 10 && !DANGLING.test(title);
   return NextResponse.json({ title: title || null, sure });
 }

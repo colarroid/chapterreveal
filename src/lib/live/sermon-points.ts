@@ -46,6 +46,16 @@ const LAST = new RegExp(`${START}(lastly|finally)\\b`, "gi");
 
 /** How long to listen after the signpost for the point itself. */
 export const POINT_WINDOW_MS = 8_000;
+/**
+ * After the window, a point still being said waits for its sentence to end,
+ * up to this long after the signpost. A preacher said "So the third point…
+ * says, you should… one tenth of your… earnings as offering to God." over
+ * eleven seconds (Grace Assembly, 2026-11-09), and the title went up as
+ * "You should give one tenth of your".
+ */
+export const POINT_MAX_MS = 20_000;
+/** A sentence finished: it ends in a full stop, question or exclamation mark. */
+const SENTENCE_END = /[.!?]["'’”)\]]*\s*$/;
 /** Enough words to be sure the point was said, before the window ends early. */
 const ENOUGH_WORDS = 45;
 /** A series the preacher started this long ago no longer turns "the fifth is" into a point. */
@@ -103,7 +113,7 @@ export class PointTracker {
   private seriesAt = 0;
   private lastNumber = 0;
   private done = new Set<string>();
-  private open: { cue: Cue; at: number; words: string[] } | null = null;
+  private open: { cue: Cue; at: number; words: string[]; ended: boolean } | null = null;
   private last: { key: string; label: string; at: number } | null = null;
 
   constructor(
@@ -136,17 +146,20 @@ export class PointTracker {
       if (this.open && this.open.cue.series === cue.series && this.open.cue.number === cue.number) {
         // Said again straight away ("Pillar number one… Pillar number one, the world's pattern").
         this.open.words.push(...text.split(/\s+/));
+        this.open.ended = SENTENCE_END.test(text);
       } else if (!this.done.has(key)) {
         // A new point, or a correction of the one being heard ("five. No, pillar number four").
         this.series = cue.series;
         this.seriesAt = now;
         this.lastNumber = cue.number;
-        this.open = { cue, at: now, words: text.split(/\s+/) };
+        this.open = { cue, at: now, words: text.split(/\s+/), ended: SENTENCE_END.test(text) };
       } else if (this.open) {
         this.open.words.push(...text.split(/\s+/));
+        this.open.ended = SENTENCE_END.test(text);
       }
     } else if (this.open) {
       this.open.words.push(...text.split(/\s+/));
+      this.open.ended = SENTENCE_END.test(text);
     }
     this.tick(now);
   }
@@ -155,7 +168,10 @@ export class PointTracker {
   tick(now: number) {
     const o = this.open;
     if (!o) return;
-    if (now - o.at < POINT_WINDOW_MS && o.words.length < ENOUGH_WORDS) return;
+    const waited = now - o.at;
+    if (waited < POINT_WINDOW_MS && o.words.length < ENOUGH_WORDS) return;
+    // Still mid-sentence: the point isn't finished yet.
+    if (!o.ended && waited < POINT_MAX_MS && o.words.length < ENOUGH_WORDS) return;
     this.open = null;
     const key = `${o.cue.series}|${o.cue.number}`;
     this.done.add(key);

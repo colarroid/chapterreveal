@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findCue, POINT_WINDOW_MS, PointTracker, type HeardPoint } from "./sermon-points";
+import { findCue, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, type HeardPoint } from "./sermon-points";
 
 const cue = (text: string, series: string | null = null) => {
   const c = findCue(text, series);
@@ -133,3 +133,50 @@ describe("PointTracker on a real sermon", () => {
     expect(found.map((p) => p.label)).toEqual(["Point 1", "Point 1"]);
   });
 });
+
+// Grace Assembly, 9 November 2026: a point said slowly, in pieces, over eleven seconds.
+describe("a point said slowly", () => {
+  const heard: HeardPoint[] = [];
+  const run = (lines: [number, string][]) => {
+    const t = new PointTracker((p) => heard.push(p));
+    for (const [at, text] of lines) {
+      t.heard(text, at);
+      t.tick(at + 500);
+    }
+    for (let at = lines[lines.length - 1][0]; at < lines[0][0] + 30_000; at += 1000) t.tick(at);
+  };
+
+  it("waits for the sentence to end before asking for a title", () => {
+    heard.length = 0;
+    run([
+      [0, "So the third point"],
+      [4_800, "says, you should"],
+      [7_800, "one tenth of your"],
+      [10_100, "earnings as offering to God."],
+      [11_500, "Alright."],
+    ]);
+    expect(heard.map((p) => p.label)).toEqual(["Point 3"]);
+    expect(heard[0].text).toContain("earnings as offering to God.");
+  });
+
+  it("still goes once the longest wait has passed, finished or not", () => {
+    heard.length = 0;
+    const t = new PointTracker((p) => heard.push(p));
+    t.heard("So the third point", 0);
+    t.heard("says, you should", 4_000);
+    for (let at = 4_000; at < POINT_MAX_MS - 1000; at += 1000) t.tick(at);
+    expect(heard).toEqual([]);
+    t.tick(POINT_MAX_MS);
+    expect(heard.map((p) => p.label)).toEqual(["Point 3"]);
+  });
+
+  it("goes after the usual window when the point's sentence has ended", () => {
+    heard.length = 0;
+    const t = new PointTracker((p) => heard.push(p));
+    t.heard("So the second point is", 0);
+    t.heard("thou shall not kill.", 3_000);
+    t.tick(POINT_WINDOW_MS);
+    expect(heard.map((p) => p.label)).toEqual(["Point 2"]);
+  });
+});
+
