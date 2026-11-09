@@ -6,7 +6,8 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 
 /**
  * Saves a sermon for this person, or takes it back out. Shows the change at
- * once, and beside it how many people saved the sermon (hidden at none).
+ * once. How many people saved it sits inside the button, after a divider;
+ * hidden until more than one has (one is often just this person).
  */
 export function SaveButton({ summaryId, userId, saved: initial, saves = 0 }: { summaryId: string; userId: string; saved: boolean; saves?: number }) {
   const [saved, setSaved] = useState(initial);
@@ -21,22 +22,23 @@ export function SaveButton({ summaryId, userId, saved: initial, saves = 0 }: { s
     if (error) setSaved(!next);
   }
 
+  const shown = count > 1;
   return (
-    <div className="mt-4 flex items-center gap-3">
-      <button
-        type="button"
-        aria-pressed={saved}
-        onClick={() => void toggle()}
-        className={`inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition-colors ${saved ? "bg-ink text-bg" : "border border-ink text-ink"}`}
-      >
-        <BookmarkSimple size={16} weight={saved ? "fill" : "regular"} />
-        {saved ? "Saved" : "Save"}
-      </button>
-      {count > 0 && (
-        <span className="text-sm text-muted tabular-nums">
-          Saved by <span className="font-semibold text-ink">{count.toLocaleString()}</span> {count === 1 ? "person" : "people"}
-        </span>
+    <button
+      type="button"
+      aria-pressed={saved}
+      aria-label={shown ? `${saved ? "Saved" : "Save"}, saved by ${count} people` : undefined}
+      onClick={() => void toggle()}
+      className={`mt-4 inline-flex h-10 items-center rounded-full pr-4 pl-4 text-sm font-semibold transition-colors ${saved ? "bg-ink text-bg" : "border border-ink text-ink"}`}
+    >
+      <BookmarkSimple size={16} weight={saved ? "fill" : "regular"} />
+      <span className="ml-1.5">{saved ? "Saved" : "Save"}</span>
+      {shown && (
+        <>
+          <span aria-hidden className={`mx-3 h-4 w-px ${saved ? "bg-bg/30" : "bg-ink/25"}`} />
+          <span className="tabular-nums">{count.toLocaleString()}</span>
+        </>
       )}
-    </div>
+    </button>
   );
 }

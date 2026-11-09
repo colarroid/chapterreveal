@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookmarkSimple } from "@phosphor-icons/react/dist/ssr";
+import { BookmarkSimple, CaretRight } from "@phosphor-icons/react/dist/ssr";
 import type { LucideIcon } from "lucide-react";
 import { Dots } from "@/components/ui";
 import Link from "next/link";
@@ -35,8 +35,9 @@ export function SaveCount({ n, className = "" }: { n: number; className?: string
   );
 }
 
-// The sermons as cards: a date tile, the title, who preached it, a taste of
-// it, then the service and how many saved it.
+// The sermons as cards: the date tile beside the title and who preached it,
+// a taste of it across the card's full width, then the service, the day, how
+// many saved it, and an arrow at the foot.
 export function SermonCards({ sermons, showChurch, saves = {} }: { sermons: MemberSermon[]; showChurch: boolean; saves?: SaveCounts }) {
   return (
     <ul className="mt-4 space-y-3">
@@ -47,26 +48,30 @@ export function SermonCards({ sermons, showChurch, saves = {} }: { sermons: Memb
           <li key={s.id}>
             <Link
               href={`/companion/${s.id}`}
-              className="group flex gap-4 rounded-2xl bg-bg p-4 ring-1 ring-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgba(0,0,0,0.05),0_14px_32px_rgba(0,0,0,0.07)] active:scale-[0.99]"
+              className="group flex flex-col rounded-2xl bg-bg p-4 ring-1 ring-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgba(0,0,0,0.05),0_14px_32px_rgba(0,0,0,0.07)] active:scale-[0.99]"
             >
-              <span aria-hidden className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-surface">
-                <span className="text-[10px] font-bold tracking-wider text-muted uppercase">{at.toLocaleDateString(undefined, { month: "short" })}</span>
-                <span className="text-[22px] leading-none font-bold">{at.getDate()}</span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-start gap-2">
-                  <span className="line-clamp-2 min-w-0 flex-1 text-[17px] leading-snug font-bold">{s.title}</span>
-                  {/* The arrow turns into dots while the sermon opens. */}
-                  <LinkPending pending={<span className="mt-2 shrink-0 text-ink/60"><Dots label="Opening" /></span>}>
-                    <ArrowUpRight size={18} aria-hidden className="mt-0.5 shrink-0 text-faint transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink" />
-                  </LinkPending>
+              {/* The date and the title side by side. */}
+              <span className="flex items-center gap-3.5">
+                <span aria-hidden className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-surface">
+                  <span className="text-[10px] font-bold tracking-wider text-muted uppercase">{at.toLocaleDateString(undefined, { month: "short" })}</span>
+                  <span className="text-[22px] leading-none font-bold">{at.getDate()}</span>
                 </span>
-                {by && <span className="mt-0.5 block truncate text-[13px] font-medium text-ink/70">{by}</span>}
-                <span className="mt-1.5 line-clamp-2 block text-sm leading-snug text-muted">{s.overview}</span>
-                <span className="mt-3 flex items-center gap-2 text-xs">
-                  <span className="truncate rounded-full bg-surface px-2.5 py-1 font-medium text-ink/70">{s.service_name}</span>
-                  <span className="shrink-0 text-faint">{at.toLocaleDateString(undefined, { weekday: "long" })}</span>
-                  <SaveCount n={saves[s.id] ?? 0} className="ml-auto shrink-0 font-semibold text-ink/70" />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 block text-[17px] leading-snug font-bold">{s.title}</span>
+                  {by && <span className="mt-0.5 block truncate text-[13px] font-medium text-ink/70">{by}</span>}
+                </span>
+              </span>
+              {/* A taste of it, the card's full width. */}
+              <span className="mt-3 line-clamp-2 block text-sm leading-snug text-muted">{s.overview}</span>
+              <span className="mt-3 flex items-center gap-2.5 text-xs">
+                <span className="truncate rounded-full bg-surface px-2.5 py-1 font-medium text-ink/70">{s.service_name}</span>
+                <span className="shrink-0 text-faint">{at.toLocaleDateString(undefined, { weekday: "long" })}</span>
+                <SaveCount n={saves[s.id] ?? 0} className="shrink-0 font-semibold text-ink/70" />
+                {/* The arrow turns into dots while the sermon opens. */}
+                <span className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface text-ink/60 transition group-hover:bg-ink group-hover:text-bg">
+                  <LinkPending pending={<Dots label="Opening" className="scale-75" />}>
+                    <CaretRight size={14} weight="bold" aria-hidden className="transition group-hover:translate-x-px" />
+                  </LinkPending>
                 </span>
               </span>
             </Link>
