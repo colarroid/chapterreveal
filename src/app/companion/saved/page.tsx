@@ -1,6 +1,6 @@
-import { Bookmark } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase/server";
-import { Empty, SermonCards, type MemberSermon } from "../sermon-card";
+import { EmptyArt, SavedArt } from "../empty-art";
+import { SermonCards, type MemberSermon } from "../sermon-card";
 
 export const metadata = { title: "Saved" };
 
@@ -21,7 +21,7 @@ export default async function SavedSermonsPage() {
       {rows.length ? (
         <SermonCards sermons={rows} showChurch={(churches ?? []).length > 1} />
       ) : (
-        <Empty icon={Bookmark} title="Nothing saved yet" line="Open a sermon and press Save to keep it here." />
+        <EmptyArt art={<SavedArt />} title="Nothing saved yet" line="Open a sermon and press Save to keep it here." />
       )}
     </main>
   );

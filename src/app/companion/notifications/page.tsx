@@ -1,5 +1,5 @@
-import { Bell } from "@phosphor-icons/react/dist/ssr";
 import { supabaseServer } from "@/lib/supabase/server";
+import { EmptyArt, NotificationsArt } from "../empty-art";
 import { MarkSeen } from "./mark-seen";
 
 export const metadata = { title: "Notifications" };
@@ -23,13 +23,7 @@ export default async function MemberNotificationsPage() {
       <MarkSeen />
       <h1 className="text-2xl font-bold">Notifications</h1>
       {!messages.length ? (
-        <div className="mt-4 flex flex-col items-center rounded-xl border border-line-strong/60 px-6 py-14 text-center">
-          <span className="grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
-            <Bell size={24} weight="fill" />
-          </span>
-          <p className="mt-4 font-bold">No notifications yet</p>
-          <p className="mt-0.5 text-sm leading-snug text-muted">Messages from your church appear here.</p>
-        </div>
+        <EmptyArt art={<NotificationsArt />} title="No notifications yet" line="Messages from your church will appear here." />
       ) : (
         <ul className="mt-4 space-y-3">
           {messages.map((m) => (

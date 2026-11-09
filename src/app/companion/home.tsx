@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/ui";
 import { matchesSermon } from "@/lib/member-search";
 import { Greeting } from "./greeting";
+import { EmptyArt, SermonsArt } from "./empty-art";
 import { Empty, SermonCards, type MemberSermon } from "./sermon-card";
 
 // A member's home, laid out like a jobs app's: a black greeting across the top,
@@ -99,12 +100,12 @@ export function MemberHome({ firstName, churches, sermons }: { firstName: string
         {!churches.length ? (
           <Empty icon={ScrollText} title="You haven't joined a church yet" line="Scan your church's QR code, or open the link it shared, to join." />
         ) : !sermons.length ? (
-          <Empty icon={ScrollText} title="No sermons yet" line="Sermons appear here once your church has approved them." />
+          <EmptyArt art={<SermonsArt />} title="No sermons yet" line="Sermons appear here once your church has approved them." />
         ) : !shown.length ? (
           searching && query.trim() ? (
             <Empty icon={SearchX} title="No sermons match" line="Try a different word, or part of the title." />
           ) : (
-            <Empty icon={ScrollText} title="No sermons yet" line="This church's sermons appear here once it has approved them." />
+            <EmptyArt art={<SermonsArt />} title="No sermons yet" line="This church's sermons appear here once it has approved them." />
           )
         ) : (
           <SermonCards sermons={shown} showChurch={tabs && !showing} />
