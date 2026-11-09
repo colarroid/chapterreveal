@@ -24,6 +24,8 @@ export function commandsIn(text: string): VoiceCommand[] {
 /** Words that may come before a cue without changing it: "Okay, next." */
 const LEAD = String.raw`(?:(?:ok(?:ay)?|now|yes|yeah|alright|all right|so|and|media|please|thank you)[\s,]+)*`;
 const NEXT = new RegExp(String.raw`^${LEAD}(?:(?:let'?s|we)\s+)?(?:(?:go|move)\s+(?:on\s+)?to\s+)?(?:the\s+)?next(?:\s+one)?(?:\s+please)?(?:[\s,]+next(?:\s+one)?)*(?:\s+please)?$`, "i");
+// "Back.", "Go back.", "Go back, please." Not "let's go back", nor "so let's go back" (back to the scripture).
+const BACK = new RegExp(String.raw`^(?:(?:ok(?:ay)?|now|yes|yeah|alright|all right|media|please)[\s,]+)*(?:go\s+)?back(?:[\s,]+please)?$`, "i");
 const PREV = new RegExp(String.raw`^${LEAD}(?:(?:let'?s|we)\s+)?(?:go\s+back\s+one|back\s+one|(?:go\s+to\s+)?the\s+(?:one\s+before|previous\s+one)|previous(?:\s+one)?)(?:\s+please)?$`, "i");
 
 /** A finished line's sentences, each without its end punctuation. */
@@ -44,7 +46,7 @@ function verseNumber(sentence: string): number | null {
 
 /**
  * The short cues in a finished line: "Next.", "Next, next." (once), "Let's
- * go to the next one.", "Go back one.", or a verse number on its own. A
+ * go to the next one.", "Go back one.", "Go back.", or a verse number on its own. A
  * verse number only moves the screen within the passage being read (the
  * console decides that).
  */
@@ -53,7 +55,7 @@ export function cuesIn(text: string): VoiceCommand[] {
   for (const s of sentences(text)) {
     if (/\bverse\b/i.test(s) && !/^\W*verse\b/i.test(s)) continue; // "next verse": already acted on as it was heard
     if (NEXT.test(s)) out.push("next");
-    else if (PREV.test(s)) out.push("prev");
+    else if (PREV.test(s) || BACK.test(s)) out.push("prev");
     else {
       const n = verseNumber(s);
       if (n !== null) out.push({ verse: n });

@@ -28,6 +28,15 @@ describe("cuesIn, on a real sermon (Hope Nation, 8 November 2026)", () => {
     expect(cuesIn("The one before.")).toEqual(["prev"]);
   });
 
+  it("hears a bare 'back' or 'go back'", () => {
+    expect(cuesIn("Back.")).toEqual(["prev"]);
+    expect(cuesIn("Go back.")).toEqual(["prev"]);
+    expect(cuesIn("Media, go back, please.")).toEqual(["prev"]);
+    expect(cuesIn("Okay, go back.")).toEqual(["prev"]);
+    expect(cuesIn("Let's go back.")).toEqual([]);
+    expect(cuesIn("We are going back.")).toEqual([]);
+  });
+
   it("leaves 'next' and numbers inside a sentence alone", () => {
     expect(cuesIn("You will listen to it next week because")).toEqual([]);
     expect(cuesIn("Starting with your immediate environment, then your next environment,")).toEqual([]);
