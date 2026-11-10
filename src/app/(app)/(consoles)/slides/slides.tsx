@@ -1,7 +1,7 @@
 "use client";
 
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, Clock, Copy, Film, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X } from "lucide-react";
+import { ChevronLeft, Clock, Copy, Film, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
@@ -39,6 +39,14 @@ export interface SlideDeck {
 }
 
 const DECK_KEY = "reedark.slideDeck";
+
+/**
+ * Quick slides: always there, no presentation to make first. A text, a picture
+ * or a countdown goes up straight away; it's kept here (the slides with no
+ * presentation) and can be moved into one later.
+ */
+const QUICK: SlideDeck = { id: "quick", name: "Quick slides", position: -1 };
+const isQuick = (d: SlideDeck | null) => d?.id === QUICK.id;
 
 /** A new slide being made: choosing what it is, writing its words, setting a countdown, a video or an import. */
 type Adding = "choose" | "text" | "timer" | "import" | "video";
@@ -129,12 +137,14 @@ export function Slides({
   // The open one's slides are the ones listed, stepped through and shown; the
   // last one opened is opened again next time.
   const [decks, setDecks] = useState(initialDecks);
-  const [deckId, setDeckId] = useState<string | null>(null);
+  // Quick slides unless this computer had a presentation open (or the list).
+  const [deckId, setDeckId] = useState<string | null>(QUICK.id);
   useEffect(() => {
     try {
       const saved = localStorage.getItem(DECK_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
-      if (saved && initialDecks.some((d) => d.id === saved)) setDeckId(saved);
+      if (saved === "list") setDeckId(null);
+      else if (saved && initialDecks.some((d) => d.id === saved)) setDeckId(saved);
     } catch {}
   }, [initialDecks]);
   // Playing the slides round (Play); stops when Live goes off or another presentation opens.
@@ -143,12 +153,13 @@ export function Slides({
     setDeckId(id);
     setLooping(false);
     try {
-      if (id) localStorage.setItem(DECK_KEY, id);
-      else localStorage.removeItem(DECK_KEY);
+      localStorage.setItem(DECK_KEY, id ?? "list");
     } catch {}
   }, []);
-  const deck = decks.find((d) => d.id === deckId) ?? null;
-  const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === deck.id) : []), [all, deck]);
+  const deck = deckId === QUICK.id ? QUICK : (decks.find((d) => d.id === deckId) ?? null);
+  /** Where a slide goes in the database: its presentation, or none for Quick slides. */
+  const dbDeck = isQuick(deck) ? null : (deck?.id ?? null);
+  const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === (isQuick(deck) ? null : deck.id)) : []), [all, deck]);
   /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
   const [addingTo, setAddingTo] = useState<{ deck: string | null; kind: Adding } | null>(null);
   // Leaving the presentation leaves it behind (coming back doesn't reopen it).
@@ -419,7 +430,7 @@ export function Slides({
       ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
       : await supabase
           .from("slides")
-          .insert({ ...row, church_id: churchId, kind: "text", position: nextPosition(), deck_id: deckId, created_by: userId })
+          .insert({ ...row, church_id: churchId, kind: "text", position: nextPosition(), deck_id: dbDeck, created_by: userId })
           .select(columns)
           .single();
     if (error?.message.includes("heading")) return "Headings on slides need migration 0039. Ask your admin to run it.";
@@ -442,7 +453,7 @@ export function Slides({
       ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
       : await supabase
           .from("slides")
-          .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: deckId, created_by: userId })
+          .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: dbDeck, created_by: userId })
           .select(columns)
           .single();
     if (error?.message.includes("slides_kind_check") || error?.message.includes("slides_media_check")) return "Countdown and clock slides need migration 0041. Ask your admin to run it.";
@@ -463,10 +474,11 @@ export function Slides({
     if (err) setError(err);
   }
 
-  /** Puts a slide at the end of another presentation. The database checks that presentation's room. */
-  async function moveToDeck(s: SavedSlide, targetId: string) {
+  /** Puts a slide at the end of another presentation (or Quick slides). The database checks that presentation's room. */
+  async function moveToDeck(s: SavedSlide, to: string) {
     setError("");
-    const target = decks.find((d) => d.id === targetId);
+    const target = to === QUICK.id ? QUICK : decks.find((d) => d.id === to);
+    const targetId = to === QUICK.id ? null : to;
     if (!target || targetId === s.deck_id) return;
     const inTarget = all.filter((x) => x.deck_id === targetId);
     if (inTarget.length >= limits.deckSlides) return setError(`"${target.name}" has ${limits.deckSlides} slides, the most on the ${planName(plan)} plan.`);
@@ -589,7 +601,7 @@ export function Slides({
       const res = await fetch("/api/slides", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: video ? "video" : "image", public_ids: ids, title: files[0].name.replace(/\.[^.]+$/, "").slice(0, 120), position: nextPosition(), deck_id: deckId }),
+        body: JSON.stringify({ kind: video ? "video" : "image", public_ids: ids, title: files[0].name.replace(/\.[^.]+$/, "").slice(0, 120), position: nextPosition(), deck_id: dbDeck }),
       });
       const saved = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(saved.error ?? "Couldn't save the upload.");
@@ -757,7 +769,7 @@ export function Slides({
     const settings: LocalVideoSettings = { ...DEFAULT_LOCAL_VIDEO, file: picked.file.name, size: picked.file.size, duration: picked.duration };
     const { data, error: e } = await supabaseBrowser()
       .from("slides")
-      .insert({ church_id: churchId, kind: "local_video", title: picked.file.name.replace(/\.[^.]+$/, "").slice(0, 120), body: serializeLocalVideo(settings), position: nextPosition(), deck_id: deckId, created_by: userId })
+      .insert({ church_id: churchId, kind: "local_video", title: picked.file.name.replace(/\.[^.]+$/, "").slice(0, 120), body: serializeLocalVideo(settings), position: nextPosition(), deck_id: dbDeck, created_by: userId })
       .select("id, kind, title, body, image_url, position, deck_id, fit, heading")
       .single();
     if (e || !data) {
@@ -810,7 +822,7 @@ export function Slides({
   async function move(id: string, before: string | null) {
     if (id === before) return;
     const order = slides.filter((s) => s.id !== id);
-    const others = all.filter((x) => x.deck_id !== deckId);
+    const others = all.filter((x) => x.deck_id !== dbDeck);
     const at = before === null ? order.length : order.findIndex((s) => s.id === before);
     const moved = slides.find((s) => s.id === id);
     if (!moved || at < 0) return;
@@ -957,13 +969,13 @@ export function Slides({
                     </IconButton>
                   </>
                 )}
-                {decks.length > 1 && (
+                {[QUICK, ...decks].filter((d) => d.id !== deckId).length > 0 && (
                   <Dropdown
-                    ariaLabel="Move to another presentation"
+                    ariaLabel={isQuick(deck) ? "Move to a presentation" : "Move to another presentation"}
                     value=""
                     onChange={(v) => void moveToDeck(current, v)}
-                    placeholder="Move to…"
-                    options={decks.filter((d) => d.id !== deckId).map((d) => ({ value: d.id, label: d.name }))}
+                    placeholder={isQuick(deck) ? "Save to…" : "Move to…"}
+                    options={[QUICK, ...decks].filter((d) => d.id !== deckId).map((d) => ({ value: d.id, label: d.name }))}
                     icon={<FolderInput size={14} className="text-muted" />}
                     className="h-9 w-36 text-xs font-semibold"
                     align="right"
@@ -1037,7 +1049,7 @@ export function Slides({
                 onPicture={pickPicture}
                 onVideo={pickVideo}
                 onTimer={pickTimer}
-                onImport={pickImport}
+                onImport={isQuick(deck) ? undefined : pickImport}
               />
             </div>
           ) : (
@@ -1053,12 +1065,17 @@ export function Slides({
                         : adding === "video"
                           ? "Choose where the video comes from, on the right."
                       : "Pick a slide on the right."
-                  : "Announcements, notices, welcome messages, flyers. Make a presentation, then add its slides: text, pictures or a video."}
+                  : "Announcements, notices, welcome messages, flyers: show one now, or build a presentation to play in order."}
               </p>
               {!deck && (
-                <Button size="sm" className="mt-4" onClick={() => (decksFull ? setDeckUpsell(true) : setNaming("new"))}>
-                  <Plus size={14} /> New presentation
-                </Button>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <Button size="sm" onClick={() => openDeck(QUICK.id)}>
+                    <Zap size={14} /> Show something now
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => (decksFull ? setDeckUpsell(true) : setNaming("new"))}>
+                    <Plus size={14} /> Build a presentation
+                  </Button>
+                </div>
               )}
             </div>
           )}
@@ -1102,6 +1119,21 @@ export function Slides({
               </p>
             )}
             <ol className="-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto px-1">
+              {/* Always first, and always there: slides shown without a presentation. */}
+              {(() => {
+                const quick = all.filter((x) => x.deck_id === null).sort((x, y) => x.position - y.position);
+                return (
+                  <li className="flex items-center gap-1 rounded-lg bg-accent-fill/[0.07] transition hover:bg-accent-fill/[0.12]">
+                    <button type="button" onClick={() => openDeck(QUICK.id)} className="flex min-w-0 flex-1 items-center gap-3 p-2 text-left">
+                      {quick[0] ? <Thumb slide={quick[0]} /> : <span className="grid h-9 w-16 shrink-0 place-items-center rounded bg-accent-fill/15 text-accent"><Zap size={16} /></span>}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{QUICK.name}</span>
+                        <span className="block text-xs text-muted">{quick.length ? `${quick.length} slide${quick.length === 1 ? "" : "s"}` : "Text, a picture or a countdown, no presentation needed"}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })()}
               {decks.map((d) => {
                 const inIt = all.filter((x) => x.deck_id === d.id).sort((x, y) => x.position - y.position);
                 return (
@@ -1164,7 +1196,7 @@ export function Slides({
               )}
               {!decks.length && naming !== "new" && (
                 <li className="px-4 py-10 text-center">
-                  <p className="text-sm text-muted">No presentations yet.</p>
+                  <p className="text-sm text-muted">No presentations yet. Build one for slides you play in order.</p>
                   <Button size="sm" variant="secondary" className="mt-4" onClick={() => setNaming("new")}>
                     <Plus size={13} /> New
                   </Button>
@@ -1184,25 +1216,29 @@ export function Slides({
                 </div>
               ) : (
                 <>
+                  {isQuick(deck) && <Zap size={15} className="shrink-0 text-accent" aria-hidden />}
                   <h2 className="min-w-0 truncate font-bold">{deck.name}</h2>
                   <span className="text-sm text-faint tabular-nums">
                     {slides.length}
                     {Number.isFinite(limits.deckSlides) ? `/${limits.deckSlides}` : ""}
                   </span>
-                  <span className="ml-auto flex">
-                    <IconButton label="Rename presentation" onClick={() => setNaming("rename")} className="h-8 w-8">
-                      <Pencil size={14} />
-                    </IconButton>
-                    <IconButton label="Delete presentation" onClick={() => void removeDeck(deck)} className="h-8 w-8 hover:text-negative">
-                      <Trash2 size={14} />
-                    </IconButton>
-                  </span>
+                  {!isQuick(deck) && (
+                    <span className="ml-auto flex">
+                      <IconButton label="Rename presentation" onClick={() => setNaming("rename")} className="h-8 w-8">
+                        <Pencil size={14} />
+                      </IconButton>
+                      <IconButton label="Delete presentation" onClick={() => void removeDeck(deck)} className="h-8 w-8 hover:text-negative">
+                        <Trash2 size={14} />
+                      </IconButton>
+                    </span>
+                  )}
                 </>
               )}
             </div>
 
             {/* Which of the church's looks the presentation's text slides wear. */}
-            {slides.some((x) => x.kind === "text") && (
+            {isQuick(deck) && <p className="px-1 text-xs text-muted">Shown without a presentation. Save one to a presentation from its menu to keep it with others.</p>}
+            {!isQuick(deck) && slides.some((x) => x.kind === "text") && (
               <div className="flex items-center gap-2 px-1 text-xs text-muted">
                 <span>Text slides look:</span>
                 <div className="inline-flex rounded-full bg-surface-2 p-0.5" role="group" aria-label="Look for text slides">
@@ -1350,7 +1386,7 @@ export function Slides({
                       onPicture={pickPicture}
                       onVideo={pickVideo}
                       onTimer={pickTimer}
-                      onImport={pickImport}
+                      onImport={isQuick(deck) ? undefined : pickImport}
                       onCancel={() => setAdding(null)}
                     />
                   ) : (

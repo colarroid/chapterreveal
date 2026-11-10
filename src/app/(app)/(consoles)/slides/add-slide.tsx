@@ -38,7 +38,8 @@ export function AddSlideChoice({
   onVideo: () => void;
   onTimer: () => void;
   /** A PowerPoint, PDF or Google Slides presentation, every slide as a picture. */
-  onImport: () => void;
+  /** Left out where a whole presentation can't go (Quick slides). */
+  onImport?: () => void;
   onCancel?: () => void;
 }) {
   const option = `flex flex-col items-center justify-center gap-1.5 rounded-lg bg-surface-2 font-bold transition hover:bg-surface-3 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${
@@ -72,6 +73,7 @@ export function AddSlideChoice({
           <button type="button" onClick={onTimer} className={option} title="A countdown to the service, or a clock">
             <TimerIcon size={size} /> Countdown
           </button>
+          {onImport && (
           <button
             type="button"
             onClick={onImport}
@@ -81,6 +83,7 @@ export function AddSlideChoice({
             <FileUp size={big ? 18 : 15} /> Import PowerPoint, Google Slides or PDF
             {!pro && <span className="rounded-full bg-accent-fill px-1.5 py-px text-[9px] leading-tight font-bold tracking-wide text-on-accent">PRO</span>}
           </button>
+          )}
         </div>
       )}
     </div>
