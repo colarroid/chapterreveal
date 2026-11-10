@@ -9,7 +9,6 @@ import {
   ChevronRight,
   ExternalLink,
   ListOrdered,
-  LoaderCircle,
   Lock as LockIcon,
   LockOpen,
   Mic,
@@ -36,7 +35,7 @@ import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { ListeningOrb } from "@/components/listening-orb";
-import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
+import { Button, Chip, Dots, IconButton, Kbd, Notice } from "@/components/ui";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import type { Slide } from "@/lib/scripture/bible";
@@ -1224,7 +1223,7 @@ export function Worship({
                 onClick={live.start}
                 loading={live.phase === "starting"}
                 disabled={!songs}
-                title="Listen to the singing and follow it on screen. Songs can be shown by hand without this."
+                title="Follow the singing on screen"
               >
                 {live.phase !== "starting" && <AudioLines size={15} />}
                 {live.phase === "starting" ? "Connecting" : songs ? "Start worship" : "Loading songs"}
@@ -1279,7 +1278,7 @@ export function Worship({
                     <button
                       type="button"
                       onClick={rejectSong}
-                      title="Wrong song: take it off the screen and stop following it (W)"
+                      title="Wrong song: take it off (W)"
                       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-negative/10 hover:text-negative active:scale-[0.97]"
                     >
                       <X size={13} /> <span className="hidden sm:inline">Wrong song</span>
@@ -1446,7 +1445,7 @@ export function Worship({
                       <div className="flex flex-col items-center">
                         {/* Ripples with the singing coming in (components/listening-orb.tsx). */}
                         <ListeningOrb levelRef={live.levelRef} />
-                        <p className="mt-3 max-w-xs text-sm text-muted">The song appears here as soon as a line is sung.</p>
+                        <p className="mt-3 max-w-xs text-sm text-muted">Songs appear here as they&apos;re sung.</p>
                       </div>
                     ) : (
                       <div>
@@ -1454,7 +1453,7 @@ export function Worship({
                           <Music size={24} />
                         </span>
                         <p className="mt-4 font-bold">No song yet</p>
-                        <p className="mt-0.5 max-w-xs text-sm text-muted">Pick one from the library, or start worship and let it follow the singing.</p>
+                        <p className="mt-0.5 max-w-xs text-sm text-muted">Pick a song, or start worship to follow the singing.</p>
                       </div>
                     )}
                   </div>
@@ -1572,7 +1571,7 @@ export function Worship({
             <span className="text-xs font-bold">
               My library <span className="ml-1 font-semibold text-faint tabular-nums">{library.length.toLocaleString()}</span>
             </span>
-            {!songs && !loadError && <LoaderCircle size={14} className="animate-spin text-faint" />}
+            {!songs && !loadError && <Dots className="text-faint" />}
             <Button size="sm" variant="secondary" className="ml-auto shrink-0" onClick={addSong}>
               <Plus size={13} /> Add song
             </Button>
@@ -1600,7 +1599,7 @@ export function Worship({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search your songs and the ReedArk library"
+              placeholder="Search songs"
               className="inset-field h-10 w-full rounded-full bg-surface-2 pr-4 pl-10 text-sm placeholder:text-faint"
             />
           </label>
@@ -1633,7 +1632,7 @@ export function Worship({
             )}
             {query.trim() && publicSearch.searching && (
               <li className="flex items-center justify-center gap-2 px-3 py-3 text-xs text-muted">
-                <LoaderCircle size={13} className="animate-spin" /> Searching the ReedArk library
+                <Dots /> Searching the library
               </li>
             )}
             {query.trim() && matches.length === 0 && publicMatches.length === 0 && !publicSearch.searching && (
@@ -1656,7 +1655,7 @@ export function Worship({
             )}
             {library.length === 0 && !query.trim() && (
               <li className="px-4 py-10 text-center">
-                <p className="text-sm text-muted">No songs yet. Search above to find one in the ReedArk library, or paste the lyrics from anywhere.</p>
+                <p className="text-sm text-muted">No songs yet. Search above, or add your own.</p>
                 <div className="mt-4 flex justify-center gap-2">
                   <Button size="sm" variant="secondary" onClick={addSong}>
                     <Plus size={13} /> Add song
@@ -1786,7 +1785,7 @@ function OrderBar({
         <button
           type="button"
           onClick={onArrange}
-          title="Put the parts in the order your church sings them"
+          title="Arrange the parts"
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-surface-3 hover:text-ink active:scale-[0.97]"
         >
           <ListOrdered size={13} /> Arrange
@@ -1887,7 +1886,7 @@ const SlideGrid = memo(function SlideGrid({
               onClick={() => onPick(i, pos)}
               // Double-click: change this slide's words for today only.
               onDoubleClick={() => setEditing({ i, pos, text: s.text })}
-              title="Double-click to change the words for today"
+              title="Double-click to edit for today"
               className={`flex h-full w-full flex-col rounded-lg p-3 text-left transition ${tone}`}
             >
               <span className="mb-1 flex items-center gap-2 pr-14 text-[11px] font-bold text-faint">

@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ListMusic, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ListMusic, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
-import { IconButton } from "@/components/ui";
+import { Dots, IconButton } from "@/components/ui";
 
 export interface Setlist {
   id: string;
@@ -87,7 +87,7 @@ export function SetlistPanel({
           className="h-8 min-w-0 flex-1 text-sm font-bold"
         />
         <IconButton label="New playlist" onClick={() => void run("create", onCreate)} disabled={busy !== null} className={HOVER}>
-          {busy === "create" ? <LoaderCircle size={16} className="animate-spin" /> : <Plus size={16} />}
+          {busy === "create" ? <Dots /> : <Plus size={16} />}
         </IconButton>
         {active && (
           <IconButton
@@ -99,7 +99,7 @@ export function SetlistPanel({
               if (ok) await run("delete", () => onDelete(active.id));
             }}
           >
-            {busy === "delete" ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}
+            {busy === "delete" ? <Dots /> : <Trash2 size={15} />}
           </IconButton>
         )}
       </div>

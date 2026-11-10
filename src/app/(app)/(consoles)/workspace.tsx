@@ -84,9 +84,12 @@ export function Workspace({
 
   return (
     <MemberCardProvider link={base.memberLink} churchId={base.churchId} screenToken={base.screenToken} theme={base.display.scripture}>
-      {panel("/scriptures", <ScripturePanel base={base} data={scripture} />)}
-      {panel("/songs", <SongsPanel base={base} data={songs} />)}
-      {panel("/slides", <SlidesPanel base={base} data={slides} />)}
+      {/* "console": the consoles' own look (globals.css). */}
+      <div className="console contents">
+        {panel("/scriptures", <ScripturePanel base={base} data={scripture} />)}
+        {panel("/songs", <SongsPanel base={base} data={songs} />)}
+        {panel("/slides", <SlidesPanel base={base} data={slides} />)}
+      </div>
     </MemberCardProvider>
   );
 }

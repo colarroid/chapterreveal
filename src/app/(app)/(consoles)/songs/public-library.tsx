@@ -1,8 +1,8 @@
 "use client";
 
-import { Check, LoaderCircle, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { memo, useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button, Dots } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Every song in ReedArk (one copy of each, migration 0037): searched by title
@@ -84,7 +84,7 @@ export const PublicSongRow = memo(function PublicSongRow({ song, onCopy }: { son
         </span>
       ) : (
         <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void copy()} disabled={busy} title="Add to your library">
-          {busy ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />} Add
+          {busy ? <Dots /> : <Plus size={13} />} Add
         </Button>
       )}
     </li>

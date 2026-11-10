@@ -1015,6 +1015,31 @@ html {
   color: var(--muted);
 }
 
+/* The consoles (Scriptures, Song Lyrics, Slides): a working tool, so tighter
+   than the website. Panels with a hairline instead of a halo and smaller
+   corners; buttons in sentence case with squarer corners; icons a touch
+   bolder so they read at 14px. Round stays for icon buttons, switches and chips. */
+.console .card {
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgba(18, 18, 17, 0.04);
+}
+.console .label-caps {
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-transform: none;
+}
+.console .label-caps.h-8 {
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.console svg.lucide {
+  stroke-width: 1.75;
+}
+
 /* The church's admin platform: quiet greys, tight headlines, a roomy column. */
 .portal {
   --ink: #000000;

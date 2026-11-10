@@ -1,8 +1,8 @@
 "use client";
 
-import { FileUp, Link2, LoaderCircle, X } from "lucide-react";
+import { FileUp, Link2, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { Button, Notice } from "@/components/ui";
+import { Button, Dots, Notice } from "@/components/ui";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
@@ -120,7 +120,7 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
 
       {busy ? (
         <div className="flex h-28 flex-col items-center justify-center gap-2 rounded-lg bg-bg text-center text-sm">
-          <LoaderCircle size={20} className="animate-spin text-muted" />
+          <Dots className="text-muted" />
           <span className="font-bold">
             {phase.kind === "uploading" ? `Uploading ${Math.round(phase.progress * 100)}%` : phase.kind === "converting" ? "Converting the slides" : "Adding the slides"}
           </span>

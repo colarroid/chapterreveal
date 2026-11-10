@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
-  LoaderCircle,
   Mic,
   Play,
   Maximize,
@@ -37,7 +36,7 @@ import { DisplayQuick } from "@/components/display-quick";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
-import { Button, Chip, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
+import { Button, Chip, Dots, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
 import { AutoShow } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
@@ -1506,7 +1505,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         studyOn ? "bg-accent-fill/15 text-accent" : "text-muted hover:bg-surface-2 hover:text-ink"
                       }`}
                     >
-                      {studyOn && !study && !studyError ? <LoaderCircle size={15} className="animate-spin" /> : <Languages size={15} />}
+                      {studyOn && !study && !studyError ? <Dots /> : <Languages size={15} />}
                       <span className={BUTTON_LABEL}>Words</span>
                     </button>
                   </Tooltip>
@@ -1560,7 +1559,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         </Button>
                       </Tooltip>
                     ) : (
-                      <Button size="sm" className="h-10" loading={presenting} onClick={present} title="Open the output full screen on the projector (second monitor)">
+                      <Button size="sm" className="h-10" loading={presenting} onClick={present} title="Open on the projector">
                         <MonitorUp size={14} /> Present
                       </Button>
                     )}
@@ -1587,7 +1586,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             options={pickerList.map((t) => ({ value: t.id, label: t.short, hint: t.name }))}
             starred={stars}
             onStar={(id) => void toggleStar(id)}
-            icon={switching ? <LoaderCircle size={14} className="animate-spin text-muted" /> : undefined}
+            icon={switching ? <Dots className="text-muted" /> : undefined}
             className="ml-auto h-9 w-28 text-sm font-bold"
             align="right"
           />
@@ -1638,7 +1637,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           ))}
         {/* Search, styled as a prompt bar. Equal 6px insets around the
             round icon on the left and the round button on the right. */}
-        <form onSubmit={submitSearch} className="inset-field shrink-0 rounded-[26px] bg-surface-2">
+        <form onSubmit={submitSearch} className="inset-field shrink-0 rounded-xl bg-surface-2">
           <label className="flex items-center gap-1.5 p-1.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center text-muted">
               <Search size={18} />
@@ -1651,7 +1650,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               onKeyDown={onSearchKey}
               aria-autocomplete="list"
               aria-controls={bookChoices.length > 0 ? "search-books" : undefined}
-              placeholder="Find a verse: Jn 3 16, 1 cor 13:4-7, ps 23"
+              placeholder="Find a verse, e.g. John 3 16"
               className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-faint"
               autoComplete="off"
               spellCheck={false}
@@ -1681,7 +1680,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           searchBox.current?.focus();
                         }}
                         onMouseEnter={() => setPick(i)}
-                        className={`flex w-full items-center gap-3 rounded-[20px] px-3 py-2 text-left transition ${i === pick ? "bg-ink/5" : ""}`}
+                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition ${i === pick ? "bg-ink/5" : ""}`}
                       >
                         <span className={`min-w-0 flex-1 font-semibold ${i === pick ? "text-accent" : ""}`}>{bookLabel(b) === "Psalm" ? "Psalms" : bookLabel(b)}</span>
                         <span className="text-xs text-faint">
@@ -1696,7 +1695,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 // Clicking the result does the same as pressing Enter.
                 <button
                   type="submit"
-                  className="flex w-full items-start gap-3 rounded-[20px] px-3 py-2.5 text-left transition hover:bg-ink/5 active:scale-[0.99]"
+                  className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-ink/5 active:scale-[0.99]"
                 >
                   <p className="line-clamp-2 min-w-0 flex-1">
                     <span className="font-bold text-accent">{formatRef(searchRef)}</span>{" "}
@@ -1889,7 +1888,7 @@ export function StartOverlay({
           <AudioLines size={24} />
         </span>
         <h2 id="start-title" className="mt-4 text-lg font-bold">{title}</h2>
-        <p className="mt-0.5 text-sm leading-snug text-muted">Pick the desk feed above, then start listening.</p>
+        <p className="mt-0.5 text-sm leading-snug text-muted">Choose your sound input above, then start.</p>
         <Button className="mt-5 w-full" onClick={live.start} loading={starting} disabled={!ready}>
           {!starting && <Play size={15} className="fill-current" />}
           {starting ? "Connecting" : ready ? action : notReadyLabel}
@@ -2063,7 +2062,7 @@ const SuggestionCard = memo(
               {onAir && <Chip tone="ok">On screen</Chip>}
             </h3>
             {text && <p className="mt-1 line-clamp-2 font-serif text-[15px] leading-snug text-muted">{text}</p>}
-            {refx.verseStart === undefined && <p className="mt-1 text-xs text-faint">Chapter only. Shows verse 1; step on with Next.</p>}
+            {refx.verseStart === undefined && <p className="mt-1 text-xs text-faint">Whole chapter. Opens at verse 1.</p>}
           </button>
           {onDismiss && (
             <IconButton label="Dismiss" onClick={() => onDismiss(s.key)} className="-mt-1 -mr-1 h-8 w-8">
@@ -2208,7 +2207,7 @@ function EmptyState({ phase, levelRef }: { phase: string; levelRef: React.RefObj
         <>
           {/* Ripples with the sound coming in (components/listening-orb.tsx). */}
           <ListeningOrb levelRef={levelRef} />
-          <p className="mt-3 max-w-xs text-sm text-muted">References appear here the moment they are spoken.</p>
+          <p className="mt-3 max-w-xs text-sm text-muted">Verses appear here as they&apos;re spoken.</p>
         </>
       ) : null}
     </div>

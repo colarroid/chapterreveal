@@ -1102,7 +1102,7 @@ export function Slides({
                   </span>
                 </div>
               )}
-              <p className="mt-2 text-xs text-muted">Arrow keys, Space or a presenter remote step through the slides. Enter or a double-click goes live with one; B or Esc blanks the screen.</p>
+              <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
           ) : deck && !slides.length && adding !== "text" && adding !== "import" && adding !== "video" ? (
             <div className="grid flex-1 place-items-center p-4">
@@ -1133,7 +1133,7 @@ export function Slides({
                         : adding === "video"
                           ? "Choose where the video comes from, on the right."
                       : "Pick a slide on the right."
-                  : "Announcements, notices, welcome messages, flyers: show one now, or build a presentation to play in order."}
+                  : "Show a slide now, or build a presentation."}
               </p>
               {!deck && (
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -1196,7 +1196,7 @@ export function Slides({
                       {quick[0] ? <Thumb slide={quick[0]} /> : <span className="grid h-9 w-16 shrink-0 place-items-center rounded bg-accent-fill/15 text-accent"><Zap size={16} /></span>}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{QUICK.name}</span>
-                        <span className="block text-xs text-muted">{quick.length ? `${quick.length} slide${quick.length === 1 ? "" : "s"}` : "Text, a picture or a countdown, no presentation needed"}</span>
+                        <span className="block text-xs text-muted">{quick.length ? `${quick.length} slide${quick.length === 1 ? "" : "s"}` : "Show without a presentation"}</span>
                       </span>
                     </button>
                   </li>
@@ -1264,7 +1264,7 @@ export function Slides({
               )}
               {!decks.length && naming !== "new" && (
                 <li className="px-4 py-10 text-center">
-                  <p className="text-sm text-muted">No presentations yet. Build one for slides you play in order.</p>
+                  <p className="text-sm text-muted">No presentations yet.</p>
                   <Button size="sm" variant="secondary" className="mt-4" onClick={() => newDeck("choose")}>
                     <Plus size={13} /> New
                   </Button>
@@ -1309,16 +1309,15 @@ export function Slides({
             {/* Which of the church's looks the presentation's text slides wear. */}
             {!isQuick(deck) && deck.name === UNTITLED && naming !== "rename" && (
               <div className="space-y-1.5 rounded-lg bg-accent-fill/10 p-2">
-                <p className="px-1 text-xs font-semibold">{slides.length ? "Name this presentation to save it" : "Add its slides, then name it here"}</p>
+                <p className="px-1 text-xs font-semibold">{slides.length ? "Name this presentation" : "Add slides, then name it"}</p>
                 {/* After an import, the file's name is offered. */}
                 <DeckName key={slides[0]?.id ?? "empty"} initial={slides[0]?.title && slides.length > 1 ? slides[0].title.replace(/\s*\(\d+\)$/, "") : ""} focus={false} saveLabel="Save" onSave={(name) => nameDeck(deck, name)} />
               </div>
             )}
             {isQuick(deck) && (
               <div className="space-y-2 px-1">
-                <p className="text-xs text-muted">Shown without a presentation. Keep them together as one, or move a single slide from its menu.</p>
                 {slides.length > 0 && !(naming === "new" && afterNaming === "quick") && (
-                  <Button size="sm" variant="secondary" onClick={() => newDeck("quick")} title="All these slides, in this order, become a presentation">
+                  <Button size="sm" variant="secondary" onClick={() => newDeck("quick")} title="Keep these slides as a presentation">
                     <FolderPlus size={13} /> Save as presentation
                   </Button>
                 )}
@@ -1411,7 +1410,7 @@ export function Slides({
                       select(s);
                       if (!liveRef.current) void liveOn();
                     }}
-                    title="Drag to reorder. Double-click to show."
+                    title="Drag to reorder · double-click to show"
                     className={`flex w-full cursor-grab items-center gap-3 rounded-lg p-2 text-left transition active:cursor-grabbing ${s.id === selected ? "bg-surface-3" : "hover:bg-surface-2"}`}
                   >
                     <span className="w-4 shrink-0 text-right text-xs font-bold text-faint tabular-nums">{i + 1}</span>
@@ -1520,7 +1519,7 @@ export function Slides({
                   <h3 className="text-sm font-bold">Presentations</h3>
                   <span className="text-sm text-faint tabular-nums">{decks.length}</span>
                   <span className="ml-auto flex gap-1.5">
-                    <Button size="sm" variant="secondary" onClick={() => newDeck("import")} title="Make a presentation from a PowerPoint, Google Slides or PDF">
+                    <Button size="sm" variant="secondary" onClick={() => newDeck("import")} title="Import PowerPoint, Google Slides or PDF">
                       <FileUp size={13} /> Import
                     </Button>
                     <Button size="sm" variant="secondary" onClick={() => newDeck("choose")} title="Make a presentation, then add its slides">
@@ -1561,7 +1560,7 @@ export function Slides({
                       </li>
                     );
                   })}
-                  {!decks.length && naming !== "new" && <li className="px-2 py-4 text-center text-xs text-muted">No presentations yet. Make one for slides you play in order, or import a PowerPoint.</li>}
+                  {!decks.length && naming !== "new" && <li className="px-2 py-4 text-center text-xs text-muted">No presentations yet.</li>}
                 </ol>
               </section>
             )}
@@ -1675,7 +1674,7 @@ function DeckName({ initial = "", focus = true, saveLabel, onSave, onCancel }: {
             }
           }}
           maxLength={80}
-          placeholder="Title"
+          placeholder="Presentation name"
           aria-label="Presentation title"
           className="inset-field h-9 min-w-0 flex-1 rounded-md bg-bg px-3 text-sm"
         />
@@ -1780,10 +1779,10 @@ function TimerEditor({
       {kind === "countdown" && (
         <label className="block">
           <span className="text-xs font-bold text-muted">When it reaches zero</span>
-          <input value={t.after} onChange={(e) => setT({ ...t, after: e.target.value })} maxLength={120} placeholder="e.g. Welcome! (empty keeps 0:00)" className={`${field} mt-1`} />
+          <input value={t.after} onChange={(e) => setT({ ...t, after: e.target.value })} maxLength={120} placeholder="e.g. Welcome!" className={`${field} mt-1`} />
         </label>
       )}
-      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Name, for the list (optional)" className={field} />
+      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Name (optional)" className={field} />
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
@@ -1833,7 +1832,7 @@ function TextEditor({
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         maxLength={120}
-        placeholder="Name, for the list (e.g. Welcome)"
+        placeholder="Name, e.g. Welcome"
         className="inset-field h-10 w-full rounded-md bg-bg px-3 text-sm"
       />
       <label className="flex items-center gap-2 px-0.5 text-sm">
