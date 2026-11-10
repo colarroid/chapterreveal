@@ -1,7 +1,7 @@
 "use client";
 
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, ChevronRight, Clock, Copy, FileUp, Film, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Copy, FileUp, Film, FolderInput, FolderPlus, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
@@ -47,6 +47,9 @@ const DECK_KEY = "reedark.slideDeck";
  */
 const QUICK: SlideDeck = { id: "quick", name: "Quick slides", position: -1 };
 const isQuick = (d: SlideDeck | null) => d?.id === QUICK.id;
+
+/** A presentation made before it has a name: the name is asked for last, once its slides are in. */
+const UNTITLED = "Untitled presentation";
 
 /** A new slide being made: choosing what it is, writing its words, setting a countdown, a video or an import. */
 type Adding = "choose" | "text" | "timer" | "import" | "video";
@@ -680,13 +683,61 @@ export function Slides({
 
   // ---- Making, renaming and deleting presentations -----------------------------
   const [naming, setNaming] = useState<null | "new" | "rename">(null);
-  /** What a new presentation opens on once it's named: its first slide, or importing one. */
-  const [afterNaming, setAfterNaming] = useState<"choose" | "import">("choose");
-  const newDeck = (then: "choose" | "import") => {
+  /**
+   * What a new presentation opens on once it's named: its first slide,
+   * importing one, or the Quick slides moved into it ("Save as presentation").
+   */
+  const [afterNaming, setAfterNaming] = useState<"choose" | "import" | "quick">("choose");
+  const newDeck = (then: "choose" | "import" | "quick") => {
     if (decksFull) return setDeckUpsell(true);
+    if (then !== "quick") return void startDeck(then);
     setAfterNaming(then);
     setNaming("new");
   };
+  /**
+   * A new presentation, untitled, opened on its first slide (or the file to
+   * import). It's named last: a box at its top asks for the name.
+   */
+  async function startDeck(then: "choose" | "import") {
+    setError("");
+    const position = decks.length ? Math.max(...decks.map((d) => d.position)) + 1 : 0;
+    const { data, error: e } = await supabaseBrowser().from("slide_decks").insert({ church_id: churchId, name: UNTITLED, position, created_by: userId }).select("id, name, position").single();
+    if (e || !data) return setError(e?.message ?? "Couldn't make the presentation.");
+    const made = data as SlideDeck;
+    setDecks((list) => [...list, made]);
+    openDeck(made.id);
+    setAdding(then, made.id);
+  }
+  /** Names a presentation (the box at the top of an untitled one). */
+  async function nameDeck(d: SlideDeck, name: string): Promise<string | void> {
+    const clean = name.trim().slice(0, 80);
+    if (!clean) return "Give the presentation a name.";
+    const { error: e } = await supabaseBrowser().from("slide_decks").update({ name: clean, updated_at: new Date().toISOString() }).eq("id", d.id);
+    if (e) return e.message;
+    setDecks((list) => list.map((x) => (x.id === d.id ? { ...x, name: clean } : x)));
+  }
+  // An untitled presentation left with no slides in it is removed, so empty ones don't pile up.
+  const left = useRef<string | null>(null);
+  const decksNow = useRef(decks);
+  const slidesNow = useRef(all);
+  useEffect(() => {
+    decksNow.current = decks;
+    slidesNow.current = all;
+  });
+  useEffect(() => {
+    const was = left.current;
+    left.current = deckId;
+    if (!was || was === deckId || was === QUICK.id) return;
+    const d = decksNow.current.find((x) => x.id === was);
+    if (d?.name !== UNTITLED || slidesNow.current.some((x) => x.deck_id === was)) return;
+    void supabaseBrowser()
+      .from("slide_decks")
+      .delete()
+      .eq("id", was)
+      .then(({ error: e }) => {
+        if (!e) setDecks((list) => list.filter((x) => x.id !== was));
+      });
+  }, [deckId]);
   /** "Delete one or upgrade": shown when + New is pressed at the plan's presentations. */
   const [deckUpsell, setDeckUpsell] = useState(false);
   async function saveDeck(name: string): Promise<string | void> {
@@ -701,10 +752,22 @@ export function Slides({
       const position = decks.length ? Math.max(...decks.map((d) => d.position)) + 1 : 0;
       const { data, error: e } = await supabase.from("slide_decks").insert({ church_id: churchId, name: clean, position, created_by: userId }).select("id, name, position").single();
       if (e || !data) return e?.message ?? "Couldn't make the presentation.";
-      setDecks((list) => [...list, data as SlideDeck]);
-      openDeck((data as SlideDeck).id);
-      // Straight on to its first slide, or to the file to import.
-      setAdding(afterNaming, (data as SlideDeck).id);
+      const made = data as SlideDeck;
+      setDecks((list) => [...list, made]);
+      if (afterNaming === "quick") {
+        // Every quick slide, in its order, into the new presentation; Quick slides is empty again.
+        const { error: moveError } = await supabase.from("slides").update({ deck_id: made.id, updated_at: new Date().toISOString() }).eq("church_id", churchId).is("deck_id", null);
+        if (moveError) {
+          setNaming(null);
+          return setError(`"${clean}" was made, but the quick slides couldn't go into it: ${moveError.message}`);
+        }
+        setSlides((list) => list.map((x) => (x.deck_id === null ? { ...x, deck_id: made.id } : x)));
+        openDeck(made.id);
+      } else {
+        openDeck(made.id);
+        // Straight on to its first slide, or to the file to import.
+        setAdding(afterNaming, made.id);
+      }
     }
     setNaming(null);
   }
@@ -1078,7 +1141,7 @@ export function Slides({
                   <Button size="sm" onClick={() => openDeck(QUICK.id)}>
                     <Zap size={14} /> Show something now
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => (decksFull ? setDeckUpsell(true) : setNaming("new"))}>
+                  <Button size="sm" variant="secondary" onClick={() => newDeck("choose")}>
                     <Plus size={14} /> Build a presentation
                   </Button>
                 </div>
@@ -1102,7 +1165,7 @@ export function Slides({
                 className="ml-auto"
                 title="Make a presentation, then add its slides"
                 // At the Free plan's presentations: say how to get another instead.
-                onClick={() => (decksFull ? setDeckUpsell(true) : setNaming("new"))}
+                onClick={() => newDeck("choose")}
               >
                 <Plus size={14} /> New
               </Button>
@@ -1203,7 +1266,7 @@ export function Slides({
               {!decks.length && naming !== "new" && (
                 <li className="px-4 py-10 text-center">
                   <p className="text-sm text-muted">No presentations yet. Build one for slides you play in order.</p>
-                  <Button size="sm" variant="secondary" className="mt-4" onClick={() => setNaming("new")}>
+                  <Button size="sm" variant="secondary" className="mt-4" onClick={() => newDeck("choose")}>
                     <Plus size={13} /> New
                   </Button>
                 </li>
@@ -1245,7 +1308,24 @@ export function Slides({
             </div>
 
             {/* Which of the church's looks the presentation's text slides wear. */}
-            {isQuick(deck) && <p className="px-1 text-xs text-muted">Shown without a presentation. Save one to a presentation from its menu to keep it with others.</p>}
+            {!isQuick(deck) && deck.name === UNTITLED && naming !== "rename" && (
+              <div className="space-y-1.5 rounded-lg bg-accent-fill/10 p-2">
+                <p className="px-1 text-xs font-semibold">{slides.length ? "Name this presentation to save it" : "Add its slides, then name it here"}</p>
+                {/* After an import, the file's name is offered. */}
+                <DeckName key={slides[0]?.id ?? "empty"} initial={slides[0]?.title && slides.length > 1 ? slides[0].title.replace(/\s*\(\d+\)$/, "") : ""} focus={false} saveLabel="Save" onSave={(name) => nameDeck(deck, name)} />
+              </div>
+            )}
+            {isQuick(deck) && (
+              <div className="space-y-2 px-1">
+                <p className="text-xs text-muted">Shown without a presentation. Keep them together as one, or move a single slide from its menu.</p>
+                {slides.length > 0 && !(naming === "new" && afterNaming === "quick") && (
+                  <Button size="sm" variant="secondary" onClick={() => newDeck("quick")} title="All these slides, in this order, become a presentation">
+                    <FolderPlus size={13} /> Save as presentation
+                  </Button>
+                )}
+                {naming === "new" && afterNaming === "quick" && <DeckName onCancel={() => setNaming(null)} onSave={saveDeck} />}
+              </div>
+            )}
             {!isQuick(deck) && slides.some((x) => x.kind === "text") && (
               <div className="flex items-center gap-2 px-1 text-xs text-muted">
                 <span>Text slides look:</span>
@@ -1449,7 +1529,7 @@ export function Slides({
                     </Button>
                   </span>
                 </div>
-                {naming === "new" && (
+                {naming === "new" && afterNaming !== "quick" && (
                   <div className="mt-2">
                     <DeckName onCancel={() => setNaming(null)} onSave={saveDeck} />
                   </div>
@@ -1568,7 +1648,7 @@ function Thumb({ slide }: { slide?: SavedSlide }) {
 }
 
 /** A presentation's name, new or changed. Enter saves, Esc cancels. */
-function DeckName({ initial = "", onSave, onCancel }: { initial?: string; onSave: (name: string) => Promise<string | void>; onCancel: () => void }) {
+function DeckName({ initial = "", focus = true, saveLabel, onSave, onCancel }: { initial?: string; /** Off where it sits beside other work (an untitled presentation's name box). */ focus?: boolean; saveLabel?: string; onSave: (name: string) => Promise<string | void>; onCancel?: () => void }) {
   const [name, setName] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -1585,14 +1665,14 @@ function DeckName({ initial = "", onSave, onCancel }: { initial?: string; onSave
     >
       <div className="flex gap-2">
         <input
-          autoFocus
+          autoFocus={focus}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
               e.stopPropagation();
-              onCancel();
+              onCancel?.();
             }
           }}
           maxLength={80}
@@ -1601,12 +1681,14 @@ function DeckName({ initial = "", onSave, onCancel }: { initial?: string; onSave
           className="inset-field h-9 min-w-0 flex-1 rounded-md bg-bg px-3 text-sm"
         />
         <Button type="submit" size="sm" className="h-9!" loading={saving}>
-          {!saving && !initial && <Plus size={14} />}
-          {initial ? "Save" : "Create"}
+          {!saving && !initial && !saveLabel && <Plus size={14} />}
+          {saveLabel ?? (initial ? "Save" : "Create")}
         </Button>
-        <IconButton label="Cancel" onClick={onCancel} className="h-9 w-9">
-          <X size={16} />
-        </IconButton>
+        {onCancel && (
+          <IconButton label="Cancel" onClick={onCancel} className="h-9 w-9">
+            <X size={16} />
+          </IconButton>
+        )}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
     </form>
