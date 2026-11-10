@@ -35,7 +35,8 @@ import { DisplayQuick } from "@/components/display-quick";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
-import { Button, Chip, IconButton, Kbd, Notice, PixelLoader } from "@/components/ui";
+import { ListeningOrb } from "@/components/listening-orb";
+import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import type { Slide } from "@/lib/scripture/bible";
@@ -1443,7 +1444,8 @@ export function Worship({
                     {live.phase === "live" ? (
                       // As the Scriptures console listens: the pixel loader.
                       <div className="flex flex-col items-center">
-                        <PixelLoader label="Listening" />
+                        {/* Ripples with the singing coming in (components/listening-orb.tsx). */}
+                        <ListeningOrb levelRef={live.levelRef} />
                         <p className="mt-3 max-w-xs text-sm text-muted">The song appears here as soon as a line is sung.</p>
                       </div>
                     ) : (
