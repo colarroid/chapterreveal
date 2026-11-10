@@ -21,12 +21,14 @@ const STEPS: AiStep[] = [
   { label: "Still looking", at: 22 },
 ];
 
-export function SongWebSearch({ query, onFound }: { query: string; onFound: (song: SongFields) => void }) {
+export function SongWebSearch({ query, hint, onFound }: { query: string; /** Shown until the search starts ("No songs match…"). */ hint?: string; onFound: (song: SongFields) => void }) {
   const [busy, setBusy] = useState(false);
+  const [started, setStarted] = useState(false);
   const [problem, setProblem] = useState("");
 
   async function search() {
     setBusy(true);
+    setStarted(true);
     setProblem("");
     const res = await fetch("/api/songs/web-search", {
       method: "POST",
@@ -48,14 +50,15 @@ export function SongWebSearch({ query, onFound }: { query: string; onFound: (son
   }
 
   return (
-    <div className="mt-3 flex flex-col items-center gap-2">
+    <div className="flex flex-col items-center gap-2">
+      {hint && !started && <p>{hint}</p>}
       {/* While it runs, the AI's status takes the button's place. */}
       {busy ? (
-        <span className="inline-flex h-8 items-center rounded-full bg-surface-2 px-4">
+        <span className="mt-1 inline-flex h-8 items-center rounded-full bg-surface-2 px-4">
           <AiStatus steps={STEPS} />
         </span>
       ) : (
-        <Button size="sm" variant="secondary" onClick={() => void search()}>
+        <Button size="sm" variant="secondary" className="mt-1" onClick={() => void search()}>
           <Globe size={13} /> Search the web
         </Button>
       )}

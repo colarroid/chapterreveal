@@ -1638,16 +1638,19 @@ export function Worship({
             )}
             {query.trim() && matches.length === 0 && publicMatches.length === 0 && !publicSearch.searching && (
               <li className="px-3 py-8 text-center text-sm text-muted">
-                No songs match, here or in the ReedArk library.
-                {query.trim().length >= 2 && (
+                {query.trim().length >= 2 ? (
+                  // The "no match" line goes once the web search starts.
                   <SongWebSearch
                     key={query.trim()}
                     query={query.trim()}
+                    hint="No songs match, here or in the ReedArk library."
                     onFound={(song) => {
                       setDraft(song);
                       setEditing("new");
                     }}
                   />
+                ) : (
+                  "No songs match, here or in the ReedArk library."
                 )}
               </li>
             )}
