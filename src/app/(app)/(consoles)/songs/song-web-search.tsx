@@ -49,10 +49,16 @@ export function SongWebSearch({ query, onFound }: { query: string; onFound: (son
 
   return (
     <div className="mt-3 flex flex-col items-center gap-2">
-      <Button size="sm" variant="secondary" loading={busy} disabled={busy} onClick={() => void search()}>
-        <Globe size={13} /> Search the web
-      </Button>
-      {busy && <AiStatus steps={STEPS} />}
+      {/* While it runs, the AI's status takes the button's place. */}
+      {busy ? (
+        <span className="inline-flex h-8 items-center rounded-full bg-surface-2 px-4">
+          <AiStatus steps={STEPS} />
+        </span>
+      ) : (
+        <Button size="sm" variant="secondary" onClick={() => void search()}>
+          <Globe size={13} /> Search the web
+        </Button>
+      )}
       {problem && <p className="text-xs text-negative">{problem}</p>}
     </div>
   );
