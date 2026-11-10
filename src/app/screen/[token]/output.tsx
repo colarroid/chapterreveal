@@ -12,7 +12,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 // The page vMix loads as a browser input and the projector shows full
 // screen. No login: the token in the URL is the key. It listens on the
 // church's realtime channel and re-reads the saved state whenever the
-// socket (re)connects. While the socket is up it also re-reads every 15 s;
+// socket (re)connects. While the socket is up it also re-reads every 5 s;
 // while it's down, every second, and it keeps reconnecting (1 s, then
 // longer, up to 10 s), so a blocked or dropped connection costs a second at
 // most, not a verse. Each update it shows is acknowledged to the consoles.
@@ -126,7 +126,7 @@ export function OutputScreen({
 
     // live: straight from a console, applied in the order they arrive (two
     // laptops' clocks can disagree by seconds). Otherwise the saved copy,
-    // read on load and every 15 s: only when it's new and not older than
+    // read on load and every 5 s: only when it's new and not older than
     // what's up, so a save running behind never rolls the screen back.
     const apply = (p: ScreenPayload | null, via: ScreenReceipt["via"] = "live") => {
       // A replaced link stays blank, even if an old console still sends to it.
@@ -248,10 +248,11 @@ export function OutputScreen({
     // Videos played from the computer come the same way, file and all.
     const stopVideos = listenLocalVideos(token);
 
-    // The saved copy: every 15 s while the socket is up, every second while it's down.
+    // The saved copy: every 5 s while the socket is up (a socket can look up
+    // and deliver nothing, and a wrong verse must not sit there), every second while it's down.
     let lastRead = Date.now();
     const poll = setInterval(() => {
-      if (!up || Date.now() - lastRead >= 15_000) {
+      if (!up || Date.now() - lastRead >= 5_000) {
         lastRead = Date.now();
         void refresh();
       }

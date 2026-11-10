@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACKLOG_MAX_BYTES, Transcriber } from "./transcriber";
+import { BACKLOG_MAX_BYTES, OPEN_TIMEOUT_MS, SILENT_SOCKET_MS, Transcriber } from "./transcriber";
 
 // A socket under the test's control: it opens, closes and receives when told.
 class FakeSocket {
@@ -130,3 +130,60 @@ describe("transcriber audio backlog", () => {
     expect(t.backlogSeconds).toBe(0);
   });
 });
+
+describe("transcriber on a bad line", () => {
+  beforeEach(() => {
+    FakeSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ url: "wss://x", protocols: [], sampleRate: 16000 }) })));
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("drops a socket that never opens and tries another", async () => {
+    const ev = events();
+    const t = new Transcriber(ev);
+    await t.start();
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS + 1000);
+    expect(FakeSocket.instances.length).toBe(2);
+    expect(ev.onStatus).toHaveBeenCalledWith("reconnecting");
+    t.stop();
+  });
+
+  it("replaces a socket that takes audio but stops answering", async () => {
+    const t = new Transcriber(events());
+    await t.start();
+    const first = FakeSocket.instances[0];
+    first.open();
+    // Audio every second, no answers.
+    for (let s = 0; s < (SILENT_SOCKET_MS + 6000) / 1000; s++) {
+      t.send(chunk(100));
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    expect(FakeSocket.instances.length).toBe(2);
+    t.send(chunk(100));
+    FakeSocket.instances[1].open();
+    expect(FakeSocket.instances[1].audioBytes).toBeGreaterThan(0);
+    t.stop();
+  });
+
+  it("leaves a socket alone while it answers, or while no audio is being sent", async () => {
+    const t = new Transcriber(events());
+    await t.start();
+    const ws = FakeSocket.instances[0];
+    ws.open();
+    for (let s = 0; s < 40; s++) {
+      t.send(chunk(100));
+      ws.onmessage?.({ data: JSON.stringify({ type: "Results", channel: { alternatives: [{ transcript: "" }] } }) });
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    // Then quiet: no audio at all (waiting for a click).
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances.length).toBe(1);
+    t.stop();
+  });
+});
+

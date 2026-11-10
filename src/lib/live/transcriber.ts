@@ -33,11 +33,24 @@ export interface SessionRequest {
   keyterms?: string[];
 }
 
+/** A session request that hasn't answered by now is given up and tried again. */
+const SESSION_TIMEOUT_MS = 10_000;
+/** A socket that hasn't opened by now is dropped and another tried: on a bad line one can hang for minutes. */
+export const OPEN_TIMEOUT_MS = 8_000;
+/**
+ * While audio is being sent, the transcriber answers about every second,
+ * words or not. Nothing for this long means the socket is dead though it
+ * still looks open (the venue's internet dropped without closing it): it's
+ * replaced, and audio from then on waits in the backlog for the new one.
+ */
+export const SILENT_SOCKET_MS = 15_000;
+
 async function fetchSession(request: SessionRequest): Promise<SessionInfo> {
   const res = await fetch("/api/transcription/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+    signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(SESSION_TIMEOUT_MS) : undefined,
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error ?? `Transcription session failed (${res.status})`);
@@ -63,6 +76,9 @@ export class Transcriber {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private keepAlive: ReturnType<typeof setInterval> | null = null;
   private lastSend = 0;
+  /** When the transcriber last answered on the current socket. */
+  private lastHeard = 0;
+  private openTimer: ReturnType<typeof setTimeout> | null = null;
   /** Bytes of audio sent, for usage tracking. */
   bytesSent = 0;
   /** Bytes sent on the current connection; Deepgram's timestamps restart with each one. */
@@ -101,10 +117,15 @@ export class Transcriber {
     const ws = new WebSocket(info.url, info.protocols);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
+    if (this.openTimer) clearTimeout(this.openTimer);
+    this.openTimer = setTimeout(() => {
+      if (ws.readyState !== WebSocket.OPEN) this.abandon(ws, "didn't open");
+    }, OPEN_TIMEOUT_MS);
 
     ws.onopen = () => {
       this.attempt = 0;
       this.connBytes = 0;
+      this.lastHeard = Date.now();
       // What was said while the socket was down goes first, in order.
       for (const pcm of this.backlog) this.push(ws, pcm);
       this.backlog = [];
@@ -114,11 +135,15 @@ export class Transcriber {
       // open so speech is picked up the moment audio returns.
       if (this.keepAlive) clearInterval(this.keepAlive);
       this.keepAlive = setInterval(() => {
-        if (ws.readyState === WebSocket.OPEN && Date.now() - this.lastSend > 4000) ws.send(JSON.stringify({ type: "KeepAlive" }));
+        const now = Date.now();
+        if (ws.readyState === WebSocket.OPEN && now - this.lastSend > 4000) ws.send(JSON.stringify({ type: "KeepAlive" }));
+        // Audio going out and nothing coming back: the socket is dead.
+        else if (now - this.lastSend <= 4000 && now - this.lastHeard > SILENT_SOCKET_MS) this.abandon(ws, "went silent");
       }, 4000);
       this.ev.onStatus("live");
     };
     ws.onmessage = (m) => {
+      this.lastHeard = Date.now();
       if (typeof m.data !== "string") return;
       let msg: DeepgramResult;
       try {
@@ -174,6 +199,19 @@ export class Transcriber {
     await this.connect();
   }
 
+  /** Gives up on a socket that never opened or stopped answering, and connects again. */
+  private abandon(ws: WebSocket, why: string) {
+    if (this.ws !== ws || this.closing) return;
+    console.warn("Transcription socket", why, "- reconnecting");
+    this.ws = null;
+    if (this.keepAlive) clearInterval(this.keepAlive);
+    this.keepAlive = null;
+    try {
+      ws.close();
+    } catch {}
+    this.scheduleRetry();
+  }
+
   private scheduleRetry() {
     if (this.closing) return;
     this.ev.onStatus("reconnecting");
@@ -219,6 +257,7 @@ export class Transcriber {
     this.backlog = [];
     this.backlogBytes = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.openTimer) clearTimeout(this.openTimer);
     if (this.keepAlive) clearInterval(this.keepAlive);
     const ws = this.ws;
     if (ws?.readyState === WebSocket.OPEN) {

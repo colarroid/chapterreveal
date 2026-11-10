@@ -41,14 +41,33 @@ export const HOLD_MS = 250;
  * stretch of transcript. A real service showed Luke 9:20 and 14:20 for a
  * moment that way; a second covers the pause.
  */
-export const HOLD_NUMBER_MS = 1000;
+export const HOLD_NUMBER_MS = 1400;
+
+/**
+ * "Six" is how "sixteen" starts, and the transcriber writes it that way for
+ * a moment: "John three six" showed John 3:6 before 3:16 (Habitat,
+ * 2026-11-05). These wait a little for the rest of the word.
+ */
+export const HOLD_TEEN_MS = 600;
+const TEEN_STEMS = new Set(["four", "six", "seven", "eight", "nine"]);
+
+/**
+ * Straight after auto mode puts a verse up, a different one from words still
+ * being transcribed is most often the transcriber changing its mind ("Psalm
+ * forty four verse three" went 44:3, then 4:4, then Isaiah 44:3 in three
+ * seconds; Habitat, 2026-11-08). For this long it waits for the finished
+ * sentence, whatever the book. Reading on into a range doesn't wait.
+ */
+export const SETTLE_MS = 3_000;
 const TENS = new Set(["twenty", "thirty", "forty", "fourty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred"]);
 
 const lastWord = (text: string, d: Detection) => (text.slice(d.start, d.end).toLowerCase().match(/[a-z]+|\d+|[-,]/g) ?? []).pop() ?? "";
 
 /** How long to hold a reference that readiness() said might still grow. */
 export function holdMs(text: string, d: Detection): number {
-  return TENS.has(lastWord(text, d)) && !text.slice(d.end).trim() ? HOLD_NUMBER_MS : HOLD_MS;
+  if (text.slice(d.end).trim()) return HOLD_MS;
+  const last = lastWord(text, d);
+  return TENS.has(last) ? HOLD_NUMBER_MS : TEEN_STEMS.has(last) ? HOLD_TEEN_MS : HOLD_MS;
 }
 
 // Words after which the number is probably not finished: "twenty" (eight),
@@ -91,6 +110,8 @@ export function readiness(text: string, d: Detection, bible: BibleShape, final: 
   // chapter has that many verses (Psalm 119).
   const v = d.ref.verseEnd ?? d.ref.verseStart!;
   if (UNITS.has(last) && v < 10 && bible.verses(d.ref.book, d.ref.chapter) >= 100) return "hold";
+  // "six" might be "sixteen", where the chapter has that verse.
+  if (TEEN_STEMS.has(last) && v < 10 && bible.verses(d.ref.book, d.ref.chapter) >= v + 10) return "hold";
 
   // Digits from the transcriber ("3:16") arrive whole.
   return "now";
@@ -183,7 +204,10 @@ export class AutoShow {
   private mightBeMisheard(d: Detection): boolean {
     const cur = this.opts.current();
     if (!cur || !this.mine || cur.key !== this.mine.key || this.now() - this.mine.at >= SAME_CHAPTER_CARE_MS) return false;
-    return cur.ref.book === d.ref.book && cur.ref.chapter === d.ref.chapter && refKey(d.ref) !== cur.key && !widens(cur, d);
+    if (refKey(d.ref) === cur.key || widens(cur, d)) return false;
+    // Just up: anything else half-heard waits, whatever the book.
+    if (this.now() - this.mine.at < SETTLE_MS) return true;
+    return cur.ref.book === d.ref.book && cur.ref.chapter === d.ref.chapter;
   }
 
   private fire(d: Detection, lagMs: number, heardAt: number) {

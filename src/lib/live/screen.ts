@@ -100,6 +100,9 @@ export interface ScreenReceipt {
 /** Fired on window as an update leaves this console; detail: { id, at } (performance.now()). */
 export const SCREEN_SENT = "reedark:screen-sent";
 
+/** How long after a failed save each new try waits. */
+const SAVE_RETRIES = [1_000, 3_000, 8_000];
+
 export class ScreenSender {
   private channel: RealtimeChannel;
   private local: BroadcastChannel | null;
@@ -202,16 +205,34 @@ export class ScreenSender {
     if (!this.lastSaved) this.persist(p);
   }
 
-  private persist(payload: ScreenPayload) {
+  /**
+   * Saves what's on screen, for outputs that missed the broadcast (they read
+   * it every few seconds) and ones opened later. A save that fails is tried
+   * again a few times, a little later each time, while it's still the newest:
+   * a blip on the venue's internet mustn't leave a projector PC on the last verse.
+   */
+  private persist(payload: ScreenPayload, attempt = 0) {
     this.lastSaved = false;
-    void this.supabase
-      .from("screens")
-      .update({ payload, updated_at: new Date(payload.at).toISOString() })
-      .eq("church_id", this.churchId)
-      .then(({ error }) => {
+    const again = () => {
+      if (this.last !== payload || attempt >= SAVE_RETRIES.length) return;
+      setTimeout(() => {
+        if (this.last === payload && !this.lastSaved) this.persist(payload, attempt + 1);
+      }, SAVE_RETRIES[attempt]);
+    };
+    void Promise.resolve(
+      this.supabase
+        .from("screens")
+        .update({ payload, updated_at: new Date(payload.at).toISOString() })
+        .eq("church_id", this.churchId),
+    ).then(
+      ({ error }) => {
         // Only the newest slide matters; an older save finishing late doesn't count.
-        if (this.last === payload) this.lastSaved = !error;
-      });
+        if (this.last !== payload) return;
+        this.lastSaved = !error;
+        if (error) again();
+      },
+      () => again(),
+    );
   }
 
   /** `preload`: pictures the output should fetch now, so the next slide shows the moment it's sent. */

@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, HOLD_MS, HOLD_NUMBER_MS, holdMs, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -200,6 +200,48 @@ describe("AutoShow", () => {
     vi.setSystemTime(Date.now() + LIST_MS);
     partial(auto, "Ephesians 2:8 says", true);
     expect(shown).toEqual(["Romans 12:1", "Ephesians 2:8"]);
+  });
+
+  // Habitat, 5 November 2026: "John three sixteen" showed 3:6 on the way.
+  it("waits for the rest of 'sixteen' before showing verse six", () => {
+    partial(auto, "John three six");
+    expect(shown).toEqual([]);
+    vi.advanceTimersByTime(300);
+    partial(auto, "John three sixteen");
+    expect(shown).toEqual(["John 3:16"]);
+  });
+
+  it("shows verse six when nothing more comes", () => {
+    partial(auto, "John three six");
+    vi.advanceTimersByTime(HOLD_TEEN_MS);
+    expect(shown).toEqual(["John 3:6"]);
+  });
+
+  it("shows verse six at once when the sentence goes on, or the chapter has no sixteen", () => {
+    partial(auto, "John three six says that which is born");
+    expect(shown).toEqual(["John 3:6"]);
+    shown.length = 0;
+    current = null;
+    // Psalm 117 has two verses... Jude has 25; 3 John has 14 verses: "verse six" can't be sixteen.
+    partial(auto, "Third John verse six");
+    expect(shown).toEqual(["3 John 1:6"]);
+  });
+
+  // Habitat, 8 November 2026: "Psalm forty four verse three" went 44:3, 4:4, then Isaiah 44:3.
+  it("lets the verse just put up settle: another from half-heard words waits for the sentence", () => {
+    partial(auto, "is this Psalm forty four verse three", true);
+    vi.setSystemTime(Date.now() + 1000);
+    partial(auto, "Psalm four four");
+    vi.advanceTimersByTime(HOLD_NUMBER_MS);
+    partial(auto, "Isaiah forty four verse three or");
+    expect(shown).toEqual(["Psalm 44:3"]);
+  });
+
+  it("still takes another book straight away once the verse has settled, or from a finished sentence", () => {
+    partial(auto, "Matthew six verse fourteen.", true);
+    vi.setSystemTime(Date.now() + LIST_MS + SETTLE_MS);
+    partial(auto, "Revelation three verse five says");
+    expect(shown).toEqual(["Matthew 6:14", "Revelation 3:5"]);
   });
 
   it("forgets a held reference on cancel", () => {

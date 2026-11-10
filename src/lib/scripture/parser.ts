@@ -200,6 +200,18 @@ function parseNumbers(
 
   const ch = num(tokens[k]);
   if (ch === undefined) return null;
+  // "Proverbs thirty eight to nine" (Hope Nation, 2026-11-08): said in words,
+  // "thirty eight" isn't a chapter Proverbs has, but chapter thirty verse
+  // eight is. Not when a verse is named after it ("…thirty eight verse two").
+  const spoken = tokens[k].end - tokens[k].start > String(ch).length;
+  const next = tokens[k + 1]?.text ?? "";
+  if (mode === "speech" && spoken && ch > 20 && ch < 100 && ch % 10 !== 0 && ch > bible.chapters(book) && ch - (ch % 10) <= bible.chapters(book) && next !== ":" && !VERSE_KW.has(next)) {
+    res.chapter = ch - (ch % 10);
+    res.verses.push([ch % 10, ch % 10]);
+    res.adjacent = true;
+    res.end = k + 1;
+    return finishVerses(tokens, res, mode, bible, book);
+  }
   res.chapter = ch;
   k += 1;
   res.end = k;
@@ -454,9 +466,17 @@ export function detect(
     // I think, twenty seven thirty eight").
     const m = matchBook(tokens, i, mode, bible) ?? (mode === "speech" ? numberSingular(tokens, i) : null);
     if (m) {
-      const p =
+      let p =
         parseNumbers(tokens, m.end, m.book, mode, bible) ??
         (mode === "speech" && afterFillers(tokens, m.end) > m.end ? parseNumbers(tokens, afterFillers(tokens, m.end), m.book, mode, bible) : null);
+      // "Psalm sixty seven, Psalm six seven" (Habitat, 2026-10-30): the chapter
+      // just named, said again digit by digit. It's Psalm 67 still, not 6:7.
+      if (
+        p && mode === "speech" && m.book === book && chapter !== undefined && p.adjacent && !p.colon && !p.verseKw &&
+        p.verses.length === 1 && p.verses[0][0] === p.verses[0][1] && Number(`${p.chapter}${p.verses[0][0]}`) === chapter
+      ) {
+        p = { ...p, chapter, verses: [], adjacent: false };
+      }
       if (p) {
         out.push(...toDetections(p, m.book, tokens, i, score(p, m.book, mode, false), "explicit"));
         // "John 3:40": the chapter is there, the verse isn't.

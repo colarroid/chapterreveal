@@ -390,3 +390,25 @@ describe("open-ended readings", () => {
   });
 });
 
+describe("chapters said the way preachers say them (8 November services)", () => {
+  it("reads 'thirty eight' as chapter thirty verse eight where the book has no chapter 38", () => {
+    expect(refs("Open your Bibles to Proverbs thirty eight to nine")).toEqual(["Proverbs 30:8-9"]);
+    expect(refs("Genesis fifty one")).toEqual(["Genesis 50:1"]);
+  });
+
+  it("leaves real chapters, and a verse named after, alone", () => {
+    expect(refs("Isaiah forty three")).toEqual(["Isaiah 43"]);
+    expect(refs("Psalm thirty eight")).toEqual(["Psalm 38"]);
+    expect(refs("John twenty two verse five")).toEqual([]);
+  });
+
+  it("hears a chapter said again digit by digit as the same chapter", () => {
+    expect(refs("Psalm sixty seven, Psalm six seven. Verse six to seven, it says")).toEqual(["Psalm 67", "Psalm 67", "Psalm 67:6-7"]);
+    expect(refs("Psalm one hundred and nineteen. Psalm one nineteen verse five")).toContain("Psalm 119:5");
+  });
+
+  it("still hears a different chapter and verse of the same book", () => {
+    expect(refs("Psalm sixty seven. Psalm six eight")).toEqual(["Psalm 67", "Psalm 6:8"]);
+  });
+});
+
