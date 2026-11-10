@@ -2,7 +2,7 @@
 
 import { ScreenReceipts } from "@/components/screen-receipts";
 import { ChevronLeft, ChevronRight, Clock, Copy, FileUp, Film, FolderInput, FolderPlus, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
 import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
@@ -27,7 +27,7 @@ import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, serializeLocalVid
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
-import { SwitchTrack } from "@/components/motion";
+import { SwitchTrack, Tooltip } from "@/components/motion";
 
 /** A named set of slides ("Sunday announcements"), migration 0033. */
 export interface SlideDeck {
@@ -1028,33 +1028,32 @@ export function Slides({
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 basis-full truncate font-bold sm:flex-1 sm:basis-auto">{nameOf(current)}</p>
-                {!isMedia(current) && !isLocal(current) && (
-                  <>
-                    <IconButton label="Edit" onClick={() => setEditing(current)}>
-                      <Pencil size={16} />
-                    </IconButton>
-                    <IconButton label="Duplicate this slide (a copy at the end)" onClick={() => void duplicate(current)} disabled={deckFull}>
-                      <Copy size={15} />
-                    </IconButton>
-                  </>
-                )}
-                {[QUICK, ...decks].filter((d) => d.id !== deckId).length > 0 && (
-                  <Dropdown
-                    ariaLabel={isQuick(deck) ? "Move to a presentation" : "Move to another presentation"}
-                    value=""
-                    onChange={(v) => void moveToDeck(current, v)}
-                    placeholder={isQuick(deck) ? "Save to…" : "Move to…"}
-                    options={[QUICK, ...decks].filter((d) => d.id !== deckId).map((d) => ({ value: d.id, label: d.name }))}
-                    icon={<FolderInput size={14} className="text-muted" />}
-                    className="h-9 w-36 text-xs font-semibold"
-                    align="right"
-                  />
-                )}
-                {/* This slide only; the whole presentation goes from the bin beside its name. */}
-                <Button size="sm" variant="outline" className="h-9 hover:text-negative" onClick={() => void remove(current)}>
-                  <Trash2 size={14} /> Delete this slide
-                </Button>
                 {onAir === current.id && <Chip tone="live">On screen</Chip>}
+                {/* The slide's actions, as one bar of icons, each named on hover. */}
+                <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
+                  {!isMedia(current) && !isLocal(current) && (
+                    <>
+                      <ToolbarButton label="Edit" onClick={() => setEditing(current)}>
+                        <Pencil size={15} />
+                      </ToolbarButton>
+                      <ToolbarButton label={deckFull ? "This presentation is full" : "Duplicate (a copy at the end)"} onClick={() => void duplicate(current)} disabled={deckFull}>
+                        <Copy size={15} />
+                      </ToolbarButton>
+                    </>
+                  )}
+                  {[QUICK, ...decks].filter((d) => d.id !== deckId).length > 0 && (
+                    <MoveMenu
+                      label={isQuick(deck) ? "Save to a presentation" : "Move to…"}
+                      options={[QUICK, ...decks].filter((d) => d.id !== deckId)}
+                      onPick={(id) => void moveToDeck(current, id)}
+                    />
+                  )}
+                  <span aria-hidden className="mx-0.5 h-5 w-px bg-line-strong" />
+                  {/* This slide only; the whole presentation goes from the bin beside its name. */}
+                  <ToolbarButton label="Delete this slide" danger onClick={() => void remove(current)}>
+                    <Trash2 size={15} />
+                  </ToolbarButton>
+                </div>
               </div>
               {isLocal(current) && (
                 <LocalVideoPanel
@@ -1862,3 +1861,75 @@ function TextEditor({
     </form>
   );
 }
+
+/** One icon in a slide's toolbar, named on hover (and to screen readers). */
+function ToolbarButton({ label, danger = false, disabled, onClick, children }: { label: string; danger?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tooltip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+        className={`grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-bg hover:text-ink hover:shadow-card active:scale-[0.94] disabled:pointer-events-none disabled:opacity-40 ${danger ? "hover:text-negative" : ""}`}
+      >
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+/** "Save to" / "Move to": an icon in the toolbar that opens the places a slide can go. */
+function MoveMenu({ label, options, onPick }: { label: string; options: SlideDeck[]; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <ToolbarButton label={label} onClick={() => setOpen((o) => !o)}>
+        <FolderInput size={15} />
+      </ToolbarButton>
+      {open && (
+        <div role="menu" aria-label={label} className="absolute right-0 bottom-full z-30 mb-2 w-60 overflow-hidden rounded-xl bg-bg p-1 shadow-pop ring-1 ring-line">
+          <p className="px-3 pt-2 pb-1 text-[11px] font-bold tracking-wide text-faint uppercase">{label}</p>
+          <ul className="max-h-64 overflow-y-auto">
+            {options.map((d) => (
+              <li key={d.id}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onPick(d.id);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-2"
+                >
+                  {isQuick(d) ? <Zap size={14} className="shrink-0 text-accent" /> : <FolderInput size={14} className="shrink-0 text-muted" />}
+                  <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
