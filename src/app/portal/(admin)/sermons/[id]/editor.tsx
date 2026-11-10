@@ -303,8 +303,10 @@ function SummaryEditor({
     if (!done) return;
     // Members hear about it once. If this doesn't get through, the daily job sends it.
     const res = await fetch("/api/sermons/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sermon.id }) }).catch(() => null);
-    const data = (await res?.json().catch(() => null)) as { sent?: number } | null;
+    const data = (await res?.json().catch(() => null)) as { sent?: number; held?: boolean } | null;
     if (data?.sent) setNote({ tone: "ok", text: `Approved and published. We emailed ${data.sent === 1 ? "1 member" : `${data.sent.toLocaleString()} members`}.` });
+    // One email a day: members were emailed about another sermon today already.
+    else if (data?.held) setNote({ tone: "ok", text: "Approved and published. Members were emailed today already, so they'll get this one in tomorrow morning's email." });
   }
 
   async function unpublish() {

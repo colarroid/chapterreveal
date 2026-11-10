@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memberSermonEmail, shortOverview } from "./member-email-template";
+import { memberSermonEmail, memberSermonsEmail, shortOverview } from "./member-email-template";
 
 const base = {
   churchName: "Sample Church",
@@ -44,3 +44,33 @@ describe("shortOverview", () => {
     expect(short.endsWith("word…")).toBe(true);
   });
 });
+
+describe("memberSermonsEmail", () => {
+  const several = {
+    churchName: "Sample Church",
+    firstName: "Sam",
+    sermons: [
+      { title: "Doers of the Word", preacher: "Sample Preacher", preachedAt: "2026-11-01T09:00:00.000Z", readUrl: "https://reedark.com/companion/1" },
+      { title: '<i>Prayer</i> Instead of Panic', preacher: null, preachedAt: "2026-11-04T17:00:00.000Z", readUrl: "https://reedark.com/companion/2" },
+    ],
+    allUrl: "https://reedark.com/companion",
+    stopUrl: "https://reedark.com/api/members/unsubscribe?u=1&t=2",
+  };
+
+  it("lists every sermon with its link, in one email", () => {
+    const email = memberSermonsEmail(several);
+    expect(email.subject).toBe("2 new sermons from Sample Church");
+    for (const s of several.sermons) {
+      expect(email.html).toContain(s.readUrl);
+      expect(email.text).toContain(s.readUrl);
+    }
+    expect(email.html).toContain("2 new sermons");
+    expect(email.html).toContain("Stop these emails");
+    expect(email.text).toContain(several.stopUrl);
+  });
+
+  it("can't be broken by what's in a title", () => {
+    expect(memberSermonsEmail(several).html).not.toContain("<i>");
+  });
+});
+

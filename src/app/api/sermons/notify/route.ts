@@ -1,13 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
-import { emailMembers } from "@/lib/summary/member-email";
+import { emailMembers, startOfDay } from "@/lib/summary/member-email";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 // A church admin has just approved a sermon: tell its members. Only that
-// church's admins can ask, and each sermon only goes out once.
+// church's admins can ask, each sermon only goes out once, and a church
+// emails its members once a day (lib/summary/member-email.ts).
 export async function POST(req: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
@@ -23,6 +24,13 @@ export async function POST(req: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) return NextResponse.json({ error: "Not set up" }, { status: 500 });
-  const sent = await emailMembers(createClient(url, serviceKey, { auth: { persistSession: false } }), id);
-  return NextResponse.json({ sent });
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const sent = await emailMembers(admin, id);
+  // Held: the church has emailed its members today already, so this one goes tomorrow morning with any others.
+  let held = false;
+  if (!sent) {
+    const { count } = await admin.from("sermon_summaries").select("id", { count: "exact", head: true }).eq("church_id", sermon.church_id).gte("members_emailed_at", startOfDay());
+    held = !!count;
+  }
+  return NextResponse.json({ sent, held });
 }

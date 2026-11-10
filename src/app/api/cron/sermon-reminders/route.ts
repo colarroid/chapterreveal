@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SITE_URL } from "@/lib/brand";
 import { portalUrl } from "@/lib/portal";
 import { supabaseServer } from "@/lib/supabase/server";
-import { emailMembers } from "@/lib/summary/member-email";
+import { emailChurch } from "@/lib/summary/member-email";
 import { sendEmail } from "@/lib/summary/send";
 import { churchSummariesOff, draftAround } from "@/lib/summary/sermon";
 
@@ -104,15 +104,17 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Approved sermons whose email to members didn't go at the time.
+  // Approved sermons members haven't been told about: ones held because their
+  // church had already emailed that day, and ones whose email didn't go at
+  // the time. One email per church, with all of them.
   const { data: untold } = await supabase
     .from("sermon_summaries")
-    .select("id")
+    .select("church_id")
     .eq("status", "published")
     .is("members_emailed_at", null)
     .gte("published_at", new Date(Date.now() - CATCH_UP_DAYS * 86_400_000).toISOString());
   let membersEmailed = 0;
-  for (const s of untold ?? []) membersEmailed += await emailMembers(supabase, s.id as string);
+  for (const church of new Set((untold ?? []).map((s) => s.church_id as string))) membersEmailed += await emailChurch(supabase, church);
 
   return NextResponse.json({ sent, membersEmailed, left, catchUp });
 }
