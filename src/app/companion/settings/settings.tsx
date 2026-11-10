@@ -187,6 +187,8 @@ export function MemberSettings({
     const res = await fetch("/api/account/delete", { method: "POST" }).catch(() => null);
     if (res?.ok) {
       await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});
+      // Every copy of the sign-in, through the server (app/auth/signout).
+      await fetch("/auth/signout", { redirect: "manual" }).catch(() => {});
       location.replace("/");
       return;
     }

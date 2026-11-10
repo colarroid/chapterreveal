@@ -2,7 +2,7 @@
 
 import { BookOpen, Church, History, LoaderCircle, LogOut, Music, Presentation, Settings, type LucideIcon } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { forgetOfflinePages } from "@/components/offline";
 import { Logo } from "@/components/ui";
@@ -48,7 +48,6 @@ function initials({ firstName, lastName, email }: Person): string {
 // Spotify-style account button: a round avatar that opens a small menu with
 // who you are, Settings, the theme switch and Sign out.
 function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchName: string; isAdmin: boolean }) {
-  const router = useRouter();
   // From a console, these open in their own tabs: leaving it would
   // end a service that's running. The same tab for each, each time.
   const inConsole = isConsolePath(usePathname());
@@ -96,12 +95,16 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
   async function signOut() {
     if (signingOut) return;
     setSigningOut(true);
-    await supabaseBrowser().auth.signOut();
+    // This browser only: another computer at the church signed in to the
+    // same account (a second laptop on the media desk) stays signed in.
+    await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});
     forgetOfflinePages();
     forgetSongs();
     forgetBibleKey();
-    router.replace("/login");
-    router.refresh();
+    // Then through the server, which clears every copy of the sign-in
+    // (app/auth/signout) and goes to the sign-in page.
+    // A full page load on purpose: it is a server route, not a page.
+    window.location.href = "/auth/signout";
   }
 
   return (
