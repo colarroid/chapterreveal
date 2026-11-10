@@ -153,3 +153,75 @@ export function cutLyrics(pages: Page[], numbered: Map<number, NumberedLine>, ra
   }
   return stretches.join("\n\n").trim();
 }
+
+// ---- Who sings it ------------------------------------------------------------
+// "No turning back" alone finds nothing to read, but Google's own results name
+// the song's artiste in their titles ("Gaise Baba - No Turning Back [I Have
+// Decided]"). The artiste most of the matching titles give is searched again
+// with the title, as a person would.
+
+const folded = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** A result title without what sites add: "| Site", "(Lyrics)", "[Official Video]", "Lyrics". */
+function bareTitle(title: string): string {
+  return title
+    .replace(/\s[|·•]\s.*$/, "")
+    .replace(/[([][^)\]]*(?:lyric|video|audio|official|live|visuali[sz]er|mp3|download)[^)\]]*[)\]]/gi, "")
+    .replace(/\b(?:official\s+)?(?:lyrics?|lyric video|music video|video|audio|mp3|download)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Whether a piece of a title is the song asked for: most of its words are there. */
+function isTheSong(piece: string, query: string): boolean {
+  const asked = folded(query).split(" ").filter((w) => w.length > 1);
+  if (!asked.length) return false;
+  const have = new Set(folded(piece).split(" "));
+  return asked.filter((w) => have.has(w)).length / asked.length >= 0.75;
+}
+
+/** A name, not a phrase: a few words, no digits, not a site's own words. */
+function looksLikeName(s: string): boolean {
+  const words = s.split(/\s+/);
+  return words.length >= 1 && words.length <= 5 && s.length <= 40 && !/\d/.test(s) && !/\b(?:lyrics?|chords|song|songs|hymn|meaning|download|free)\b/i.test(s);
+}
+
+/**
+ * The artiste Google's results name for the song typed, or null. Titles read
+ * "Artiste - Song", "Song - Artiste" or "Song by Artiste"; the name given most
+ * often wins. Null when what was typed already includes it.
+ */
+export function artistFromHits(query: string, hits: SearchHit[]): string | null {
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const hit of hits) {
+    const title = bareTitle(hit.title ?? "");
+    let name: string | null = null;
+    const by = title.match(/^(.*?)\s+by\s+(.+)$/i);
+    if (by && isTheSong(by[1], query)) name = by[2];
+    else {
+      const parts = title.split(/\s+[-–—:]\s+/);
+      if (parts.length >= 2) {
+        if (isTheSong(parts.slice(1).join(" "), query) && !isTheSong(parts[0], query)) name = parts[0];
+        else if (isTheSong(parts[0], query) && !isTheSong(parts.slice(1).join(" "), query)) name = parts[parts.length - 1];
+      }
+    }
+    name = name?.replace(/\s*(?:ft\.?|feat\.?|featuring)\s.*$/i, "").trim() ?? null;
+    if (!name || !looksLikeName(name)) continue;
+    const key = folded(name);
+    const seen = counts.get(key);
+    counts.set(key, { name: seen?.name ?? name, n: (seen?.n ?? 0) + 1 });
+  }
+  const best = [...counts.values()].sort((a, b) => b.n - a.n)[0];
+  if (!best) return null;
+  // Typed already ("No turning back gaise"): nothing new to add.
+  const typed = new Set(folded(query).split(" "));
+  if (folded(best.name).split(" ").some((w) => w.length > 2 && typed.has(w))) return null;
+  return best.name;
+}

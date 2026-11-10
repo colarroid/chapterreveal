@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { cutLyrics, GoogleResults, hostnameOf, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
+import { artistFromHits, cutLyrics, GoogleResults, hostnameOf, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page, type SearchHit } from "./web-search-results";
 
 // Looking a song up on the internet, when it isn't in the church's library or
 // ReedArk's. Google's results come through Serper and the best pages are opened,
@@ -163,8 +163,8 @@ async function openPage(link: string, key: string, overall: AbortSignal, steps: 
   }
 }
 
-/** The pages worth opening from one Google search. */
-async function googlePages(q: string, key: string, overall: AbortSignal, steps: string[]): Promise<string[]> {
+/** The pages worth opening from one Google search, and its results (their titles name the artiste). */
+async function googlePages(q: string, key: string, overall: AbortSignal, steps: string[]): Promise<{ links: string[]; hits: SearchHit[] }> {
   const res = await fetch(SERPER_URL, {
     method: "POST",
     headers: { "X-API-KEY": key, "Content-Type": "application/json" },
@@ -176,15 +176,44 @@ async function googlePages(q: string, key: string, overall: AbortSignal, steps: 
   const hits = GoogleResults.parse(reply).organic ?? [];
   const links = pagesToOpen(hits, PAGES);
   note(steps, `Song search: "${q}" gave ${hits.length} results (reply had ${Object.keys(reply as object).join(", ")}): ${hits.map((hit) => hostnameOf(hit.link ?? "")).join(", ")}. Opening: ${links.map(hostnameOf).join(", ") || "nothing"}`);
-  return links;
+  return { links, hits };
 }
 
-/** The song from Google's results, null if it isn't there. Throws if this way can't run, so the backup can. */
+/**
+ * The song from Google's results, null if it isn't there. Throws if this way
+ * can't run, so the backup can. When the title alone finds nothing, and the
+ * results' titles name an artiste ("Gaise Baba - No Turning Back"), it
+ * searches once more with the artiste, as a person would.
+ */
 async function searchGoogle(query: string, keys: { serper: string; kimi: string }, overall: AbortSignal, steps: string[]): Promise<WebSong | null> {
+  const hits: SearchHit[] = [];
+  let first: WebSong | null = null;
+  let failed: unknown = null;
+  try {
+    first = await searchGoogleOnce(query, keys, overall, steps, hits);
+  } catch (e) {
+    failed = e;
+  }
+  if (first) return first;
+  const artist = artistFromHits(query, hits);
+  if (artist) {
+    note(steps, `Song search: nothing for "${query}"; the results name ${artist}, searching again with it`);
+    const again = await searchGoogleOnce(`${query} ${artist}`, keys, overall, steps, []).catch(() => null);
+    if (again) return { ...again, author: again.author || artist };
+  }
+  if (failed) throw failed;
+  return null;
+}
+
+async function searchGoogleOnce(query: string, keys: { serper: string; kimi: string }, overall: AbortSignal, steps: string[], seen: SearchHit[]): Promise<WebSong | null> {
   const began = Date.now();
   // With "lyrics" first, then just what they typed if that gives nothing to open.
-  let links = await googlePages(lyricsQuery(query), keys.serper, overall, steps);
-  if (!links.length && lyricsQuery(query) !== query) links = await googlePages(query, keys.serper, overall, steps);
+  let { links, hits } = await googlePages(lyricsQuery(query), keys.serper, overall, steps);
+  seen.push(...hits);
+  if (!links.length && lyricsQuery(query) !== query) {
+    ({ links, hits } = await googlePages(query, keys.serper, overall, steps));
+    seen.push(...hits);
+  }
   const googled = Date.now();
   // Nothing to read isn't the same as the song not being online, so the backup has a go.
   if (!links.length) throw new Error(`no pages to open after ${googled - began} ms`);

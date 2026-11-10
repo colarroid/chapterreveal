@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { searchSongOnline } from "./web-search";
-import { cutLyrics, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
+import { artistFromHits, cutLyrics, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
 
 vi.mock("server-only", () => ({}));
 
@@ -238,3 +238,27 @@ describe("cutLyrics", () => {
     expect(cutLyrics(spaced, lines, [[1, 6]])).toBe("a\nb\nc\nd\ne\nf");
   });
 });
+
+// "No turning back" alone found nothing (2026-11-10); Google's titles name the artiste.
+describe("artistFromHits", () => {
+  const hits = (...titles: string[]) => titles.map((title) => ({ title, link: "https://example.com" }));
+
+  it("finds the artiste the results name most", () => {
+    expect(
+      artistFromHits(
+        "No turning back",
+        hits("Gaise Baba - No Turning Back [I Have Decided] (Official Video)", "No Turning Back by Gaise Baba | Gospel songs", "No Turning Back - Gaise Baba Lyrics", "Some Choir - Turning Point"),
+      ),
+    ).toBe("Gaise Baba");
+  });
+
+  it("reads 'Song - Artiste' and drops a featured singer", () => {
+    expect(artistFromHits("Way maker", hits("Way Maker - Sinach ft. Someone (Lyrics)", "Way Maker – Sinach"))).toBe("Sinach");
+  });
+
+  it("gives nothing when the artiste was typed already, or no title names one", () => {
+    expect(artistFromHits("No turning back gaise", hits("Gaise Baba - No Turning Back"))).toBeNull();
+    expect(artistFromHits("No turning back", hits("No Turning Back Lyrics", "Lyrics to No Turning Back"))).toBeNull();
+  });
+});
+
