@@ -1,7 +1,7 @@
 "use client";
 
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, Clock, Copy, Film, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Copy, FileUp, Film, FolderInput, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
@@ -143,8 +143,7 @@ export function Slides({
     try {
       const saved = localStorage.getItem(DECK_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
-      if (saved === "list") setDeckId(null);
-      else if (saved && initialDecks.some((d) => d.id === saved)) setDeckId(saved);
+      if (saved && initialDecks.some((d) => d.id === saved)) setDeckId(saved);
     } catch {}
   }, [initialDecks]);
   // Playing the slides round (Play); stops when Live goes off or another presentation opens.
@@ -681,6 +680,13 @@ export function Slides({
 
   // ---- Making, renaming and deleting presentations -----------------------------
   const [naming, setNaming] = useState<null | "new" | "rename">(null);
+  /** What a new presentation opens on once it's named: its first slide, or importing one. */
+  const [afterNaming, setAfterNaming] = useState<"choose" | "import">("choose");
+  const newDeck = (then: "choose" | "import") => {
+    if (decksFull) return setDeckUpsell(true);
+    setAfterNaming(then);
+    setNaming("new");
+  };
   /** "Delete one or upgrade": shown when + New is pressed at the plan's presentations. */
   const [deckUpsell, setDeckUpsell] = useState(false);
   async function saveDeck(name: string): Promise<string | void> {
@@ -697,8 +703,8 @@ export function Slides({
       if (e || !data) return e?.message ?? "Couldn't make the presentation.";
       setDecks((list) => [...list, data as SlideDeck]);
       openDeck((data as SlideDeck).id);
-      // Straight on to its first slide.
-      setAdding("choose", (data as SlideDeck).id);
+      // Straight on to its first slide, or to the file to import.
+      setAdding(afterNaming, (data as SlideDeck).id);
     }
     setNaming(null);
   }
@@ -1207,9 +1213,11 @@ export function Slides({
         ) : (
           <>
             <div className="flex items-center gap-1 pt-1">
-              <IconButton label="All presentations" onClick={() => openDeck(null)} className="h-8 w-8">
-                <ChevronLeft size={16} />
-              </IconButton>
+              {!isQuick(deck) && (
+                <IconButton label="Back to Quick slides and your presentations" onClick={() => openDeck(QUICK.id)} className="h-8 w-8">
+                  <ChevronLeft size={16} />
+                </IconButton>
+              )}
               {naming === "rename" ? (
                 <div className="min-w-0 flex-1">
                   <DeckName initial={deck.name} onCancel={() => setNaming(null)} onSave={saveDeck} />
@@ -1425,6 +1433,59 @@ export function Slides({
               )}
               {!slides.length && adding !== "text" && adding !== "timer" && adding !== "import" && adding !== "video" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
             </ol>
+
+            {/* Under Quick slides: the presentations, to open one, make one or import one. */}
+            {isQuick(deck) && (
+              <section aria-label="Presentations" className="-mx-3 border-t border-line px-3 pt-3">
+                <div className="flex items-center gap-2 px-1">
+                  <h3 className="text-sm font-bold">Presentations</h3>
+                  <span className="text-sm text-faint tabular-nums">{decks.length}</span>
+                  <span className="ml-auto flex gap-1.5">
+                    <Button size="sm" variant="secondary" onClick={() => newDeck("import")} title="Make a presentation from a PowerPoint, Google Slides or PDF">
+                      <FileUp size={13} /> Import
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => newDeck("choose")} title="Make a presentation, then add its slides">
+                      <Plus size={13} /> New
+                    </Button>
+                  </span>
+                </div>
+                {naming === "new" && (
+                  <div className="mt-2">
+                    <DeckName onCancel={() => setNaming(null)} onSave={saveDeck} />
+                  </div>
+                )}
+                {deckUpsell && decksFull && (
+                  <div className="mt-2">
+                    <Notice tone="info">
+                      You have {limits.decks} presentations, the most on the {planName(plan)} plan. Delete one you no longer need, or upgrade to Pro for unlimited presentations.{" "}
+                      <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
+                        See plans
+                      </a>
+                    </Notice>
+                  </div>
+                )}
+                <ol className="-mx-1 mt-2 max-h-60 space-y-1 overflow-y-auto px-1">
+                  {decks.map((d) => {
+                    const inIt = all.filter((x) => x.deck_id === d.id).sort((x, y) => x.position - y.position);
+                    return (
+                      <li key={d.id} className="group flex items-center gap-1 rounded-lg transition hover:bg-surface-2">
+                        <button type="button" onClick={() => openDeck(d.id)} className="flex min-w-0 flex-1 items-center gap-3 p-2 text-left">
+                          <Thumb slide={inIt[0]} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold">{d.name}</span>
+                            <span className="block text-xs text-muted">
+                              {inIt.length} slide{inIt.length === 1 ? "" : "s"}
+                            </span>
+                          </span>
+                          <ChevronRight size={15} className="shrink-0 text-faint transition group-hover:translate-x-0.5 group-hover:text-ink" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {!decks.length && naming !== "new" && <li className="px-2 py-4 text-center text-xs text-muted">No presentations yet. Make one for slides you play in order, or import a PowerPoint.</li>}
+                </ol>
+              </section>
+            )}
           </>
         )}
         <input
