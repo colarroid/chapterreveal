@@ -2,6 +2,7 @@
 
 import { Globe } from "lucide-react";
 import { useState } from "react";
+import { AiStatus, type AiStep } from "@/components/ai-status";
 import { Button } from "@/components/ui";
 import { parsePastedLyrics } from "@/lib/songs/paste";
 import type { SongFields } from "./song-editor";
@@ -11,6 +12,15 @@ import type { SongFields } from "./song-editor";
  * What comes back opens in the song editor, tidied like pasted lyrics, for the
  * operator to check and save to the church's own library.
  */
+// What a web search really does, in order (lib/songs/web-search.ts).
+const STEPS: AiStep[] = [
+  { label: "Searching the web", at: 0 },
+  { label: "Opening lyrics pages", at: 3 },
+  { label: "Picking out the lyrics", at: 7 },
+  { label: "Putting it into slides", at: 13 },
+  { label: "Still looking", at: 22 },
+];
+
 export function SongWebSearch({ query, onFound }: { query: string; onFound: (song: SongFields) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -42,7 +52,7 @@ export function SongWebSearch({ query, onFound }: { query: string; onFound: (son
       <Button size="sm" variant="secondary" loading={busy} disabled={busy} onClick={() => void search()}>
         <Globe size={13} /> Search the web
       </Button>
-      {busy && <p className="text-xs text-muted">Searching the web…</p>}
+      {busy && <AiStatus steps={STEPS} />}
       {problem && <p className="text-xs text-negative">{problem}</p>}
     </div>
   );

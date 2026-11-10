@@ -32,6 +32,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { confirmDialog } from "@/components/confirm";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
+import { ListeningOrb } from "@/components/listening-orb";
 import { DisplayQuick } from "@/components/display-quick";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
@@ -1390,7 +1391,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   onDismiss={live.dismiss}
                 />
               ))}
-              {liveCards.length === 0 && live.suggestions.length === 0 && live.notFound.length === 0 && points.length === 0 && <EmptyState phase={live.phase} />}
+              {liveCards.length === 0 && live.suggestions.length === 0 && live.notFound.length === 0 && points.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
             </div>
           </section>
   
@@ -2200,12 +2201,13 @@ function NotFoundCard({ n, onDismiss }: { n: NotFound; onDismiss: (key: string) 
   );
 }
 
-function EmptyState({ phase }: { phase: string }) {
+function EmptyState({ phase, levelRef }: { phase: string; levelRef: React.RefObject<{ rms: number; peak: number }> }) {
   return (
     <div className="flex h-full min-h-48 flex-col items-center justify-center px-6 text-center">
       {phase === "live" ? (
         <>
-          <PixelLoader label="Listening" />
+          {/* Ripples with the sound coming in (components/listening-orb.tsx). */}
+          <ListeningOrb levelRef={levelRef} />
           <p className="mt-3 max-w-xs text-sm text-muted">References appear here the moment they are spoken.</p>
         </>
       ) : null}
