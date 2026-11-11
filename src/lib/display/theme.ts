@@ -1,6 +1,6 @@
 // How the projector looks: a background behind the words, and how the words
-// are set. Each church has one look for scripture and one for songs, kept in
-// churches.settings.display. A theme travels with every slide to the output
+// are set. Each church has one look for scripture, one for songs and one for
+// its text slides, kept in churches.settings.display. A theme travels with every slide to the output
 // page, so the projector and vMix need nothing else to draw it.
 
 import { OFFICE_SLIDES } from "@/lib/media-urls";
@@ -74,7 +74,16 @@ export interface DisplayTheme {
 export interface DisplaySettings {
   scripture: DisplayTheme;
   songs: DisplayTheme;
+  /** Text slides, countdowns and clocks (the Slides console). */
+  slides: DisplayTheme;
 }
+
+/** The looks, in the order the editor lists them. */
+export const LOOKS: { key: keyof DisplaySettings; label: string }[] = [
+  { key: "scripture", label: "Scripture" },
+  { key: "songs", label: "Songs" },
+  { key: "slides", label: "Slides" },
+];
 
 /**
  * `sub`: the weight the slide's other text takes in the same face (the
@@ -158,6 +167,7 @@ export const GRADIENTS: { name: string; from: string; to: string; angle: number 
 export const DEFAULT_DISPLAY: DisplaySettings = {
   scripture: PRESETS[0].theme,
   songs: { ...PRESETS[1].theme },
+  slides: { ...PRESETS[0].theme },
 };
 
 // ---------------------------------------------------------------------------
@@ -235,6 +245,8 @@ export function cleanDisplay(v: unknown): DisplaySettings {
   return {
     scripture: cleanTheme(d.scripture, DEFAULT_DISPLAY.scripture),
     songs: cleanTheme(d.songs, DEFAULT_DISPLAY.songs),
+    // Until a church sets a look for its slides, they wear its scripture look, as they always have.
+    slides: cleanTheme(d.slides ?? d.scripture, DEFAULT_DISPLAY.slides),
   };
 }
 

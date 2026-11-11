@@ -10,6 +10,7 @@ import { Dropdown } from "@/components/dropdown";
 import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
 import { shrinkPicture } from "@/lib/slides/pictures";
 import { DEFAULT_TIMER, parseTimer, serializeTimer, timerUntil, type TimerKind, type TimerSettings } from "@/lib/slides/timer";
+import { DisplayQuick } from "@/components/display-quick";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
@@ -34,8 +35,6 @@ export interface SlideDeck {
   id: string;
   name: string;
   position: number;
-  /** The look its text slides wear: the church's scripture look (the default) or its songs look. */
-  look?: "scripture" | "songs";
 }
 
 const DECK_KEY = "reedark.slideDeck";
@@ -121,6 +120,7 @@ export function Slides({
   userId,
   screenToken,
   display: initialDisplay,
+  canEditDisplay,
   plan,
   initial,
   decks: initialDecks,
@@ -129,6 +129,7 @@ export function Slides({
   userId: string;
   screenToken: string;
   display: DisplaySettings;
+  canEditDisplay: boolean;
   plan: Plan;
   initial: SavedSlide[];
   decks: SlideDeck[];
@@ -270,18 +271,17 @@ export function Slides({
     window.addEventListener(SCREEN_TAKEN, onTaken);
     return () => window.removeEventListener(SCREEN_TAKEN, onTaken);
   }, []);
-  // Text slides wear one of the church's looks from Design: scripture (the
-  // default) or songs, per presentation. A change while live redraws the screen.
-  const look = deck?.look === "songs" ? "songs" : "scripture";
-  const shownLook = useRef(look);
+  // Text slides, countdowns and clocks wear the church's slides look (Design
+  // → Slides). A change while one is live redraws the screen.
+  const shownLook = useRef(display.slides);
   useEffect(() => {
     if (!screen.current) return;
-    screen.current.theme = display[look];
-    if (shownLook.current === look) return;
-    shownLook.current = look;
+    screen.current.theme = display.slides;
+    if (shownLook.current === display.slides) return;
+    shownLook.current = display.slides;
     const cur = currentRef.current;
     if (liveRef.current && cur && !isMedia(cur)) void screen.current.show(toSlide(cur));
-  }, [display, token, look]);
+  }, [display, token]);
 
   // The open presentation's slides, for what comes after the selected one.
   const slidesRef = useRef<SavedSlide[]>([]);
@@ -509,16 +509,6 @@ export function Slides({
     if (failed) {
       setDecks(previous);
       setError(failed.error!.message);
-    }
-  }
-
-  /** The look the presentation's text slides wear; on screen at once if one is up. */
-  async function setLook(d: SlideDeck, next: "scripture" | "songs") {
-    setDecks((list) => list.map((x) => (x.id === d.id ? { ...x, look: next } : x)));
-    const { error: e } = await supabaseBrowser().from("slide_decks").update({ look: next, updated_at: new Date().toISOString() }).eq("id", d.id);
-    if (e) {
-      setDecks((list) => list.map((x) => (x.id === d.id ? d : x)));
-      setError(/look/.test(e.message) ? "Choosing a look needs migration 0039. Ask your admin to run it." : e.message);
     }
   }
 
@@ -1010,7 +1000,7 @@ export function Slides({
             <>
               <div className={`overflow-hidden rounded-lg ${onAir === current.id ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
                 <div className="group relative aspect-video">
-                  <SlideView slide={previewSlide} theme={!isMedia(current) ? display[look] : undefined} muted />
+                  <SlideView slide={previewSlide} theme={!isMedia(current) ? display.slides : undefined} muted />
                   {/* Picture slides: full height (the default) or full width. Always shown. */}
                   {current.kind === "image" && (
                     <button
@@ -1029,6 +1019,7 @@ export function Slides({
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 basis-full truncate font-bold sm:flex-1 sm:basis-auto">{nameOf(current)}</p>
                 {onAir === current.id && <Chip tone="live">On screen</Chip>}
+                {canEditDisplay && !isMedia(current) && <DisplayQuick churchId={churchId} kind="slides" display={display} onChange={setDisplay} />}
                 {/* The slide's actions, as one bar of icons, each named on hover. */}
                 <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
                   {!isMedia(current) && !isLocal(current) && (
@@ -1322,24 +1313,6 @@ export function Slides({
                   </Button>
                 )}
                 {naming === "new" && afterNaming === "quick" && <DeckName onCancel={() => setNaming(null)} onSave={saveDeck} />}
-              </div>
-            )}
-            {!isQuick(deck) && slides.some((x) => x.kind === "text") && (
-              <div className="flex items-center gap-2 px-1 text-xs text-muted">
-                <span>Text slides look:</span>
-                <div className="inline-flex rounded-full bg-surface-2 p-0.5" role="group" aria-label="Look for text slides">
-                  {(["scripture", "songs"] as const).map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      aria-pressed={look === v}
-                      onClick={() => void setLook(deck, v)}
-                      className={`h-7 rounded-full px-3 text-xs font-bold transition ${look === v ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`}
-                    >
-                      {v === "scripture" ? "Scripture" : "Songs"}
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
 

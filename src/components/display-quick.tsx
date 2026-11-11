@@ -105,7 +105,7 @@ export function DisplayQuick({
       {open && (
         <div role="dialog" aria-label="Display" className="absolute right-0 bottom-[calc(100%+8px)] z-40 w-[340px] max-w-[calc(100vw-32px)] space-y-3 rounded-xl bg-menu p-3 shadow-pop ring-1 ring-line">
           <div className="flex items-center gap-2 px-1">
-            <span className="text-sm font-bold">{kind === "scripture" ? "Scripture look" : "Song look"}</span>
+            <span className="text-sm font-bold">{kind === "scripture" ? "Scripture look" : kind === "slides" ? "Slides look" : "Song look"}</span>
             <span className="ml-auto text-xs text-faint">
               {saving === "saving" ? "Saving…" : saving === "saved" ? "Saved" : saving === "error" ? "Couldn't save" : ""}
             </span>

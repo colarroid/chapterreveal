@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, Check, ImagePlus, LoaderCircle, Music, Play, Plus, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, ImagePlus, LoaderCircle, Music, Play, Plus, Presentation, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { Button, IconButton, Notice } from "@/components/ui";
-import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, PRESETS, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
+import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, LOOKS, PRESETS, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
 import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, saveGradient, uploadBackground, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
 import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import { publishToConsoles } from "@/lib/live/screen";
@@ -42,7 +42,18 @@ const SAMPLE: Record<Kind, Slide> = {
     translation: "",
     lines: [{ verse: 0, text: "Great is Thy faithfulness" }, { verse: 0, text: "Morning by morning new mercies I see" }],
   },
+  slides: {
+    kind: "text",
+    label: "Sample",
+    translation: "",
+    heading: "Welcome",
+    lines: [{ verse: 0, text: "We are glad you are here" }, { verse: 0, text: "Service starts at 9:00 am" }],
+  },
 };
+
+const KINDS = LOOKS.map((l) => l.key);
+const ICONS = { scripture: BookOpen, songs: Music, slides: Presentation } as const;
+const nameOf = (k: Kind) => LOOKS.find((l) => l.key === k)!.label;
 
 interface Upload {
   id: string;
@@ -125,13 +136,13 @@ export function DisplayEditor({
   }
 
   async function removeUpload(u: Upload) {
-    const inUse = (["scripture", "songs"] as Kind[]).filter((k) => {
+    const inUse = KINDS.filter((k) => {
       const b = draft[k].background;
       return (b.type === "image" || b.type === "video") && b.url === u.url;
     });
     const ok = await confirmDialog({
       title: "Delete this background?",
-      body: inUse.length ? `It's in use for ${inUse.join(" and ")}; those go back to black.` : "It's removed from your church's backgrounds.",
+      body: inUse.length ? `It's in use for ${inUse.join(" and ")}; ${inUse.length > 1 ? "those go" : "that goes"} back to black.` : "It's removed from your church's backgrounds.",
       confirmLabel: "Delete",
       danger: true,
     });
@@ -146,7 +157,7 @@ export function DisplayEditor({
   }
 
   async function save() {
-    const missing = (["scripture", "songs"] as Kind[]).find((k) => {
+    const missing = KINDS.find((k) => {
       const b = draft[k].background;
       return (b.type === "image" || b.type === "video") && !b.url;
     });
@@ -226,16 +237,16 @@ export function DisplayEditor({
           <ArrowLeft size={15} /> Settings
         </Link>
       )}
-      {/* Title, Scripture / Songs and Save: in the modal they stay in view while the controls scroll. */}
+      {/* Title, Scripture / Songs / Slides and Save: in the modal they stay in view while the controls scroll. */}
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 ${variant === "page" ? "mt-2" : "sticky top-0 z-10 -mx-5 -mt-5 border-b border-line bg-bg px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6"}`}>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">Display</h1>
-          <p className="mt-0.5 text-sm text-muted">How the projector and livestream look. Scripture and songs each have their own look.</p>
+          <p className="mt-0.5 text-sm text-muted">How the projector and livestream look. Scripture, songs and slides each have their own look.</p>
         </div>
         {/* Which look is being edited: a solid switch, unlike the section tabs below. */}
         <div role="radiogroup" aria-label="Look to edit" className="inline-flex gap-1 rounded-xl bg-surface p-1 ring-1 ring-line">
-          {(["scripture", "songs"] as Kind[]).map((k) => {
-            const Icon = k === "scripture" ? BookOpen : Music;
+          {KINDS.map((k) => {
+            const Icon = ICONS[k];
             return (
               <button
                 key={k}
@@ -246,7 +257,7 @@ export function DisplayEditor({
                 className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-bold transition ${kind === k ? "bg-ink text-bg shadow-card" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
               >
                 <Icon size={16} />
-                {k === "scripture" ? "Scripture" : "Songs"}
+                {nameOf(k)}
               </button>
             );
           })}
@@ -342,7 +353,7 @@ export function DisplayEditor({
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => set({ ...p.theme, uppercase: kind === "songs" ? theme.uppercase : false, transition: theme.transition, lower })}
+                        onClick={() => set({ ...p.theme, uppercase: kind === "scripture" ? false : theme.uppercase, transition: theme.transition, lower })}
                         title={p.name}
                         className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ${active ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-line-strong"}`}
                       >
@@ -459,7 +470,7 @@ export function DisplayEditor({
                   </div>
                   <Slider label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} format={(v) => `${v}%`} onChange={(v) => set({ scale: v / 100 })} />
                   <ColorField label="Text colour" value={theme.textColor} onChange={(c) => set({ textColor: c })} />
-                  <ColorField label={kind === "scripture" ? "Reference and verse numbers" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
+                  <ColorField label={kind === "scripture" ? "Reference and verse numbers" : kind === "slides" ? "Headings" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   <div>
@@ -566,7 +577,7 @@ export function DisplayEditor({
                 </label>
                 <ColorField label="Text colour in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
                 <p className="text-xs text-muted">
-                  For the {kind === "scripture" ? "Scripture" : "Lyrics"} Lower Third outputs. The words wrap across the box and size themselves to fill it, up to the largest size, so long verses always fit. The Frame outputs use the same capitals, size and alignment, filling whatever size your OBS source is. The font comes from Text; the projector isn&apos;t affected.
+                  {kind === "slides" ? "For text slides on the Lower Third outputs." : `For the ${kind === "scripture" ? "Scripture" : "Lyrics"} Lower Third outputs.`} The words wrap across the box and size themselves to fill it, up to the largest size, so long verses always fit. The Frame outputs use the same capitals, size and alignment, filling whatever size your OBS source is. The font comes from Text; the projector isn&apos;t affected.
                 </p>
               </Panel>
             )}
