@@ -12,7 +12,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { PageHead } from "../ui";
 
 // True whenever it's shown: a summary reaches members once the pastor approves it, often days after the service.
-import { QR_CAPTION, QR_HEADING } from "@/lib/live/member-qr";
+import { QR_CAPTION, QR_HEADING, qrTheme } from "@/lib/live/member-qr";
 
 const MESSAGE = "Scan to read our sermons on your phone";
 
@@ -87,7 +87,7 @@ export function MembersPanel({
   }
 
   function project(on: boolean) {
-    void screen.current?.show(on ? { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: QR_HEADING, caption: QR_CAPTION } : null);
+    void screen.current?.show(on ? { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: QR_HEADING, caption: QR_CAPTION, theme: qrTheme(theme) } : null);
     setOnScreen(on);
   }
 

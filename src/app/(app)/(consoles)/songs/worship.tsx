@@ -1495,7 +1495,7 @@ export function Worship({
                 <div className="flex h-[60vw] items-center justify-center [container-type:size] lg:h-auto lg:min-h-[150px] lg:flex-1">
                   <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
                     <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
-                      <SlideView slide={qr ?? selectedSlide} theme={display.songs} />
+                      <SlideView slide={qr ?? selectedSlide} theme={qr ? undefined : display.songs} />
                       {!selectedSlide && !qr && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>}
                     </div>
                   </div>

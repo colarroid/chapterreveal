@@ -6,7 +6,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { QrCode } from "@/components/qr-code";
 import type { DisplayTheme } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
-import { QR_CAPTION, QR_HEADING } from "@/lib/live/member-qr";
+import { QR_CAPTION, QR_HEADING, qrTheme } from "@/lib/live/member-qr";
 import { SCREEN_TAKEN, ScreenSender } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
@@ -105,7 +105,7 @@ export function MemberCardProvider({
       canProject: !!screenToken,
       onScreen,
       project(on) {
-        const slide: Slide = { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: QR_HEADING, caption: QR_CAPTION, theme };
+        const slide: Slide = { kind: "qr", qr: link, label: "", lines: [], translation: "", heading: QR_HEADING, caption: QR_CAPTION, theme: qrTheme(theme) };
         // The console open now takes it, so its preview shows what's on screen.
         const detail: QrProject = { on, slide, handled: false };
         window.dispatchEvent(new CustomEvent(QR_PROJECT, { detail }));

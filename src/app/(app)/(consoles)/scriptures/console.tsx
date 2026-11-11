@@ -1438,7 +1438,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       previewLive ? "ring-2 ring-negative" : "ring-1 ring-line"
                     }`}
                   >
-                    <SlideView slide={previewSlide} theme={display.scripture} study={pointOnAir || qr ? undefined : wordLinks} />
+                    <SlideView slide={previewSlide} theme={qr ? undefined : display.scripture} study={pointOnAir || qr ? undefined : wordLinks} />
                     {!previewSlide && (
                       <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>
                     )}
