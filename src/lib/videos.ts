@@ -22,6 +22,16 @@ export interface DemoVideo {
 
 export const VIDEOS: DemoVideo[] = [
   {
+    title: "How to create your church account and invite your media team on ReedArk",
+    category: "Getting started",
+    url: "https://youtu.be/R1BzvHuOUuo",
+    thumbnail: "/landing/video-create-church-account.webp",
+    length: "3 min",
+    duration: "PT3M32S",
+    uploaded: "2026-11-11T12:48:47-08:00",
+    about: "How to set up your church on ReedArk and bring your media team into the same account.",
+  },
+  {
     title: "How to project song lyrics automatically during a sermon using ReedArk",
     category: "Song lyrics",
     url: "https://youtu.be/AAhFGRWES3w",
