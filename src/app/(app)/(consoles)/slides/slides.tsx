@@ -1142,7 +1142,7 @@ export function Slides({
                 onPicture={pickPicture}
                 onVideo={pickVideo}
                 onTimer={pickTimer}
-                onImport={isQuick(deck) ? undefined : pickImport}
+                onImport={isQuick(deck) ? () => void newDeck("import") : pickImport}
               />
             </div>
           ) : (
@@ -1311,12 +1311,22 @@ export function Slides({
                 </div>
               ) : (
                 <>
-                  {isQuick(deck) && <Zap size={15} className="shrink-0 text-accent" aria-hidden />}
                   <h2 className="min-w-0 truncate font-bold">{deck.name}</h2>
                   <span className="text-sm text-faint tabular-nums">
                     {slides.length}
                     {Number.isFinite(limits.deckSlides) ? `/${limits.deckSlides}` : ""}
                   </span>
+                  {/* From Quick slides: a presentation from a file, or a new one. */}
+                  {isQuick(deck) && (
+                    <span className="ml-auto flex gap-1.5">
+                      <Button size="sm" variant="secondary" onClick={() => newDeck("import")} title="Import PowerPoint, Google Slides or PDF as a presentation">
+                        <FileUp size={13} /> Import
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => newDeck("choose")} title="Make a presentation, then add its slides">
+                        <Plus size={13} /> New
+                      </Button>
+                    </span>
+                  )}
                   {!isQuick(deck) && (
                     <span className="ml-auto flex">
                       <IconButton label="Rename presentation" onClick={() => setNaming("rename")} className="h-8 w-8">
@@ -1479,7 +1489,7 @@ export function Slides({
                       onPicture={pickPicture}
                       onVideo={pickVideo}
                       onTimer={pickTimer}
-                      onImport={isQuick(deck) ? undefined : pickImport}
+                      onImport={isQuick(deck) ? () => void newDeck("import") : pickImport}
                       onCancel={() => setAdding(null)}
                     />
                   ) : (
@@ -1519,20 +1529,12 @@ export function Slides({
               {!slides.length && adding !== "text" && adding !== "timer" && adding !== "import" && adding !== "video" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
             </ol>
 
-            {/* Under Quick slides: the presentations, to open one, make one or import one. */}
+            {/* Under Quick slides: the presentations, to open one (Import and New are beside the title above). */}
             {isQuick(deck) && (
               <section aria-label="Presentations" className="-mx-3 border-t border-line px-3 pt-3">
                 <div className="flex items-center gap-2 px-1">
                   <h3 className="text-sm font-bold">Presentations</h3>
                   <span className="text-sm text-faint tabular-nums">{decks.length}</span>
-                  <span className="ml-auto flex gap-1.5">
-                    <Button size="sm" variant="secondary" onClick={() => newDeck("import")} title="Import PowerPoint, Google Slides or PDF">
-                      <FileUp size={13} /> Import
-                    </Button>
-                    <Button size="sm" variant="secondary" onClick={() => newDeck("choose")} title="Make a presentation, then add its slides">
-                      <Plus size={13} /> New
-                    </Button>
-                  </span>
                 </div>
                 {naming === "new" && afterNaming !== "quick" && (
                   <div className="mt-2">
@@ -1814,7 +1816,8 @@ function TextEditor({
 }) {
   const [title, setTitle] = useState(existing?.title ?? "");
   const [body, setBody] = useState(existing?.body ?? "");
-  const [heading, setHeading] = useState(!!existing?.heading);
+  // A new slide shows its title; an existing one keeps what it was saved with.
+  const [heading, setHeading] = useState(existing ? !!existing.heading : true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   return (

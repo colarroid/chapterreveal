@@ -38,7 +38,7 @@ export function AddSlideChoice({
   onVideo: () => void;
   onTimer: () => void;
   /** A PowerPoint, PDF or Google Slides presentation, every slide as a picture. */
-  /** Left out where a whole presentation can't go (Quick slides). */
+  /** From Quick slides it starts a new presentation from the file. */
   onImport?: () => void;
   onCancel?: () => void;
 }) {

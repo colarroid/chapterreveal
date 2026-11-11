@@ -385,8 +385,6 @@ export function Worship({
   // (how it's most often sung across every church's services), else as
   // written (lib/songs/order.ts, migrations 0028 and 0031).
   const [orders, setOrders] = useState(new Map<string, { slides: Order; source: "sung" | "arranged" }>());
-  const [profiles, setProfiles] = useState(new Map<string, { slides: Order; performances: number }>());
-  const [asWritten, setAsWritten] = useState(false);
   // Arranging the open song by hand (./arrange.tsx); the console's keys rest meanwhile.
   const [arrangingFor, setArrangingFor] = useState<string | null>(null);
   // Another song opened: arranging is over (coming back to this one doesn't reopen it).
@@ -404,27 +402,19 @@ export function Worship({
       .from("song_orders")
       .select("song_id, slides, source")
       .then(({ data }) => setOrders(new Map((data ?? []).map((r) => [r.song_id as string, { slides: r.slides as Order, source: r.source as "sung" | "arranged" }]))));
-    void supabase
-      .rpc("song_profiles")
-      .then(({ data }) =>
-        setProfiles(new Map(((data ?? []) as { song_id: string; slides: Order; performances: number }[]).map((r) => [r.song_id, { slides: r.slides, performances: r.performances }]))),
-      );
   }, [churchId]);
   const orderOf = useCallback(
     (song: { id: string; slides: unknown[] } | null): { order: Order; source: OrderSource; performances?: number } => {
       if (!song) return { order: [], source: "written" };
       const n = song.slides.length;
-      if (!asWritten) {
-        const own = orders.get(song.id);
-        const mine = own && cleanOrder(own.slides, n);
-        if (mine) return { order: mine, source: own.source };
-        const c = profiles.get(song.id);
-        const usual = c && cleanOrder(c.slides, n);
-        if (usual) return { order: usual, source: "common", performances: c.performances };
-      }
+      // As the library has it, unless this church arranged the song by hand
+      // (Arrange). The order a song was sung in is no longer applied.
+      const own = orders.get(song.id);
+      const mine = own?.source === "arranged" ? cleanOrder(own.slides, n) : null;
+      if (mine) return { order: mine, source: "arranged" };
       return { order: writtenOrder(n), source: "written" };
     },
-    [orders, profiles, asWritten],
+    [orders],
   );
   const orderOfRef = useRef(orderOf);
   useEffect(() => {
@@ -498,11 +488,7 @@ export function Worship({
     // Every performance improves the public song's shared profile (copies
     // only, unedited; the database checks).
     void supabaseBrowser().rpc("record_performance", { p_song: p.id, p_slides: learned, p_service: serviceRef.current });
-    // The church's own order: what it sang, unless arranged by hand.
-    const own = ordersRef.current.get(p.id);
-    if (own?.source === "arranged" || (own && own.slides.join() === learned.join())) return;
-    void saveOrder(p.id, learned, "sung");
-  }, [saveOrder, learnSounds]);
+  }, [learnSounds]);
 
   const [token, setToken] = useState(screenToken);
   const [display, setDisplay] = useState(initialDisplay);
@@ -1398,10 +1384,6 @@ export function Worship({
                 {currentSong && (
                   <OrderBar
                     source={currentOrder.source}
-                    performances={currentOrder.performances}
-                    hasOrder={orders.has(currentSong.id) || profiles.has(currentSong.id)}
-                    asWritten={asWritten}
-                    onWritten={setAsWritten}
                     arranging={arranging}
                     canArrange={/^[0-9a-f-]{36}$/i.test(currentSong.id)}
                     onArrange={() => setArranging(true)}
@@ -1412,10 +1394,9 @@ export function Worship({
                     key={currentSong.id}
                     slides={currentSong.slides}
                     initial={orderOf({ id: currentSong.id, slides: currentSong.slides }).order}
-                    canReset={orders.has(currentSong.id)}
+                    canReset={orders.get(currentSong.id)?.source === "arranged"}
                     onSave={(order) => {
                       void saveOrder(currentSong.id, order, "arranged");
-                      setAsWritten(false);
                       setArranging(false);
                     }}
                     onReset={() => {
@@ -1732,53 +1713,23 @@ const LibraryRow = memo(function LibraryRow({
 });
 
 /**
- * Above a song's slides: the order they're in (sung, or as written) and
- * Arrange. The switch only shows once there's a sung order to switch from.
+ * Above a song's slides: Arrange, and a note when the church has arranged it.
  */
 function OrderBar({
   source,
-  performances,
-  hasOrder,
-  asWritten,
-  onWritten,
   arranging,
   canArrange,
   onArrange,
 }: {
   source: OrderSource;
-  performances?: number;
-  hasOrder: boolean;
-  asWritten: boolean;
-  onWritten: (on: boolean) => void;
   arranging: boolean;
   canArrange: boolean;
   onArrange: () => void;
 }) {
-  const note =
-    source === "sung"
-      ? "As your church sang it last time"
-      : source === "arranged"
-        ? "As you arranged it"
-        : source === "common"
-          ? `As it's usually sung${performances ? ` (${performances} service${performances === 1 ? "" : "s"})` : ""}`
-          : hasOrder
-            ? "As written"
-            : "As written. The order you sing it is learned in the service.";
-  const pill = (on: boolean) =>
-    `h-7 rounded-full px-3 text-xs font-bold transition ${on ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`;
+  const note = source === "arranged" ? "As you arranged it" : "";
   if (arranging) return null;
   return (
     <div className="mx-3 mb-2 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5">
-      {hasOrder && (
-        <div className="inline-flex shrink-0 rounded-full bg-surface-2 p-0.5" role="group" aria-label="Slide order">
-          <button type="button" aria-pressed={!asWritten} onClick={() => onWritten(false)} className={pill(!asWritten)}>
-            Sung
-          </button>
-          <button type="button" aria-pressed={asWritten} onClick={() => onWritten(true)} className={pill(asWritten)}>
-            As written
-          </button>
-        </div>
-      )}
       <span className="min-w-0 flex-1 truncate text-xs text-muted">{note}</span>
       {canArrange && (
         <button
