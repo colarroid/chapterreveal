@@ -22,6 +22,16 @@ export interface DemoVideo {
 
 export const VIDEOS: DemoVideo[] = [
   {
+    title: "How to project song lyrics automatically during a sermon using ReedArk",
+    category: "Song lyrics",
+    url: "https://youtu.be/AAhFGRWES3w",
+    thumbnail: "/landing/video-project-song-lyrics.webp",
+    length: "4 min",
+    duration: "PT4M3S",
+    uploaded: "2026-11-11T11:31:44-08:00",
+    about: "How ReedArk listens to the worship team, finds the song being sung and follows its lyrics on screen, slide by slide.",
+  },
+  {
     title: "How to project scriptures automatically during a sermon using ReedArk",
     category: "Scriptures",
     url: "https://youtu.be/ChmHQ4YBxs4",
