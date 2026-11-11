@@ -1,4 +1,5 @@
 import { CircleCheck, Mic, QrCode, Sparkles } from "lucide-react";
+import Link from "next/link";
 import type { CSSProperties } from "react";
 import { CompanionPreview } from "@/components/landing/companion-preview";
 import { Faq } from "@/components/landing/faq";
@@ -7,6 +8,7 @@ import { LoginCards } from "@/components/landing/login-cards";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { APP_NAME } from "@/lib/brand";
+import { portalUrl } from "@/lib/portal";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
@@ -74,9 +76,20 @@ export default function SermonSummariesPage() {
                 <Words text="Every sermon, in one place for your members." />
               </h1>
             </div>
-            <p className="reveal-fade type-body text-ink/80 lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.6s" } as CSSProperties}>
-              Sermon summaries for your church members, written after every service with their scriptures. The pastor approves each one, and members read it on their phones all week.
-            </p>
+            <div className="reveal-fade lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.6s" } as CSSProperties}>
+              <p className="type-body text-ink/80">
+                Sermon summaries for your church members, written after every service with their scriptures. The pastor approves each one, and members read it on their phones all week.
+              </p>
+              {/* Already with us: members to their sermons, pastors to the summaries waiting for them. */}
+              <div className="mt-6 flex flex-wrap gap-2.5">
+                <Link href="/companion" className="type-button inline-flex h-[34px] items-center rounded-md bg-ink px-3.5 text-bg transition-opacity duration-[var(--speed-md)] hover:opacity-85">
+                  Members log in
+                </Link>
+                <a href={portalUrl("/login")} className="type-button inline-flex h-[34px] items-center rounded-md bg-surface px-3.5 text-ink transition-colors duration-[var(--speed-md)] hover:bg-surface-2">
+                  Pastors log in
+                </a>
+              </div>
+            </div>
           </Reveal>
         </section>
 

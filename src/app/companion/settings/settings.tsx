@@ -246,7 +246,7 @@ export function MemberSettings({
         </Group>
 
         {churches.length > 0 && (
-          <Group title="Your churches" note={churchNote}>
+          <Group title={churches.length > 1 ? "Your churches" : "Your church"} note={churchNote}>
             {churches.map((c) => (
               <Row key={c.id} icon={Church} label={c.name}>
                 <button
