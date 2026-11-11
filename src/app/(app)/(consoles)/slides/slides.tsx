@@ -1,7 +1,8 @@
 "use client";
 
+import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, ChevronRight, Clock, Copy, FileUp, Film, FolderInput, FolderPlus, Maximize, MonitorOff, MonitorUp, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Copy, FileUp, Film, FolderInput, FolderPlus, Maximize, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
@@ -995,13 +996,13 @@ export function Slides({
             )}
             {projectorOpen ? (
               <Button size="sm" variant="secondary" className="h-9!" onClick={() => (closeProjector(), syncProjector())}>
-                <MonitorOff size={14} /> Stop presenting
+                <CardsThree size={16} weight="fill" /> Stop presenting
               </Button>
             ) : (
               // Stop presenting stays whatever is open; starting needs a presentation.
               deck && (
                 <Button size="sm" className="h-9!" loading={presenting} disabled={!outputUrl} onClick={() => void present()}>
-                  <MonitorUp size={14} /> Present
+                  <CardsThree size={16} weight="bold" /> Present
                 </Button>
               )
             )}

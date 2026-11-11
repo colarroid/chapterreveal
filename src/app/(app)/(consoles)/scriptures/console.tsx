@@ -1,5 +1,6 @@
 "use client";
 
+import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import {
   ArrowUp,
@@ -11,8 +12,6 @@ import {
   Mic,
   Play,
   Maximize,
-  MonitorOff,
-  MonitorUp,
   Pin,
   Search,
   Square,
@@ -1555,12 +1554,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     {projectorOpen ? (
                       <Tooltip label="Stop presenting: close the projector window">
                         <Button size="sm" variant="secondary" className="h-10" onClick={stopPresenting} aria-label="Stop presenting">
-                          <MonitorOff size={14} /> <span className={BUTTON_LABEL}>Stop presenting</span>
+                          <CardsThree size={16} weight="fill" /> <span className={BUTTON_LABEL}>Stop presenting</span>
                         </Button>
                       </Tooltip>
                     ) : (
                       <Button size="sm" className="h-10" loading={presenting} onClick={present} title="Open on the projector">
-                        <MonitorUp size={14} /> Present
+                        <CardsThree size={16} weight="bold" /> Present
                       </Button>
                     )}
                     {canEditDisplay && <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} labelClassName={BUTTON_LABEL} />}

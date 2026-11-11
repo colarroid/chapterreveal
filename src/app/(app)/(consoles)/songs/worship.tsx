@@ -1,5 +1,6 @@
 "use client";
 
+import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import {
   AudioLines,
@@ -13,8 +14,6 @@ import {
   LockOpen,
   Mic,
   Maximize,
-  MonitorOff,
-  MonitorUp,
   Music,
   Pencil,
   Plus,
@@ -1532,11 +1531,11 @@ export function Worship({
                         )}
                         {projectorOpen ? (
                           <Button size="sm" variant="secondary" className="h-10" onClick={stopPresenting} title="Close the projector window">
-                            <MonitorOff size={14} /> Stop presenting
+                            <CardsThree size={16} weight="fill" /> Stop presenting
                           </Button>
                         ) : (
                           <Button size="sm" className="h-10" loading={presenting} onClick={present}>
-                            <MonitorUp size={14} /> Present
+                            <CardsThree size={16} weight="bold" /> Present
                           </Button>
                         )}
                         {canEditDisplay && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} />}
