@@ -68,7 +68,7 @@ export function ListeningOrb({ levelRef, size = 112, label = "Listening" }: { le
   return (
     <span className="inline-flex flex-col items-center gap-3">
       <canvas ref={canvas} aria-hidden className="text-accent-fill" style={{ width: size, height: size }} />
-      <span className="text-sm font-medium">{label}</span>
+      {label && <span className="text-sm font-medium">{label}</span>}
     </span>
   );
 }

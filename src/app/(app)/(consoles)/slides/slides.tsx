@@ -18,7 +18,7 @@ import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type Cons
 import { PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { SideColumn } from "../member-card";
+import { SideColumn, useMemberQr } from "../member-card";
 import { AddSlideChoice } from "./add-slide";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel, VideoSource } from "./local-video";
@@ -292,8 +292,10 @@ export function Slides({
     return list.slice(i + 1, i + 1 + PRELOAD_AHEAD).flatMap(picturesOf);
   };
 
+  const dropQrRef = useRef<() => void>(() => {});
   /** Selects a slide; while live, it goes on screen too. */
   const select = useCallback((s: SavedSlide) => {
+    dropQrRef.current(); // a slide going up replaces the members' QR code
     currentRef.current = s; // at once, so Live switched on right after uses it
     setSelected(s.id);
     if (liveRef.current) void screen.current?.show(toSlide(s), nextPictures(s));
@@ -301,12 +303,35 @@ export function Slides({
   // The selected slide, read when Live is switched on.
   const currentRef = useRef<SavedSlide | null>(null);
   const goLive = useCallback((on: boolean) => {
+    dropQrRef.current();
     liveRef.current = on;
     setIsLive(on);
     if (!on) setLooping(false);
     const cur = currentRef.current;
     void screen.current?.show(on && cur ? toSlide(cur) : null, on && cur ? nextPictures(cur) : undefined);
   }, []);
+  // The member card's QR code, when it's put on screen from this console
+  // (member-card.tsx): it shows in the preview, Live goes on, and taking it
+  // off puts back what was there.
+  const qrBefore = useRef<{ live: boolean } | null>(null);
+  const takeQr = useCallback((slide: Slide) => {
+    qrBefore.current ??= { live: liveRef.current };
+    liveRef.current = true;
+    setIsLive(true);
+    void screen.current?.show(slide);
+  }, []);
+  const giveQr = useCallback(() => {
+    const before = qrBefore.current;
+    qrBefore.current = null;
+    if (before) goLive(before.live);
+  }, [goLive]);
+  const { qr, drop: dropQr } = useMemberQr(active, takeQr, giveQr);
+  useEffect(() => {
+    dropQrRef.current = () => {
+      qrBefore.current = null;
+      dropQr();
+    };
+  }, [dropQr]);
   // Going live asks first when another computer (or tab) has something on
   // the screen (lib/live/present-check.ts); going off never asks.
   const liveOn = useCallback(async () => {
@@ -997,13 +1022,21 @@ export function Slides({
         {imported && <Notice tone="ok">{imported}</Notice>}
 
         <div className="flex min-h-0 flex-1 flex-col card p-3">
-          {current ? (
+          {qr && !current ? (
+            // The members' QR code is up and no slide is chosen: just what's on screen.
+            <div className="overflow-hidden rounded-lg ring-2 ring-negative">
+              <div className="aspect-video">
+                <SlideView slide={qr} muted />
+              </div>
+            </div>
+          ) : current ? (
             <>
-              <div className={`overflow-hidden rounded-lg ${onAir === current.id ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
+              <div className={`overflow-hidden rounded-lg ${qr || onAir === current.id ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
                 <div className="group relative aspect-video">
-                  <SlideView slide={previewSlide} theme={!isMedia(current) ? display.slides : undefined} muted />
+                  {/* The members' QR code, while it's on screen, in its own look. */}
+                  <SlideView slide={qr ?? previewSlide} theme={!qr && !isMedia(current) ? display.slides : undefined} muted />
                   {/* Picture slides: full height (the default) or full width. Always shown. */}
-                  {current.kind === "image" && (
+                  {!qr && current.kind === "image" && (
                     <button
                       type="button"
                       onClick={() => void setFit(current, current.fit === "width" ? "height" : "width")}
@@ -1019,7 +1052,7 @@ export function Slides({
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 basis-full truncate font-bold sm:flex-1 sm:basis-auto">{nameOf(current)}</p>
-                {onAir === current.id && <Chip tone="live">On screen</Chip>}
+                {!qr && onAir === current.id && <Chip tone="live">On screen</Chip>}
                 {/* The slide's actions, as one bar of icons, each named on hover. */}
                 <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
                   {!isMedia(current) && !isLocal(current) && (

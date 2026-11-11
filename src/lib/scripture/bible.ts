@@ -88,7 +88,8 @@ export interface Slide {
    * "video": a picture or video slide, `image` filling the screen. "word":
    * a Hebrew or Greek word behind a verse's English (`word`), its meaning
    * as the one line and the English word as the heading. "qr": the church's
-   * member sign-up code (`qr`), with `heading` above it and `message` below.
+   * member sign-up code (`qr`), with `heading` above it (its lines kept), a
+   * small `caption` under the heading, and `message` below the code.
    */
   kind?: "song" | "text" | "image" | "video" | "countdown" | "clock" | "word" | "qr";
   /** QR slides: the link the code opens. */
@@ -99,6 +100,8 @@ export interface Slide {
   heading?: string;
   /** Text slides: a sermon point, which goes to every output scripture goes to (the lower thirds included). */
   point?: boolean;
+  /** QR slides: a small line in capitals between the heading and the code. */
+  caption?: string;
   /** Countdown slides: the instant counted down to (ms since the epoch). */
   until?: number;
   /** Countdown and clock slides: the words above the numbers, and (countdown) once it reaches zero. */

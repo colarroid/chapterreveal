@@ -1884,10 +1884,11 @@ export function StartOverlay({
   return (
     <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
       <div role="dialog" aria-modal="false" aria-labelledby="start-title" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
-          <AudioLines size={24} />
+        {/* The orb the console listens with, moving with the sound already coming in. */}
+        <span className="flex justify-center">
+          <ListeningOrb levelRef={live.levelRef} size={76} label="" />
         </span>
-        <h2 id="start-title" className="mt-4 text-lg font-bold">{title}</h2>
+        <h2 id="start-title" className="mt-3 text-lg font-bold">{title}</h2>
         <p className="mt-0.5 text-sm leading-snug text-muted">Choose your sound input above, then start.</p>
         <Button className="mt-5 w-full" onClick={live.start} loading={starting} disabled={!ready}>
           {!starting && <Play size={15} className="fill-current" />}

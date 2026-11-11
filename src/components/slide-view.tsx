@@ -274,11 +274,16 @@ export const SlideView = memo(function SlideView({
     slide?.kind === "qr" && slide.qr && slide.qr.length < 300 ? (
       <div className="flex flex-col items-center" style={words}>
         {slide.heading && (
-          <p className="mb-[0.5em] text-center font-bold" style={{ fontSize: sized(3.2 * scale) }}>
+          <p className="text-center leading-[1.08] whitespace-pre-line" style={{ fontSize: sized(4.8 * scale) }}>
             {slide.heading}
           </p>
         )}
-        <QrCode value={slide.qr} label={slide.heading ?? "QR code"} className="block rounded-[0.6cqw]" width="26cqw" />
+        {slide.caption && (
+          <p className="mt-[1.5cqw] text-center font-sans tracking-[0.2em] uppercase opacity-70" style={{ fontSize: sized(1.15), textShadow: "none" }}>
+            {slide.caption}
+          </p>
+        )}
+        <QrCode value={slide.qr} label={slide.heading ?? "QR code"} className={`block rounded-[0.8cqw] ${slide.heading || slide.caption ? "mt-[2.2cqw]" : ""}`} width={slide.caption ? "20cqw" : "26cqw"} />
         {slide.message && (
           <p className="mt-[0.6em] text-center" style={{ fontSize: sized(2 * scale) }}>
             {slide.message}
