@@ -81,7 +81,7 @@ export function ScreenReceipts({ token }: { token: string }) {
   const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
 
   const detail = list
-    .map((s) => `${s.label}: ${silent(s) ? "not answering" : s.via === "saved" ? "on backup, up to 1 s behind" : s.ms !== null ? seconds(s.ms) : "following"}`)
+    .map((s) => `${s.label}: ${silent(s) ? "not answering" : s.via === "saved" ? "on backup, up to 5 s behind" : s.ms !== null ? seconds(s.ms) : "following"}`)
     .join(" · ");
 
   if (quiet.length || backup.length) {

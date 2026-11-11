@@ -134,6 +134,7 @@ export function OutputScreen({
       if (!p || applied.current.has(p.id) || (via === "saved" && p.at <= latest.current)) return;
       applied.current.add(p.id);
       receipt(p.id, via);
+      missed(via);
       if (applied.current.size > 200) applied.current.delete(applied.current.values().next().value!);
       latest.current = Math.max(latest.current, p.at);
       // The console says which pictures are likely next: fetch them now, so
@@ -204,6 +205,24 @@ export function OutputScreen({
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let backoff = 1000;
+    // A link that says it's up but delivers nothing: two updates in a row
+    // that only came from the saved copy, and it's rebuilt at once, so the
+    // screen is back on the fast route without anyone touching it. The read
+    // made as the link comes up doesn't count: that one is always "saved".
+    let upSince = 0;
+    let misses = 0;
+    function missed(via: ScreenReceipt["via"]) {
+      if (via !== "saved") return void (misses = 0);
+      if (!up || Date.now() - upSince < 3000) return;
+      if (++misses < 2) return;
+      misses = 0;
+      const stale = channel;
+      channel = null;
+      up = false;
+      if (stale) void supabase.removeChannel(stale);
+      if (retry) clearTimeout(retry);
+      connect();
+    }
     const connect = () => {
       if (stopped) return;
       const ch = supabase.channel(screenTopic(token), { config: { private: true } });
@@ -212,6 +231,7 @@ export function OutputScreen({
         if (stopped || channel !== ch) return;
         if (status === "SUBSCRIBED") {
           up = true;
+          upSince = Date.now();
           backoff = 1000;
           setLost(false);
           void refresh();
