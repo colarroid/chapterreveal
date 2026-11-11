@@ -4,7 +4,9 @@ import { Haze } from "@/components/landing/haze";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
-import { POSTS, TOPICS } from "@/lib/blog";
+import { TOPICS } from "@/lib/blog";
+import { isBlogImage, sized } from "@/lib/blog-markdown";
+import { listPosts } from "@/lib/blog-posts";
 import { APP_NAME } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 
@@ -12,19 +14,30 @@ import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 // label, a large serif headline and a line on the right; the latest post,
 // featured; topic filters; the rest of the posts in a grid; then a dark close.
 //
-// No posts yet, so the featured spot and the grid say so. Until the first post
-// is published the page stays out of search results (an empty blog reads as a
-// thin page) and out of the sitemap; posts live in src/lib/blog.ts.
+// Posts are written on the admin site (blog_posts, migration 0075). With none
+// published, the featured spot and the grid say so, and the page stays out of
+// search results (an empty blog reads as a thin page) and out of the sitemap.
 
-export const metadata = pageMetadata({
-  title: "Blog: guides and news for church media teams",
-  description: `Guides for church media teams, from scripture and worship lyrics on screen to livestream production, plus news about ${APP_NAME}.`,
-  path: "/blog",
-  index: POSTS.length > 0,
-});
+export async function generateMetadata() {
+  const posts = await listPosts();
+  return pageMetadata({
+    title: "Blog: guides and news for church media teams",
+    description: `Guides for church media teams, from scripture and worship lyrics on screen to livestream production, plus news about ${APP_NAME}.`,
+    path: "/blog",
+    index: posts.length > 0,
+  });
+}
 
-/** A post's cover: its cover words in the serif, centred on a brand-green gradient. */
-function Cover({ words, className = "" }: { words: string; className?: string }) {
+/** A post's cover: its featured image, or its cover words in the serif, centred on a brand-green gradient. */
+function Cover({ words, image = null, className = "" }: { words: string; image?: string | null; className?: string }) {
+  if (isBlogImage(image)) {
+    return (
+      <div className={`relative aspect-square overflow-hidden rounded-[6px] bg-surface ${className}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- the post's own picture, sized by its storage */}
+        <img src={sized(image, 1000)} alt="" className="h-full w-full object-cover" />
+      </div>
+    );
+  }
   return (
     <div
       className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-[6px] bg-[radial-gradient(120%_120%_at_0%_0%,#5fd47a_0%,#2fa152_45%,#0e6b34_100%)] p-10 text-center ${className}`}
@@ -36,7 +49,8 @@ function Cover({ words, className = "" }: { words: string; className?: string })
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-export default function BlogPage() {
+export default async function BlogPage() {
+  const POSTS = await listPosts();
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   const [featured, ...rest] = POSTS;
   return (
@@ -98,7 +112,7 @@ export default function BlogPage() {
                 </div>
               </div>
             </div>
-            <Cover words={featured ? featured.cover : "Coming soon"} />
+            <Cover words={featured ? featured.cover : "Coming soon"} image={featured?.image} />
           </div>
         </Reveal>
 
@@ -120,7 +134,7 @@ export default function BlogPage() {
               {rest.map((p) => (
                 <li key={p.slug}>
                   <Link href={`/blog/${p.slug}`} className="group block">
-                    <Cover words={p.cover} />
+                    <Cover words={p.cover} image={p.image} />
                     <p className="mt-6 type-eyebrow text-muted">{p.topic}</p>
                     <h3 className="mt-3 type-title group-hover:underline">{p.title}</h3>
                   </Link>

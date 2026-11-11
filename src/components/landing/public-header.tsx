@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { MENU_IMAGE, POSTS } from "@/lib/blog";
+import { MENU_IMAGE } from "@/lib/blog";
 import { APP_NAME } from "@/lib/brand";
 import { LinkPending } from "./link-pending";
 import { useSignedIn } from "./start-link";
@@ -48,10 +48,8 @@ const RESOURCES = {
   ],
 };
 
-/** The latest post for the menu's card, or the blog itself until there is one. */
-const LATEST = POSTS[0]
-  ? { href: `/blog/${POSTS[0].slug}`, title: POSTS[0].title, line: POSTS[0].excerpt }
-  : { href: "/blog", title: "Blog & articles", line: "Guides for church media teams. First posts coming soon." };
+/** The menu's card: the blog. (Posts live in the database now, and the menu is drawn in the browser.) */
+const LATEST = { href: "/blog", title: "Blog & articles", line: "Guides and news for church media teams." };
 
 /** `light`: the page starts on white (no dark hero), so the bar's words are dark from the top. */
 /** `signedIn` from the server where a page knows it (pricing); otherwise checked in the browser. */

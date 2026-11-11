@@ -55,7 +55,9 @@ export function SiteFooter({}: { home?: boolean }) {
       <div className="mx-auto grid max-w-[80rem] gap-12 px-5 pt-[82px] pb-[43px] sm:px-12 lg:grid-cols-12 lg:gap-x-5">
         <div className="flex flex-col lg:col-span-4">
           <Logo variant="header" className="h-[20.4px]" />
-          <p className="mt-6 max-w-xs type-small text-muted">
+          {/* data-nosnippet: the same line on every page, and Google was showing it
+              as Pricing's and the companion page's description instead of their own. */}
+          <p data-nosnippet className="mt-6 max-w-xs type-small text-muted">
             {APP_NAME} listens to the sermon and the singing, and puts scripture and song lyrics on your projector and livestream. Start free; upgrade when
             your church needs more.
           </p>
