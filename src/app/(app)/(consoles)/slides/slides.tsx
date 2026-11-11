@@ -980,6 +980,7 @@ export function Slides({
                 </Button>
               )
             )}
+            {canEditDisplay && <DisplayQuick churchId={churchId} kind="slides" display={display} onChange={setDisplay} drop="down" />}
           </div>
         </div>
 
@@ -1019,7 +1020,6 @@ export function Slides({
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 basis-full truncate font-bold sm:flex-1 sm:basis-auto">{nameOf(current)}</p>
                 {onAir === current.id && <Chip tone="live">On screen</Chip>}
-                {canEditDisplay && !isMedia(current) && <DisplayQuick churchId={churchId} kind="slides" display={display} onChange={setDisplay} />}
                 {/* The slide's actions, as one bar of icons, each named on hover. */}
                 <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
                   {!isMedia(current) && !isLocal(current) && (

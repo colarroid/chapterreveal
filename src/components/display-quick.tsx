@@ -23,6 +23,7 @@ export function DisplayQuick({
   display,
   onChange,
   labelClassName = "",
+  drop = "up",
 }: {
   churchId: string;
   kind: keyof DisplaySettings;
@@ -30,6 +31,8 @@ export function DisplayQuick({
   onChange: (d: DisplaySettings) => void;
   /** Lets a console hide the button's word on narrow panels (the icon and title stay). */
   labelClassName?: string;
+  /** Which way the panel opens: up from a button at the bottom of a console, down from one at the top. */
+  drop?: "up" | "down";
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -94,7 +97,7 @@ export function DisplayQuick({
         <Button
           variant={open ? "secondary" : "outline"}
           size="sm"
-          className="h-10"
+          className={drop === "down" ? "h-9!" : "h-10"}
           aria-expanded={open}
           aria-label="Design"
           onClick={() => setOpen((o) => !o)}
@@ -103,7 +106,7 @@ export function DisplayQuick({
         </Button>
       </Tooltip>
       {open && (
-        <div role="dialog" aria-label="Display" className="absolute right-0 bottom-[calc(100%+8px)] z-40 w-[340px] max-w-[calc(100vw-32px)] space-y-3 rounded-xl bg-menu p-3 shadow-pop ring-1 ring-line">
+        <div role="dialog" aria-label="Display" className={`absolute right-0 ${drop === "down" ? "top-[calc(100%+8px)]" : "bottom-[calc(100%+8px)]"} z-40 w-[340px] max-w-[calc(100vw-32px)] space-y-3 rounded-xl bg-menu p-3 shadow-pop ring-1 ring-line`}>
           <div className="flex items-center gap-2 px-1">
             <span className="text-sm font-bold">{kind === "scripture" ? "Scripture look" : kind === "slides" ? "Slides look" : "Song look"}</span>
             <span className="ml-auto text-xs text-faint">
