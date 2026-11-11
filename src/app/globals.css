@@ -246,6 +246,14 @@ body {
   animation: lyric-float 7s ease-in-out infinite;
 }
 
+/* A slide in Inter (components/slide-view.tsx): the words are ExtraBold, and
+   everything else on it (the reference, verse numbers, headings, credits) is
+   Inter Bold, not the app's own sans-serif. */
+[data-slide-root][data-sub="inter"] .font-sans {
+  font-family: var(--font-inter-face), system-ui, sans-serif;
+  font-weight: 700;
+}
+
 /* Dots (components/ui.tsx): three dots fading in turn while something loads. */
 @keyframes dot {
   0%,

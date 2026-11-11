@@ -177,6 +177,9 @@ export const SlideView = memo(function SlideView({
   // A frame's words are the colour the church picks, to match its design.
   const textColor = styled ? t.textColor : frame ? lt.color : lower || chroma ? "#ffffff" : t.textColor;
   const accent = styled ? t.accentColor : frame ? lt.color : chroma ? "#ffffff" : lower ? "#1ed760" : t.accentColor;
+  // The slide's other text (the reference, verse numbers, headings, credits)
+  // is in the app's sans-serif, or, for a face with a `sub` weight (Inter),
+  // in that face at that weight: data-sub on the slide's root (globals.css).
   const words: CSSProperties = {
     fontFamily: font.family,
     fontWeight: font.weight,
@@ -426,7 +429,7 @@ export const SlideView = memo(function SlideView({
     // background behind them and its top/middle/bottom placement.
     const place = styled && t.position === "top" ? "justify-start" : styled && t.position === "bottom" ? "justify-end" : "justify-center";
     return (
-      <div data-slide-root className="relative h-full w-full overflow-hidden [container-type:size]" style={{ background: chroma ?? (styled ? "#000000" : "transparent") }}>
+      <div data-slide-root data-sub={font.sub ? font.key : undefined} className="relative h-full w-full overflow-hidden [container-type:size]" style={{ background: chroma ?? (styled ? "#000000" : "transparent") }}>
         {styled && (
           <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
             <Backdrop background={t.background} dim={t.dim} />
@@ -454,7 +457,7 @@ export const SlideView = memo(function SlideView({
         ? "bg-gradient-to-b from-black/90 via-black/80 to-black/0 pb-[4cqw]"
         : "bg-gradient-to-t from-black/90 via-black/80 to-black/0 pt-[4cqw]";
     return (
-      <div data-slide-root className="relative h-full w-full overflow-hidden [container-type:inline-size]" style={chroma ? { background: chroma } : undefined}>
+      <div data-slide-root data-sub={font.sub ? font.key : undefined} className="relative h-full w-full overflow-hidden [container-type:inline-size]" style={chroma ? { background: chroma } : undefined}>
         <div
           className={`absolute inset-x-0 ${top ? "top-0 pt-[3.2cqw]" : "bottom-0 pb-[3.2cqw]"} ${band} ${alignText} px-[6cqw] transition-opacity duration-150 ${text ? "opacity-100" : "opacity-0"}`}
           style={{ color: textColor }}
@@ -477,7 +480,7 @@ export const SlideView = memo(function SlideView({
   return (
     // Blank (Live off, or nothing up) is plain black, background and all.
     // Words cleared: the background stays and only the words fade.
-    <div data-slide-root className="relative h-full w-full overflow-hidden bg-black [container-type:inline-size]" style={chroma ? { background: chroma } : undefined}>
+    <div data-slide-root data-sub={font.sub ? font.key : undefined} className="relative h-full w-full overflow-hidden bg-black [container-type:inline-size]" style={chroma ? { background: chroma } : undefined}>
       <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
         {!chroma && <Backdrop background={t.background} dim={t.dim} />}
         <div className={`absolute inset-0 flex flex-col px-[7cqw] py-[5cqw] ${justify} transition-opacity duration-300 ${text ? "opacity-100" : "opacity-0"} ${t.align === "left" ? "items-start text-left" : "items-center text-center"}`}>

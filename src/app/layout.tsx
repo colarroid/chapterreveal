@@ -27,6 +27,17 @@ const serif = localFont({ variable: "--font-serif-face", src: "./fonts/SeasonSer
 // output screens and the theme editor use them. The Serif theme stays Source
 // Serif, so churches' screens didn't change with the website's headlines.
 const sourceSerif = Source_Serif_4({ variable: "--font-source-serif-face", subsets: ["latin"], axes: ["opsz"], preload: false });
+// Inter, the screens' own face (src/app/fonts): ExtraBold for the words, Bold
+// for everything else on the slide (the reference, verse numbers, credits).
+const inter = localFont({
+  variable: "--font-inter-face",
+  src: [
+    { path: "./fonts/inter.18pt-bold.ttf", weight: "700", style: "normal" },
+    { path: "./fonts/inter.24pt-extrabold.ttf", weight: "800", style: "normal" },
+  ],
+  display: "swap",
+  preload: false,
+});
 const bold = Montserrat({ variable: "--font-bold-face", subsets: ["latin", "latin-ext"], weight: ["700", "800"], preload: false });
 const elegant = Playfair_Display({ variable: "--font-elegant-face", subsets: ["latin", "latin-ext"], weight: ["500", "600"], preload: false });
 // Word study slides: Hebrew with its vowel points, and Greek with its accents
@@ -79,7 +90,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* Tells people on browsers too old for the app what to use instead. */}
         <script dangerouslySetInnerHTML={{ __html: compatScript }} />
       </head>
-      <body className={`${ui.variable} ${mono.variable} ${serif.variable} ${sourceSerif.variable} ${bold.variable} ${elegant.variable} ${hebrew.variable} ${greek.variable} antialiased`}>
+      <body className={`${ui.variable} ${mono.variable} ${serif.variable} ${sourceSerif.variable} ${inter.variable} ${bold.variable} ${elegant.variable} ${hebrew.variable} ${greek.variable} antialiased`}>
         {children}
         <ConfirmHost />
         <Analytics />

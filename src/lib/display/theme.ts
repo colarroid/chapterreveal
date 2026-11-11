@@ -12,7 +12,7 @@ export type Background =
   | { type: "image"; url: string }
   | { type: "video"; url: string };
 
-export type FontKey = "serif" | "sans" | "bold" | "elegant";
+export type FontKey = "inter" | "serif" | "sans" | "bold" | "elegant";
 
 /** How a new lyric slide comes onto the screen (songs; on by default). */
 export type LyricTransition = "drop" | "rise" | "fade" | "zoom" | "none";
@@ -76,7 +76,14 @@ export interface DisplaySettings {
   songs: DisplayTheme;
 }
 
-export const FONTS: { key: FontKey; label: string; family: string; weight: number }[] = [
+/**
+ * `sub`: the weight the slide's other text takes in the same face (the
+ * reference, verse numbers, headings, credits). Without it they're in the
+ * app's own sans-serif.
+ */
+export const FONTS: { key: FontKey; label: string; family: string; weight: number; sub?: number }[] = [
+  // The screens' own face: ExtraBold for the words, Bold for the rest.
+  { key: "inter", label: "Inter", family: "var(--font-inter-face), system-ui, sans-serif", weight: 800, sub: 700 },
   { key: "serif", label: "Serif (Source Serif)", family: "var(--font-source-serif-face), Georgia, serif", weight: 500 },
   { key: "sans", label: "Clean (Geist)", family: "var(--font-ui), system-ui, sans-serif", weight: 600 },
   { key: "bold", label: "Bold (Montserrat)", family: "var(--font-bold-face), system-ui, sans-serif", weight: 800 },
@@ -85,7 +92,7 @@ export const FONTS: { key: FontKey; label: string; family: string; weight: numbe
 
 const base: Omit<DisplayTheme, "preset" | "background"> = {
   dim: 0,
-  font: "serif",
+  font: "inter",
   scale: 1,
   textColor: "#ffffff",
   accentColor: "#1ed760",
@@ -103,7 +110,7 @@ export const PRESETS: { id: string; name: string; theme: DisplayTheme }[] = [
   {
     id: "bold",
     name: "Bold",
-    theme: { ...base, preset: "bold", background: { type: "color", color: "#000000" }, font: "bold", accentColor: "#ffffff", scale: 1.05 },
+    theme: { ...base, preset: "bold", background: { type: "color", color: "#000000" }, accentColor: "#ffffff", scale: 1.05 },
   },
   {
     id: "midnight",

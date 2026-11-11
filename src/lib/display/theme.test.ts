@@ -48,7 +48,7 @@ describe("display themes", () => {
     expect(t.accentColor).toBe(DEFAULT_DISPLAY.scripture.accentColor);
     expect(t.scale).toBe(1.4);
     expect(t.dim).toBe(0);
-    expect(t.font).toBe("serif");
+    expect(t.font).toBe("inter");
     expect(t.align).toBe("center");
     expect(t.position).toBe("middle");
   });
