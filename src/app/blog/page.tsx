@@ -4,7 +4,7 @@ import { Haze } from "@/components/landing/haze";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
-import { TOPICS } from "@/lib/blog";
+import { coverGradient, TOPICS } from "@/lib/blog";
 import { isBlogImage, sized } from "@/lib/blog-markdown";
 import { listPosts } from "@/lib/blog-posts";
 import { APP_NAME } from "@/lib/brand";
@@ -29,7 +29,7 @@ export async function generateMetadata() {
 }
 
 /** A post's cover: its featured image, or its cover words in the serif, centred on a brand-green gradient. */
-function Cover({ words, image = null, className = "" }: { words: string; image?: string | null; className?: string }) {
+function Cover({ words, slug = "", image = null, className = "" }: { words: string; slug?: string; image?: string | null; className?: string }) {
   if (isBlogImage(image)) {
     return (
       <div className={`relative aspect-square overflow-hidden rounded-[6px] bg-surface ${className}`}>
@@ -40,7 +40,8 @@ function Cover({ words, image = null, className = "" }: { words: string; image?:
   }
   return (
     <div
-      className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-[6px] bg-[radial-gradient(120%_120%_at_0%_0%,#5fd47a_0%,#2fa152_45%,#0e6b34_100%)] p-10 text-center ${className}`}
+      className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-[6px] p-10 text-center ${className}`}
+      style={{ background: coverGradient(slug) }}
     >
       <p className="max-w-[18ch] font-serif text-[clamp(28px,3.4vw,48px)] leading-[1.15] text-white">{words}</p>
     </div>
@@ -112,7 +113,7 @@ export default async function BlogPage() {
                 </div>
               </div>
             </div>
-            <Cover words={featured ? featured.cover : "Coming soon"} image={featured?.image} />
+            <Cover words={featured ? featured.cover : "Coming soon"} slug={featured?.slug} image={featured?.image} />
           </div>
         </Reveal>
 
@@ -134,7 +135,7 @@ export default async function BlogPage() {
               {rest.map((p) => (
                 <li key={p.slug}>
                   <Link href={`/blog/${p.slug}`} className="group block">
-                    <Cover words={p.cover} image={p.image} />
+                    <Cover words={p.cover} slug={p.slug} image={p.image} />
                     <p className="mt-6 type-eyebrow text-muted">{p.topic}</p>
                     <h3 className="mt-3 type-title group-hover:underline">{p.title}</h3>
                   </Link>

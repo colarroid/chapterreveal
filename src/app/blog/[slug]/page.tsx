@@ -6,6 +6,7 @@ import { Reveal } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
 import { headingsOf, isBlogImage, Markdown, readingMinutes, sized } from "@/lib/blog-markdown";
+import { coverGradient } from "@/lib/blog";
 import { getPost, listPosts } from "@/lib/blog-posts";
 import { APP_NAME } from "@/lib/brand";
 import { article, breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /** A post's cover without a picture: its cover words in the serif on brand green. */
-function Cover({ words, image, className = "" }: { words: string; image: string | null; className?: string }) {
+function Cover({ words, slug, image, className = "" }: { words: string; slug: string; image: string | null; className?: string }) {
   if (isBlogImage(image)) {
     return (
       <div className={`relative aspect-square overflow-hidden rounded-[6px] bg-surface ${className}`}>
@@ -39,7 +40,8 @@ function Cover({ words, image, className = "" }: { words: string; image: string 
   }
   return (
     <div
-      className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-[6px] bg-[radial-gradient(120%_120%_at_0%_0%,#5fd47a_0%,#2fa152_45%,#0e6b34_100%)] p-10 text-center ${className}`}
+      className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-[6px] p-10 text-center ${className}`}
+      style={{ background: coverGradient(slug) }}
     >
       <p className="max-w-[18ch] font-serif text-[clamp(24px,3vw,44px)] leading-[1.15] text-white">{words}</p>
     </div>
@@ -80,7 +82,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           </div>
         </div>
         <div className="reveal-fade lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.2s" } as CSSProperties}>
-          <Cover words={post.cover} image={post.image} />
+          <Cover words={post.cover} slug={post.slug} image={post.image} />
         </div>
       </Reveal>
 
@@ -127,7 +129,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             {related.map((p) => (
               <li key={p.slug}>
                 <Link href={`/blog/${p.slug}`} className="group block">
-                  <Cover words={p.cover} image={p.image} />
+                  <Cover words={p.cover} slug={p.slug} image={p.image} />
                   <p className="mt-6 type-eyebrow text-muted">{p.topic}</p>
                   <h3 className="mt-3 type-title group-hover:underline">{p.title}</h3>
                 </Link>
