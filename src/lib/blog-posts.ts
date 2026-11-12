@@ -40,7 +40,9 @@ export async function listPosts(): Promise<Post[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.from("blog_posts").select(COLUMNS).eq("status", "published").order("published_at", { ascending: false }).limit(200);
   if (error) return [];
-  return ((data ?? []) as Row[]).map(toPost);
+  // Newest first; each with its place counted from the oldest, for its cover colour.
+  const rows = (data ?? []) as Row[];
+  return rows.map((r, i) => ({ ...toPost(r), tone: rows.length - 1 - i }));
 }
 
 /** One published post with its words, or null. */

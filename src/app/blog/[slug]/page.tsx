@@ -91,7 +91,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           </div>
         </div>
         <div className="reveal-fade lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.2s" } as CSSProperties}>
-          <PostCover words={post.cover} slug={post.slug} image={post.image} className="rounded-[6px]" />
+          <PostCover words={post.cover} slug={post.slug} tone={all.find((p) => p.slug === post.slug)?.tone} image={post.image} className="rounded-[6px]" />
         </div>
       </Reveal>
 

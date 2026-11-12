@@ -97,7 +97,7 @@ export default async function BlogPage() {
                 </div>
               </div>
             </div>
-            <PostCover words={featured ? featured.cover : "Coming soon"} slug={featured?.slug} image={featured?.image} className="rounded-[6px] max-md:order-first" />
+            <PostCover words={featured ? featured.cover : "Coming soon"} slug={featured?.slug} tone={featured?.tone} image={featured?.image} className="rounded-[6px] max-md:order-first" />
           </div>
         </Reveal>
 
