@@ -1429,8 +1429,8 @@ export function Worship({
                       </div>
                     ) : (
                       <div>
-                        <RecordArt size={104} className="mx-auto" />
-                        <p className="mt-5 font-bold">No song yet</p>
+                        <RecordArt size={52} className="mx-auto text-ink" />
+                        <p className="mt-4 font-bold">No song yet</p>
                         <p className="mt-0.5 max-w-xs text-sm text-muted">Pick a song, or start worship to follow the singing.</p>
                       </div>
                     )}
