@@ -14,7 +14,6 @@ import {
   LockOpen,
   Mic,
   Maximize,
-  Music,
   Pencil,
   Plus,
   Search,
@@ -30,6 +29,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { DisplayQuick } from "@/components/display-quick";
+import { RecordArt } from "@/components/record-art";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
@@ -1429,10 +1429,8 @@ export function Worship({
                       </div>
                     ) : (
                       <div>
-                        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
-                          <Music size={24} />
-                        </span>
-                        <p className="mt-4 font-bold">No song yet</p>
+                        <RecordArt size={104} className="mx-auto" />
+                        <p className="mt-5 font-bold">No song yet</p>
                         <p className="mt-0.5 max-w-xs text-sm text-muted">Pick a song, or start worship to follow the singing.</p>
                       </div>
                     )}
