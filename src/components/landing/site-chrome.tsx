@@ -4,7 +4,8 @@ import { Logo } from "@/components/ui";
 import { AskAi } from "./ask-ai";
 import { PromoBar } from "./promo-bar";
 import { PublicHeader } from "./public-header";
-import { APP_NAME, LEGAL, SOCIAL } from "@/lib/brand";
+import { WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
+import { APP_NAME, LEGAL, SOCIAL, WHATSAPP, whatsappLink } from "@/lib/brand";
 
 /** The public pages' header (components/landing/public-header.tsx). */
 export function SiteHeader({ signedIn = false, light = false }: { home?: boolean; signedIn?: boolean; light?: boolean }) {
@@ -61,6 +62,20 @@ export function SiteFooter({}: { home?: boolean }) {
             {APP_NAME} listens to the sermon and the singing, and puts scripture and song lyrics on your projector and livestream. Start free; upgrade when
             your church needs more.
           </p>
+          {/* A quick word with the team. */}
+          {WHATSAPP && (
+            <a
+              href={whatsappLink()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-6 inline-flex w-fit items-center gap-2.5 rounded-full bg-surface py-1.5 pr-4 pl-1.5 text-sm leading-none font-medium text-ink transition-colors duration-[var(--speed-md)] hover:bg-surface-2"
+            >
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-[#25d366] text-white">
+                <WhatsappLogo size={17} weight="fill" aria-hidden />
+              </span>
+              Chat on WhatsApp
+            </a>
+          )}
           {/* Light or dark for the whole site, beside the copyright line. */}
           <div className="mt-12 flex items-center gap-4 lg:mt-auto">
             <p className="type-caption text-muted">

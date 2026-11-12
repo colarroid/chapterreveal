@@ -435,14 +435,14 @@ export default async function Home() {
             </Link>
           </div>
           {/* Very large and never whole: the section's edge cuts it off at the foot, on every screen. */}
-          <div className="reveal-fade flex h-[20rem] items-start justify-center overflow-hidden sm:h-[22rem] lg:absolute lg:inset-y-0 lg:left-[56%] lg:h-auto lg:w-[min(34vw,32rem)] lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
+          <div className="reveal-fade flex h-[20rem] items-start justify-center overflow-hidden sm:h-[22rem] lg:absolute lg:inset-y-0 lg:left-[50%] lg:h-auto lg:w-[min(48vw,46rem)] lg:overflow-visible" style={{ "--delay": "0.4s" } as CSSProperties}>
             <Image
-              src="/brand/companion-phone.webp"
+              src="/brand/companion-phone-samsung.webp"
               alt={`${APP_NAME} Companion on a phone, showing a church's sermons`}
-              width={1200}
-              height={2000}
-              sizes="(min-width: 1024px) 512px, 320px"
-              className="h-auto w-[min(72vw,20rem)] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] lg:mt-[28vh] lg:w-full"
+              width={1528}
+              height={1519}
+              sizes="(min-width: 1024px) 736px, 480px"
+              className="h-auto w-[min(104vw,30rem)] max-w-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] lg:mt-[30vh] lg:w-full"
             />
           </div>
         </Reveal>
