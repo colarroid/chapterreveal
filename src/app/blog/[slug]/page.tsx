@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { Haze } from "@/components/landing/haze";
+import { PostCard, PostCover } from "@/components/landing/post-card";
 import { Reveal } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
 import { faqOf, headingsOf, isBlogImage, Markdown, readingMinutes, sized, wordCount } from "@/lib/blog-markdown";
-import { coverGradient } from "@/lib/blog";
 import { getPost, listPosts } from "@/lib/blog-posts";
 import { APP_NAME } from "@/lib/brand";
 import { article, breadcrumbs, faqPage, JsonLd, pageMetadata } from "@/lib/seo";
@@ -40,26 +40,6 @@ function describe(text: string): string {
   if (t.length <= 160) return t;
   const cut = t.slice(0, 158);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 100)).replace(/[,;:.\s]+$/, "")}…`;
-}
-
-/** A post's cover without a picture: its cover words in the serif on brand green. */
-function Cover({ words, slug, image, className = "" }: { words: string; slug: string; image: string | null; className?: string }) {
-  if (isBlogImage(image)) {
-    return (
-      <div className={`relative aspect-square overflow-hidden rounded-[6px] bg-surface ${className}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the post's own picture, sized by its storage */}
-        <img src={sized(image, 1000)} alt="" className="h-full w-full object-cover" />
-      </div>
-    );
-  }
-  return (
-    <div
-      className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-[6px] p-10 text-center ${className}`}
-      style={{ background: coverGradient(slug) }}
-    >
-      <p className="max-w-[18ch] font-serif text-[clamp(24px,3vw,44px)] leading-[1.15] text-white">{words}</p>
-    </div>
-  );
 }
 
 export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -111,7 +91,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           </div>
         </div>
         <div className="reveal-fade lg:col-span-4 lg:col-start-9" style={{ "--delay": "0.2s" } as CSSProperties}>
-          <Cover words={post.cover} slug={post.slug} image={post.image} />
+          <PostCover words={post.cover} slug={post.slug} image={post.image} className="rounded-[6px]" />
         </div>
       </Reveal>
 
@@ -154,14 +134,10 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           <h2 id="more" className="type-display-sm">
             Keep reading
           </h2>
-          <ul className="mt-12 grid gap-x-5 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-12 grid gap-[42px] sm:grid-cols-2 sm:gap-x-5 lg:grid-cols-3">
             {related.map((p) => (
               <li key={p.slug}>
-                <Link href={`/blog/${p.slug}`} className="group block">
-                  <Cover words={p.cover} slug={p.slug} image={p.image} />
-                  <p className="mt-6 type-eyebrow text-muted">{p.topic}</p>
-                  <h3 className="mt-3 type-title group-hover:underline">{p.title}</h3>
-                </Link>
+                <PostCard post={p} />
               </li>
             ))}
           </ul>

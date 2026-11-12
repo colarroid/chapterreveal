@@ -4,8 +4,8 @@ import { Haze } from "@/components/landing/haze";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
-import { coverGradient, TOPICS } from "@/lib/blog";
-import { isBlogImage, sized } from "@/lib/blog-markdown";
+import { BlogArchive } from "@/components/landing/blog-archive";
+import { PostCover } from "@/components/landing/post-card";
 import { listPosts } from "@/lib/blog-posts";
 import { APP_NAME } from "@/lib/brand";
 import { blogListing, breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
@@ -30,32 +30,12 @@ export async function generateMetadata() {
   return { ...meta, alternates: { ...meta.alternates, types: { "application/rss+xml": "/blog/feed.xml" } } };
 }
 
-/** A post's cover: its featured image, or its cover words in the serif, centred on a brand-green gradient. */
-function Cover({ words, slug = "", image = null, className = "" }: { words: string; slug?: string; image?: string | null; className?: string }) {
-  if (isBlogImage(image)) {
-    return (
-      <div className={`relative aspect-square overflow-hidden rounded-[6px] bg-surface ${className}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the post's own picture, sized by its storage */}
-        <img src={sized(image, 1000)} alt="" className="h-full w-full object-cover" />
-      </div>
-    );
-  }
-  return (
-    <div
-      className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-[6px] p-10 text-center ${className}`}
-      style={{ background: coverGradient(slug) }}
-    >
-      <p className="max-w-[18ch] font-serif text-[clamp(28px,3.4vw,48px)] leading-[1.15] text-white">{words}</p>
-    </div>
-  );
-}
-
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 export default async function BlogPage() {
   const POSTS = await listPosts();
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
-  const [featured, ...rest] = POSTS;
+  const featured = POSTS[0];
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "Blog", path: "/blog" })} />
@@ -64,6 +44,7 @@ export default async function BlogPage() {
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
         <div className="lg:col-span-7">
+          <p className="reveal-fade mb-8 type-eyebrow lg:mb-6">Blog &amp; articles</p>
           <h1 className="type-hero">
             <Words text="Improving worship experience with AI." />
           </h1>
@@ -73,17 +54,17 @@ export default async function BlogPage() {
         </div>
       </Reveal>
 
-      <main className="mx-auto max-w-[80rem] space-y-16 px-5 pb-28 sm:px-12 sm:space-y-20">
+      <main className="mx-auto max-w-[80rem] space-y-8 px-5 pb-28 sm:px-12 lg:space-y-10">
         {/* The latest post, featured, as on parloa.com/blog: one grey panel;
             the date at the top left, a large serif title, the excerpt and
             Read more at the foot; on the right a square cover with the
             post's cover words centred on brand green. */}
         <Reveal as="section" aria-label="Featured post">
-          <div className="reveal-fade grid gap-8 rounded-[10px] bg-surface p-5 sm:p-[30px] lg:grid-cols-2 lg:gap-x-5" style={{ "--delay": "0.2s" } as CSSProperties}>
-            <div className="flex flex-col justify-between gap-10 lg:pr-12">
+          <div className="reveal-fade grid gap-6 rounded-[10px] bg-surface p-4 md:grid-cols-2 md:items-center md:gap-x-[60px] lg:items-stretch lg:gap-x-[112px] lg:p-6" style={{ "--delay": "0.2s" } as CSSProperties}>
+            <div className="flex flex-col justify-between gap-8">
               <div>
                 <p className="type-eyebrow text-muted">{featured ? <time dateTime={featured.date}>{DATE.format(new Date(featured.date))}</time> : "Coming soon"}</p>
-                <h2 className="mt-14 type-display">{featured ? featured.title : "The first posts are on their way."}</h2>
+                <h2 className="mt-6 type-display-sm lg:mt-14 lg:leading-[1.05]">{featured ? featured.title : "The first posts are on their way."}</h2>
               </div>
               <div>
                 <p className="type-body text-muted">
@@ -116,7 +97,7 @@ export default async function BlogPage() {
                 </div>
               </div>
             </div>
-            <Cover words={featured ? featured.cover : "Coming soon"} slug={featured?.slug} image={featured?.image} />
+            <PostCover words={featured ? featured.cover : "Coming soon"} slug={featured?.slug} image={featured?.image} className="rounded-[6px] max-md:order-first" />
           </div>
         </Reveal>
 
@@ -125,31 +106,9 @@ export default async function BlogPage() {
           <h2 id="all-posts" className="sr-only">
             All posts
           </h2>
-          <div className="reveal-fade flex flex-wrap items-center gap-2" style={{ "--delay": "0.1s" } as CSSProperties}>
-            <p className="type-eyebrow mr-3 text-muted">Filter</p>
-            {["Show all", ...TOPICS].map((t, i) => (
-              <span key={t} className={`${button} ${i === 0 ? "bg-ink text-bg" : "bg-surface text-muted"}`}>
-                {t}
-              </span>
-            ))}
+          <div className="reveal-fade" style={{ "--delay": "0.1s" } as CSSProperties}>
+            <BlogArchive posts={POSTS} featured={featured?.slug} />
           </div>
-          {rest.length > 0 ? (
-            <ul className="mt-10 grid gap-x-5 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-              {rest.map((p) => (
-                <li key={p.slug}>
-                  <Link href={`/blog/${p.slug}`} className="group block">
-                    <Cover words={p.cover} slug={p.slug} image={p.image} />
-                    <p className="mt-6 type-eyebrow text-muted">{p.topic}</p>
-                    <h3 className="mt-3 type-title group-hover:underline">{p.title}</h3>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="reveal-fade mt-10 rounded-3xl border border-dashed border-line px-6 py-16 text-center type-body text-muted" style={{ "--delay": "0.2s" } as CSSProperties}>
-              No posts yet. New articles will appear here.
-            </p>
-          )}
         </Reveal>
       </main>
 
