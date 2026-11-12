@@ -1,5 +1,6 @@
 "use client";
 
+import { BibleArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import {
@@ -1723,11 +1724,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           />
         ) : (
           <div className="flex min-h-[200px] flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-line-strong px-6 text-center lg:min-h-0">
-            <BookOpen size={20} className="text-faint" />
-            <p className="mt-2 text-sm font-semibold">The chapter appears here</p>
-            <p className="mt-0.5 max-w-60 text-xs leading-snug text-muted">
-              Search a verse or click a heard reference, then click any verse or type its number.
-            </p>
+            <BibleArt size={48} className="text-ink" />
+            <p className="mt-3 text-sm font-semibold">Search a Bible verse</p>
+            <p className="mt-0.5 max-w-60 text-xs leading-snug text-muted">Its chapter opens here.</p>
           </div>
         )}
       </aside>

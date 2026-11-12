@@ -1,5 +1,6 @@
 "use client";
 
+import { SlidesArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import { ChevronLeft, ChevronRight, Clock, Copy, FileUp, Film, FolderInput, FolderPlus, Maximize, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
@@ -1147,6 +1148,7 @@ export function Slides({
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center text-center text-sm text-muted">
+              <SlidesArt size={52} className="mb-4 text-ink" />
               <p className="max-w-xs">
                 {deck
                   ? adding === "text"
