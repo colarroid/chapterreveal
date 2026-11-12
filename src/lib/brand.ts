@@ -45,6 +45,16 @@ export const SOCIAL = [
   { name: "X", url: "https://x.com/Reedarkhq" },
 ];
 
+/**
+ * ReedArk's WhatsApp number, for the chat button on the contact page: digits
+ * only, with the country code and no "+" or spaces (2348012345678). Empty:
+ * the button isn't shown.
+ */
+export const WHATSAPP = "2348060410309";
+
+/** Opens a WhatsApp chat with ReedArk, with a greeting ready to send. */
+export const whatsappLink = (number: string = WHATSAPP) => `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${APP_NAME}, I have a question.`)}`;
+
 // Who runs the service, for the Terms of Use and Privacy Policy. Fill these
 // in before launch (and have the pages read by a lawyer): until then the
 // pages show "[to be confirmed]" where they're used.

@@ -3,7 +3,9 @@ import { Haze } from "@/components/landing/haze";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { QuoteRotator } from "@/components/landing/trust";
-import { APP_NAME, LEGAL, SOCIAL } from "@/lib/brand";
+import { ArrowUpRight } from "lucide-react";
+import { WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
+import { APP_NAME, LEGAL, SOCIAL, WHATSAPP, whatsappLink } from "@/lib/brand";
 import { breadcrumbs, JsonLd, organization, pageMetadata } from "@/lib/seo";
 import { ContactForm } from "./form";
 
@@ -52,6 +54,33 @@ export default function ContactPage() {
             </div>
             <div className="reveal-fade lg:col-span-6 lg:col-start-7" style={{ "--delay": "0.3s" } as CSSProperties}>
               <div className="rounded-[10px] bg-bg p-6 text-ink shadow-pop sm:p-[42px]">
+                {/* The quick way: a chat on WhatsApp. The form below is for everything else. */}
+                {WHATSAPP && (
+                  <>
+                    <a
+                      href={whatsappLink()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group flex items-center gap-4 rounded-[10px] bg-surface p-4 transition-colors duration-[var(--speed-md)] hover:bg-surface-2"
+                    >
+                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#25d366] text-white">
+                        <WhatsappLogo size={26} weight="fill" aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-base leading-[1.3] font-medium">Chat with us on WhatsApp</span>
+                        <span className="mt-1 block type-small text-muted">The quickest way to reach the team.</span>
+                      </span>
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-bg transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+                        <ArrowUpRight size={17} aria-hidden />
+                      </span>
+                    </a>
+                    <div className="my-7 flex items-center gap-4" aria-hidden>
+                      <span className="h-px flex-1 bg-line" />
+                      <span className="type-eyebrow text-muted">or</span>
+                      <span className="h-px flex-1 bg-line" />
+                    </div>
+                  </>
+                )}
                 <h2 className="font-serif text-[28px] leading-[1.15] font-[440] tracking-[-0.01em] sm:text-[32px]">Send us a message.</h2>
                 <p className="mt-3 mb-8 type-small text-muted">Fields marked * are needed. We&apos;ll reply by email.</p>
                 <ContactForm />
