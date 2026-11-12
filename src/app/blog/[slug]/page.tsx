@@ -5,11 +5,11 @@ import { Haze } from "@/components/landing/haze";
 import { Reveal } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
-import { headingsOf, isBlogImage, Markdown, readingMinutes, sized } from "@/lib/blog-markdown";
+import { faqOf, headingsOf, isBlogImage, Markdown, readingMinutes, sized, wordCount } from "@/lib/blog-markdown";
 import { coverGradient } from "@/lib/blog";
 import { getPost, listPosts } from "@/lib/blog-posts";
 import { APP_NAME } from "@/lib/brand";
-import { article, breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
+import { article, breadcrumbs, faqPage, JsonLd, pageMetadata } from "@/lib/seo";
 
 // One post, laid out after parloa.com's articles in ReedArk's own design
 // system: a large serif title on the left with who wrote it, the featured
@@ -23,9 +23,23 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const post = await getPost(slug);
   if (!post) return { title: "Post not found", robots: { index: false } };
-  const meta = pageMetadata({ title: post.title, description: post.excerpt || `${post.title}, from the ${APP_NAME} blog.`, path: `/blog/${post.slug}` });
-  // The featured image is the picture shared with the link.
-  return isBlogImage(post.image) ? { ...meta, openGraph: { ...meta.openGraph, type: "article", images: [{ url: sized(post.image, 1200) }] } } : meta;
+  const meta = pageMetadata({ title: post.title, description: describe(post.excerpt || `${post.title}, from the ${APP_NAME} blog.`), path: `/blog/${post.slug}` });
+  // An article, with its dates and topic, for link previews and search. Its
+  // picture is drawn by opengraph-image.tsx beside this file (the featured
+  // image, or the title on the share card).
+  return {
+    ...meta,
+    alternates: { ...meta.alternates, types: { "application/rss+xml": "/blog/feed.xml" } },
+    openGraph: { ...meta.openGraph, type: "article", publishedTime: post.date, modifiedTime: post.updated, section: post.topic, authors: [APP_NAME] },
+  };
+}
+
+/** A search result shows about 160 characters: the summary, cut at a word when it's longer. */
+function describe(text: string): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= 160) return t;
+  const cut = t.slice(0, 158);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 100)).replace(/[,;:.\s]+$/, "")}…`;
 }
 
 /** A post's cover without a picture: its cover words in the serif on brand green. */
@@ -53,6 +67,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   const [post, all] = await Promise.all([getPost(slug), listPosts()]);
   if (!post) notFound();
   const contents = headingsOf(post.body);
+  const questions = faqOf(post.body);
   // Three more to read: the same topic first, then the newest.
   const others = all.filter((p) => p.slug !== post.slug);
   const related = [...others.filter((p) => p.topic === post.topic), ...others.filter((p) => p.topic !== post.topic)].slice(0, 3);
@@ -61,7 +76,21 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "Blog", path: "/blog" }, { name: post.title, path: `/blog/${post.slug}` })} />
-      <JsonLd data={article({ slug: post.slug, title: post.title, excerpt: post.excerpt, date: post.date, updated: post.updated, image: isBlogImage(post.image) ? sized(post.image, 1200) : "/opengraph-image" })} />
+      <JsonLd
+        data={article({
+          slug: post.slug,
+          title: post.title,
+          excerpt: post.excerpt,
+          date: post.date,
+          updated: post.updated,
+          image: isBlogImage(post.image) ? sized(post.image, 1200) : `/blog/${post.slug}/opengraph-image`,
+          topic: post.topic,
+          words: wordCount(post.body),
+          minutes: readingMinutes(post.body),
+          sections: contents.map((h) => h.text),
+        })}
+      />
+      {questions.length > 0 && <JsonLd data={faqPage(questions)} />}
       <SiteHeader light />
 
       {/* The title and who wrote it; the featured image beside it. */}

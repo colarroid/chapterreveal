@@ -159,5 +159,47 @@ export function Markdown({ text }: { text: string }) {
   return <div className="[&>:first-child]:mt-0">{blocks}</div>;
 }
 
+/** A line's words without its Markdown marks: for search engines and feeds. */
+export const plainText = (line: string) =>
+  line
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*`]/g, "")
+    .replace(/^\s*(#{1,6}|>|[-*]|\d+\.)\s+/, "")
+    .trim();
+
+/** How many words the post has. */
+export const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+/**
+ * The post's questions and answers, when it has a section headed "Frequently
+ * asked questions" (or "FAQ", "Common questions", "Questions and answers"):
+ * each ### under it is a question and the lines after it the answer. They go
+ * to search and AI engines as question-and-answer data.
+ */
+export function faqOf(text: string): { question: string; answer: string }[] {
+  const out: { question: string; answer: string }[] = [];
+  let inside = false;
+  let open: { question: string; answer: string[] } | null = null;
+  const close = () => {
+    if (open && open.answer.length) out.push({ question: open.question, answer: open.answer.join(" ") });
+    open = null;
+  };
+  for (const raw of text.replace(/\r\n/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (/^##\s+/.test(line)) {
+      close();
+      inside = /^##\s+(frequently asked questions|faqs?|common questions|questions and answers)\s*$/i.test(line);
+    } else if (inside && /^###\s+/.test(line)) {
+      close();
+      open = { question: plainText(line), answer: [] };
+    } else if (inside && open && line && !/^!\[/.test(line)) {
+      open.answer.push(plainText(line));
+    }
+  }
+  close();
+  return out.slice(0, 20);
+}
+
 /** About how long a post takes to read, in minutes. */
 export const readingMinutes = (text: string) => Math.max(1, Math.round(text.split(/\s+/).filter(Boolean).length / 220));

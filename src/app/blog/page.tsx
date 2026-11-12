@@ -8,7 +8,7 @@ import { coverGradient, TOPICS } from "@/lib/blog";
 import { isBlogImage, sized } from "@/lib/blog-markdown";
 import { listPosts } from "@/lib/blog-posts";
 import { APP_NAME } from "@/lib/brand";
-import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
+import { blogListing, breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 
 // The blog, laid out after parloa.com/blog in ReedArk's own design system: a
 // label, a large serif headline and a line on the right; the latest post,
@@ -20,12 +20,14 @@ import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 
 export async function generateMetadata() {
   const posts = await listPosts();
-  return pageMetadata({
+  const meta = pageMetadata({
     title: "Blog: guides and news for church media teams",
     description: `Guides for church media teams, from scripture and worship lyrics on screen to livestream production, plus news about ${APP_NAME}.`,
     path: "/blog",
     index: posts.length > 0,
   });
+  // Feed readers find the feed from here.
+  return { ...meta, alternates: { ...meta.alternates, types: { "application/rss+xml": "/blog/feed.xml" } } };
 }
 
 /** A post's cover: its featured image, or its cover words in the serif, centred on a brand-green gradient. */
@@ -57,6 +59,7 @@ export default async function BlogPage() {
   return (
     <div className="min-h-dvh bg-bg">
       <JsonLd data={breadcrumbs({ name: "Blog", path: "/blog" })} />
+      {POSTS.length > 0 && <JsonLd data={blogListing(POSTS)} />}
       <SiteHeader light />
 
       <Reveal as="section" className="mx-auto grid max-w-[80rem] px-5 pt-36 pb-16 sm:px-12 lg:grid-cols-12 lg:gap-x-5 lg:pt-[279px] lg:pb-[71px]">
