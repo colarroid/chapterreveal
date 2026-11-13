@@ -270,6 +270,10 @@ export const SlideView = memo(function SlideView({
   const perWord = transition === "drop" || transition === "rise";
   const lyricMotion = !moving ? "" : perWord ? "animate-lyric-float" : transition === "fade" ? "animate-lyric-fade" : "animate-lyric-zoom";
 
+  // A sermon point or a text slide, full screen, wears the QR slide's type:
+  // large tight words under a small line in spaced capitals.
+  const pointLook = slide?.kind === "text" && full;
+
   const body =
     slide?.kind === "qr" && slide.qr && slide.qr.length < 300 ? (
       <div className="flex flex-col items-center" style={words}>
@@ -329,8 +333,16 @@ export const SlideView = memo(function SlideView({
       // Lyrics: one line per line, larger, nothing else but the credit.
       // A text slide may carry a heading above its lines.
       <>
-        {slide.kind === "text" && slide.heading && (
-          // The heading (a slide's title, a sermon point's number) sits close to its words.
+        {slide.kind === "text" && slide.heading && pointLook && (
+          // On the full screen, set as the members' QR slide is: the heading (a
+          // slide's title, a sermon point's number) small, in spaced capitals,
+          // over the words.
+          <p className="mb-[1.5cqw] font-sans tracking-[0.2em] uppercase" style={{ fontSize: sized(1.15), opacity: chroma ? 1 : 0.7, textShadow: chroma ? chromaEdge : "none" }}>
+            {slide.heading}
+          </p>
+        )}
+        {slide.kind === "text" && slide.heading && !pointLook && (
+          // In the lower third and the frame, the heading sits close to its words.
           <p className={`mb-[0.25em] font-sans font-bold tracking-wide`} style={{ color: accent, fontSize: sized(songSize(chars, slide.lines.length + 1, layout) * scale * 0.8), textShadow: words.textShadow }}>
             {slide.heading}
           </p>
@@ -342,8 +354,8 @@ export const SlideView = memo(function SlideView({
           // lyric replays it. On green they come in sharp: a blurred edge
           // is half see-through, and would key out as a green haze.
           key={moving ? slide.lines.map((l) => l.text).join("|") : undefined}
-          className={`leading-[1.25] text-balance ${moving ? `${lyricMotion} motion-reduce:animate-none` : ""}`}
-          style={{ ...words, fontSize: sized(songSize(chars, slide.lines.length, layout) * scale) }}
+          className={`${pointLook ? "leading-[1.08]" : "leading-[1.25]"} text-balance ${moving ? `${lyricMotion} motion-reduce:animate-none` : ""}`}
+          style={{ ...words, fontSize: sized((pointLook ? 4.8 : songSize(chars, slide.lines.length, layout)) * scale) }}
         >
           {slide.lines.map((l, i) => (
             <span key={i} className="block">

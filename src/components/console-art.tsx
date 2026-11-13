@@ -6,23 +6,33 @@ const GREEN = "#1ed760";
 const GREEN_DEEP = "#149c46";
 const PAPER = "#f4f7f2";
 
-/** An open Bible with a ribbon: the Scriptures console before a chapter is open. */
+/**
+ * An open Bible lying at an angle, with a ribbon: the Scriptures console
+ * before a chapter is open. The pages are a faint tint of the page's ink, the
+ * cover's edge and a panel on the right page in green.
+ */
 export function BibleArt({ size = 52, className = "" }: { size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 124 112" width={(size * 124) / 112} height={size} role="img" aria-label="An open Bible" className={className}>
-      {/* The cover showing under the pages. */}
-      <path d="M8 30 Q36 20 62 32 Q88 20 116 30 V98 Q88 90 62 102 Q36 90 8 98 Z" fill="currentColor" opacity="0.1" />
-      {/* The left page, in the page's ink; the right one in green. */}
-      <path d="M14 24 Q38 14 62 26 V94 Q38 84 14 92 Z" fill="currentColor" opacity="0.16" />
-      <path d="M62 26 Q86 14 110 24 V92 Q86 84 62 94 Z" fill={GREEN} opacity="0.8" />
-      <path d="M62 26 Q86 14 110 24 V50 Q86 42 62 54 Z" fill="#17b550" opacity="0.8" />
-      {/* Lines of text. */}
-      <g fill="none" strokeLinecap="round" strokeWidth="3.4">
-        <path d="M23 40 Q38 35 53 41 M23 53 Q38 48 53 54 M23 66 Q34 62 45 65" stroke="currentColor" strokeOpacity="0.32" />
-        <path d="M71 41 Q86 35 101 40 M71 54 Q86 48 101 53 M71 67 Q82 63 93 65" stroke={PAPER} strokeOpacity="0.9" />
+      {/* The cover's edge, showing under the pages. */}
+      <path d="M4 80 Q40 78 62 99 Q92 79 122 72 L122 78 Q92 85 62 106 Q40 85 4 87 Z" fill={GREEN_DEEP} opacity="0.75" />
+      {/* The thickness of the pages. */}
+      <path d="M8 72 Q40 70 62 90 L62 98 Q40 78 8 80 Z" fill="currentColor" opacity="0.2" />
+      <path d="M62 90 Q92 70 118 64 L118 72 Q92 78 62 98 Z" fill="currentColor" opacity="0.26" />
+      {/* The left page, flat, with its lines of text. */}
+      <path d="M8 72 L30 30 Q52 26 70 40 L62 90 Q40 70 8 72 Z" fill="currentColor" opacity="0.1" />
+      <g fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="4" strokeLinecap="round">
+        <path d="M31 44 L59 51" />
+        <path d="M27 53 L58 61" />
+        <path d="M23 62 L56 71" />
+        <path d="M19 71 L42 77" />
       </g>
-      {/* The ribbon, hanging from the spine. */}
-      <path d="M57 90 H67 V110 L62 105 L57 110 Z" fill={GREEN_DEEP} opacity="0.85" />
+      {/* The right page, lifting, with a green panel on it. */}
+      <path d="M62 90 L70 40 Q92 24 112 22 L118 64 Q92 70 62 90 Z" fill="currentColor" opacity="0.07" />
+      <path d="M75 46 Q92 33 107 31 L111 58 Q92 63 72 77 Z" fill={GREEN} opacity="0.78" />
+      <path d="M90 36.5 L99 33 L93 63.5 L82 70 Z" fill={PAPER} opacity="0.3" />
+      {/* The ribbon, out from the foot of the spine. */}
+      <path d="M58 99 L66 101 L67 112 L62 108 L57 111 Z" fill={GREEN} opacity="0.8" />
     </svg>
   );
 }
