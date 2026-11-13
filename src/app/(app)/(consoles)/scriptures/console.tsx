@@ -634,6 +634,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         })();
       },
       (label) => change((list) => list.filter((x) => x.label !== label)),
+      // A new set of points (a second speaker): the list and the AI's context start again.
+      () => {
+        change(() => []);
+        titled.current = [];
+      },
     );
     tracker.current = t;
     pointRef.current = (text) => t.heard(text, Date.now());

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findCue, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, type HeardPoint } from "./sermon-points";
+import { findCue, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
 
 const cue = (text: string, series: string | null = null) => {
   const c = findCue(text, series);
@@ -200,5 +200,50 @@ describe("a point said mid-sentence (Grace Assembly, 2026-11-13)", () => {
     expect(pointWords(", the world's pattern.")).toBe("The world's pattern");
     expect(pointWords("isaiah forty is the key")).toBe("Isaiah forty is the key");
     expect(pointWords(Array.from({ length: 30 }, (_, i) => `w${i}`).join(" ")).split(" ")).toHaveLength(20);
+  });
+});
+
+describe("a second set of points in the same service (Grace Assembly, 2026-11-13)", () => {
+  const run = (gapMs: number) => {
+    const found: string[] = [];
+    let restarts = 0;
+    const tracker = new PointTracker((p) => found.push(`${p.label}: ${pointWords(p.said)}`), undefined, () => restarts++);
+    let t = 0;
+    const say = (text: string) => {
+      tracker.heard(text, t);
+      t += 2000;
+      tracker.tick(t);
+    };
+    say("So the first point is put your pens orderly.");
+    t += POINT_WINDOW_MS;
+    tracker.tick(t);
+    say("So the second point is your body cream is to be stored in a cool place.");
+    t += POINT_WINDOW_MS;
+    tracker.tick(t);
+    t += gapMs;
+    say("So the first point is we are called to give thanks in everything.");
+    t += POINT_WINDOW_MS;
+    tracker.tick(t);
+    say("Now the second point is God's mercies are new every morning.");
+    t += POINT_WINDOW_MS;
+    tracker.tick(t);
+    return { found, restarts };
+  };
+
+  it("starts the numbering again when the first point comes round minutes later", () => {
+    const { found, restarts } = run(RESTART_MS + 60_000);
+    expect(restarts).toBe(1);
+    expect(found).toEqual([
+      "Point 1: Put your pens orderly",
+      "Point 2: Your body cream is to be stored in a cool place",
+      "Point 1: We are called to give thanks in everything",
+      "Point 2: God's mercies are new every morning",
+    ]);
+  });
+
+  it("doesn't restart for the first point said again soon after", () => {
+    const { found, restarts } = run(30_000);
+    expect(restarts).toBe(0);
+    expect(found).toHaveLength(2);
   });
 });

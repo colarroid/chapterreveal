@@ -63,6 +63,13 @@ const SERIES_MS = 45 * 60_000;
 /** "No, pillar number four" this soon after a point went for its title takes that one back. */
 const CORRECTION_MS = 20_000;
 const CORRECTING = /^\W*(?:no|sorry|i mean|correction)\b/i;
+/**
+ * "The first point…" again this long after the last point: a new set of
+ * points (a second speaker, or a new sermon in the same service), not a point
+ * already shown. A test at Grace Assembly (2026-11-13) ran two talks in one
+ * service, and the second one's first point was skipped as already done.
+ */
+export const RESTART_MS = 3 * 60_000;
 
 export interface HeardPoint {
   /** "Pillar 3". */
@@ -136,6 +143,8 @@ export class PointTracker {
     private onPoint: (p: HeardPoint) => void,
     /** A point taken back by the preacher's correction, by its label. */
     private onTakeBack: (label: string) => void = () => {},
+    /** A new set of points has begun: the ones before belong to the last speaker. */
+    private onRestart: () => void = () => {},
   ) {}
 
   /** A new service: nothing carried over. */
@@ -159,6 +168,14 @@ export class PointTracker {
     }
     if (cue) {
       const key = `${cue.series}|${cue.number}`;
+      // Numbering from one again, minutes after the last point: start afresh.
+      if (cue.number === 1 && this.done.has(key) && !this.open && this.last && now - this.last.at > RESTART_MS) {
+        this.done.clear();
+        this.series = null;
+        this.lastNumber = 0;
+        this.last = null;
+        this.onRestart();
+      }
       if (this.open && this.open.cue.series === cue.series && this.open.cue.number === cue.number) {
         // Said again straight away ("Pillar number one… Pillar number one, the world's pattern").
         this.add(text);
