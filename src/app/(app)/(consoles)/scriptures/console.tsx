@@ -575,10 +575,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // ---- Sermon points --------------------------------------------------------
   // The point the preacher has just numbered out loud, as a card with a short
-  // title from the AI (api/sermons/point); the operator puts it on screen.
-  // One at a time: the next point replaces it, on the card and on screen.
-  // The card only shows once the AI has a title, so what turns out not to be
-  // a point (an aside, a story) never appears.
+  // title from the AI (api/sermons/point). Every point of the sermon stays in
+  // a list at the top of Heard references, in the order heard, and any of them
+  // can be put on screen again. A point only shows once the AI has a title, so
+  // what turns out not to be a point (an aside, a story) never appears.
   const [points, setPoints] = useState<SermonPoint[]>([]);
   const pointsRef = useRef<SermonPoint[]>([]);
   /** Every point titled this service, for the AI to keep the wording consistent. */
@@ -604,7 +604,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           if (!data?.title) return;
           titled.current = [...titled.current, `${p.label}: ${data.title}`].slice(-12);
           const point = { label: p.label, title: data.title };
-          change(() => [point]);
+          // Every point of the sermon, in the order heard; one said again replaces its title.
+          change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? point : x)) : [...list, point]));
           // Auto: a title the AI is sure of goes up, unless a verse is being read
           // right now. With Live off it waits in the preview, for Live to put it up.
           if (!data.sure || !autoRef.current) return;
@@ -1289,68 +1290,78 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           <section className="flex min-h-0 flex-col card">
             <PanelTitle title="Heard references" right={<span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>} />
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
-              {[...points].reverse().map((p) => (
-                <div key={p.label} className="flex items-center gap-2.5 rounded-lg bg-accent-fill/10 py-2 pr-1.5 pl-3 text-sm">
-                  <ListOrdered size={15} className="shrink-0 text-accent" aria-hidden />
-                  {editingPoint?.label === p.label ? (
-                    <input
-                      autoFocus
-                      aria-label={`${p.label} title`}
-                      value={editingPoint.title}
-                      maxLength={90}
-                      onChange={(e) => setEditingPoint({ label: p.label, title: e.target.value })}
-                      onKeyDown={(e) => {
-                        e.stopPropagation();
-                        if (e.key === "Enter") savePoint();
-                        if (e.key === "Escape") setEditingPoint(null);
-                      }}
-                      onBlur={savePoint}
-                      className="h-8 min-w-0 flex-1 rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none focus:ring-accent"
-                    />
-                  ) : (
-                    <span className="min-w-0 flex-1 leading-snug">
-                      <b>{p.label}</b>
-                      {" · "}
-                      {p.title}
-                    </span>
-                  )}
-                  {editingPoint?.label !== p.label && (
-                    <IconButton label={`Edit ${p.label}`} onClick={() => setEditingPoint({ label: p.label, title: p.title })}>
-                      <Pencil size={13} />
-                    </IconButton>
-                  )}
-                  {pointUp === p.label ? (
-                    <button
-                      type="button"
-                      onClick={clear}
-                      title="Take it off the screen (Esc)"
-                      className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15"
-                    >
-                      Take off
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!isLive}
-                      title={isLive ? undefined : "Turn on Live to show it"}
-                      onClick={() => showPoint(p)}
-                      className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
-                    >
-                      Show
-                    </button>
-                  )}
-                  <IconButton
-                    label={`Dismiss ${p.label}`}
-                    onClick={() => {
-                      pointsRef.current = pointsRef.current.filter((x) => x.label !== p.label);
-                      setPoints(pointsRef.current);
-                      if (pointNextRef.current?.label === p.label) setPointNext(null);
-                    }}
-                  >
-                    <X size={14} />
-                  </IconButton>
+              {/* The sermon's points, in the order heard: any can go up, edited first if need be. */}
+              {points.length > 0 && (
+                <div className="overflow-hidden rounded-lg bg-accent-fill/10">
+                  <p className="flex items-center gap-2 px-3 pt-2.5 pb-1 text-xs font-bold text-accent">
+                    <ListOrdered size={14} aria-hidden /> Sermon points
+                    <span className="font-semibold text-faint tabular-nums">{points.length}</span>
+                  </p>
+                  <ol className="divide-y divide-accent-fill/15 pb-1">
+                    {points.map((p) => (
+                    <li key={p.label} className={`flex items-center gap-2 py-1.5 pr-1 pl-3 text-sm ${pointUp === p.label ? "bg-accent-fill/15" : ""}`}>
+                      {editingPoint?.label === p.label ? (
+                        <input
+                          autoFocus
+                          aria-label={`${p.label} title`}
+                          value={editingPoint.title}
+                          maxLength={90}
+                          onChange={(e) => setEditingPoint({ label: p.label, title: e.target.value })}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === "Enter") savePoint();
+                            if (e.key === "Escape") setEditingPoint(null);
+                          }}
+                          onBlur={savePoint}
+                          className="h-8 min-w-0 flex-1 rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none focus:ring-accent"
+                        />
+                      ) : (
+                        <span className="min-w-0 flex-1 leading-snug">
+                          <b>{p.label}</b>
+                          {" · "}
+                          {p.title}
+                        </span>
+                      )}
+                      {editingPoint?.label !== p.label && (
+                        <IconButton label={`Edit ${p.label}`} onClick={() => setEditingPoint({ label: p.label, title: p.title })}>
+                          <Pencil size={13} />
+                        </IconButton>
+                      )}
+                      {pointUp === p.label ? (
+                        <button
+                          type="button"
+                          onClick={clear}
+                          title="Take it off the screen (Esc)"
+                          className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15"
+                        >
+                          Take off
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!isLive}
+                          title={isLive ? undefined : "Turn on Live to show it"}
+                          onClick={() => showPoint(p)}
+                          className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
+                        >
+                          Show
+                        </button>
+                      )}
+                      <IconButton
+                        label={`Dismiss ${p.label}`}
+                        onClick={() => {
+                          pointsRef.current = pointsRef.current.filter((x) => x.label !== p.label);
+                          setPoints(pointsRef.current);
+                          if (pointNextRef.current?.label === p.label) setPointNext(null);
+                        }}
+                      >
+                        <X size={14} />
+                      </IconButton>
+                    </li>
+                    ))}
+                  </ol>
                 </div>
-              ))}
+              )}
               {wordAsked && (
                 <button
                   type="button"
