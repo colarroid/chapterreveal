@@ -17,7 +17,7 @@ The preacher has just signposted a numbered point of the sermon. "signpost" is h
 Write this point's title for the projector screen:
 - Use the preacher's own words for the point as he stated it, usually the phrase straight after the signpost, before he starts explaining it. Don't summarise his explanation and don't add ideas.
 - Fix words the speech recognition clearly misheard, using the context and the earlier points (e.g. "the renewed man" in a series on "the renewed mind").
-- At most 16 words. Sentence case: a capital only for the first word, names, and words for God. No full stop at the end. Don't repeat the signpost or number in the title.
+- At most 20 words. Sentence case: a capital only for the first word, names, and words for God. No full stop at the end. Don't repeat the signpost or number in the title.
 - If these words aren't the preacher stating a numbered point of the sermon (an aside such as "number one, your father knows", an announcement, the offering), say it isn't a point.
 - "sure": true only when the preacher clearly stated the whole point in the words heard and your title keeps his wording. false when the words are cut off or stop mid-phrase (e.g. "you should give one tenth of your"), garbled, or you had to guess or fill in what he meant. The title goes on the church's screen by itself only when sure, so be strict.
 - Never end a title mid-phrase. If the words heard stop before the point is finished, write what was said and set "sure" to false.
@@ -25,7 +25,7 @@ Write this point's title for the projector screen:
 Answer in JSON only: {"point": true, "title": "...", "sure": true} or {"point": false}.`;
 
 /** The longest title that goes up by itself. */
-const MAX_WORDS = 16;
+const MAX_WORDS = 20;
 
 /** A title ending on one of these stopped mid-phrase. */
 const DANGLING = /\b(?:of|your|my|our|his|her|their|the|a|an|to|and|or|but|for|in|on|with|by|from|at|as|that|is|are|be|will|should|shall|must|can)$/i;
@@ -48,9 +48,11 @@ export async function POST(req: Request) {
   if (!answer.ok) return NextResponse.json({ error: answer.why }, { status: 502 });
   const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown } | null;
   const title = reply?.point === true && typeof reply.title === "string" ? reply.title.trim().replace(/[.。]+$/, "").slice(0, 90) : "";
-  // Short enough for the screen too: past 16 words it's usually the
+  // Short enough for the screen too: past 20 words it's usually the
   // explanation, not the point; one ending on "of", "your" or "the" was cut
-  // off mid-phrase. (At 10 words, points said in full sentences waited.)
+  // off mid-phrase. (At 10 and 16 words, points said in full sentences waited.)
   const sure = !!title && reply?.sure === true && title.split(/\s+/).length <= MAX_WORDS && !DANGLING.test(title);
-  return NextResponse.json({ title: title || null, sure });
+  // No title: say why, for the console's row (the operator still gets the point, as heard).
+  const why = title ? undefined : reply?.point === false ? "not-a-point" : "no-title";
+  return NextResponse.json({ title: title || null, sure, why });
 }

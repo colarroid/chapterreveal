@@ -71,15 +71,20 @@ export interface HeardPoint {
   number: number;
   /** The signpost and the words after it, for the AI. */
   text: string;
+  /** Just the words after the signpost: the point as said, shown when the AI can't title it. */
+  said: string;
 }
 
 interface Cue {
   series: string;
   number: number;
+  /** Where in the text the signpost starts. */
+  start: number;
   /** Where in the text the point's own words start. */
   end: number;
 }
 
+const words = (text: string) => text.split(/\s+/).filter(Boolean);
 const toNumber = (w: string) => NUMBERS[w.toLowerCase()] ?? ORDINALS[w.toLowerCase()] ?? Number(w);
 const label = (series: string, n: number) => `${series[0].toUpperCase()}${series.slice(1)} ${n}`;
 const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) ? "point" : noun.toLowerCase());
@@ -91,21 +96,32 @@ const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) ? "point" :
  */
 export function findCue(text: string, series: string | null, lastNumber = 0): Cue | null {
   let found = null as Cue | null;
-  const at = (s: string, n: number, end: number) => {
-    if (n >= 1 && n <= 12 && (!found || end > found.end)) found = { series: s, number: n, end };
+  const at = (s: string, n: number, end: number, start: number) => {
+    if (n >= 1 && n <= 12 && (!found || end > found.end)) found = { series: s, number: n, start, end };
   };
   const plain = series ?? "point";
   // Plain words ("the first thing you need to know") are a point only when
   // the preacher isn't numbering with another word: inside "Pillar number
   // three", they're part of the pillar.
   const fits = (noun: string) => !AS_POINT.has(noun.toLowerCase()) || !series || series === "point";
-  for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length);
-  for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length);
-  for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length);
-  for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length);
-  if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length);
-  if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length);
+  for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index);
+  if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index);
+  if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index);
   return found;
+}
+
+/**
+ * The point as said, for a row the AI couldn't title: its first sentence after
+ * the signpost, without a leading "is" or comma, up to 20 words.
+ */
+export function pointWords(said: string): string {
+  const first = said.replace(/^[\s,:;-]*(?:(?:is|are|was|says?)\b)?[\s,:;-]*/i, "").split(/(?<=[.!?])\s/)[0] ?? "";
+  const w = words(first.replace(/[.!?]+$/, ""));
+  const t = w.slice(0, 20).join(" ") + (w.length > 20 ? "…" : "");
+  return t ? t[0].toUpperCase() + t.slice(1) : "";
 }
 
 export class PointTracker {
@@ -113,7 +129,7 @@ export class PointTracker {
   private seriesAt = 0;
   private lastNumber = 0;
   private done = new Set<string>();
-  private open: { cue: Cue; at: number; words: string[]; ended: boolean } | null = null;
+  private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean } | null = null;
   private last: { key: string; label: string; at: number } | null = null;
 
   constructor(
@@ -145,23 +161,32 @@ export class PointTracker {
       const key = `${cue.series}|${cue.number}`;
       if (this.open && this.open.cue.series === cue.series && this.open.cue.number === cue.number) {
         // Said again straight away ("Pillar number one… Pillar number one, the world's pattern").
-        this.open.words.push(...text.split(/\s+/));
-        this.open.ended = SENTENCE_END.test(text);
+        this.add(text);
       } else if (!this.done.has(key)) {
         // A new point, or a correction of the one being heard ("five. No, pillar number four").
         this.series = cue.series;
         this.seriesAt = now;
         this.lastNumber = cue.number;
-        this.open = { cue, at: now, words: text.split(/\s+/), ended: SENTENCE_END.test(text) };
+        // From the signpost on: what came before it in the sentence ("…to the
+        // Lord. Alright? Now the second point is…") belongs to the last point.
+        const before = text.slice(0, cue.start);
+        const from = text.slice(Math.max(before.lastIndexOf(". "), before.lastIndexOf("? "), before.lastIndexOf("! ")) + 1).replace(/^[.!?:;\s]+/, "");
+        this.open = { cue, at: now, words: words(from), said: words(text.slice(cue.end)), ended: SENTENCE_END.test(text) };
       } else if (this.open) {
-        this.open.words.push(...text.split(/\s+/));
-        this.open.ended = SENTENCE_END.test(text);
+        this.add(text);
       }
     } else if (this.open) {
-      this.open.words.push(...text.split(/\s+/));
-      this.open.ended = SENTENCE_END.test(text);
+      this.add(text);
     }
     this.tick(now);
+  }
+
+  /** More of the point being heard. */
+  private add(text: string) {
+    if (!this.open) return;
+    this.open.words.push(...words(text));
+    this.open.said.push(...words(text));
+    this.open.ended = SENTENCE_END.test(text);
   }
 
   /** Call every second or so: a point goes for its title once enough has been said. */
@@ -176,6 +201,6 @@ export class PointTracker {
     const key = `${o.cue.series}|${o.cue.number}`;
     this.done.add(key);
     this.last = { key, label: label(o.cue.series, o.cue.number), at: now };
-    this.onPoint({ label: label(o.cue.series, o.cue.number), series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim() });
+    this.onPoint({ label: label(o.cue.series, o.cue.number), series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim() });
   }
 }

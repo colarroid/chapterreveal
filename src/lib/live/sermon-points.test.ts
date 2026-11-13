@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findCue, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, type HeardPoint } from "./sermon-points";
+import { findCue, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, type HeardPoint } from "./sermon-points";
 
 const cue = (text: string, series: string | null = null) => {
   const c = findCue(text, series);
@@ -180,3 +180,25 @@ describe("a point said slowly", () => {
   });
 });
 
+describe("a point said mid-sentence (Grace Assembly, 2026-11-13)", () => {
+  // "...to the lord. Alright? Now the second point is God's mercies and new
+  // every morning..." The AI gave no title and the point vanished: the end of
+  // the sentence before went with it, and nothing was kept to show instead.
+  it("starts what the AI reads at the signpost, and keeps the point as said", () => {
+    const found: HeardPoint[] = [];
+    const tracker = new PointTracker((p) => found.push(p));
+    tracker.heard("to the lord. Alright? Now the second point", 0);
+    tracker.heard("is God's mercies and new every morning, so each day gives us a fresh reason be thankful.", 3000);
+    tracker.tick(POINT_WINDOW_MS + 3000);
+    expect(found.map((p) => p.label)).toEqual(["Point 2"]);
+    expect(found[0].text.startsWith("Now the second point")).toBe(true);
+    expect(pointWords(found[0].said)).toBe("God's mercies and new every morning, so each day gives us a fresh reason be thankful");
+  });
+
+  it("shows the point's first sentence, without a leading is, at most 20 words", () => {
+    expect(pointWords("is put your pens orderly. Alright? So it means")).toBe("Put your pens orderly");
+    expect(pointWords(", the world's pattern.")).toBe("The world's pattern");
+    expect(pointWords("isaiah forty is the key")).toBe("Isaiah forty is the key");
+    expect(pointWords(Array.from({ length: 30 }, (_, i) => `w${i}`).join(" ")).split(" ")).toHaveLength(20);
+  });
+});

@@ -54,7 +54,7 @@ import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
 import { ReadAlong, VerseStart } from "@/lib/live/read-along";
 import { readTo } from "@/lib/live/read-to";
-import { PointTracker } from "@/lib/live/sermon-points";
+import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
 import { useUpgrade } from "../../upgrade";
@@ -122,6 +122,8 @@ type ShowSource = "detected" | "search" | "step";
 interface SermonPoint {
   label: string;
   title: string;
+  /** No title from the AI: why. The title is then the words as heard, for the operator to check. */
+  untitled?: string;
 }
 
 /** A sermon point as a slide. `point`: every output scripture goes to shows it too (output.tsx). */
@@ -595,13 +597,31 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       (p) => {
         const earlier = titled.current;
         void (async () => {
+          const asked = Date.now();
           const res = await fetch("/api/sermons/point", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ label: p.label, text: p.text, earlier }),
           }).catch(() => null);
-          const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean } | null;
-          if (!data?.title) return;
+          const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean; why?: string } | null;
+          if (!data?.title) {
+            // Never lost: the point as heard waits on its row, with why the AI
+            // gave no title, for the operator to check and show. Never up by itself.
+            const why = !res
+              ? "No connection"
+              : data?.why === "not-a-point"
+                ? "AI said it isn't a point"
+                : res.ok
+                  ? "AI gave no title"
+                  : Date.now() - asked > 8_000
+                    ? "AI took too long"
+                    : "AI couldn't be reached";
+            const heard = pointWords(p.said);
+            if (!heard) return;
+            const untitled = { label: p.label, title: heard, untitled: why };
+            change((list) => (list.some((x) => x.label === untitled.label) ? list.map((x) => (x.label === untitled.label ? untitled : x)) : [...list, untitled]));
+            return;
+          }
           titled.current = [...titled.current, `${p.label}: ${data.title}`].slice(-12);
           const point = { label: p.label, title: data.title };
           // Every point of the sermon, in the order heard; one said again replaces its title.
@@ -653,7 +673,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     setEditingPoint(null);
     const title = e?.title.trim();
     if (!e || !title) return;
-    pointsRef.current = pointsRef.current.map((x) => (x.label === e.label ? { ...x, title } : x));
+    // Checked and edited by the operator: no longer marked as not titled.
+    pointsRef.current = pointsRef.current.map((x) => (x.label === e.label ? { label: x.label, title } : x));
     setPoints(pointsRef.current);
     titled.current = titled.current.map((t) => (t.startsWith(`${e.label}: `) ? `${e.label}: ${title}` : t));
     if (pointUp === e.label) showPoint({ label: e.label, title });
@@ -1320,6 +1341,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           <b>{p.label}</b>
                           {" · "}
                           {p.title}
+                          {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
                         </span>
                       )}
                       {editingPoint?.label !== p.label && (
