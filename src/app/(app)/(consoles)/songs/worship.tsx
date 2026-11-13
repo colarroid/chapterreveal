@@ -42,6 +42,7 @@ import { songKeyterms } from "@/lib/songs/keyterms";
 import { outbox } from "@/lib/live/outbox";
 import { FollowEngine, usageLift, type Suggested } from "@/lib/songs/engine";
 import { SongIndex } from "@/lib/songs/matcher";
+import { titleTaken } from "@/lib/songs/same-title";
 import { cleanOrder, learnOrder, nextPosition, partStarts, positionOf, sameWords, writtenOrder, type Order, type OrderSource } from "@/lib/songs/order";
 import { MIN_SHOWN_MS, pickSounds, soundsBySong, type HeardLine } from "@/lib/songs/sounds";
 import { fetchAllSongs, keepSongs, songsAreFresh, songsInMemory, storedSongs, type FullSong } from "@/lib/songs/store";
@@ -1014,6 +1015,11 @@ export function Worship({
       p_first_line: firstLine(fields.slides),
     };
     const supabase = supabaseBrowser();
+    // A new song, or one renamed, under a title the library has already: ask for a change first.
+    if (!existing || existing.title.trim().toLowerCase() !== fields.title.trim().toLowerCase()) {
+      const taken = await titleTaken(supabase, fields.title, fields.author, existing?.id);
+      if (taken) return taken;
+    }
     if (existing) {
       const { data, error } = await supabase.rpc("save_song", { p_song: existing.id, ...args });
       if (error) return error.message;
