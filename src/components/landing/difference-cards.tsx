@@ -25,16 +25,34 @@ const NIGHT = ["#000000", "#030604", "#07120b", "#0a1f12", "#0c3a20", "#11803f"]
 const GRAIN =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")";
 
+/**
+ * The wash's patches: where each sits, which shade of the palette it is, how
+ * soft, and the path it drifts along (two waypoints, as a share of its own
+ * size, and how long a round trip takes). Different lengths, so the pattern
+ * never repeats in step.
+ */
+const WASH = [
+  { at: { top: "0%", left: "-5%", height: "60%", width: "60%" }, shade: 0, blur: 48, path: { "--x1": "28%", "--y1": "18%", "--s1": 1.15, "--x2": "8%", "--y2": "34%", "--s2": 0.9, "--wash-time": "17s", "--wash-delay": "-3s" } },
+  { at: { top: "10%", left: "45%", height: "55%", width: "60%" }, shade: 4, blur: 56, path: { "--x1": "-30%", "--y1": "20%", "--s1": 0.9, "--x2": "-12%", "--y2": "-14%", "--s2": 1.2, "--wash-time": "21s", "--wash-delay": "-8s" } },
+  { at: { top: "50%", left: "50%", height: "55%", width: "55%" }, shade: 5, blur: 52, path: { "--x1": "-24%", "--y1": "-30%", "--s1": 1.2, "--x2": "-40%", "--y2": "-6%", "--s2": 0.95, "--wash-time": "15s", "--wash-delay": "-5s" } },
+  { at: { top: "55%", left: "0%", height: "50%", width: "55%" }, shade: 1, blur: 50, path: { "--x1": "34%", "--y1": "-22%", "--s1": 1.1, "--x2": "18%", "--y2": "-40%", "--s2": 0.9, "--wash-time": "19s", "--wash-delay": "-11s" } },
+  { at: { top: "30%", left: "20%", height: "40%", width: "45%" }, shade: 3, blur: 44, path: { "--x1": "22%", "--y1": "26%", "--s1": 1.25, "--x2": "-18%", "--y2": "10%", "--s2": 1, "--wash-time": "13s", "--wash-delay": "-2s" } },
+];
+
 export function CardPanel({ children, palette = DUSK }: { children: ReactNode; palette?: string[] }) {
   return (
     <div className="relative grid aspect-[381/331] max-h-[420px] w-full place-items-center overflow-hidden" style={{ background: palette[2] }}>
-      {/* The wash: soft patches of the palette, drifting slowly. */}
-      <div aria-hidden className="hero-haze pointer-events-none absolute -inset-[20%]">
-        <div className="absolute top-[0%] left-[-5%] h-[60%] w-[60%] rounded-full blur-[48px]" style={{ background: palette[0] }} />
-        <div className="absolute top-[10%] left-[45%] h-[55%] w-[60%] rounded-full blur-[56px]" style={{ background: palette[4] }} />
-        <div className="absolute top-[50%] left-[50%] h-[55%] w-[55%] rounded-full blur-[52px]" style={{ background: palette[5] }} />
-        <div className="absolute top-[55%] left-[0%] h-[50%] w-[55%] rounded-full blur-[50px]" style={{ background: palette[1] }} />
-        <div className="absolute top-[30%] left-[20%] h-[40%] w-[45%] rounded-full blur-[44px]" style={{ background: palette[3] }} />
+      {/* The wash: soft patches of the palette, each drifting on its own slow
+          path (globals.css, .wash-blob), so the colours swirl past each other
+          as on Parloa's cards rather than sliding as one. */}
+      <div aria-hidden className="pointer-events-none absolute -inset-[20%]">
+        {WASH.map((b, i) => (
+          <div
+            key={i}
+            className="wash-blob absolute rounded-full"
+            style={{ ...b.at, background: palette[b.shade], filter: `blur(${b.blur}px)`, ...(b.path as CSSProperties) }}
+          />
+        ))}
       </div>
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.09] mix-blend-soft-light" style={{ backgroundImage: GRAIN, backgroundSize: "160px 160px" }} />
       <div className="relative w-full">{children}</div>

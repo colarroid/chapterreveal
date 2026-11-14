@@ -928,6 +928,26 @@ html[data-intro="hold"] .animate-promo-in {
   will-change: transform;
 }
 
+/* The "difference" cards' wash: each patch on its own slow loop through two
+   waypoints (set per patch as --x1 --y1 --s1 --x2 --y2, see
+   difference-cards.tsx), so the colours swirl past each other. */
+@keyframes wash-move {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(var(--x1), var(--y1), 0) scale(var(--s1));
+  }
+  66% {
+    transform: translate3d(var(--x2), var(--y2), 0) scale(var(--s2));
+  }
+}
+.wash-blob {
+  animation: wash-move var(--wash-time, 16s) ease-in-out var(--wash-delay, 0s) infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reveal .reveal-words > span,
   .reveal .reveal-fade,
@@ -935,7 +955,8 @@ html[data-intro="hold"] .animate-promo-in {
   .reveal .reveal-line {
     animation: none;
   }
-  .hero-haze {
+  .hero-haze,
+  .wash-blob {
     animation: none;
   }
   .step-float {

@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { ConsoleDemo } from "@/components/landing/console-demo";
 import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/landing/difference-cards";
 import { Reveal, Words } from "@/components/landing/reveal";
-import { Haze } from "@/components/landing/haze";
+import { HeroTornado } from "@/components/landing/hero-tornado";
 import { Intro } from "@/components/landing/intro";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
@@ -235,7 +235,7 @@ export default async function Home() {
 
       {/* Hero: always dark, whatever the theme. */}
       <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
-        <Haze />
+        <HeroTornado />
         <Reveal className="relative mx-auto flex min-h-[100svh] max-w-[80rem] flex-col justify-end px-5 pt-36 pb-9 sm:px-12 sm:[html[data-promo=open]_&]:pb-[104px]">
           {/* After parloa.com's hero: the button 42 px under the headline (24 on a
               phone), 36 px off the foot, or off the offer bar while it's showing.
