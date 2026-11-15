@@ -2,12 +2,14 @@
 
 import { usePathname } from "next/navigation";
 import { Suspense, use, useEffect, useState, type ReactNode } from "react";
-import { Notice } from "@/components/ui";
 import { APP_NAME } from "@/lib/brand";
 import { ConsoleActive, isConsolePath, type ConsolePath } from "./active";
 import { DeskOnly, WIDE_SCREEN } from "./desk-only";
 import { MemberCardProvider } from "./member-card";
 import type { ConsoleBase, ScriptureData, SlidesData, SongsData } from "./data";
+import { keepList, keptList } from "./kept-lists";
+import { querySlides, querySongs } from "./lists";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { Console } from "./scriptures/console";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
@@ -100,21 +102,52 @@ function ScripturePanel({ base, data }: { base: ConsoleBase; data: Promise<Scrip
 }
 
 function SongsPanel({ base, data }: { base: ConsoleBase; data: Promise<SongsData> }) {
-  const d = use(data);
-  if ("error" in d) return <LoadError text={d.error} />;
+  const d = useList("songs", base.churchId, use(data), querySongs);
+  if (!d) return <ConsoleSkeleton />;
   return <Worship {...base} library={d.library} setlists={d.setlists} />;
 }
 
 function SlidesPanel({ base, data }: { base: ConsoleBase; data: Promise<SlidesData> }) {
-  const d = use(data);
-  if ("error" in d) return <LoadError text={d.error} />;
+  const d = useList("slides", base.churchId, use(data), querySlides);
+  if (!d) return <ConsoleSkeleton />;
   return <Slides churchId={base.churchId} userId={base.userId} screenToken={base.screenToken} display={base.display} canEditDisplay={base.canEditDisplay} plan={d.plan} initial={d.initial} decks={d.decks} />;
 }
 
-function LoadError({ text }: { text: string }) {
-  return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <Notice tone="error">{text}</Notice>
-    </main>
-  );
+/**
+ * The list a console opens with, never an error: what the server sent
+ * (and a copy kept on this computer), or, when the server couldn't, the
+ * copy kept here while the browser fetches it again, quietly, every 15
+ * seconds until it has it. With neither, the console's loading layout
+ * shows meanwhile.
+ */
+function useList<T>(kind: "songs" | "slides", churchId: string, fromServer: T | { error: string }, query: (supabase: ReturnType<typeof supabaseBrowser>, churchId: string) => Promise<T>): T | null {
+  const ok = "error" in (fromServer as object) ? null : (fromServer as T);
+  const [recovered, setRecovered] = useState<T | null>(null);
+  useEffect(() => {
+    if (ok) {
+      keepList(kind, churchId, ok);
+      return;
+    }
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void keptList<T>(kind, churchId).then((kept) => live && kept && setRecovered((cur) => cur ?? kept));
+    const attempt = () => {
+      query(supabaseBrowser(), churchId).then(
+        (fresh) => {
+          if (!live) return;
+          keepList(kind, churchId, fresh);
+          setRecovered(fresh);
+        },
+        () => {
+          if (live) timer = setTimeout(attempt, 15_000);
+        },
+      );
+    };
+    attempt();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [ok, kind, churchId, query]);
+  return ok ?? recovered;
 }

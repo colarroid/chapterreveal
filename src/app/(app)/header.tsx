@@ -8,6 +8,7 @@ import { forgetOfflinePages } from "@/components/offline";
 import { Logo } from "@/components/ui";
 import { forgetBibleKey } from "@/lib/scripture/bible-crypto";
 import { forgetSongs } from "@/lib/songs/store";
+import { forgetLists } from "./(consoles)/kept-lists";
 import { isConsolePath } from "./(consoles)/active";
 import { GlidingPill } from "@/components/motion";
 import { portalUrl } from "@/lib/portal";
@@ -101,6 +102,7 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
     await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});
     forgetOfflinePages();
     forgetSongs();
+    forgetLists();
     forgetBibleKey();
     // Then through the server, which clears every copy of the sign-in
     // (app/auth/signout) and goes to the sign-in page.
