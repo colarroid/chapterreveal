@@ -11,7 +11,7 @@ import { forgetSongs } from "@/lib/songs/store";
 import { isConsolePath } from "./(consoles)/active";
 import { GlidingPill } from "@/components/motion";
 import { portalUrl } from "@/lib/portal";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { markSigningOut, supabaseBrowser } from "@/lib/supabase/client";
 
 export const HEADER_ACTIONS_ID = "header-actions";
 
@@ -95,6 +95,7 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
   async function signOut() {
     if (signingOut) return;
     setSigningOut(true);
+    markSigningOut();
     // This browser only: another computer at the church signed in to the
     // same account (a second laptop on the media desk) stays signed in.
     await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});

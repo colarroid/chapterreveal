@@ -3,17 +3,32 @@
 import { createBrowserClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { COOKIE_DOMAIN } from "@/lib/app-host";
+import { guardRefreshes } from "./refresh-guard";
 
 let client: SupabaseClient | null = null;
 
 /** One browser client per tab, so the realtime socket is shared. */
 export function supabaseBrowser(): SupabaseClient {
   if (!client) {
-    // On the parent domain once it's shared, so the console's own address and the website share a sign-in.
-    client = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, COOKIE_DOMAIN ? { cookieOptions: { domain: COOKIE_DOMAIN } } : undefined);
+    client = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      // On the parent domain once it's shared, so the console's own address and the website share a sign-in.
+      ...(COOKIE_DOMAIN ? { cookieOptions: { domain: COOKIE_DOMAIN } } : {}),
+      // Sign-in refreshes go through a guard, so no tab can flood Supabase (lib/supabase/refresh-guard.ts).
+      global: { fetch: guardRefreshes({ fetch: (...a) => fetch(...a) }) },
+    });
   }
   return client;
 }
+
+let signingOut = false;
+
+/** The person chose to sign out: losing the sign-in is expected, not news (see session-watch). */
+export function markSigningOut() {
+  signingOut = true;
+}
+
+/** Whether this tab is signing out on purpose. */
+export const isSigningOut = () => signingOut;
 
 let screenClient: SupabaseClient | null = null;
 

@@ -5,6 +5,7 @@ import { requireMembership, supabaseServer } from "@/lib/supabase/server";
 import { AppHeader } from "./header";
 import { OfflineNotice } from "./offline-notice";
 import { PlanEnded } from "./plan-ended";
+import { SessionWatch } from "./session-watch";
 import { UpdateNotice } from "./update-notice";
 import { UpgradeProvider } from "./upgrade";
 
@@ -34,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {children}
         <UpdateNotice />
         <OfflineNotice />
+        <SessionWatch />
         {/* Locked, the upgrade sheet says it all. */}
         {!locked && <PlanEnded churchId={m.churchId} endedOn={endedOn} isAdmin={m.role === "admin"} />}
       </UpgradeProvider>

@@ -8,6 +8,7 @@
     "start": "next start -p 3020",
     "lint": "eslint",
     "test": "vitest run",
+    "test:browser": "node e2e/sign-in-loops.mjs",
     "bible:kjv": "node scripts/build-kjv.mjs",
     "test:live": "LIVE_DEEPGRAM=1 vitest run scripts/deepgram-live.test.ts",
     "bible:words": "node scripts/build-word-study.mjs",
