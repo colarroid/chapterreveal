@@ -889,6 +889,15 @@ html[data-intro="hold"] .animate-promo-in {
   -webkit-text-fill-color: transparent;
   animation: sheen 2.2s linear infinite;
 }
+/* The same sheen in dark words, for a light background (the console's loader). */
+.text-sheen-dark {
+  color: rgb(0 0 0 / 0.55);
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.55) 0 40%, #000 50%, rgb(0 0 0 / 0.55) 60% 100%) 0 0 / 250% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: sheen 2.2s linear infinite;
+}
 @keyframes bar-sweep {
   from {
     transform: translateX(-100%);
@@ -908,6 +917,7 @@ html[data-intro="hold"] .animate-promo-in {
 }
 @media (prefers-reduced-motion: reduce) {
   .text-sheen,
+  .text-sheen-dark,
   .bar-sweep::after {
     animation: none;
   }

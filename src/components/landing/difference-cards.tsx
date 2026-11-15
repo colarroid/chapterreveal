@@ -18,6 +18,8 @@ export const SETTLE = "cubic-bezier(.16,.84,.24,1)";
 
 /** ReedArk greens, darkest to lightest (the brand green last); dark enough throughout for white on top. */
 const DUSK = ["#06371d", "#0b4d29", "#0e6634", "#11803f", "#16a34a", "#1ed760"];
+/** Mostly white, with a little of the green coming through (the console's loader). */
+export const DAY = ["#ffffff", "#fbfdfb", "#f2f8f4", "#e4f2e8", "#cdebd6", "#a7e0b8"];
 /** Mostly black, with a little of the green coming through (the middle card). */
 export const NIGHT = ["#000000", "#030604", "#07120b", "#0a1f12", "#0c3a20", "#11803f"];
 
@@ -39,22 +41,35 @@ const WASH = [
   { at: { top: "30%", left: "20%", height: "40%", width: "45%" }, shade: 3, blur: 44, path: { "--x1": "22%", "--y1": "26%", "--s1": 1.25, "--x2": "-18%", "--y2": "10%", "--s2": 1, "--wash-time": "13s", "--wash-delay": "-2s" } },
 ];
 
-export function CardPanel({ children, palette = DUSK }: { children: ReactNode; palette?: string[] }) {
+/**
+ * The moving wash and its grain, filling the positioned box it's put in.
+ * `scale`: how much softer the patches are, for a wash much larger than a
+ * card (the console's loader fills the screen).
+ */
+export function Wash({ palette = DUSK, scale = 1 }: { palette?: string[]; scale?: number }) {
   return (
-    <div className="relative grid aspect-[381/331] max-h-[420px] w-full place-items-center overflow-hidden" style={{ background: palette[2] }}>
-      {/* The wash: soft patches of the palette, each drifting on its own slow
-          path (globals.css, .wash-blob), so the colours swirl past each other
-          as on Parloa's cards rather than sliding as one. */}
+    <>
+      {/* Soft patches of the palette, each drifting on its own slow path
+          (globals.css, .wash-blob), so the colours swirl past each other as
+          on Parloa's cards rather than sliding as one. */}
       <div aria-hidden className="pointer-events-none absolute -inset-[20%]">
         {WASH.map((b, i) => (
           <div
             key={i}
             className="wash-blob absolute rounded-full"
-            style={{ ...b.at, background: palette[b.shade], filter: `blur(${b.blur}px)`, ...(b.path as CSSProperties) }}
+            style={{ ...b.at, background: palette[b.shade], filter: `blur(${b.blur * scale}px)`, ...(b.path as CSSProperties) }}
           />
         ))}
       </div>
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.09] mix-blend-soft-light" style={{ backgroundImage: GRAIN, backgroundSize: "160px 160px" }} />
+    </>
+  );
+}
+
+export function CardPanel({ children, palette = DUSK }: { children: ReactNode; palette?: string[] }) {
+  return (
+    <div className="relative grid aspect-[381/331] max-h-[420px] w-full place-items-center overflow-hidden" style={{ background: palette[2] }}>
+      <Wash palette={palette} />
       <div className="relative w-full">{children}</div>
     </div>
   );

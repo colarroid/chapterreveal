@@ -83,7 +83,14 @@ export function Workspace({
       </ConsoleActive.Provider>
     );
 
-  if (deskOnly === null) return <ConsoleSkeleton />;
+  // Until the width is known: the skeleton, already under the loader, so nothing of the console shows before it's ready.
+  if (deskOnly === null)
+    return (
+      <>
+        <ConsoleSkeleton />
+        {active && <ConsoleLoader key={active} path={active} />}
+      </>
+    );
   if (deskOnly) return <DeskOnly />;
 
   return (
