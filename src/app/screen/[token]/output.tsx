@@ -6,6 +6,7 @@ import { CHROMA_GREEN, cleanTheme, DEFAULT_DISPLAY, isOwnMedia } from "@/lib/dis
 import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
+import { projectorMayReload, watchForUpdate } from "@/lib/release";
 import { localReceiptChannel, localScreenChannel, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, type ScreenPayload, type ScreenReceipt } from "@/lib/live/screen";
 import { supabaseScreen } from "@/lib/supabase/client";
 
@@ -26,6 +27,9 @@ function describe(layout: SlideLayout, online: boolean, only?: string): string {
   return kind ? `Screen (${kind})` : "Projector";
 }
 
+
+/** An empty screen this long may reload for a new version. */
+const QUIET_MS = 2 * 60_000;
 
 export function OutputScreen({
   token,
@@ -67,6 +71,8 @@ export function OutputScreen({
   // Pictures fetched ahead of their slide, so they're in the cache when it comes.
   const preloaded = useRef(new Set<string>());
   const replacedRef = useRef(false);
+  // When the screen last changed, for reloading only while it's quiet (below).
+  const lastChange = useRef(0);
 
   // Opened by "Present on projector": go fullscreen, by the console's request
   // when Chrome allows it, otherwise on the first click or key press here.
@@ -101,6 +107,31 @@ export function OutputScreen({
   }, [present]);
   const needsClick = present && !fullscreen;
 
+  // A new version deployed: reload once the screen has been empty for a
+  // couple of minutes, and only when not fullscreen (a reload drops
+  // fullscreen, and getting it back needs a click on the projector). A
+  // fullscreen projector gets it the next time Present opens it.
+  const showingRef = useRef(false);
+  useEffect(() => {
+    showingRef.current = visible && words;
+  }, [visible, words]);
+  useEffect(() => {
+    // Opening counts as a change: a fresh window waits its quiet minutes too.
+    lastChange.current = Math.max(lastChange.current, Date.now());
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = watchForUpdate(() => {
+      if (timer) return;
+      timer = setInterval(() => {
+        const now = Date.now();
+        if (projectorMayReload({ fullscreen: !!document.fullscreenElement, showing: showingRef.current, lastChange: lastChange.current, now, quietMs: QUIET_MS })) location.reload();
+      }, 30_000);
+    });
+    return () => {
+      stop();
+      if (timer) clearInterval(timer);
+    };
+  }, []);
+
   useEffect(() => {
     // A see-through page for the lower third and the frame: OBS shows what's
     // behind it, vMix keys it out. Green outputs are keyed on their green instead.
@@ -133,6 +164,7 @@ export function OutputScreen({
       if (replacedRef.current) return;
       if (!p || applied.current.has(p.id) || (via === "saved" && p.at <= latest.current)) return;
       applied.current.add(p.id);
+      lastChange.current = Date.now();
       receipt(p.id, via);
       missed(via);
       if (applied.current.size > 200) applied.current.delete(applied.current.values().next().value!);
