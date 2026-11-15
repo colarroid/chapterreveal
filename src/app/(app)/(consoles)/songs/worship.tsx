@@ -165,25 +165,37 @@ export function Worship({
   // From memory when this tab was open before, else this browser's saved copy
   // (instant), while a fresh copy downloads in the background (lib/songs/store).
   const [songs, setSongs] = useState<FullSong[] | null>(() => songsInMemory(churchId));
-  const [loadError, setLoadError] = useState("");
+  // A download that fails is never an error: the saved copy carries on.
+  // Only a computer that has never had the songs, with no internet, waits,
+  // trying again quietly every 15 seconds (the list shows its loading dots).
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let live = true;
-    if (!songsInMemory(churchId)) void storedSongs(churchId).then((saved) => live && saved && setSongs((cur) => cur ?? saved));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const saved = songsInMemory(churchId)
+      ? Promise.resolve(null)
+      : storedSongs(churchId).then((kept) => {
+          if (live && kept) setSongs((cur) => cur ?? kept);
+          return kept;
+        });
     if (songsAreFresh(churchId)) return;
     fetchAllSongs(churchId).then(
       (fresh) => {
         if (!live) return;
         keepSongs(churchId, fresh, true);
         setSongs(fresh);
-        setLoadError("");
       },
-      // Offline or failed: the saved copy (if any) carries on; say so only without one.
-      () => live && !songsRef.current && setLoadError("Could not load the songs. Check the connection and reload."),
+      async () => {
+        // The saved copy may still be on its way: wait for it before deciding there's nothing.
+        await saved.catch(() => null);
+        if (live && !songsRef.current) timer = setTimeout(() => setRetry((n) => n + 1), 15_000);
+      },
     );
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [churchId]);
+  }, [churchId, retry]);
   // Songs added, edited or deleted here go into the kept copy too.
   useEffect(() => {
     if (songs && songs !== songsInMemory(churchId)) keepSongs(churchId, songs);
@@ -1223,7 +1235,7 @@ export function Worship({
           </div>
         </div>
 
-        {(live.error || loadError) && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error || loadError}</div>}
+        {live.error && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error}</div>}
 
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
@@ -1555,7 +1567,7 @@ export function Worship({
             <span className="text-xs font-bold">
               My library <span className="ml-1 font-semibold text-faint tabular-nums">{library.length.toLocaleString()}</span>
             </span>
-            {!songs && !loadError && <Dots className="text-faint" />}
+            {!songs && <Dots className="text-faint" />}
             <Button size="sm" variant="secondary" className="ml-auto shrink-0" onClick={addSong}>
               <Plus size={13} /> Add song
             </Button>
