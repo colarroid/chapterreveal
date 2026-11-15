@@ -46,6 +46,7 @@ import { titleTaken } from "@/lib/songs/same-title";
 import { cleanOrder, learnOrder, nextPosition, partStarts, positionOf, sameWords, writtenOrder, type Order, type OrderSource } from "@/lib/songs/order";
 import { MIN_SHOWN_MS, pickSounds, soundsBySong, type HeardLine } from "@/lib/songs/sounds";
 import { fetchAllSongs, keepSongs, songsAreFresh, songsInMemory, storedSongs, type FullSong } from "@/lib/songs/store";
+import { useLoaded } from "../loading";
 import { firstLine, songBody, textToSlides } from "@/lib/songs/songs";
 import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
 import { PrayerVerse } from "@/lib/songs/prayer-verse";
@@ -165,6 +166,8 @@ export function Worship({
   // From memory when this tab was open before, else this browser's saved copy
   // (instant), while a fresh copy downloads in the background (lib/songs/store).
   const [songs, setSongs] = useState<FullSong[] | null>(() => songsInMemory(churchId));
+  // For the loader shown while the console opens (../console-loader.tsx).
+  useLoaded("/songs", "words", !!songs);
   // A download that fails is never an error: the saved copy carries on.
   // Only a computer that has never had the songs, with no internet, waits,
   // trying again quietly every 15 seconds (the list shows its loading dots).

@@ -14,12 +14,12 @@ import { usePlayback } from "./use-playback";
 // drifting, nothing to download.
 
 /** Soft settle, as on parloa.com's cards. */
-const SETTLE = "cubic-bezier(.16,.84,.24,1)";
+export const SETTLE = "cubic-bezier(.16,.84,.24,1)";
 
 /** ReedArk greens, darkest to lightest (the brand green last); dark enough throughout for white on top. */
 const DUSK = ["#06371d", "#0b4d29", "#0e6634", "#11803f", "#16a34a", "#1ed760"];
 /** Mostly black, with a little of the green coming through (the middle card). */
-const NIGHT = ["#000000", "#030604", "#07120b", "#0a1f12", "#0c3a20", "#11803f"];
+export const NIGHT = ["#000000", "#030604", "#07120b", "#0a1f12", "#0c3a20", "#11803f"];
 
 // A fine grain over the panel (an SVG noise, drawn by the browser).
 const GRAIN =

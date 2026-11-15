@@ -43,6 +43,7 @@ import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
 import { lastSpokenTranslation, matchSpokenTranslation } from "@/lib/scripture/spoken-translations";
 import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scripture/translations";
+import { useLoaded } from "../loading";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
@@ -279,6 +280,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [translations]);
   // Locked (Free's service time used, ../../upgrade.tsx): no Bible is downloaded.
   const { locked } = useUpgrade();
+  // For the loader shown while the console opens (../console-loader.tsx).
+  useLoaded("/scriptures", "bible", !!bible || locked);
   // A translation that can't be loaded yet (not kept on this computer, and
   // no internet) is never an error: the console stays on the Bible it has.
   // With none at all yet, it uses any Bible this computer keeps (the

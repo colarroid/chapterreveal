@@ -11,6 +11,8 @@ import { keepList, keptList } from "./kept-lists";
 import { querySlides, querySongs } from "./lists";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Console } from "./scriptures/console";
+import { ConsoleLoader } from "./console-loader";
+import { useLoaded } from "./loading";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
 import { runningConsole } from "./scriptures/use-live-service";
@@ -92,23 +94,28 @@ export function Workspace({
         {panel("/songs", <SongsPanel base={base} data={songs} />)}
         {panel("/slides", <SlidesPanel base={base} data={slides} />)}
       </div>
+      {/* While the open console gets what it needs: the loader, if it takes a moment. */}
+      {active && <ConsoleLoader key={active} path={active} />}
     </MemberCardProvider>
   );
 }
 
 function ScripturePanel({ base, data }: { base: ConsoleBase; data: Promise<ScriptureData> }) {
   const d = use(data);
+  useLoaded("/scriptures", "data", true);
   return <Console {...base} translationId={d.translationId} translations={d.translations} starred={d.starred} />;
 }
 
 function SongsPanel({ base, data }: { base: ConsoleBase; data: Promise<SongsData> }) {
   const d = useList("songs", base.churchId, use(data), querySongs);
+  useLoaded("/songs", "list", !!d);
   if (!d) return <ConsoleSkeleton />;
   return <Worship {...base} library={d.library} setlists={d.setlists} />;
 }
 
 function SlidesPanel({ base, data }: { base: ConsoleBase; data: Promise<SlidesData> }) {
   const d = useList("slides", base.churchId, use(data), querySlides);
+  useLoaded("/slides", "slides", !!d);
   if (!d) return <ConsoleSkeleton />;
   return <Slides churchId={base.churchId} userId={base.userId} screenToken={base.screenToken} display={base.display} canEditDisplay={base.canEditDisplay} plan={d.plan} initial={d.initial} decks={d.decks} />;
 }
