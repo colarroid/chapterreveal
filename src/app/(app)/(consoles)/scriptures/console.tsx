@@ -138,7 +138,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const translations = useFreshTranslations(loadedTranslations);
   const active = useConsoleActive();
   const [bible, setBible] = useState<Translation | null>(null);
-  const [bibleError, setBibleError] = useState("");
   const [selection, setSelection] = useState<Selection | null>(null);
   // Live: whether selections go to the screen. Off, the screen is blank and
   // selecting a verse only previews it here. Starts off, so nothing reaches the
@@ -280,26 +279,84 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [translations]);
   // Locked (Free's service time used, ../../upgrade.tsx): no Bible is downloaded.
   const { locked } = useUpgrade();
+  // A translation that can't be loaded yet (not kept on this computer, and
+  // no internet) is never an error: the console stays on the Bible it has.
+  // With none at all yet, it uses any Bible this computer keeps (the
+  // built-in KJV first), and moves to the church's own once that arrives,
+  // if nothing is up. Only a computer that has never had a Bible and has no
+  // internet waits, trying again quietly.
+  const bibleNow = useRef<Translation | null>(null);
+  useEffect(() => {
+    bibleNow.current = bible;
+  }, [bible]);
+  /** The short name of a translation asked for that isn't on this computer yet. */
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  /** The translation wanted while another stands in for it. */
+  const [standIn, setStandIn] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (locked) return;
     let cancelled = false;
-    loadTranslation(findTranslation(translations, translation)).then(
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wanted = findTranslation(translations, translation);
+    loadTranslation(wanted).then(
       (b) => {
         if (cancelled) return;
-        setBibleError("");
         setBible(b);
         setLoadedFor(translation);
       },
-      () => {
+      async () => {
         if (cancelled) return;
-        setBibleError("Could not load the Bible text. Check the connection and reload.");
-        setLoadedFor(translation);
+        const have = bibleNow.current;
+        if (have) {
+          // Stay on the one in use; the background download carries on.
+          setUnavailable(wanted.short);
+          setLoadedFor(have.id);
+          setTranslation(have.id);
+          return;
+        }
+        for (const info of [kjvInfo, ...translations]) {
+          if (!info || info.id === wanted.id) continue;
+          const b = await loadTranslation(info).catch(() => null);
+          if (cancelled) return;
+          if (b) {
+            setStandIn(wanted.id);
+            setBible(b);
+            setLoadedFor(info.id);
+            setTranslation(info.id);
+            return;
+          }
+        }
+        timer = setTimeout(() => setRetry((n) => n + 1), 15_000);
       },
     );
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [translation, translations, locked]);
+  }, [translation, translations, locked, retry, kjvInfo]);
+  // Standing in for the church's own translation: move to it once it's here, while nothing is up.
+  useEffect(() => {
+    if (!standIn) return;
+    const info = translations.find((t) => t.id === standIn);
+    if (!info) return;
+    let cancelled = false;
+    const timer = setInterval(() => {
+      if (selectionRef.current) return;
+      void loadTranslation(info).then(
+        () => {
+          if (cancelled) return;
+          setStandIn(null);
+          setTranslation(info.id);
+        },
+        () => {},
+      );
+    }, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [standIn, translations]);
   // Every translation the church can pick, fetched into the offline store
   // in the background, so "give me the TPT" mid-sermon is a switch and not
   // a download. Only the likely ones, so a church with many translations
@@ -357,6 +414,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     [stars, userId],
   );
   const chooseTranslation = useCallback((id: string) => {
+    setUnavailable(null);
+    setStandIn(null);
     setTranslation(id);
     try {
       localStorage.setItem(TRANSLATION_KEY, id);
@@ -1059,6 +1118,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       lastAsked.current = { short: said.short, at: now };
       const match = matchSpokenTranslation(translations, said.short);
       if (match && autoRef.current) {
+        setUnavailable(null);
         if (match.id !== translationRef.current) setTranslation(match.id);
         setAsked({ short: said.short, id: match.id, switched: true });
       } else {
@@ -1276,7 +1336,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
 
   const warnings: { icon: typeof TriangleAlert; text: string }[] = [];
-  if (bibleError) warnings.push({ icon: TriangleAlert, text: bibleError });
   if (studyOn && studyError) warnings.push({ icon: TriangleAlert, text: "Could not load word study. Check the connection and try Words again." });
   if (presentBlocked)
     warnings.push({
@@ -1635,9 +1694,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             <p className="flex items-center gap-2 rounded-lg bg-accent-fill/10 px-3 py-2 text-sm">
               <AudioLines size={15} className="shrink-0 text-accent" />
               <span>
-                {bibleError ? (
+                {unavailable === asked.short ? (
                   <>
-                    Heard <b>{asked.short}</b>, but it could not be loaded. Still on {bible?.short ?? "the current one"}.
+                    Heard <b>{asked.short}</b>. Staying on <b>{bible?.short ?? "this one"}</b> for now.
                   </>
                 ) : switching ? (
                   <>
