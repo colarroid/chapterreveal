@@ -43,7 +43,7 @@ import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
 import { lastSpokenTranslation, matchSpokenTranslation } from "@/lib/scripture/spoken-translations";
 import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scripture/translations";
-import { useLoaded } from "../loading";
+import { useLoaded } from "../load-steps";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";

@@ -4,13 +4,13 @@ import { CircleCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DAY, SETTLE, Wash } from "@/components/landing/difference-cards";
 import type { ConsolePath } from "./active";
-import { STEPS, useStepsDone } from "./loading";
+import { STEPS, useStepsDone } from "./load-steps";
 
 // While a console opens, the whole screen shows what it's getting ready, in
 // the style of the home page's "The AI powered platform self-improves."
 // card turned light: a pale green wash filling the screen, and on it, in
 // dark, a status line that rolls over as each step finishes and a glass bar
-// filling. Driven by what has really loaded (loading.ts). The console stays
+// filling. Driven by what has really loaded (load-steps.ts). The console stays
 // hidden underneath until everything's in, then the loader fades.
 //
 // Never for long: after 15 seconds it steps aside whatever is left, so it

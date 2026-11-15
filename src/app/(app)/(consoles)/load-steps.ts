@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { ConsolePath } from "./active";
 
-// What each console has loaded so far, for the loader shown while a console
+// What each console has loaded so far (named so Next.js does not take it for a route's loading.tsx), for the loader shown while a console
 // opens (console-loader.tsx). Each console marks its steps as they finish;
 // the loader reads them. Kept for the page's life: a console opened again
 // is already loaded.

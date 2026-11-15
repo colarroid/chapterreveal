@@ -12,7 +12,7 @@ import { querySlides, querySongs } from "./lists";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Console } from "./scriptures/console";
 import { ConsoleLoader } from "./console-loader";
-import { useLoaded } from "./loading";
+import { useLoaded } from "./load-steps";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
 import { runningConsole } from "./scriptures/use-live-service";

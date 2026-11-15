@@ -46,7 +46,7 @@ import { titleTaken } from "@/lib/songs/same-title";
 import { cleanOrder, learnOrder, nextPosition, partStarts, positionOf, sameWords, writtenOrder, type Order, type OrderSource } from "@/lib/songs/order";
 import { MIN_SHOWN_MS, pickSounds, soundsBySong, type HeardLine } from "@/lib/songs/sounds";
 import { fetchAllSongs, keepSongs, songsAreFresh, songsInMemory, storedSongs, type FullSong } from "@/lib/songs/store";
-import { useLoaded } from "../loading";
+import { useLoaded } from "../load-steps";
 import { firstLine, songBody, textToSlides } from "@/lib/songs/songs";
 import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
 import { PrayerVerse } from "@/lib/songs/prayer-verse";
