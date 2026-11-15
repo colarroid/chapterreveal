@@ -1,4 +1,5 @@
-// Keeping open windows on the latest version, without cutting into a service.
+// Keeping open windows on the latest version, silently, without ever
+// cutting into a service or showing churches anything about it.
 //
 // /api/version is a static file written at build time (no server code runs
 // when it's read), with the build and REQUIRED_UPDATE below. Open windows
@@ -9,14 +10,15 @@
 //   reload drops fullscreen, and only a click on the projector gets it
 //   back). A fullscreen projector gets the new version the next time the
 //   console's Present opens it.
-// - Consoles offer a Reload. When a deploy raises REQUIRED_UPDATE, they
-//   also reload themselves at the next safe moment: no service listening,
-//   nothing that asks before leaving (an upload), and nobody using the tab
-//   for a while (or it isn't being looked at).
+// - Consoles reload themselves when nobody would notice: no service
+//   listening, nothing that asks before leaving (an upload), and the tab out
+//   of sight for a minute or untouched for half an hour. A deploy that
+//   raises REQUIRED_UPDATE shortens that to ten minutes untouched.
+//
+// No message is ever shown about any of this.
 //
 // Raise REQUIRED_UPDATE by one in a commit that fixes something every open
-// console must have (15 November 2026: the sign-in refresh loop). Leave it
-// alone for ordinary changes.
+// console must have soon (15 November 2026: the sign-in refresh loop).
 
 export const REQUIRED_UPDATE = 1;
 
@@ -65,8 +67,15 @@ export function projectorMayReload(s: { fullscreen: boolean; showing: boolean; l
   return !s.fullscreen && !s.showing && s.now - s.lastChange >= s.quietMs;
 }
 
-/** Whether a console may reload itself for a required update now. */
-export function consoleMayReload(s: { required: number; loaded: number; listening: boolean; leaveWarning: boolean; hidden: boolean; idleMs: number; quietMs: number }): boolean {
-  if (s.required <= s.loaded || s.listening || s.leaveWarning) return false;
-  return s.hidden || s.idleMs >= s.quietMs;
+/** Out of sight this long, a console may reload for any new version. */
+export const HIDDEN_MS = 60_000;
+/** Untouched this long, a console may reload for any new version. */
+export const QUIET_MS = 30 * 60_000;
+/** …or for a required one. */
+export const QUIET_REQUIRED_MS = 10 * 60_000;
+
+/** Whether a console may reload itself now for the version deployed. */
+export function consoleMayReload(s: { required: boolean; listening: boolean; leaveWarning: boolean; hiddenMs: number; idleMs: number }): boolean {
+  if (s.listening || s.leaveWarning) return false;
+  return s.hiddenMs >= HIDDEN_MS || s.idleMs >= (s.required ? QUIET_REQUIRED_MS : QUIET_MS);
 }

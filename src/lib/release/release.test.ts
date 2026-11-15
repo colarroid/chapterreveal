@@ -11,12 +11,13 @@ describe("projector reloads for a new version", () => {
   it("never in fullscreen, which a reload would drop", () => expect(projectorMayReload({ ...quiet, fullscreen: true })).toBe(false));
 });
 
-describe("console reloads for a required update", () => {
-  const safe = { required: 2, loaded: 1, listening: false, leaveWarning: false, hidden: false, idleMs: 11 * MIN, quietMs: 10 * MIN };
-  it("when nobody has used it for a while", () => expect(consoleMayReload(safe)).toBe(true));
-  it("when it isn't being looked at", () => expect(consoleMayReload({ ...safe, hidden: true, idleMs: 0 })).toBe(true));
-  it("never for an ordinary update", () => expect(consoleMayReload({ ...safe, required: 1 })).toBe(false));
-  it("never while a service is listening", () => expect(consoleMayReload({ ...safe, listening: true, hidden: true })).toBe(false));
-  it("never while something asks before leaving (an upload)", () => expect(consoleMayReload({ ...safe, leaveWarning: true })).toBe(false));
-  it("never while someone is using it", () => expect(consoleMayReload({ ...safe, idleMs: MIN })).toBe(false));
+describe("console reloads for a new version, unnoticed", () => {
+  const away = { required: false, listening: false, leaveWarning: false, hiddenMs: 0, idleMs: 31 * MIN };
+  it("when nobody has used it for half an hour", () => expect(consoleMayReload(away)).toBe(true));
+  it("when it has been out of sight for a minute", () => expect(consoleMayReload({ ...away, idleMs: 0, hiddenMs: MIN })).toBe(true));
+  it("sooner for a required update", () => expect(consoleMayReload({ ...away, required: true, idleMs: 11 * MIN })).toBe(true));
+  it("not after ten quiet minutes for an ordinary one", () => expect(consoleMayReload({ ...away, idleMs: 11 * MIN })).toBe(false));
+  it("never while a service is listening", () => expect(consoleMayReload({ ...away, listening: true, hiddenMs: 10 * MIN })).toBe(false));
+  it("never while something asks before leaving (an upload)", () => expect(consoleMayReload({ ...away, leaveWarning: true })).toBe(false));
+  it("never while someone is using it", () => expect(consoleMayReload({ ...away, idleMs: MIN })).toBe(false));
 });

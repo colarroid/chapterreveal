@@ -6,7 +6,7 @@ import { AppHeader } from "./header";
 import { OfflineNotice } from "./offline-notice";
 import { PlanEnded } from "./plan-ended";
 import { SessionWatch } from "./session-watch";
-import { UpdateNotice } from "./update-notice";
+import { KeepCurrent } from "./keep-current";
 import { UpgradeProvider } from "./upgrade";
 
 // The church console and its settings are private.
@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <UpgradeProvider locked={locked} price={priceFor(head.get("x-vercel-ip-country"))}>
         <AppHeader churchName={m.churchName} email={m.email} firstName={m.firstName} lastName={m.lastName} isAdmin={m.role === "admin"} />
         {children}
-        <UpdateNotice />
+        <KeepCurrent />
         <OfflineNotice />
         <SessionWatch />
         {/* Locked, the upgrade sheet says it all. */}
