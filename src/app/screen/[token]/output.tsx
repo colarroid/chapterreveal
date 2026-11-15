@@ -7,7 +7,7 @@ import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { localReceiptChannel, localScreenChannel, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, type ScreenPayload, type ScreenReceipt } from "@/lib/live/screen";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { supabaseScreen } from "@/lib/supabase/client";
 
 // The page vMix loads as a browser input and the projector shows full
 // screen. No login: the token in the URL is the key. It listens on the
@@ -122,7 +122,7 @@ export function OutputScreen({
   }, [needsClick]);
 
   useEffect(() => {
-    const supabase = supabaseBrowser();
+    const supabase = supabaseScreen();
 
     // live: straight from a console, applied in the order they arrive (two
     // laptops' clocks can disagree by seconds). Otherwise the saved copy,
