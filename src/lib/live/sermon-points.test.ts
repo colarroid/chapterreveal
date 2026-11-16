@@ -247,3 +247,43 @@ describe("a second set of points in the same service (Grace Assembly, 2026-11-13
     expect(found).toHaveLength(2);
   });
 });
+
+describe("Hope Nation, 2026-11-15: two points, prayer and the offering", () => {
+  // The finished sentences around each, seconds into the sermon.
+  const SERMON: [number, string][] = [
+    [0, "I want us to pay attention to certain words that Paul used."],
+    [2, "Number one, strongholds."],
+    [4, "Stronghold is a fortress like a fortified place. If you've watched"],
+    [300, "When the Lord said that he has given me a sound mind,"],
+    [302, "The second one, imaginations and arguments."],
+    [304, "The NIV describes that as arguments and pretensions."],
+    [1960, "You will say it so much that when it comes, the first thing in your mind"],
+    [1965, "is not what it says, but it is what the word says over it."],
+    [2300, "the account numbers on the screen. The first account number is for your tithe and our offerings."],
+    [2302, "The second is for our hope fund which attends to our welfare."],
+    [2304, "And the third is for the building projects. Hallelujah."],
+  ];
+
+  it("finds both points, and nothing in the prayer or the offering", () => {
+    const found: HeardPoint[] = [];
+    let restarts = 0;
+    const tracker = new PointTracker((p) => found.push(p), undefined, () => restarts++);
+    let clock = 0;
+    for (const [s, text] of SERMON) {
+      for (; clock < s * 1000; clock += 1000) tracker.tick(clock);
+      tracker.heard(text, s * 1000);
+    }
+    for (let k = 0; k < 30; k++) tracker.tick(clock + k * 1000);
+    expect(found.map((p) => p.label)).toEqual(["Point 1", "Point 2"]);
+    expect(found[1].text).toContain("imaginations and arguments");
+    expect(restarts).toBe(0);
+  });
+
+  it("hears 'the second one' only as the next point", () => {
+    expect(findCue("The second one, imaginations and arguments.", "point", 1)?.number).toBe(2);
+    expect(findCue("The second one is mine", null, 0)).toBeNull();
+    expect(findCue("The first thing in your mind", "point", 2)).toBeNull();
+    // A story, not a signpost (Harvesting Faith, 2026-11-15).
+    expect(findCue("And before you know it, the second one jumped inside.", "point", 1)).toBeNull();
+  });
+});

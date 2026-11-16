@@ -692,6 +692,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             change((list) => (list.some((x) => x.label === untitled.label) ? list.map((x) => (x.label === untitled.label ? untitled : x)) : [...list, untitled]));
             return;
           }
+          // A new set of points, confirmed as a point: the earlier ones were the last speaker's.
+          if (p.restart) {
+            change(() => []);
+            titled.current = [];
+          }
           titled.current = [...titled.current, `${p.label}: ${data.title}`].slice(-12);
           const point = { label: p.label, title: data.title };
           // Every point of the sermon, in the order heard; one said again replaces its title.
@@ -704,11 +709,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         })();
       },
       (label) => change((list) => list.filter((x) => x.label !== label)),
-      // A new set of points (a second speaker): the list and the AI's context start again.
-      () => {
-        change(() => []);
-        titled.current = [];
-      },
+      // A new set of points (a second speaker) clears the list once its first is titled (p.restart, above).
     );
     tracker.current = t;
     pointRef.current = (text) => t.heard(text, Date.now());

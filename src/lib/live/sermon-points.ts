@@ -41,6 +41,12 @@ const NUMBER_FIRST = new RegExp(`${START}number\\s+${NUM}\\b`, "gi");
 const ADVERB = new RegExp(`${START}(${Object.keys(ADVERBS).join("|")})\\b`, "gi");
 /** "The fifth is…", once the preacher has started a series. */
 const BARE = new RegExp(`\\bthe\\s+${ORD}\\s+(?:one\\s+)?is\\b`, "gi");
+/**
+ * "The second one, imaginations and arguments" (Hope Nation, 2026-11-15),
+ * once a series has started: with the pause after it, as a signpost. Not
+ * "the second one jumped inside", in a story (Harvesting Faith, same day).
+ */
+const ORDINAL_ONE = new RegExp(`\\bthe\\s+${ORD}\\s+one\\s*[,:]`, "gi");
 /** "Lastly…", "Finally…", starting a sentence, once a series has started: the point after the last one. */
 const LAST = new RegExp(`${START}(lastly|finally)\\b`, "gi");
 
@@ -70,6 +76,14 @@ const CORRECTING = /^\W*(?:no|sorry|i mean|correction)\b/i;
  * service, and the second one's first point was skipped as already done.
  */
 export const RESTART_MS = 3 * 60_000;
+/**
+ * The offering's account numbers, read out in order ("The first account
+ * number is for your tithe… The second is for our hope fund… And the third
+ * is for the building projects", Hope Nation, 2026-11-15): for a minute
+ * after talk of giving, a plain "the third is" isn't a point.
+ */
+const GIVING = /\b(?:accounts?|tithes?|offerings?|fund|funds|donations?|donate|bank|transfer|seed)\b/i;
+const GIVING_MS = 60_000;
 
 export interface HeardPoint {
   /** "Pillar 3". */
@@ -80,11 +94,26 @@ export interface HeardPoint {
   text: string;
   /** Just the words after the signpost: the point as said, shown when the AI can't title it. */
   said: string;
+  /**
+   * The first of a new set of points (a second speaker): the console clears
+   * the earlier ones once the AI confirms this is a point, so an aside that
+   * only sounded like "point one" never wipes the list.
+   */
+  restart?: boolean;
 }
 
 interface Cue {
   series: string;
   number: number;
+  /**
+   * Said as a signpost ("Number one", "Pillar two", "the third point"). A
+   * plain phrase ("the first thing…", "the third is…", "finally") counts
+   * only as the next point of a series, and never starts one over: on
+   * 2026-11-15 "the first thing in your mind" during prayer cleared Hope
+   * Nation's points, and the offering's "the third is for the building
+   * projects" went for a title.
+   */
+  strong: boolean;
   /** Where in the text the signpost starts. */
   start: number;
   /** Where in the text the point's own words start. */
@@ -103,8 +132,10 @@ const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) ? "point" :
  */
 export function findCue(text: string, series: string | null, lastNumber = 0): Cue | null {
   let found = null as Cue | null;
-  const at = (s: string, n: number, end: number, start: number) => {
-    if (n >= 1 && n <= 12 && (!found || end > found.end)) found = { series: s, number: n, start, end };
+  const at = (s: string, n: number, end: number, start: number, strong = true) => {
+    // A plain phrase, once points are being numbered, only as the next one.
+    if (!strong && lastNumber > 0 && n !== lastNumber + 1) return;
+    if (n >= 1 && n <= 12 && (!found || end > found.end)) found = { series: s, number: n, start, end, strong };
   };
   const plain = series ?? "point";
   // Plain words ("the first thing you need to know") are a point only when
@@ -112,11 +143,12 @@ export function findCue(text: string, series: string | null, lastNumber = 0): Cu
   // three", they're part of the pillar.
   const fits = (noun: string) => !AS_POINT.has(noun.toLowerCase()) || !series || series === "point";
   for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length, m.index);
-  for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index, !AS_POINT.has(m[2].toLowerCase()));
   for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index);
   for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index);
-  if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index);
-  if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index);
+  if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
+  if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
+  if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
   return found;
 }
 
@@ -138,6 +170,10 @@ export class PointTracker {
   private done = new Set<string>();
   private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean } | null = null;
   private last: { key: string; label: string; at: number } | null = null;
+  /** The point being heard starts a new set. */
+  private restarting = false;
+  /** When giving was last talked about. */
+  private givingAt = -Infinity;
 
   constructor(
     private onPoint: (p: HeardPoint) => void,
@@ -154,12 +190,15 @@ export class PointTracker {
     this.done.clear();
     this.open = null;
     this.last = null;
+    this.restarting = false;
   }
 
   /** A finished sentence of the transcript. */
   heard(text: string, now: number) {
     if (this.series && now - this.seriesAt > SERIES_MS) this.series = null;
-    const cue = findCue(text, this.series, this.lastNumber);
+    if (GIVING.test(text)) this.givingAt = now;
+    let cue = findCue(text, this.series, this.lastNumber);
+    if (cue && !cue.strong && now - this.givingAt < GIVING_MS) cue = null;
     // "Pillar number five." … "No, pillar number four.", after five already went.
     if (cue && !this.open && this.last && CORRECTING.test(text) && now - this.last.at < CORRECTION_MS && this.last.key !== `${cue.series}|${cue.number}`) {
       this.done.delete(this.last.key);
@@ -169,11 +208,12 @@ export class PointTracker {
     if (cue) {
       const key = `${cue.series}|${cue.number}`;
       // Numbering from one again, minutes after the last point: start afresh.
-      if (cue.number === 1 && this.done.has(key) && !this.open && this.last && now - this.last.at > RESTART_MS) {
+      if (cue.number === 1 && cue.strong && this.done.has(key) && !this.open && this.last && now - this.last.at > RESTART_MS) {
         this.done.clear();
         this.series = null;
         this.lastNumber = 0;
         this.last = null;
+        this.restarting = true;
         this.onRestart();
       }
       if (this.open && this.open.cue.series === cue.series && this.open.cue.number === cue.number) {
@@ -218,6 +258,8 @@ export class PointTracker {
     const key = `${o.cue.series}|${o.cue.number}`;
     this.done.add(key);
     this.last = { key, label: label(o.cue.series, o.cue.number), at: now };
-    this.onPoint({ label: label(o.cue.series, o.cue.number), series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim() });
+    const restart = this.restarting;
+    this.restarting = false;
+    this.onPoint({ label: label(o.cue.series, o.cue.number), series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), restart });
   }
 }
