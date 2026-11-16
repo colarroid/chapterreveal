@@ -84,14 +84,15 @@ export async function GET(req: NextRequest) {
     while (next < rows.length && Date.now() - started < STOP_MS) {
       const r = rows[next++];
       const key = `${r.church}|${r.date}`;
-      const got = await titlePoint({ label: r.point.label, text: r.point.text, earlier: earlier.get(key) ?? [], before: r.before, verse: r.verse });
+      const got = await titlePoint({ label: r.point.label, text: r.point.text, earlier: earlier.get(key) ?? [], before: r.before, verse: r.verse, overview: r.point.overview });
       if (!got.ok) {
         r.why = `AI unavailable: ${got.why}`;
         continue;
       }
       const t = got.result;
-      r.title = t.title;
-      if (t.title) earlier.set(key, [...(earlier.get(key) ?? []), `${r.point.label}: ${t.title}`].slice(-12));
+      // A run-through shows every point named, as its one slide would.
+      r.title = t.points ? t.points.map((p, i) => `${r.point.number + i}. ${p}`).join("  ") : t.title;
+      if (t.title) earlier.set(key, [...(earlier.get(key) ?? []), ...(t.points ?? [t.title]).map((p, i) => `${r.point.series} ${r.point.number + i}: ${p}`)].slice(-12));
       // The console's rule: sure, and in order (a plain "first" starting a new set waits).
       r.goes = t.sure && (r.point.strong || !r.point.restart);
       r.why = !t.title ? (t.why === "not-a-point" ? "AI: not a point" : "no title") : !t.sure ? t.held : !r.goes ? "plain first of a new set" : "";
@@ -109,7 +110,7 @@ export async function GET(req: NextRequest) {
 ${rows
   .map(
     (r) =>
-      `<tr><td>${escape(r.church)}</td><td>${r.date}</td><td>${r.minute}</td><td>${escape(r.point.label)}${r.point.restart ? " (new set)" : ""}</td><td>${r.point.strong ? "clear" : "plain"}</td><td>${escape(r.title ?? "")}</td><td class="${r.goes ? "y" : "n"}">${r.why === undefined ? "" : r.goes ? "by itself" : `waits: ${escape(r.why)}`}</td><td class="h">${escape(r.point.text.slice(0, 300))}</td></tr>`,
+      `<tr><td>${escape(r.church)}</td><td>${r.date}</td><td>${r.minute}</td><td>${escape(r.point.label)}${r.point.restart ? " (new set)" : ""}${r.point.overview ? " (run-through)" : ""}</td><td>${r.point.strong ? "clear" : "plain"}</td><td>${escape(r.title ?? "")}</td><td class="${r.goes ? "y" : "n"}">${r.why === undefined ? "" : r.goes ? "by itself" : `waits: ${escape(r.why)}`}</td><td class="h">${escape(r.point.text.slice(0, 300))}</td></tr>`,
   )
   .join("\n")}
 </table>`;

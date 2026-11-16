@@ -22,7 +22,9 @@ Write this point's title for the projector screen:
 - "sure": true only when the preacher clearly stated the whole point in the words heard and your title keeps his wording. false when the words are cut off or stop mid-phrase (e.g. "you should give one tenth of your"), garbled, or you had to guess or fill in what he meant. The title goes on the church's screen by itself only when sure, so be strict.
 - Never end a title mid-phrase. If the words heard stop before the point is finished, write what was said and set "sure" to false.
 
-Answer in JSON only: {"point": true, "title": "...", "sure": true, "doubtful": []} or {"point": false}.`;
+- When "run_through" is true, the preacher named this point and the next ones in one breath ("The first one is putting Jesus first. Second one is carrying your cross and the last one is ready to sacrifice"). Then also give "points": every point he named there, in order, the first one included, each a title in his words by the rules above (e.g. ["Putting Jesus first", "Carrying your cross", "Ready to sacrifice"]). "doubtful" and "sure" then cover them all.
+
+Answer in JSON only: {"point": true, "title": "...", "sure": true, "doubtful": []} (with "points": [...] for a run-through) or {"point": false}.`;
 
 /** The longest title that goes up by itself. */
 const MAX_WORDS = 20;
@@ -37,17 +39,26 @@ export interface PointTitle {
   why?: string;
   /** A title that isn't sure: what held it back, for the replay. */
   held?: string;
+  /** A run-through: every point named, in order, the first one included. */
+  points?: string[];
 }
 
-export async function titlePoint(input: { label: string; text: string; earlier: string[]; before?: string; verse?: string }): Promise<{ ok: true; result: PointTitle } | { ok: false; why: string }> {
-  const { label, text, earlier, before, verse } = input;
+export async function titlePoint(input: {
+  label: string;
+  text: string;
+  earlier: string[];
+  before?: string;
+  verse?: string;
+  overview?: boolean;
+}): Promise<{ ok: true; result: PointTitle } | { ok: false; why: string }> {
+  const { label, text, earlier, before, verse, overview } = input;
   const answer = await askKimi(
     SYSTEM,
-    JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }) }),
+    JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }) }),
     { timeoutMs: 9000, think: false },
   );
   if (!answer.ok) return { ok: false, why: answer.why };
-  const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown; doubtful?: unknown } | null;
+  const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown; doubtful?: unknown; points?: unknown } | null;
   const title = reply?.point === true && typeof reply.title === "string" ? reply.title.trim().replace(/[.。]+$/, "").slice(0, 90) : "";
   if (!title) return { ok: true, result: { title: null, sure: false, why: reply?.point === false ? "not-a-point" : "no-title" } };
   // Short enough for the screen too: past 20 words it's usually the
@@ -58,17 +69,20 @@ export async function titlePoint(input: { label: string; text: string; earlier: 
   // misheard, waits for the operator. On 2026-11-15 Hope Nation's first point
   // was heard as "the mind is the leader or the foreigner" (forerunner).
   const doubtful = Array.isArray(reply?.doubtful) ? reply.doubtful.filter((w): w is string => typeof w === "string" && !!w.trim()) : [];
+  // A run-through: two or more points, each held to the same rules as a title.
+  const points = overview && Array.isArray(reply?.points) ? reply.points.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim().replace(/[.。]+$/, "").slice(0, 90)).slice(0, 8) : [];
+  const all = points.length >= 2 ? points : [title];
   const held =
     reply?.sure !== true
       ? "AI not sure"
       : doubtful.length
         ? `doubtful: ${doubtful.join(", ")}`
-        : title.split(/\s+/).length > MAX_WORDS
+        : all.some((t) => t.split(/\s+/).length > MAX_WORDS)
           ? "too long"
-          : DANGLING.test(title)
+          : all.some((t) => DANGLING.test(t))
             ? "cut off"
-            : !asHeard(title, text)
+            : !all.every((t) => asHeard(t, text))
               ? "words not as heard"
               : undefined;
-  return { ok: true, result: { title, sure: !held, ...(held && { held }) } };
+  return { ok: true, result: { title: all[0], sure: !held, ...(held && { held }), ...(points.length >= 2 && { points }) } };
 }

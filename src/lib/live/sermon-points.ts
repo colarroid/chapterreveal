@@ -82,6 +82,17 @@ const FIRST_ONE = new RegExp(`${START}(?:(?:and|so|now)\\s+)?the\\s+first\\s+one
 /** "Lastly…", "Finally…", starting a sentence, once a series has started: the point after the last one. */
 const LAST = new RegExp(`${START}(lastly|finally)\\b`, "gi");
 
+/**
+ * The next point named straight after the first: "Second one is…",
+ * "secondly…", "number two…", "the second thing…".
+ */
+const NEXT_NAMED = new RegExp(
+  `\\b(?:secondly\\b|number\\s+two\\b|(?:the\\s+)?second\\s+(?:one|${NOUN_ONE})\\s+(?:is|are|was)\\b|(?:the\\s+)?second\\s+(?:one|${NOUN_ONE})\\s*[,:])`,
+  "i",
+);
+/** A run-through names the next point soon after the first: within this many words. */
+const OVERVIEW_WORDS = 30;
+
 /** How long to listen after the signpost for the point itself. */
 export const POINT_WINDOW_MS = 8_000;
 /**
@@ -134,6 +145,13 @@ export interface HeardPoint {
    * only sounded like "point one" never wipes the list.
    */
   restart?: boolean;
+  /**
+   * The first point said with the ones after it, in one breath: "The first
+   * one is putting Jesus first. Second one is carrying your cross and the
+   * last one is ready to sacrifice" (Habitat, 2026-11-01). They go up
+   * together, on one slide.
+   */
+  overview?: boolean;
 }
 
 interface Cue {
@@ -166,11 +184,14 @@ const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) || /\bpoint
  */
 export function findCue(text: string, series: string | null, lastNumber = 0): Cue | null {
   let found = null as Cue | null;
+  const all: Cue[] = [];
   const at = (s: string, n: number, end: number, start: number, strong = true) => {
     // A plain phrase, once points are being numbered, only as the next one,
     // or a first, which the tracker keeps until a second shows it's a new set.
     if (!strong && lastNumber > 0 && n !== lastNumber + 1 && n !== 1) return;
-    if (n >= 1 && n <= 12 && (!found || end > found.end)) found = { series: s, number: n, start, end, strong };
+    if (n < 1 || n > 12) return;
+    all.push({ series: s, number: n, start, end, strong });
+    if (!found || end > found.end) found = { series: s, number: n, start, end, strong };
   };
   const plain = series ?? "point";
   // Plain words ("the first thing you need to know") are a point only when
@@ -187,6 +208,10 @@ export function findCue(text: string, series: string | null, lastNumber = 0): Cu
   if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
+  // "Number one, faith. Number two, hope. Number three, love.": counting up
+  // in one breath is a run-through, from its first, not a correction to its last.
+  const inOrder = all.sort((a, b) => a.start - b.start).filter((c, i, l) => i === 0 || c.start !== l[i - 1].start);
+  if (found && inOrder.length >= 2 && inOrder.every((c, i) => i === 0 || c.number === inOrder[i - 1].number + 1)) return inOrder[0];
   return found;
 }
 
@@ -352,7 +377,8 @@ export class PointTracker {
 
   private point(o: NonNullable<PointTracker["open"]>, restart: boolean): HeardPoint {
     const l = label(o.cue.series, o.cue.number);
-    return { label: l, series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), strong: o.cue.strong, restart };
+    const overview = o.cue.number === 1 && NEXT_NAMED.test(o.said.slice(0, OVERVIEW_WORDS).join(" "));
+    return { label: l, series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), strong: o.cue.strong, restart, ...(overview && { overview }) };
   }
 
   /** More of the point being heard. */

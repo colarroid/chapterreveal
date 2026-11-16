@@ -100,6 +100,12 @@ export interface Slide {
   heading?: string;
   /** Text slides: a sermon point, which goes to every output scripture goes to (the lower thirds included). */
   point?: boolean;
+  /**
+   * Sermon points named in one breath, on one slide: each label ("Point 1")
+   * over its words, with space between them. `lines` holds the same words,
+   * for whatever reads a slide's lines.
+   */
+  points?: { label: string; text: string }[];
   /** QR slides: a small line in capitals between the heading and the code. */
   caption?: string;
   /** Countdown slides: the instant counted down to (ms since the epoch). */

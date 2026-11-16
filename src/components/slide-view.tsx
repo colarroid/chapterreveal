@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
@@ -329,6 +329,35 @@ export const SlideView = memo(function SlideView({
           </p>
         )}
       </>
+    ) : slide?.kind === "text" && slide.points?.length ? (
+      // Sermon points named in one breath: each label over its words, with
+      // room between them. Full screen, in the point's own look; in the
+      // lower third and the frame, a line each, the label leading.
+      pointLook ? (
+        <div className="flex flex-col items-center">
+          {slide.points.map((p, i) => (
+            <div key={i} className={i ? "mt-[4cqw]" : ""}>
+              <p className="mb-[0.9cqw] font-sans tracking-[0.2em] uppercase" style={{ fontSize: sized(1.15), opacity: chroma ? 1 : 0.7, textShadow: chroma ? chromaEdge : "none" }}>
+                {p.label}
+              </p>
+              <p className="leading-[1.08] text-balance" style={{ ...words, fontSize: sized((slide.points!.length > 3 ? 2.8 : 3.6) * scale) }}>
+                {p.text}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-[auto_1fr] gap-x-[0.5em] gap-y-[0.35em] leading-[1.3]" style={{ ...words, fontSize: sized(songSize(chars, slide.points.length, layout) * scale * 0.9) }}>
+          {slide.points.map((p, i) => (
+            <Fragment key={i}>
+              <span className="font-sans font-bold tracking-wide" style={{ color: accent }}>
+                {p.label}
+              </span>
+              <span>{p.text}</span>
+            </Fragment>
+          ))}
+        </div>
+      )
     ) : slide?.kind === "song" || slide?.kind === "text" ? (
       // Lyrics: one line per line, larger, nothing else but the credit.
       // A text slide may carry a heading above its lines.

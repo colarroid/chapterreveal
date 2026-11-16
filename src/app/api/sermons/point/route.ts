@@ -16,15 +16,15 @@ export async function POST(req: Request) {
   const { data: member } = await (await supabaseServer()).from("church_members").select("church_id").eq("user_id", user.id).maybeSingle();
   if (!member) return NextResponse.json({ error: "Only a church's media team can do this." }, { status: 403 });
 
-  const body = (await req.json().catch(() => ({}))) as { label?: unknown; text?: unknown; earlier?: unknown; before?: unknown; verse?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { label?: unknown; text?: unknown; earlier?: unknown; before?: unknown; verse?: unknown; overview?: unknown };
   const label = clip(body.label, 40).trim();
   const text = clip(body.text, 1500).trim();
   if (!label || !text) return NextResponse.json({ error: "Nothing to read." }, { status: 400 });
   const earlier = Array.isArray(body.earlier) ? body.earlier.slice(-12).map((e) => clip(e, 140)).filter(Boolean) : [];
 
-  const answer = await titlePoint({ label, text, earlier, before: clip(body.before, 600).trim(), verse: clip(body.verse, 400).trim() });
+  const answer = await titlePoint({ label, text, earlier, before: clip(body.before, 600).trim(), verse: clip(body.verse, 400).trim(), overview: body.overview === true });
   if (!answer.ok) return NextResponse.json({ error: answer.why }, { status: 502 });
   // No title: say why, for the console's row (the operator still gets the point, as heard).
-  const { title, sure, why } = answer.result;
-  return NextResponse.json({ title, sure, why });
+  const { title, sure, why, points } = answer.result;
+  return NextResponse.json({ title, sure, why, points });
 }

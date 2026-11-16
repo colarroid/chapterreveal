@@ -434,3 +434,21 @@ describe("the misses from the second replay (2026-11-16)", () => {
     expect(service([[200.8, "We have three account numbers for a reason. The first one is for your tithe and offering."]])).toEqual([]);
   });
 });
+
+describe("a run-through of the points in one breath", () => {
+  it("marks the first point as an overview (Habitat, 2026-11-01)", () => {
+    const h = service([
+      [2, "The first one is putting Jesus first. Second one is carrying your cross and the last one is ready to sacrifice sacrifice."],
+      [2.05, "Putting Jesus first. If you if you look at the book Philippians three:seven-eight"],
+    ]);
+    expect(h.map((p) => [p.label, !!p.overview])).toEqual([["Point 1", true]]);
+  });
+  it("hears 'Number one… Number two…' in one breath the same way", () => {
+    const h = service([[5, "Number one, faith. Number two, hope. Number three, love. Let's start with faith."]]);
+    expect(h[0].overview).toBe(true);
+  });
+  it("leaves an ordinary first point alone", () => {
+    const h = service([[5, "Number one, faith comes by hearing. Faith is the substance of things hoped for, the evidence of things not seen."]]);
+    expect(h[0].overview).toBeUndefined();
+  });
+});
