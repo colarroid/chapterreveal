@@ -472,3 +472,10 @@ describe("withoutLeadIn: a title is the point, not how it was introduced", () =>
     expect(withoutLeadIn("The first thing")).toBe("The first thing");
   });
 });
+
+describe("counting up in one sentence, once a point is done", () => {
+  it("takes point two, not the done point one", () => {
+    expect(findCue("That was number one. Number two, hope. Hope never fails.", "point", 1)?.number).toBe(2);
+    expect(findCue("Number one, faith. Number two, hope.", "point", 1)?.number).toBe(2);
+  });
+});

@@ -119,10 +119,10 @@ function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] 
 
 type ShowSource = "detected" | "search" | "step";
 
-/** A point the preacher numbered out loud, and the title the AI wrote for it (or the operator's edit of it). */
 /** How a sermon point got on screen, kept with the service. */
 type PointShownHow = "auto" | "operator" | "edited" | "live_on";
 
+/** A point the preacher numbered out loud, and the title the AI wrote for it (or the operator's edit of it). */
 interface SermonPoint {
   label: string;
   title: string;
@@ -763,9 +763,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             change(() => []);
             titled.current = [];
           }
-          logPointRef.current("titled", p.label, { title: data.title, sure: !!data.sure, strong: p.strong });
           // Named in one breath: one card and one slide for them all ("Points 1–3").
           const named = data.points && data.points.length >= 2 ? data.points.map((title, i) => ({ label: `${p.series[0].toUpperCase()}${p.series.slice(1)} ${p.number + i}`, title })) : null;
+          logPointRef.current("titled", p.label, { title: named ? named.map((x) => x.title).join(POINTS_JOIN) : data.title, sure: !!data.sure, strong: p.strong });
           titled.current = [...titled.current, ...(named ? named.map((x) => `${x.label}: ${x.title}`) : [`${p.label}: ${data.title}`])].slice(-12);
           // Auto: a title the AI is sure of, every word as heard, goes up,
           // unless a verse is being read right now. Points come in order
@@ -781,7 +781,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             : !data.sure
               ? "Check the words, then show it"
               : !goes
-                ? "Show it if it's a new set of points"
+                ? "First point of a new set. Show it if you want it up"
                 : liveRef.current && reading
                   ? "Held while a verse was read. Show it when ready"
                   : undefined;

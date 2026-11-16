@@ -73,7 +73,8 @@ function pointRows(events: PointEvent[]): PointRow[] {
       by.set(e.label, row);
       continue;
     }
-    const row = by.get(e.label);
+    // A run-through's card is "Points 1–3": its first point's row ("Point 1").
+    const row = by.get(e.label) ?? by.get(e.label.replace(/^(\S+?)s (\d+)–\d+$/, "$1 $2"));
     if (!row) continue;
     if (e.kind === "titled") {
       row.title = e.title;
@@ -86,7 +87,6 @@ function pointRows(events: PointEvent[]): PointRow[] {
   return rows;
 }
 
-const WHY: Record<string, string> = { "not-a-point": "AI said it isn't a point", "no-title": "AI gave no title" };
 
 export default async function ServicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -212,7 +212,7 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
                         {[
                           p.shown ?? (p.dismissed ? "dismissed" : "not shown"),
                           p.edited && "edited",
-                          !p.title && (p.why ? (WHY[p.why] ?? p.why) : "no title"),
+                          !p.title && (p.why ?? "no title"),
                           p.title && !p.sure && "AI wasn't sure",
                         ]
                           .filter(Boolean)

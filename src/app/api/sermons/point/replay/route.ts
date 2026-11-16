@@ -19,6 +19,7 @@ const STOP_MS = 270_000;
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 interface Row {
+  service: string;
   church: string;
   date: string;
   minute: number;
@@ -64,7 +65,7 @@ export async function GET(req: NextRequest) {
       const all = recent.join(" ");
       const at = all.lastIndexOf(point.text.slice(0, 40));
       const shown = (verses ?? []).filter((v) => new Date(v.shown_at).getTime() - start <= now).pop();
-      rows.push({ church, date: s.started_at.slice(0, 10), minute: Math.round(now / 6000) / 10, point, before: at > 0 ? all.slice(Math.max(0, at - 500), at).trim() : "", verse: shown?.label ?? "" });
+      rows.push({ service: s.id, church, date: s.started_at.slice(0, 10), minute: Math.round(now / 6000) / 10, point, before: at > 0 ? all.slice(Math.max(0, at - 500), at).trim() : "", verse: shown?.label ?? "" });
     });
     for (const seg of segs) {
       const at = seg.end_ms ?? seg.start_ms;
@@ -83,7 +84,7 @@ export async function GET(req: NextRequest) {
   const work = async () => {
     while (next < rows.length && Date.now() - started < STOP_MS) {
       const r = rows[next++];
-      const key = `${r.church}|${r.date}`;
+      const key = r.service;
       const got = await titlePoint({ label: r.point.label, text: r.point.text, earlier: earlier.get(key) ?? [], before: r.before, verse: r.verse, overview: r.point.overview });
       if (!got.ok) {
         r.why = `AI unavailable: ${got.why}`;

@@ -137,7 +137,10 @@ export interface HeardPoint {
   text: string;
   /** Just the words after the signpost: the point as said, shown when the AI can't title it. */
   said: string;
-  /** A clear signpost ("Number one", "Pillar two"): only these go up by themselves. */
+  /**
+   * A clear signpost ("Number one", "Pillar two"), not a plain phrase ("the
+   * first thing…"). A plain one that starts a new set waits for the operator.
+   */
   strong: boolean;
   /**
    * The first of a new set of points (a second speaker): the console clears
@@ -178,7 +181,8 @@ const label = (series: string, n: number) => `${series[0].toUpperCase()}${series
 const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) || /\bpoint$/i.test(noun) ? "point" : noun.toLowerCase());
 
 /**
- * The last numbered point signposted in a sentence, if any. `series` is
+ * The last numbered point signposted in a sentence, if any (the first, for
+ * a run-through counting up from the next point). `series` is
  * the word the preacher has been numbering with, and `lastNumber` the
  * last point heard, for "the fifth is…" and "finally…".
  */
@@ -209,9 +213,11 @@ export function findCue(text: string, series: string | null, lastNumber = 0): Cu
   if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
   // "Number one, faith. Number two, hope. Number three, love.": counting up
-  // in one breath is a run-through, from its first, not a correction to its last.
+  // in one breath is a run-through, from its first, not a correction to its
+  // last. Only from the next point: once one is done, "…number one. Number
+  // two, hope" is point two.
   const inOrder = all.sort((a, b) => a.start - b.start).filter((c, i, l) => i === 0 || c.start !== l[i - 1].start);
-  if (found && inOrder.length >= 2 && inOrder.every((c, i) => i === 0 || c.number === inOrder[i - 1].number + 1)) return inOrder[0];
+  if (found && inOrder.length >= 2 && (inOrder[0].number === lastNumber + 1 || inOrder[0].number === 1 && !lastNumber) && inOrder.every((c, i) => i === 0 || c.number === inOrder[i - 1].number + 1)) return inOrder[0];
   return found;
 }
 

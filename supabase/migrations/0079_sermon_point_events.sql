@@ -1,9 +1,10 @@
 -- 0079: what happened to each sermon point, kept with the service.
 --
--- Points were only ever in the console: when one went wrong on screen
--- (Hope Nation, 2026-11-15: "the mind is the leader or the foreigner of all
--- your actions", for "forerunner"), nothing showed afterwards what was
--- heard, what the AI made of it, or what the media team changed. Now every
+-- Points were only ever in the console: when one went wrong (Hope Nation,
+-- 2026-11-15: "the mind is the leader or the foreigner of all your
+-- actions", for "forerunner", waiting on its card until the media team
+-- fixed it), nothing showed afterwards what was heard, what the AI made of
+-- it, or what the media team changed. Now every
 -- step is a row, written through the console's outbox like songs and verses:
 --   heard     a numbered point heard; the signpost and the words after it
 --   titled    the AI's answer: its title and whether it was sure, or why not
@@ -31,9 +32,9 @@ create table if not exists public.sermon_point_events (
   title text check (char_length(title) <= 120),
   -- titled: the AI was sure (it could go up by itself).
   sure boolean,
-  -- titled with no title: why ("not-a-point", "no-title", "timeout", "unreachable").
+  -- titled with no title: why, in words ("AI said it isn't a point", "AI took too long").
   why text check (char_length(why) <= 40),
-  -- shown: 'auto' or 'operator'.
+  -- shown: 'auto', 'operator', 'edited' (shown again after an edit) or 'live_on'.
   how text check (char_length(how) <= 20)
 );
 create index if not exists sermon_point_events_service on public.sermon_point_events(service_id, at);
