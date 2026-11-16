@@ -17,6 +17,16 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useSiteOrigin } from "@/lib/use-origin";
 import { SettingsNav, type NavGroup } from "./settings-nav";
 
+/** Someone asking to join this church (migration 0077). */
+export interface JoinRequest {
+  id: string;
+  user_id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  created_at: string;
+}
+
 export interface Member {
   user_id: string;
   email: string;
@@ -37,6 +47,8 @@ interface Props {
   profile: { firstName: string; lastName: string; phone: string };
   address: ChurchAddress;
   invites: { id: string; code: string; role: string; expires_at: string }[];
+  /** People asking to join (migration 0077), for admins. */
+  requests: JoinRequest[];
   settings: Record<string, unknown>;
   translations: TranslationInfo[];
   /** On Pro (as set on the admin site) and when that ends (null: no end), and the service time used (null: not known). */
@@ -408,6 +420,42 @@ export function Settings(p: Props) {
 
           {p.isAdmin && (
             <>
+              {p.requests.length > 0 && (
+                <div>
+                  <p className="text-sm font-bold">Asking to join</p>
+                  <ul className="mt-2 space-y-1">
+                    {p.requests.map((r) => (
+                      <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-3 py-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">{[r.first_name, r.last_name].filter(Boolean).join(" ") || r.email}</span>
+                          <span className="block truncate text-xs text-muted">
+                            {r.email} · asked {new Date(r.created_at).toLocaleDateString()}
+                          </span>
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Button
+                            size="sm"
+                            disabled={busy !== null}
+                            loading={busy === `approve-${r.id}`}
+                            onClick={() => void run(() => supabase.rpc("answer_join_request", { p_request: r.id, p_accept: true }), "Approved. They've joined as an operator.", `approve-${r.id}`)}
+                          >
+                            <Check size={14} /> Approve
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy !== null}
+                            loading={busy === `decline-${r.id}`}
+                            onClick={() => void run(() => supabase.rpc("answer_join_request", { p_request: r.id, p_accept: false }), "Declined.", `decline-${r.id}`)}
+                          >
+                            Decline
+                          </Button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {p.invites.length > 0 && (
                 <div>
                   <p className="text-sm font-bold">Open invites</p>

@@ -28,6 +28,9 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     const joining = live.user.user_metadata?.member_church;
     if (typeof joining === "string" && joining) redirect(`/c/${encodeURIComponent(joining)}`);
   }
+  // Already asked to join a church (migration 0077; missing before it): waiting on its admins.
+  const { data: asked } = await supabase.rpc("my_join_request");
+  const pending = Array.isArray(asked) && asked[0] ? { churchId: asked[0].church_id as string, churchName: asked[0].church_name as string } : null;
   // The country chosen on sign up, or where the visitor is.
   const chosen = live.user.user_metadata?.country;
   const country = knownCountry(typeof chosen === "string" && chosen ? chosen : (await headers()).get("x-vercel-ip-country"));
@@ -35,7 +38,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     <>
       {/* The app is light only (LIGHT_ONLY in lib/theme-script.ts). */}
       <ForceLight />
-      <OnboardingForm invite={invite ?? ""} country={country} />
+      <OnboardingForm invite={invite ?? ""} country={country} pending={pending} />
     </>
   );
 }

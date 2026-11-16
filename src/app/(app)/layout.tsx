@@ -3,6 +3,7 @@ import { planEnded, priceFor, serviceTimeUp } from "@/lib/plans";
 import { ForceLight } from "@/components/theme";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
 import { AppHeader } from "./header";
+import { InviteTeam } from "./invite-team";
 import { OfflineNotice } from "./offline-notice";
 import { PlanEnded } from "./plan-ended";
 import { SessionWatch } from "./session-watch";
@@ -18,10 +19,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // A Pro plan past its end (migration 0045): the church is told once a day.
   // And Free's service time (migration 0050): used up before any service
   // running now, the consoles are locked until the church upgrades.
-  const [{ data: plan }, { data: time }, head] = await Promise.all([
+  const [{ data: plan }, { data: time }, head, { data: team }] = await Promise.all([
     supabase.from("church_plans").select("*").eq("church_id", m.churchId).maybeSingle(),
     supabase.rpc("service_time"),
     headers(),
+    // How many are on the team, for nudging a lone admin to invite the rest.
+    m.role === "admin" ? supabase.rpc("church_member_list") : Promise.resolve({ data: null }),
   ]);
   const locked = serviceTimeUp(time, "used_before_open");
   const until = (plan as { plan?: string; paid_until?: string | null } | null)?.paid_until ?? null;
@@ -36,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <KeepCurrent />
         <OfflineNotice />
         <SessionWatch />
+        {Array.isArray(team) && team.length < 2 && <InviteTeam churchId={m.churchId} churchName={m.churchName} />}
         {/* Locked, the upgrade sheet says it all. */}
         {!locked && <PlanEnded churchId={m.churchId} endedOn={endedOn} isAdmin={m.role === "admin"} />}
       </UpgradeProvider>

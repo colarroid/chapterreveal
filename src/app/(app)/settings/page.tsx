@@ -1,6 +1,6 @@
 import { getTranslations } from "@/lib/scripture/translations-server";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
-import { Settings, type Member } from "./settings";
+import { Settings, type JoinRequest, type Member } from "./settings";
 
 export const metadata = { title: "Settings" };
 
@@ -9,7 +9,7 @@ export default async function SettingsPage() {
   const supabase = await supabaseServer();
   const isAdmin = m.role === "admin";
 
-  const [{ data: members }, { data: invites }, { data: profile }, translations, { data: planRow }, { data: time }] = await Promise.all([
+  const [{ data: members }, { data: invites }, { data: profile }, translations, { data: planRow }, { data: time }, { data: requests }] = await Promise.all([
     supabase.rpc("church_member_list"),
     isAdmin
       ? supabase
@@ -26,6 +26,8 @@ export default async function SettingsPage() {
     supabase.from("church_plans").select("*").eq("church_id", m.churchId).maybeSingle(),
     // Service time used (migration 0050; before it, nothing shows).
     supabase.rpc("service_time"),
+    // People asking to join (migration 0077; before it, none).
+    isAdmin ? supabase.rpc("church_join_requests") : Promise.resolve({ data: [] }),
   ]);
   const row = planRow as { plan?: string; paid_until?: string | null } | null;
 
@@ -40,6 +42,7 @@ export default async function SettingsPage() {
       profile={{ firstName: profile?.first_name ?? "", lastName: profile?.last_name ?? "", phone: profile?.phone ?? "" }}
       address={m.address}
       invites={(invites ?? []) as { id: string; code: string; role: string; expires_at: string }[]}
+      requests={(Array.isArray(requests) ? requests : []) as JoinRequest[]}
       settings={m.settings}
       translations={translations}
       plan={{ paid: row?.plan === "paid", until: row?.paid_until ?? null, usedSeconds: typeof time?.used === "number" ? time.used : null }}
