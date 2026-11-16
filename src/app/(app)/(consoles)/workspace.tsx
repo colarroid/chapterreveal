@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 import { APP_NAME } from "@/lib/brand";
-import { ConsoleActive, isConsolePath, type ConsolePath } from "./active";
+import { CONSOLE_PATHS, ConsoleActive, isConsolePath, type ConsolePath } from "./active";
 import { DeskOnly, WIDE_SCREEN } from "./desk-only";
 import { MemberCardProvider } from "./member-card";
 import type { ConsoleBase, ScriptureData, SlidesData, SongsData } from "./data";
@@ -12,17 +12,20 @@ import { querySlides, querySongs } from "./lists";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Console } from "./scriptures/console";
 import { ConsoleLoader } from "./console-loader";
-import { useLoaded } from "./load-steps";
+import { STEPS, useLoaded, useStepsDone } from "./load-steps";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
 import { runningConsole } from "./scriptures/use-live-service";
 import { Worship } from "./songs/worship";
 
-// Scriptures, Song Lyrics and Slides as one workspace. Each console mounts
-// the first time it's opened and then stays mounted, hidden when another is
-// showing: switching is instant and nothing is lost (the open chapter, the
-// song and slide, the search, Live). The header switches tabs without asking
+// Scriptures, Song Lyrics and Slides as one workspace. The console opened
+// mounts first; once it's ready the others mount behind it, hidden, and all
+// stay mounted: switching is instant and nothing is lost (the open chapter,
+// the song and slide, the search, Live). The header switches tabs without asking
 // the server (history.pushState; Next keeps usePathname in step).
+
+/** Between one console finishing loading and the next starting, out of sight. */
+const PRELOAD_PAUSE_MS = 1500;
 
 const TITLES: Record<ConsolePath, string> = { "/scriptures": "Scriptures", "/songs": "Song Lyrics", "/slides": "Slides" };
 
@@ -68,6 +71,21 @@ export function Workspace({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- what was running is known only in the browser
     if (running) setOpened((o) => (o.includes(running) ? o : [...o, running]));
   }, [deskOnly, churchId]);
+
+  // Once the console opened last has everything it needs, the next one not
+  // yet opened loads behind it, out of sight, one after another: switching
+  // tabs is then instant, with no loader, the first time too. A moment's
+  // pause between them, so the console in use stays quick.
+  const last = opened[opened.length - 1] ?? "/scriptures";
+  const lastDone = useStepsDone(last);
+  const lastReady = STEPS[last].every((step) => lastDone.has(step.key));
+  useEffect(() => {
+    if (deskOnly !== false || !lastReady) return;
+    const next = CONSOLE_PATHS.find((p) => !opened.includes(p));
+    if (!next) return;
+    const t = setTimeout(() => setOpened((o) => (o.includes(next) ? o : [...o, next])), PRELOAD_PAUSE_MS);
+    return () => clearTimeout(t);
+  }, [deskOnly, lastReady, opened]);
 
   // A tab switch doesn't load a page, so the title follows here.
   useEffect(() => {
