@@ -406,3 +406,31 @@ describe("a new set whose second comes quickly", () => {
     expect(shown(h)).toEqual(["Point 1", "Point 2", "Point 1? (new set)", "Point 2"]);
   });
 });
+
+describe("the misses from the second replay (2026-11-16)", () => {
+  it("hears 'Then number three' as the next point (Habitat, 2026-11-08)", () => {
+    const h = service([
+      [9, "Number one, we stand in the gap because God looks for a man."],
+      [10.46, "In the gap. Number two, why must we stand in the gap? Because somebody else"],
+      [10.49, "for your ability may be our responsibility."],
+      [13.39, "Then number three, because prayer must"],
+      [13.42, "sometimes lead to action."],
+    ]);
+    expect(shown(h)).toEqual(["Point 1", "Point 2", "Point 3?"]);
+    // Out of order, a lead-in number is just talk.
+    expect(findCue("So number five, you know what I mean", "point", 2)).toBeNull();
+  });
+
+  it("hears a list that starts 'The first one is…' (Habitat, 2026-11-01)", () => {
+    const h = service([
+      [2, "The first one is putting Jesus first."],
+      [4.7, "The second one which we talked about is prayer."],
+      [12, "and the third one, giving."],
+    ]);
+    expect(shown(h)).toEqual(["Point 1?", "Point 2?", "Point 3?"]);
+  });
+
+  it("never for the offering's account numbers", () => {
+    expect(service([[200.8, "We have three account numbers for a reason. The first one is for your tithe and offering."]])).toEqual([]);
+  });
+});

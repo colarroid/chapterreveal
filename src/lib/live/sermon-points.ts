@@ -58,6 +58,11 @@ const ORDINAL = new RegExp(
 );
 /** "Number one, faith comes by hearing." Only starting a sentence: not "…an economy that number one, your father knows". */
 const NUMBER_FIRST = new RegExp(`${START}number\\s+${NUM}\\b`, "gi");
+/**
+ * "Then number three, because prayer must…", "And number two…" (Habitat,
+ * 2026-11-08): after a word that leads in, only as the next point.
+ */
+const NUMBER_LEAD = new RegExp(`(?:^|[.!?:;,]\\s+)(?:and|then|so|now|okay|alright)\\s+number\\s+${NUM}\\b`, "gi");
 /** "Firstly…", "Secondly…", starting a sentence. */
 const ADVERB = new RegExp(`${START}(${Object.keys(ADVERBS).join("|")})\\b`, "gi");
 /** "The fifth is…", once the preacher has started a series. */
@@ -67,7 +72,13 @@ const BARE = new RegExp(`\\bthe\\s+${ORD}\\s+(?:one\\s+)?is\\b`, "gi");
  * once a series has started: with the pause after it, as a signpost. Not
  * "the second one jumped inside", in a story (Harvesting Faith, same day).
  */
-const ORDINAL_ONE = new RegExp(`\\bthe\\s+${ORD}\\s+one\\s*[,:]`, "gi");
+const ORDINAL_ONE = new RegExp(`\\bthe\\s+${ORD}\\s+one\\s*(?:[,:]|(?=\\s+(?:which|that)\\b))`, "gi");
+/**
+ * "The first one is putting Jesus first." (Habitat, 2026-11-01), starting
+ * a sentence: a list beginning, before any series. Never during talk of
+ * giving ("The first one is for your tithe").
+ */
+const FIRST_ONE = new RegExp(`${START}(?:(?:and|so|now)\\s+)?the\\s+first\\s+one\\s+is\\b`, "gi");
 /** "Lastly…", "Finally…", starting a sentence, once a series has started: the point after the last one. */
 const LAST = new RegExp(`${START}(lastly|finally)\\b`, "gi");
 
@@ -169,6 +180,8 @@ export function findCue(text: string, series: string | null, lastNumber = 0): Cu
   for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length, m.index, !AS_POINT.has(m[1].toLowerCase()));
   for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index, !AS_POINT.has(m[2].toLowerCase()));
   for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(NUMBER_LEAD)) if (lastNumber > 0) at(plain, toNumber(m[1]), m.index + m[0].length, m.index, false);
+  if (!lastNumber) for (const m of text.matchAll(FIRST_ONE)) at(plain, 1, m.index + m[0].length, m.index, false);
   // "Secondly" is as often a story's as a sermon's: like a plain phrase, only as the next point.
   for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
   if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);

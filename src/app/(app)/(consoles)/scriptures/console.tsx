@@ -128,6 +128,13 @@ interface SermonPoint {
   title: string;
   /** No title from the AI: why. The title is then the words as heard, for the operator to check. */
   untitled?: string;
+  /**
+   * Titled, but waiting for the operator (Auto on): why, said calmly on the
+   * card. On 2026-11-15 Hope Nation's first point waited, its title not
+   * sure ("the leader or the foreigner"), and looked like any other row
+   * until the pastor pointed it out.
+   */
+  waiting?: string;
 }
 
 /** A sermon point as a slide. `point`: every output scripture goes to shows it too (output.tsx). */
@@ -747,17 +754,30 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           }
           logPointRef.current("titled", p.label, { title: data.title, sure: !!data.sure, strong: p.strong });
           titled.current = [...titled.current, `${p.label}: ${data.title}`].slice(-12);
-          const point = { label: p.label, title: data.title };
+          // Auto: a title the AI is sure of, every word as heard, goes up,
+          // unless a verse is being read right now. Points come in order
+          // ("Number one", then "the second thing…"); a plain "first thing"
+          // after a set of points, which may be a new set or may be an aside,
+          // waits for the operator. With Live off it waits in the preview, for
+          // Live to put it up.
+          const auto = autoRef.current;
+          const goes = auto && !!data.sure && (p.strong || !p.restart);
+          const reading = Date.now() - onScreen.current.readAt <= POINT_AFTER_READING_MS;
+          const waiting = !auto
+            ? undefined
+            : !data.sure
+              ? "Check the words, then show it"
+              : !goes
+                ? "Show it if it's a new set of points"
+                : liveRef.current && reading
+                  ? "Held while a verse was read. Show it when ready"
+                  : undefined;
+          const point: SermonPoint = { label: p.label, title: data.title, ...(waiting && { waiting }) };
           // Every point of the sermon, in the order heard; one said again replaces its title.
           change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? point : x)) : [...list, point]));
-          // Auto: a title the AI is sure of, every word as heard, for a point
-          // signposted clearly and in order ("Number one", "Pillar two"), goes
-          // up, unless a verse is being read right now. A plain "the first
-          // thing you need to know…" waits on its card for the operator. With
-          // Live off it waits in the preview, for Live to put it up.
-          if (!data.sure || !p.strong || !autoRef.current) return;
+          if (!goes) return;
           if (!liveRef.current) setPointNext(point);
-          else if (Date.now() - onScreen.current.readAt > POINT_AFTER_READING_MS) showPointRef.current(point, "auto");
+          else if (!reading) showPointRef.current(point, "auto");
         })();
       },
       (label) => {
@@ -786,6 +806,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const showPoint = (p: SermonPoint, how: PointShownHow = "operator") => {
     if (!liveRef.current) return;
     logPoint("shown", p.label, { title: p.title, how });
+    // Shown: no longer waiting.
+    if (pointsRef.current.some((x) => x.label === p.label && x.waiting)) {
+      pointsRef.current = pointsRef.current.map((x) => (x.label === p.label ? { label: x.label, title: x.title, ...(x.untitled && { untitled: x.untitled }) } : x));
+      setPoints(pointsRef.current);
+    }
     const slide = pointSlideOf(p);
     void screen.current?.show(slide);
     markCleared(false);
@@ -1494,6 +1519,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           {" · "}
                           {p.title}
                           {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
+                          {!p.untitled && p.waiting && <span className="mt-0.5 block text-xs font-semibold text-accent">{p.waiting}.</span>}
                         </span>
                       )}
                       {editingPoint?.label !== p.label && (
