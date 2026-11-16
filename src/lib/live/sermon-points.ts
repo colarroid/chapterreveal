@@ -420,3 +420,21 @@ export function asHeard(title: string, heard: string): boolean {
   const said = new Set(wordsOf(heard).flatMap(forms));
   return wordsOf(title).every((w) => SMALL_WORDS.has(w) || forms(w).some((f) => said.has(f)));
 }
+
+/**
+ * A title without the words that only lead into a point: "The first thing
+ * you need to know is that the mind is…" is "The mind is…" (Hope Nation,
+ * 2026-11-15). Applied to every title, whatever the AI wrote.
+ */
+export function withoutLeadIn(title: string): string {
+  const signpost = /^(?:so\s+|and\s+|now\s+)?(?:the\s+|my\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|next|last|final|other)\s+(?:thing|point|one|key|truth|lesson)\b\s*/i;
+  const know = /^(?:that\s+)?(?:you|we)\s+(?:need|have|want|ought|must)\s+to\s+(?:know|understand|see|note|remember|realise|realize)\b\s*/i;
+  let t = title.replace(signpost, "");
+  const led = t !== title;
+  const t2 = t.replace(know, "");
+  // "is that…", "that…", only after a lead-in: "That day changed everything" keeps its "That".
+  t = led || t2 !== t ? t2.replace(/^[\s,:;-]*(?:is|are|was|says?)?\b[\s,:;-]*/i, "").replace(/^that\b[\s,:;-]*/i, "") : t;
+  t = t.replace(/^[\s,:;-]+/, "");
+  // Nothing left (the whole title was a lead-in): keep it as written.
+  return t ? t[0].toUpperCase() + t.slice(1) : title;
+}

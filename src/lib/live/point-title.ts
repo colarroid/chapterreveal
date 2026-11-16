@@ -1,6 +1,6 @@
 import "server-only";
 import { askKimi } from "@/lib/summary/sermon";
-import { asHeard } from "./sermon-points";
+import { asHeard, withoutLeadIn } from "./sermon-points";
 
 // A point the preacher numbered out loud ("Pillar number three, the renewed
 // man on matters of provision"), heard by the console (sermon-points.ts): the
@@ -62,7 +62,7 @@ export async function titlePoint(input: {
   );
   if (!answer.ok) return { ok: false, why: answer.why };
   const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown; doubtful?: unknown; points?: unknown } | null;
-  const title = reply?.point === true && typeof reply.title === "string" ? reply.title.trim().replace(/[.。]+$/, "").slice(0, 90) : "";
+  const title = reply?.point === true && typeof reply.title === "string" ? withoutLeadIn(reply.title.trim().replace(/[.。]+$/, "")).slice(0, 90) : "";
   if (!title) return { ok: true, result: { title: null, sure: false, why: reply?.point === false ? "not-a-point" : "no-title" } };
   // Short enough for the screen too: past 12 words it's usually the
   // explanation, not the point; one ending on "of", "your" or "the" was cut
@@ -73,7 +73,7 @@ export async function titlePoint(input: {
   // was heard as "the mind is the leader or the foreigner" (forerunner).
   const doubtful = Array.isArray(reply?.doubtful) ? reply.doubtful.filter((w): w is string => typeof w === "string" && !!w.trim()) : [];
   // A run-through: two or more points, each held to the same rules as a title.
-  const points = overview && Array.isArray(reply?.points) ? reply.points.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim().replace(/[.。]+$/, "").slice(0, 90)).slice(0, 8) : [];
+  const points = overview && Array.isArray(reply?.points) ? reply.points.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => withoutLeadIn(t.trim().replace(/[.。]+$/, "")).slice(0, 90)).slice(0, 8) : [];
   const all = points.length >= 2 ? points : [title];
   const held =
     reply?.sure !== true

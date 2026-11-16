@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asHeard, findCue, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
+import { asHeard, findCue, withoutLeadIn, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
 
 const cue = (text: string, series: string | null = null) => {
   const c = findCue(text, series);
@@ -452,5 +452,23 @@ describe("a run-through of the points in one breath", () => {
   it("leaves an ordinary first point alone", () => {
     const h = service([[5, "Number one, faith comes by hearing. Faith is the substance of things hoped for, the evidence of things not seen."]]);
     expect(h[0].overview).toBeUndefined();
+  });
+});
+
+describe("withoutLeadIn: a title is the point, not how it was introduced", () => {
+  it("drops 'The first thing you need to know is that' (Hope Nation, 2026-11-15)", () => {
+    expect(withoutLeadIn("The first thing you need to know is that the mind is the leader or the forerunner of all your actions")).toBe(
+      "The mind is the leader or the forerunner of all your actions",
+    );
+    expect(withoutLeadIn("The second thing you need to know: money is a servant")).toBe("Money is a servant");
+    expect(withoutLeadIn("You need to understand that grace is enough")).toBe("Grace is enough");
+    expect(withoutLeadIn("The first one is putting Jesus first")).toBe("Putting Jesus first");
+  });
+  it("leaves a title that is already the point alone", () => {
+    expect(withoutLeadIn("Putting Jesus first")).toBe("Putting Jesus first");
+    expect(withoutLeadIn("The mind is the forerunner of your actions")).toBe("The mind is the forerunner of your actions");
+    expect(withoutLeadIn("That day changed everything")).toBe("That day changed everything");
+    expect(withoutLeadIn("Is God for us")).toBe("Is God for us");
+    expect(withoutLeadIn("The first thing")).toBe("The first thing");
   });
 });
