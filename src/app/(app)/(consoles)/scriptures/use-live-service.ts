@@ -181,6 +181,9 @@ interface Options {
   ready: boolean;
 }
 
+/** How long a verse named wrongly waits for the words that say which was meant. */
+const MISSPOKE_MS = 60_000;
+
 export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, kjv: kjvInfo, name, ready }: Options) {
   // This console, as services.listening_on names the computer listening (migration 0078).
   const [listenerId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random())));
@@ -220,6 +223,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const verseIndexes = useRef<VerseTextIndex[]>([]);
   const lastFinal = useRef("");
   const lastQuote = useRef({ key: "", at: 0 });
+  /** A verse just named that doesn't exist, for a quote of the one meant (QuotePlaces.misspoke). */
+  const misspoke = useRef<{ book: number; chapter: number; verse: number; at: number } | null>(null);
   const currentVerseRef = useRef(currentVerse);
   const recentPassagesRef = useRef(recentPassages);
   // Audio seconds from earlier parts of a reopened service.
@@ -298,6 +303,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       current: currentVerseRef.current?.() ?? null,
       named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null,
       recent: recentPassagesRef.current?.() ?? [],
+      misspoke: misspoke.current && Date.now() - misspoke.current.at < MISSPOKE_MS ? misspoke.current : null,
     };
     const heard = `${lastFinal.current} ${text}`;
     let hit: VerseHit | null = null;
@@ -567,10 +573,15 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // The next stretch of speech starts counting from zero.
       commandsFired.current = 0;
       const res = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current) : { detections: [], context: ctxRef.current, missing: [] };
+      // A verse named that doesn't exist: the words quoted next may say which was meant.
+      const wrong = res.missing.findLast((m) => m.verse !== undefined);
+      if (wrong) misspoke.current = { book: wrong.book, chapter: wrong.chapter, verse: wrong.verse!, at: now };
       // No reference named: maybe scripture read or quoted from memory.
       if (b && !res.detections.length) {
         const quote = quoteDetection(text, true);
         if (quote) res.detections = [quote];
+        // Found the verse meant: no need to say the one named doesn't exist.
+        if (quote && wrong && quote.ref.book === wrong.book && quote.ref.verseStart === wrong.verse) res.missing = res.missing.filter((m) => m !== wrong);
       }
       ctxRef.current = res.context;
       // Chained, so a reference cut twice ("second" | "Peter chapter four verse" | "seven") keeps its start.

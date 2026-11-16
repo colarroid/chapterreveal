@@ -103,3 +103,31 @@ describe("a psalm with a refrain, read verse by verse (Hope Nation, 2026-11-15)"
     expect(hit?.confident).toBe(true);
   });
 });
+
+describe("a verse named a chapter off, then quoted (Hope Nation, 2026-11-15)", () => {
+  // "Psalm one thirty eight verse twenty three": Psalm 138 has 8 verses.
+  const misspoke = { book: 18, chapter: 138, verse: 23 };
+  const heard = "Lord, come and search me. Psalm one thirty eight verse twenty three says, search me, oh God, and know my heart";
+  const best = (places: Parameters<typeof quotePlaces>[0]) => {
+    let hit: VerseHit | null = null;
+    for (const p of quotePlaces(places)) {
+      const h = index.match(heard, p);
+      if (h?.confident && (!hit || h.score > hit.score)) hit = h;
+    }
+    return hit;
+  };
+
+  it("puts up the verse meant, Psalm 139:23", () => {
+    const places = { current: null, named: null, recent: [], misspoke };
+    const hit = best(places)!;
+    expect(`${hit.chapter}:${hit.verse}`).toBe("139:23");
+    expect(quoteConfidence(hit, places)).toBe(0.9);
+  });
+
+  it("only for that verse number, one chapter away", () => {
+    const hit = best({ current: null, named: null, recent: [], misspoke })!;
+    expect(quoteConfidence(hit, { current: null, named: null, recent: [], misspoke: { ...misspoke, verse: 22 } })).not.toBe(0.9);
+    expect(quoteConfidence(hit, { current: null, named: null, recent: [], misspoke: { ...misspoke, chapter: 137 } })).not.toBe(0.9);
+    expect(quoteConfidence(hit, { current: null, named: null, recent: [] })).not.toBe(0.9);
+  });
+});
