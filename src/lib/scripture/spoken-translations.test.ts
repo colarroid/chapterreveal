@@ -143,3 +143,12 @@ describe("a translation asked for first", () => {
   });
 });
 
+describe("a translation named after the reference (Hope Nation, 2026-11-15)", () => {
+  it("hears 'AMP says'", () => {
+    expect(lastSpokenTranslation("Romans twelve verse two, AMP says, and do not be conformed")?.short).toBe("AMP");
+    expect(lastSpokenTranslation("the amp reads it this way")?.short).toBe("AMP");
+  });
+  it("leaves 'amp' as an ordinary word alone", () => {
+    expect(lastSpokenTranslation("let's amp up the praise this morning")).toBeNull();
+  });
+});

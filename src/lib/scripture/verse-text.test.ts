@@ -93,3 +93,13 @@ describe("what to do with a verse recognised from its words", () => {
     for (const [line] of QUOTES) expect(quoteConfidence(index.match(line)!, nothing)).toBe(0.7);
   });
 });
+
+describe("a psalm with a refrain, read verse by verse (Hope Nation, 2026-11-15)", () => {
+  // Psalm 136, every verse ending "for his mercy endureth for ever".
+  it.each([2, 3, 5, 8, 13, 17, 21, 25])("follows on to verse %i", (verse) => {
+    const text = kjv.books[PSALMS][135][verse - 1];
+    const hit = index.match(text, { book: PSALMS, chapter: 136, verse: verse - 1 });
+    expect(ref(hit)).toBe(`${PSALMS}:136:${verse}`);
+    expect(hit?.confident).toBe(true);
+  });
+});

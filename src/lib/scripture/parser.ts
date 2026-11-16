@@ -601,10 +601,65 @@ export function detect(
     i += 1;
   }
 
+  // 5. The preacher correcting themselves: "Luke fourteen one… Matthew, I beg
+  // your pardon, Matthew, eighteen one to four" (Habitat, 2026-11-15, where
+  // Luke 14:1 stayed up). The book named beside the correction, with its
+  // numbers, replaces the one just given.
+  if (mode === "speech") {
+    const prior = out.length ? out[out.length - 1].ref.book : ctx.book;
+    const fix = selfCorrection(tokens, bible, prior);
+    if (fix && !out.some((d) => d.start >= tokens[fix.start].start)) {
+      out.push(...toDetections(fix.p, fix.book, tokens, fix.start, CORRECTION_CONFIDENCE, "explicit"));
+      book = fix.book;
+      chapter = fix.p.chapter;
+    }
+  }
+
   // A book named in the last couple of tokens is probably waiting for its
   // chapter, which will arrive in the next piece of transcript.
   const pendingBook = bare && bare.end >= tokens.length - 1 ? bare.book : undefined;
   return { detections: out, context: { book, chapter, pendingBook }, missing };
+}
+
+/** What a preacher says when they've given the wrong book. */
+const CORRECTIONS: string[][] = [["beg", "your", "pardon"], ["pardon", "me"], ["i", "mean"], ["sorry"], ["correction"], ["rather"]];
+/** As sure as a reference said in full: it goes up in Auto. */
+const CORRECTION_CONFIDENCE = 0.9;
+
+/**
+ * A correction ("I beg your pardon", "sorry", "I mean") with a different
+ * book named beside it and that book's numbers after: the reference meant.
+ * A book said without its number takes the one being corrected's: "first
+ * Chronicles fifteen ten. I mean Corinthians, I beg your pardon, fifteen
+ * ten" is 1 Corinthians 15:10.
+ */
+function selfCorrection(tokens: Token[], bible: BibleShape, prior: number | undefined): { book: number; p: NumberParse; start: number } | null {
+  if (prior === undefined) return null;
+  let at = -1;
+  let len = 0;
+  for (let i = tokens.length - 1; i >= 0 && at < 0; i--) {
+    const c = CORRECTIONS.find((words) => words.every((w, k) => tokens[i + k]?.text === w));
+    if (c) {
+      at = i;
+      len = c.length;
+    }
+  }
+  if (at < 0) return null;
+  const ordinal = BOOKS[prior].ordinal;
+  for (let j = Math.max(0, at - 6); j <= Math.min(tokens.length - 1, at + len + 5); j++) {
+    if (j >= at && j < at + len) continue;
+    const m = matchBook(tokens, j, "speech", bible) ?? (ordinal ? aliasAt(tokens, j, "speech", bible, ordinal) : null);
+    if (!m || m.book === prior) continue;
+    // Its numbers come after the book and the correction, a few words on at most.
+    const from = Math.max(m.end, at + len);
+    for (let k = from; k <= from + 6 && k < tokens.length; k++) {
+      if (num(tokens[k]) === undefined) continue;
+      const p = parseNumbers(tokens, k, m.book, "speech", bible);
+      if (p && p.verses.length > 0) return { book: m.book, p, start: j };
+      break;
+    }
+  }
+  return null;
 }
 
 /** Parses what the operator types in the search box: "Jn 3 16", "1 cor 13:4-7", "ps 23". */

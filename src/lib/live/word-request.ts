@@ -21,10 +21,14 @@ export interface VerseWords {
 }
 
 const CUE = /^(hebrew|greek|aramaic|original)$/;
-// "Hebrews" is how the transcriber often writes "Hebrew" ("good in Hebrews"),
-// but it's also the book: only a cue when no chapter number follows it.
+// "Hebrews" is how the transcriber often writes "Hebrew" ("bread in
+// Hebrews"), but it's also the book. Only "in Hebrews", "Greek, Hebrews"
+// with no chapter number after it counts: "taken from the Hebrews." (its
+// chapter in the next line) put a Hebrew word on Habitat's screen
+// (2026-11-15).
 const NUMBER = /^(\d+|chapter|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty)$/;
-const isCue = (tokens: string[], i: number) => CUE.test(tokens[i]) || (tokens[i] === "hebrews" && !NUMBER.test(tokens[i + 1] ?? ""));
+const isCue = (tokens: string[], i: number) =>
+  CUE.test(tokens[i]) || (tokens[i] === "hebrews" && !NUMBER.test(tokens[i + 1] ?? "") && (tokens[i - 1] === "in" || CUE.test(tokens[i - 1] ?? "")));
 /** The question's own words, never taken for a misheard word of the verse ("mean" isn't "manna"). */
 const ASKING = new Set(["mean", "means", "meaning", "meant", "see", "seen", "say", "says", "said", "word", "words", "let", "lets", "can", "does", "show", "look", "tell", "there", "here", "what", "now"]);
 /** Words in nearly every verse: asked about only when nothing else is. */
@@ -118,9 +122,17 @@ export function findLexiconRequest(text: string, bySaid: (said: string) => strin
       break;
     }
   if (cue < 0) return null;
-  // Nearest the cue first.
+  // The name said right beside "Greek" ("In Greek, Exousia", "Exusia in
+  // Greek") or pointed at ("the Greek word agape"): any English word near
+  // "Hebrew" can be a few letters off some word in the whole lexicon
+  // ("taken" and ta·khan), so nothing further away counts.
+  const between = (a: number, b: number) => tokens.slice(Math.min(a, b) + 1, Math.max(a, b)).filter((t) => !BRIDGE.has(t)).length;
   const near = [];
-  for (let i = Math.max(0, cue - BEFORE); i <= Math.min(tokens.length - 1, cue + AFTER); i++) if (i !== cue) near.push(i);
+  for (let i = Math.max(0, cue - BEFORE); i <= Math.min(tokens.length - 1, cue + AFTER); i++) {
+    if (i === cue) continue;
+    const pointed = i > 0 && NAMING.has(tokens[i - 1]);
+    if (between(i, cue) === 0 || pointed) near.push(i);
+  }
   near.sort((a, b) => Math.abs(a - cue) - Math.abs(b - cue));
   for (const i of near) {
     const t = tokens[i];
@@ -130,3 +142,8 @@ export function findLexiconRequest(text: string, bySaid: (said: string) => strin
   }
   return null;
 }
+
+/** Between a name and "Greek" without separating them: "Exusia in Greek", "In the Greek, exousia". */
+const BRIDGE = new Set(["in", "the", "a", "an"]);
+/** Words that name the next one: "the Greek word agape", "it is exousia", "called agape". */
+const NAMING = new Set(["word", "is", "called", "means"]);

@@ -314,6 +314,29 @@ describe("Deuterocanonical books", () => {
   });
 });
 
+describe("a preacher correcting themselves (Habitat, 2026-11-15)", () => {
+  it("takes the book named with the correction, and its numbers", () => {
+    const luke = detect("But in Luke fourteen one to Luke eighteen one to four,", bible).context;
+    const r = detect("it Matthew, I beg your pardon, Matthew, is he eighteen one to four?", bible, luke);
+    expect(r.detections.map((d) => formatRef(d.ref))).toEqual(["Matthew 18:1-4"]);
+    expect(r.detections[0].confidence).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it("gives a book said without its number the corrected one's", () => {
+    const r = detect("I think is it in first Chronicles fifteen ten. I mean Corinthians and I beg your pardon. Fifteen ten.", bible);
+    expect(r.detections.map((d) => formatRef(d.ref)).at(-1)).toBe("1 Corinthians 15:10");
+    // As the transcriber heard it.
+    const heard = detect("I think is it in first Chronicles fifteen ten. I'm Corinthians and I beg your pardon. Fifteen ten.", bible);
+    expect(heard.detections.map((d) => formatRef(d.ref)).at(-1)).toBe("1 Corinthians 15:10");
+  });
+
+  it("leaves an ordinary 'sorry' alone", () => {
+    expect(refs("I'm sorry, let's read John 3:16")).toEqual(["John 3:16"]);
+    expect(refs("Romans, sorry, eight twenty eight")).toEqual(["Romans 8:28"]);
+    expect(refs("sorry for the delay church, Matthew is a good book")).toEqual([]);
+  });
+});
+
 describe("phrasings from the pulpit", () => {
   it("joins a book named a few words before its chapter", () => {
     expect(refs("in the book of Romans we read in chapter 12 verse 2")).toEqual(["Romans 12:2"]);

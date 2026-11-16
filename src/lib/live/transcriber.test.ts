@@ -114,8 +114,8 @@ describe("transcriber audio backlog", () => {
     const t = new Transcriber(events());
     await t.start();
     const ws = FakeSocket.instances[0];
-    for (let i = 0; i < 40; i++) t.send(chunk(32000)); // 40 s
-    expect(t.backlogSeconds).toBe(30);
+    for (let i = 0; i < 130; i++) t.send(chunk(32000)); // 130 s
+    expect(t.backlogSeconds).toBe(120);
     ws.open();
     expect(ws.audioBytes).toBe(BACKLOG_MAX_BYTES);
   });

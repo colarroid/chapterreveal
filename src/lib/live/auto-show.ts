@@ -39,9 +39,10 @@ export const HOLD_MS = 250;
  * After "twenty", "thirty"… the rest of the number often comes after a
  * breath ("Luke chapter nine verse twenty… three"), sometimes in the next
  * stretch of transcript. A real service showed Luke 9:20 and 14:20 for a
- * moment that way; a second covers the pause.
+ * moment that way; a second covers the pause. Habitat, 2026-11-15: "Luke
+ * nine forty… six" still showed 9:40 for a second at 1.4 s.
  */
-export const HOLD_NUMBER_MS = 1400;
+export const HOLD_NUMBER_MS = 1800;
 
 /**
  * "Six" is how "sixteen" starts, and the transcriber writes it that way for
@@ -127,9 +128,18 @@ export interface OnScreen {
   ref: VerseRef;
 }
 
+/**
+ * After the operator puts a verse up by hand, a verse recognised from its
+ * words (not named) doesn't move the screen for this long: the two would
+ * take turns (Habitat, 2026-11-15, Matthew 18:1-4).
+ */
+export const HAND_HOLD_MS = 10_000;
+
 export interface AutoShowOptions {
   /** What is on screen now, as the console knows it (by any route). */
   current: () => OnScreen | null;
+  /** When the operator last put a verse up by hand (Date.now()), if ever. */
+  handAt?: () => number;
   /** Whether the verse up is being read aloud now: then a new passage is a new turn, not a list. */
   reading?: () => boolean;
   /**
@@ -212,6 +222,7 @@ export class AutoShow {
 
   private fire(d: Detection, lagMs: number, heardAt: number) {
     this.hold = null;
+    if (d.kind === "quote" && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return;
     const key = refKey(d.ref);
     const cur = this.opts.current();
     if (cur?.key === key) return;

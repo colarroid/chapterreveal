@@ -40,7 +40,8 @@ const PATTERNS: Pattern[] = [
   { short: "ASV", plain: [abbr("asv"), /\b(?<!new )american standard version\b/gi] },
   // The Classic edition before plain Amplified, which its name contains.
   { short: "AMPC", plain: [abbr("ampc"), /\bamplified classic(?: edition| version| bible)?\b/gi, /\bclassic amplified(?: version| bible)?\b/gi] },
-  { short: "AMP", plain: [/\bamplified (?:version|bible|translation)\b/gi], marked: ["amplified", "amp"].map(marked) },
+  // "Romans twelve verse two, AMP says" (Hope Nation, 2026-11-15).
+  { short: "AMP", plain: [/\bamp\b(?=[,.]?\s+(?:says|reads|puts it|renders it)\b)/gi, /\bamplified (?:version|bible|translation)\b/gi], marked: ["amplified", "amp"].map(marked) },
   { short: "MSG", plain: [], marked: ["the message", "message"].map(marked) },
   // The Good News Translation is also published as the Good News Bible (GNB):
   // one translation, either name (FAMILY links the two short names). Never

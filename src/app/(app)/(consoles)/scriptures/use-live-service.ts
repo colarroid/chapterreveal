@@ -182,6 +182,8 @@ interface Options {
 }
 
 export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, kjv: kjvInfo, name, ready }: Options) {
+  // This console, as services.listening_on names the computer listening (migration 0078).
+  const [listenerId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random())));
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<TranscriberStatus>("closed");
   const [error, setError] = useState("");
@@ -718,6 +720,23 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         resumedAudio = last.audio_seconds ?? 0;
       }
     }
+    // Running on another computer right now (heard in the last half hour):
+    // take over listening for that same service, rather than end it and
+    // start another (Habitat, 2026-11-15: two laptops, five services). The
+    // other computer sees it's no longer the one listening and stops.
+    if (!svc) {
+      const { data: running } = await services().is("ended_at", null).order("started_at", { ascending: false }).limit(1).maybeSingle();
+      if (running) {
+        const { data: lastSeg } = await supabase.from("transcript_segments").select("seq, created_at").eq("service_id", running.id).order("seq", { ascending: false }).limit(1).maybeSingle();
+        const heard = new Date(lastSeg?.created_at ?? running.started_at).getTime();
+        if (Date.now() - heard < LEFT_OPEN_MS) {
+          svc = running;
+          resumed = true;
+          resumedSeq = lastSeg?.seq ?? 0;
+          resumedAudio = running.audio_seconds ?? 0;
+        }
+      }
+    }
     if (!svc) {
       const { data, error: svcErr } = await supabase.from("services").insert({ church_id: churchId, started_by: userId }).select("id, started_at").single();
       if (svcErr || !data) {
@@ -745,6 +764,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       draftSummary(o.id);
     }
 
+    // This computer listens now (missing before migration 0078: then nothing to claim).
+    void supabase.from("services").update({ listening_on: listenerId }).eq("id", svc.id).then(() => {});
     serviceRef.current = svc.id;
     rememberRunning(churchId, svc.id, name);
     // Times in the transcript count from the service's first start.
@@ -786,7 +807,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setError((e as Error).message || "Could not start listening.");
       setPhase("idle");
     }
-  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, hearLevel, stopTest, logGap, onStatusChange, name]);
+  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, hearLevel, stopTest, logGap, onStatusChange, name, listenerId]);
 
   // Reloaded mid-service: pick the running service back up without waiting
   // for Start, in the console that had it. Not if another tab has it, it has
@@ -922,7 +943,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setClipping(false);
       setPartial({ text: "", detections: [] });
       setPhase("idle");
-      setError("Another computer started the service, so this one stopped listening. Press Start to listen here instead.");
+      setError("Listening moved to another computer. Press Start to listen here instead.");
     };
   });
   // Registered while listening, for the other console's Start.
@@ -948,17 +969,24 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         .update({ audio_seconds: Math.round(audioBaseRef.current + transcriber.current.audioSeconds) })
         .eq("id", service)
         .then(() => {});
-      // Another computer started a service, which ended this one: stop
-      // listening here, so the two never transcribe the same service.
+    }, 30_000);
+    // Another computer took over listening (or, before migration 0078, ended
+    // this service to start its own): stop here, so the two never transcribe
+    // the same service for long.
+    const takenOver = setInterval(() => {
+      const service = serviceRef.current;
+      if (!service) return;
       void supabaseBrowser()
         .from("services")
-        .select("end_reason")
+        .select("*")
         .eq("id", service)
         .maybeSingle()
         .then(({ data }) => {
-          if (data?.end_reason === "replaced" && serviceRef.current === service) stopReplacedRef.current();
+          const row = data as { end_reason?: string | null; listening_on?: string | null } | null;
+          if (serviceRef.current !== service || !row) return;
+          if (row.end_reason === "replaced" || (row.listening_on && row.listening_on !== listenerId)) stopReplacedRef.current();
         });
-    }, 30_000);
+    }, 10_000);
     // Minutes of low or unclear sound (lib/live/sound-check.ts). A dropped
     // connection has its own notice and starts the count again.
     soundCheck.current.reset(Date.now());
@@ -986,13 +1014,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }
     return () => {
       clearInterval(usage);
+      clearInterval(takenOver);
       clearInterval(silence);
       clearInterval(sound);
       if (poorSince !== null) logGap(serviceRef.current, poorSince, Date.now(), "poor_sound");
       setPoorSound(false);
       others?.close();
     };
-  }, [phase, silenceEndMinutes, logGap]);
+  }, [phase, silenceEndMinutes, logGap, listenerId]);
 
   // Ask before a refresh or close while a service is starting, live or ending.
   useLeaveWarning(phase !== "idle");

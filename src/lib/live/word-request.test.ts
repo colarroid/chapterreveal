@@ -53,6 +53,8 @@ describe("hearing a preacher ask about a word", () => {
 
   it("doesn't take the book of Hebrews for the language", () => {
     expect(ask("turn with me to Hebrews eleven one and the bread")).toBeNull();
+    // Habitat, 2026-11-15: the chapter came in the next line.
+    expect(ask("Our prayer is taken from the Hebrews. And the bread")).toBeNull();
   });
 
   it("asks about the Word in John 1", () => {
@@ -70,5 +72,8 @@ describe("hearing a preacher ask about a word", () => {
     expect(findLexiconRequest("exousia", bySaid)).toBeNull();
     // English words that aren't a Hebrew or Greek name: nothing.
     expect(findLexiconRequest("what does faithful mean in the Greek", bySaid)).toBeNull();
+    // Habitat, 2026-11-15: "taken" is a letter off the Hebrew ta·khan, and put it on screen.
+    expect(findLexiconRequest("The anchor scripture for the third prayer for the wonderful service of this morning is taken from the Hebrews.", bySaid)).toBeNull();
+    expect(findLexiconRequest("the Greek says a lot here, but taken together these verses mean power", bySaid)).toBeNull();
   });
 });

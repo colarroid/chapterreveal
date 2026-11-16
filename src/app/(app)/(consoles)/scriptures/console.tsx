@@ -37,7 +37,7 @@ import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, Dots, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
-import { AutoShow } from "@/lib/live/auto-show";
+import { AutoShow, HAND_HOLD_MS } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
@@ -53,7 +53,7 @@ import { bookLabel, completeOnSpace, suggestBooks, typingBook } from "@/lib/scri
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
-import { ReadAlong, VerseStart } from "@/lib/live/read-along";
+import { ReadAlong, VerseStart, withoutRefrain } from "@/lib/live/read-along";
 import { readTo } from "@/lib/live/read-to";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -557,10 +557,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // preacher returns to the text all through the sermon.
   const previousRef = useRef<Selection | null>(null);
   const [previous, setPrevious] = useState<Selection | null>(null);
+  // When the operator last put a verse up by hand (searched or stepped):
+  // following the reading by its words holds off for a moment, so the two
+  // don't take turns (Habitat, 2026-11-15: seven changes in a minute over
+  // Matthew 18:1-4). A reference said aloud still goes up at once.
+  const handAt = useRef(0);
   const putUp = useCallback(
     (sel: Selection, source: ShowSource, s?: Suggestion) => {
       const slide = sel.slides[sel.index];
       if (!slide) return;
+      if (source !== "detected") handAt.current = Date.now();
       const was = selectionRef.current;
       if (was && refKey(was.ref) !== refKey(sel.ref)) {
         previousRef.current = was;
@@ -604,8 +610,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // False when it let the reference pass (see the range read along below).
     (ref: VerseRef, source: ShowSource, s?: Suggestion): boolean => {
       if (!bible) return false;
-      // A chapter on its own opens at verse 1.
-      const r = ref.verseStart === undefined ? { ...ref, verseStart: 1, verseEnd: 1 } : ref;
+      // A chapter on its own opens at verse 1, as a reading: followed verse by
+      // verse as it's read ("Psalm one thirty six", then read aloud, at Hope
+      // Nation, 2026-11-15).
+      const r = ref.verseStart === undefined ? { ...ref, verseStart: 1, verseEnd: Math.max(1, shapeOf(bible).verses(ref.book, ref.chapter)) } : ref;
       // A verse of the range being read along (found from its words, or
       // "verse 14"): that verse's slide in the range, so the range carries on.
       const cur = selectionRef.current;
@@ -1066,6 +1074,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     if (!bible) return;
     const a = new AutoShow(shapeOf(bible), {
+      handAt: () => handAt.current,
       current: () => shownRef.current,
       // The verse up is being read: heard since it went up (take-down's reading check).
       reading: () => onScreen.current.readAt > onScreen.current.since,
@@ -1221,23 +1230,40 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // explain a verse keeps it on screen while they do. The last stays. In
   // whichever translation is up: a switch redraws the range in it and the
   // reading is followed in its words.
-  const along = useRef<{ key: string; tracker: ReadAlong; next: VerseStart; read: boolean } | null>(null);
+  const along = useRef<{ key: string; trackers: ReadAlong[]; next: VerseStart; skip: VerseStart | null; read: boolean } | null>(null);
   useEffect(() => {
     alongRef.current = (text) => {
       const sel = selectionRef.current;
       if (!autoRef.current || !sel?.oneByOne || clearedRef.current) return;
+      // The operator is driving: leave it to them for a moment.
+      if (Date.now() - handAt.current < HAND_HOLD_MS) return;
       const slide = sel.slides[sel.index];
       if (!slide || slide.kind === "word" || sel.index >= sel.slides.length - 1) return;
       const key = `${slide.label}|${slide.translation}`;
+      const words = (i: number) => (sel.slides[i]?.lines ?? []).map((l) => l.text).join(" ");
       if (along.current?.key !== key) {
-        const after = sel.slides[sel.index + 1];
-        along.current = { key, tracker: new ReadAlong(slide.lines.map((l) => l.text).join(" ")), next: new VerseStart(after.lines.map((l) => l.text).join(" ")), read: false };
+        const now = words(sel.index);
+        const after = words(sel.index + 1);
+        along.current = {
+          key,
+          // Read once its end is heard, or the end before a refrain the
+          // congregation answers with (lib/live/read-along.ts).
+          trackers: [new ReadAlong(now), new ReadAlong(withoutRefrain(now, after))],
+          // Verses that open alike count as started at the first word that differs.
+          next: new VerseStart(after, now),
+          // A garbled line can hide a verse's start: the one after it starting moves on two.
+          skip: sel.index + 2 < sel.slides.length ? new VerseStart(words(sel.index + 2), after) : null,
+          read: false,
+        };
       }
       const a = along.current;
-      if (!a.read && a.tracker.heard(text)) a.read = true;
+      if (!a.read && a.trackers.some((t) => t.heard(text))) a.read = true;
       if (a.read && a.next.heard(text)) {
         along.current = null;
         putUp({ ...sel, index: sel.index + 1 }, "detected");
+      } else if (a.skip?.heard(text)) {
+        along.current = null;
+        putUp({ ...sel, index: sel.index + 2 }, "detected");
       }
     };
   }, [putUp]);

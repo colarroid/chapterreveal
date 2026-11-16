@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
-import { detect, formatRef, refKey } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, type OnScreen } from "./auto-show";
+import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
+import { AUTO_REPEAT_MS, AutoShow, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -249,5 +249,21 @@ describe("AutoShow", () => {
     auto.cancel();
     vi.advanceTimersByTime(5000);
     expect(shown).toEqual([]);
+  });
+});
+
+describe("AutoShow, after the operator picks a verse by hand", () => {
+  const quote = (verse: number): Detection => ({ ref: { book: 39, chapter: 18, verseStart: verse }, start: 0, end: 10, confidence: 0.9, kind: "quote" });
+  const named = (verse: number): Detection => ({ ref: { book: 39, chapter: 18, verseStart: verse }, start: 0, end: 10, confidence: 0.95, kind: "explicit" });
+  it("doesn't follow the words for a moment, but still takes a verse named aloud", () => {
+    let t = 0;
+    const shown: string[] = [];
+    const a = new AutoShow(bible, { current: () => null, show: (d) => void shown.push(String(d.ref.verseStart)), now: () => t, handAt: () => 1000 });
+    t = 2000;
+    a.heard([quote(2)], "x", true, 0, 0);
+    a.heard([named(7)], "Matthew 18:7", true, 0, 0);
+    t = 1000 + HAND_HOLD_MS + 1;
+    a.heard([quote(3)], "x", true, 0, 0);
+    expect(shown).toEqual(["7", "3"]);
   });
 });

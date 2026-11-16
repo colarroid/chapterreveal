@@ -17,6 +17,8 @@ import type { Translation } from "./bible";
 const ID_SPACE = 32768;
 /** Phrases found in more verses than this say nothing about which one. */
 const TOO_COMMON = 300;
+/** In this many verses of the passage being read, a phrase is its refrain. */
+const REFRAIN = 3;
 
 export interface VerseHit {
   book: number;
@@ -167,6 +169,18 @@ export class VerseTextIndex {
       const to = this.lowerBound((h + 1) * ID_SPACE);
       const n = to - from;
       if (!n || n > TOO_COMMON) continue;
+      // A refrain of the passage being read ("for his mercy endureth for
+      // ever", in every verse of Psalm 136) can't say which verse it is:
+      // only the rest of the line can. Hope Nation, 2026-11-15, read Psalm
+      // 136 as call and response and the console fell behind at verse 3.
+      if (near) {
+        let inChapter = 0;
+        for (let e = from; e < to && inChapter < REFRAIN; e++) {
+          const r = this.ref(this.entries[e] - h * ID_SPACE);
+          if (r.book === near.book && r.chapter === near.chapter) inChapter++;
+        }
+        if (inChapter >= REFRAIN) continue;
+      }
       const weight = 1 / Math.log2(2 + n);
       const plain = EVERYDAY.has(w[t]) && EVERYDAY.has(w[t + 1]) && EVERYDAY.has(w[t + 2]);
       for (let i = from; i < to; i++) {

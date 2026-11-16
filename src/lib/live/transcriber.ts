@@ -57,8 +57,13 @@ async function fetchSession(request: SessionRequest): Promise<SessionInfo> {
   return body as SessionInfo;
 }
 
-/** How much audio to hold while the socket is down: 16-bit mono at 16 kHz, 30 seconds. */
-export const BACKLOG_MAX_BYTES = 30 * 16000 * 2;
+/**
+ * How much audio to hold while the socket is down: 16-bit mono at 16 kHz,
+ * two minutes (about 4 MB). Church internet drops for longer than half a
+ * minute (Hope Nation, 2026-11-15: 37 seconds), and what was said meanwhile
+ * still gets transcribed once it's back.
+ */
+export const BACKLOG_MAX_BYTES = 120 * 16000 * 2;
 
 interface DeepgramResult {
   type: string;

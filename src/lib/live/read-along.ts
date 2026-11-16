@@ -87,9 +87,20 @@ const RECENT = 10;
 export class VerseStart {
   private readonly opening: string[];
 
-  constructor(text: string) {
+  /**
+   * `previous`: the verse before it. When the two open alike ("To Him who…",
+   * nearly every verse of Psalm 136), the words they share say nothing: the
+   * opening heard has to reach the first one that differs.
+   */
+  constructor(text: string, previous?: string) {
     const w = verseWords(text);
-    const need = OPENING + (FILLER.has(w[0] ?? "") ? 1 : 0);
+    let need = OPENING + (FILLER.has(w[0] ?? "") ? 1 : 0);
+    if (previous) {
+      const p = verseWords(previous);
+      let shared = 0;
+      while (shared < w.length && shared < p.length && same(w[shared], p[shared])) shared++;
+      need = Math.max(need, shared + 1);
+    }
     this.opening = w.slice(0, Math.min(need, w.length));
   }
 
@@ -101,4 +112,22 @@ export class VerseStart {
     for (let i = 0; i + o.length <= h.length; i++) if (o.every((w, k) => same(w, h[i + k]))) return true;
     return false;
   }
+}
+
+/**
+ * A verse without the refrain it shares with the verse after it ("For His
+ * mercy endures forever", the end of every verse of Psalm 136): in a reading
+ * done as call and response the congregation says the refrain, and the
+ * preacher's microphone may never hear it. The verse counts as read once the
+ * rest of it is. The whole verse when nothing (or too little) is shared.
+ */
+export function withoutRefrain(text: string, next: string): string {
+  const words = text.trim().split(/\s+/);
+  const other = next.trim().split(/\s+/);
+  const key = (w: string) => w.toLowerCase().replace(/[^a-z']/g, "");
+  let shared = 0;
+  while (shared < words.length && shared < other.length && key(words[words.length - 1 - shared]) === key(other[other.length - 1 - shared])) shared++;
+  // A real refrain is a few words long, and leaves the verse something of its own.
+  if (shared < 3 || words.length - shared < 3) return text;
+  return words.slice(0, words.length - shared).join(" ");
 }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Translation } from "@/lib/scripture/bible";
 import { ReadAlong, VerseStart } from "./read-along";
+import { withoutRefrain } from "./read-along";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const MATTHEW = 39;
@@ -85,5 +86,24 @@ describe("the next verse, started", () => {
   it("is heard after the explaining, whenever the reading starts again", () => {
     const start = new VerseStart(v14);
     expect(start.heard("Are you following me? Now, but John forbad him, saying")).toBe(true);
+  });
+});
+
+describe("a psalm read as call and response (Hope Nation, 2026-11-15)", () => {
+  // Psalm 136: every verse ends "for his mercy endureth for ever".
+  const ps = (v: number) => verse(18, 136, v);
+
+  it("counts a verse read once the part before the refrain is", () => {
+    expect(withoutRefrain(ps(4), ps(5))).toBe("To him who alone doeth great wonders:");
+    // Nothing shared: the whole verse.
+    expect(withoutRefrain(verse(0, 1, 1), verse(0, 1, 2))).toBe(verse(0, 1, 1));
+  });
+
+  it("takes a verse as started only at the words that tell it from the one before", () => {
+    const next = new VerseStart(ps(6), ps(5));
+    expect(next.heard("to him that")).toBe(false);
+    expect(next.heard("to him that stretched")).toBe(true);
+    expect(new VerseStart(ps(2), ps(1)).heard("o give thanks unto the")).toBe(false);
+    expect(new VerseStart(ps(2), ps(1)).heard("o give thanks unto the God of gods")).toBe(true);
   });
 });
