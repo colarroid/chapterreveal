@@ -65,7 +65,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: true, sentTo: to.length });
   }
 
-  // The logs, through Supabase's Management API.
+  // The logs, through Supabase's Management API (".../endpoints/logs":
+  // "logs.all" was retired and answers 410).
   const token = process.env.SUPABASE_ACCESS_TOKEN;
   const ref = new URL(url).hostname.split(".")[0];
   let rows: AuthRow[] | null = null;
@@ -73,7 +74,7 @@ export async function GET(req: NextRequest) {
   if (!token) problem = "SUPABASE_ACCESS_TOKEN is not set in Vercel";
   else {
     const q = new URLSearchParams({ sql: AUTH_SQL, iso_timestamp_start: new Date(now - WINDOW_MS).toISOString(), iso_timestamp_end: new Date(now).toISOString() });
-    const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/analytics/endpoints/logs.all?${q}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }).catch(() => null);
+    const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/analytics/endpoints/logs?${q}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as { result?: AuthRow[]; error?: unknown } | null;
     if (!res?.ok || !Array.isArray(body?.result)) problem = `Supabase answered ${res?.status ?? "nothing"}${body?.error ? `: ${JSON.stringify(body.error).slice(0, 200)}` : ""}`;
     else rows = body.result;
