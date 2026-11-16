@@ -230,10 +230,13 @@ export class AutoShow {
     // When what's up is auto mode's own pick, nobody moved away from the
     // earlier one: putting it back corrects a misheard verse.
     const ownPick = !!cur && cur.key === this.mine?.key;
-    // Another passage named straight after the one up, before any of it was read: a list. It waits as a card.
-    if (ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.()) return;
+    // Another passage named straight after the one up, before any of it was
+    // read: a list. It waits as a card. Unless the preacher said it to
+    // correct the one up ("Luke fourteen one… Matthew, I beg your pardon,
+    // Matthew eighteen", Habitat, 2026-11-15): then it replaces it at once.
+    if (!d.correction && ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.()) return;
     const last = this.recent.get(key);
-    if (!widens(cur, d) && !ownPick && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return;
+    if (!d.correction && !widens(cur, d) && !ownPick && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return;
     // Remembered only if it went up: one the console let pass mustn't stop
     // "go back to verse three" a few seconds later.
     if (this.opts.show(d, lagMs, heardAt) !== false) {

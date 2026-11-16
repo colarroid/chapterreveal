@@ -26,6 +26,13 @@ export interface Detection {
   confidence: number;
   /** "quote": recognised from the verse's own words, no reference said. */
   kind: "explicit" | "followup" | "quote";
+  /**
+   * Said to correct the reference before it: "Luke fourteen one… Matthew, I
+   * beg your pardon, Matthew eighteen one to four", "1 Timothy 6:12. Okay.
+   * Sorry. Hebrews 11:13", "Revelation 3:2? Oh, eighteen rather". It
+   * replaces what is on screen at once, not as the next of a list.
+   */
+  correction?: boolean;
 }
 
 /**
@@ -453,6 +460,13 @@ export function detect(
   mode: Mode = "speech",
 ): { detections: Detection[]; context: ParseContext; missing: Missing[] } {
   const tokens = tokenize(text);
+  // "Exodus chapter two base five" (Grace Assembly, 2026-11-08): "verse"
+  // misheard, right after "chapter" and its number.
+  if (mode === "speech") {
+    for (let k = 2; k < tokens.length; k++) {
+      if (MISHEARD_VERSE.has(tokens[k].text) && num(tokens[k - 1]) !== undefined && CHAPTER_KW.has(tokens[k - 2].text) && num(tokens[k + 1]) !== undefined) tokens[k] = { ...tokens[k], text: "verse" };
+    }
+  }
   const out: Detection[] = [];
   const missing: Missing[] = [];
   let book = ctx.book;
@@ -556,10 +570,20 @@ export function detect(
 
     // 4. "verse 17", "verses 20 to 22" in the current chapter; "verse 5 of
     // chapter 3" names its chapter after the verse.
-    if (VERSE_KW.has(w) && w !== "v" && book !== undefined && num(tokens[i + 1]) !== undefined) {
-      const v = num(tokens[i + 1])!;
+    // "and verse I think, is it five, five twenty?" (Habitat, 2026-11-08):
+    // the hesitation and the chapter said again skipped, verse 20.
+    let vAt = i + 1;
+    if (mode === "speech" && VERSE_KW.has(w) && w !== "v" && book !== undefined) {
+      let j = i + 1;
+      while (j < i + 7 && tokens[j] && (HESITATION.has(tokens[j].text) || tokens[j].text === ",")) j += 1;
+      const hesitated = j > i + 1;
+      while (chapter !== undefined && num(tokens[j]) === chapter && num(tokens[j + 1]) !== undefined && (hesitated || num(tokens[j + 1]) === chapter)) j += 1;
+      if (num(tokens[j]) !== undefined && (hesitated || j > i + 1)) vAt = j;
+    }
+    if (VERSE_KW.has(w) && w !== "v" && book !== undefined && num(tokens[vAt]) !== undefined) {
+      const v = num(tokens[vAt])!;
       const seed: NumberParse = {
-        chapter: chapter ?? 1, verses: [[v, v]], end: i + 2,
+        chapter: chapter ?? 1, verses: [[v, v]], end: vAt + 1,
         colon: false, verseKw: true, chapterKw: false, adjacent: false, clamped: false,
       };
       let p = finishVerses(tokens, seed, mode, bible, book);
@@ -598,6 +622,35 @@ export function detect(
       }
     }
 
+    // 4c. A number said to correct the verse just given: "Revelation
+    // chapter three verse two? Oh, eighteen rather." (CLC Maryland,
+    // 2026-11-15), "sorry, eighteen", "no, four two". Its verse in the
+    // chapter in hand; two numbers are a chapter and verse in the book.
+    if (mode === "speech" && book !== undefined && chapter !== undefined && num(tokens[i]) !== undefined) {
+      const two = num(tokens[i + 1]) !== undefined;
+      const next = tokens[two ? i + 2 : i + 1];
+      // "eighteen rather", not "one rather than the other".
+      const after = (next?.text === "rather" && tokens[(two ? i + 2 : i + 1) + 1]?.text !== "than") || (next?.text === "i" && tokens[(two ? i + 2 : i + 1) + 1]?.text === "mean");
+      const prev = (k: number) => tokens[i - k]?.text ?? "";
+      // "sorry, eighteen." standing alone, not "sorry, one more thing".
+      const alone = !next || next.punct || VERSE_KW.has(next.text);
+      // "no" only with its pause ("No, eighteen"): "no one" is nobody.
+      const before = ((CORRECTING_WORDS.has(prev(1)) && prev(1) !== "no") || (prev(1) === "," && CORRECTING_WORDS.has(prev(2)))) && alone;
+      if (after || before) {
+        const p = two
+          ? parseNumbers(tokens, i, book, mode, bible)
+          : num(tokens[i])! <= bible.verses(book, chapter)
+            ? finishVerses(tokens, { chapter, verses: [[num(tokens[i])!, num(tokens[i])!]], end: i + 1, colon: false, verseKw: true, chapterKw: false, adjacent: false, clamped: false }, mode, bible, book)
+            : null;
+        if (p && p.verses.length > 0) {
+          out.push(...toDetections(p, book, tokens, i, CORRECTION_CONFIDENCE - 0.05, "followup").map((d) => ({ ...d, correction: true })));
+          chapter = p.chapter;
+          i = p.end;
+          continue;
+        }
+      }
+    }
+
     i += 1;
   }
 
@@ -609,17 +662,41 @@ export function detect(
     const prior = out.length ? out[out.length - 1].ref.book : ctx.book;
     const fix = selfCorrection(tokens, bible, prior);
     if (fix && !out.some((d) => d.start >= tokens[fix.start].start)) {
-      out.push(...toDetections(fix.p, fix.book, tokens, fix.start, CORRECTION_CONFIDENCE, "explicit"));
+      out.push(...toDetections(fix.p, fix.book, tokens, fix.start, CORRECTION_CONFIDENCE, "explicit").map((d) => ({ ...d, correction: true })));
       book = fix.book;
       chapter = fix.p.chapter;
     }
   }
+
+  // Said as a correction: "sorry", "I mean", "I beg your pardon" just
+  // before it, or "rather" just after ("eighteen rather").
+  if (mode === "speech") for (const d of out) if (!d.correction && saidAsCorrection(text, d)) d.correction = true;
 
   // A book named in the last couple of tokens is probably waiting for its
   // chapter, which will arrive in the next piece of transcript.
   const pendingBook = bare && bare.end >= tokens.length - 1 ? bare.book : undefined;
   return { detections: out, context: { book, chapter, pendingBook }, missing };
 }
+
+/**
+ * A correction word a few words before a reference ("Okay. Sorry. Hebrews
+ * eleven thirteen", "no, verse eighteen") or "rather" straight after it
+ * ("Oh, eighteen rather"). "No" only as its own word ("No, John 3:17"), not
+ * "no man cometh".
+ */
+const CORRECTION_BEFORE = /\b(?:sorry|i mean|(?:i\s+)?beg your pardon|pardon me|correction|my bad|i'?m sorry|no[,.!])[\s,.!?…-]*(?:(?:it'?s|it is|that'?s|not that|let'?s say|make (?:it|that)|the book of|in|oh|okay|ok)[\s,.!?…-]+){0,3}$/i;
+const CORRECTION_AFTER = /^[\s,.!?…-]*(?:rather|i mean)\b/i;
+
+function saidAsCorrection(text: string, d: Detection): boolean {
+  return CORRECTION_BEFORE.test(text.slice(Math.max(0, d.start - 60), d.start)) || CORRECTION_AFTER.test(text.slice(d.end, d.end + 20));
+}
+
+/** "Verse" misheard after "chapter two": "base five". */
+const MISHEARD_VERSE = new Set(["base", "bass", "vase"]);
+/** Said between "verse" and its number while the preacher checks. */
+const HESITATION = new Set(["i", "think", "is", "it", "um", "uh", "er", "eh", "erm", "hmm", "like", "let", "let's", "me", "see", "okay", "ok", "oh", "guess", "believe", "say", "was", "if", "i'm", "not", "mistaken", "correct", "am", "right"]);
+/** Just before a number that corrects the verse: "sorry, eighteen", "no, eighteen". */
+const CORRECTING_WORDS = new Set(["sorry", "no", "mean", "pardon", "correction"]);
 
 /** What a preacher says when they've given the wrong book. */
 const CORRECTIONS: string[][] = [["beg", "your", "pardon"], ["pardon", "me"], ["i", "mean"], ["sorry"], ["correction"], ["rather"]];

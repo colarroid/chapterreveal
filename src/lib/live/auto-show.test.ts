@@ -267,3 +267,57 @@ describe("AutoShow, after the operator picks a verse by hand", () => {
     expect(shown).toEqual(["7", "3"]);
   });
 });
+
+describe("AutoShow, when the preacher corrects the reference", () => {
+  let shown: string[];
+  let current: OnScreen | null;
+  let auto: AutoShow;
+  let ctx = {};
+  const say = (text: string) => {
+    const r = detect(text, bible, ctx);
+    ctx = r.context;
+    auto.heard(r.detections, text, true, 100, 0);
+    vi.advanceTimersByTime(2500);
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    shown = [];
+    current = null;
+    ctx = {};
+    auto = new AutoShow(bible, {
+      current: () => current,
+      show: (d) => {
+        shown.push(formatRef(d.ref));
+        current = { key: refKey(d.ref), ref: d.ref };
+      },
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  // Habitat, 2026-11-15: Luke stayed up until the operator searched for Matthew.
+  it("replaces the passage at once, not as the next of a list", () => {
+    say("But in Luke fourteen one to Luke eighteen one to four,");
+    say("it Matthew, I beg your pardon, Matthew, is he eighteen one to four?");
+    expect(shown).toEqual(["Luke 18:1-4", "Matthew 18:1-4"]);
+  });
+
+  // Sons of God is Zion, 2026-11-15.
+  it("takes 'Okay. Sorry. Hebrews eleven thirteen' straight after 1 Timothy 6:12", () => {
+    say("Last one, First Timothy six verse twelve.");
+    say("Okay. Sorry. Hebrews eleven thirteen. We'll come back");
+    expect(shown).toEqual(["1 Timothy 6:12", "Hebrews 11:13"]);
+  });
+
+  // CLC Maryland, 2026-11-15.
+  it("takes 'Oh, eighteen rather' in the chapter up", () => {
+    say("In Revelations chapter three verse two?");
+    say("Oh, eighteen rather.");
+    expect(shown).toEqual(["Revelation 3:2", "Revelation 3:18"]);
+  });
+
+  it("still keeps a list of passages named together as a list", () => {
+    say("Two scriptures today: Romans twelve one to two, and");
+    say("Matthew six twenty four to thirty four.");
+    expect(shown).toEqual(["Romans 12:1-2"]);
+  });
+});

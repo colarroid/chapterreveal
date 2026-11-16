@@ -435,3 +435,41 @@ describe("chapters said the way preachers say them (8 November services)", () =>
   });
 });
 
+
+describe("a preacher correcting the reference (every service to 2026-11-15, replayed)", () => {
+  const ctxOf = (text: string) => detect(text, bible).context;
+  const said = (text: string, ctx = {}) => detect(text, bible, ctx).detections.map((d) => `${formatRef(d.ref)}${d.correction ? " (correction)" : ""}`);
+
+  it("marks a reference said after 'sorry', 'I beg your pardon', 'no,'", () => {
+    expect(said("Okay. Sorry. Hebrews eleven thirteen. We'll come back")).toEqual(["Hebrews 11:13 (correction)"]);
+    expect(said("it Matthew, I beg your pardon, Matthew, is he eighteen one to four?", ctxOf("But in Luke fourteen one to Luke eighteen one to four,"))).toEqual([
+      "Matthew 18:1-4 (correction)",
+    ]);
+    expect(said("No, John three seventeen.")).toEqual(["John 3:17 (correction)"]);
+    // Not a correction.
+    expect(said("No man cometh unto the Father but by me. John fourteen six.")).toEqual(["John 14:6"]);
+  });
+
+  it("hears a number said to correct the verse: 'Oh, eighteen rather' (CLC Maryland)", () => {
+    const rev = ctxOf("In Revelations chapter three verse two?");
+    expect(said("Oh, eighteen rather.", rev)).toEqual(["Revelation 3:18 (correction)"]);
+    expect(said("Sorry, eighteen.", rev)).toEqual(["Revelation 3:18 (correction)"]);
+    expect(said("Sorry, four two.", rev)).toEqual(["Revelation 4:2 (correction)"]);
+    // Everyday words, not corrections.
+    expect(said("Sorry, one more thing before we go.", rev)).toEqual([]);
+    expect(said("No, three people came to him.", rev)).toEqual([]);
+    expect(said("He says no one.", rev)).toEqual([]);
+    expect(said("I'd take one rather than the other.", rev)).toEqual([]);
+  });
+
+  it("reads past a preacher checking the verse: 'verse I think, is it five, five twenty?' (Habitat)", () => {
+    const eph = ctxOf("In Ephesians chapter five,");
+    expect(said("and verse I think, is it five five twenty? The bible says, giving", eph)).toEqual(["Ephesians 5:20"]);
+    expect(said("verse five twenty", eph)).toEqual(["Ephesians 5:5"]);
+  });
+
+  it("hears 'verse' misheard as 'base' after a chapter (Grace Assembly)", () => {
+    expect(said("Give me Exodus chapter two base five.")).toEqual(["Exodus 2:5"]);
+    expect(said("the base of the mountain in Exodus chapter nineteen")).toEqual(["Exodus 19"]);
+  });
+});
