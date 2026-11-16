@@ -120,6 +120,9 @@ function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] 
 type ShowSource = "detected" | "search" | "step";
 
 /** A point the preacher numbered out loud, and the title the AI wrote for it (or the operator's edit of it). */
+/** How a sermon point got on screen, kept with the service. */
+type PointShownHow = "auto" | "operator" | "edited" | "live_on";
+
 interface SermonPoint {
   label: string;
   title: string;
@@ -230,8 +233,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const alongRef = useRef<((text: string) => void) | null>(null);
   // …and for points the preacher numbers out loud ("Pillar number one…").
   const pointRef = useRef<((text: string) => void) | null>(null);
+  /** The last couple of minutes' words, for the AI to read a point in context. */
+  const recentWords = useRef<string[]>([]);
   const onText = useCallback((text: string, final: boolean) => {
-    if (final) pointRef.current?.(text);
+    if (final) {
+      recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-200);
+      pointRef.current?.(text);
+    }
     textRef.current?.(text);
     readRef.current?.(text);
     backRef.current?.(text);
@@ -657,7 +665,39 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const titled = useRef<string[]>([]);
   const tracker = useRef<PointTracker | null>(null);
   // Put up by the point tracker's callback (set below, once showPoint exists).
-  const showPointRef = useRef<(p: SermonPoint) => void>(() => {});
+  const showPointRef = useRef<(p: SermonPoint, how: PointShownHow) => void>(() => {});
+  // Every point heard, its title, and what was done with it are kept with the
+  // service (sermon_point_events), for its History page and for checking how
+  // well points are heard. Through the outbox, like verses shown.
+  const serviceIdRef = useRef(live.serviceId);
+  useEffect(() => {
+    serviceIdRef.current = live.serviceId;
+  }, [live.serviceId]);
+  const logPoint = useCallback(
+    (kind: "heard" | "titled" | "shown" | "edited" | "dismissed" | "taken_back", label: string, more: { strong?: boolean; heard?: string; title?: string | null; sure?: boolean; why?: string; how?: string } = {}) => {
+      const serviceId = serviceIdRef.current;
+      if (!serviceId) return;
+      outbox(supabaseBrowser()).add("sermon_point_events", {
+        client_id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        service_id: serviceId,
+        church_id: churchId,
+        kind,
+        label: label.slice(0, 40),
+        strong: more.strong ?? null,
+        heard: more.heard?.slice(0, 1500) ?? null,
+        title: more.title?.slice(0, 120) ?? null,
+        sure: more.sure ?? null,
+        why: more.why?.slice(0, 40) ?? null,
+        how: more.how?.slice(0, 20) ?? null,
+      });
+    },
+    [churchId],
+  );
+  const logPointRef = useRef(logPoint);
+  useEffect(() => {
+    logPointRef.current = logPoint;
+  }, [logPoint]);
   useEffect(() => {
     const change = (f: (list: SermonPoint[]) => SermonPoint[]) => {
       pointsRef.current = f(pointsRef.current);
@@ -666,12 +706,19 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const t = new PointTracker(
       (p) => {
         const earlier = titled.current;
+        logPointRef.current("heard", p.label, { strong: p.strong, heard: p.text });
+        // What came just before the signpost, and the verse up, for the AI to read the point by.
+        const all = recentWords.current.join(" ");
+        const at = all.lastIndexOf(p.text.slice(0, 40));
+        const before = at > 0 ? all.slice(Math.max(0, at - 500), at).trim() : "";
+        const up = shownRef.current && selectionRef.current?.slides[selectionRef.current.index];
+        const verse = up ? `${up.label}: ${up.lines.map((l) => l.text).join(" ")}`.slice(0, 400) : "";
         void (async () => {
           const asked = Date.now();
           const res = await fetch("/api/sermons/point", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ label: p.label, text: p.text, earlier }),
+            body: JSON.stringify({ label: p.label, text: p.text, earlier, before, verse }),
           }).catch(() => null);
           const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean; why?: string } | null;
           if (!data?.title) {
@@ -686,6 +733,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   : Date.now() - asked > 8_000
                     ? "AI took too long"
                     : "AI couldn't be reached";
+            logPointRef.current("titled", p.label, { title: null, sure: false, why });
             const heard = pointWords(p.said);
             if (!heard) return;
             const untitled = { label: p.label, title: heard, untitled: why };
@@ -697,18 +745,25 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             change(() => []);
             titled.current = [];
           }
+          logPointRef.current("titled", p.label, { title: data.title, sure: !!data.sure, strong: p.strong });
           titled.current = [...titled.current, `${p.label}: ${data.title}`].slice(-12);
           const point = { label: p.label, title: data.title };
           // Every point of the sermon, in the order heard; one said again replaces its title.
           change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? point : x)) : [...list, point]));
-          // Auto: a title the AI is sure of goes up, unless a verse is being read
-          // right now. With Live off it waits in the preview, for Live to put it up.
-          if (!data.sure || !autoRef.current) return;
+          // Auto: a title the AI is sure of, every word as heard, for a point
+          // signposted clearly and in order ("Number one", "Pillar two"), goes
+          // up, unless a verse is being read right now. A plain "the first
+          // thing you need to know…" waits on its card for the operator. With
+          // Live off it waits in the preview, for Live to put it up.
+          if (!data.sure || !p.strong || !autoRef.current) return;
           if (!liveRef.current) setPointNext(point);
-          else if (Date.now() - onScreen.current.readAt > POINT_AFTER_READING_MS) showPointRef.current(point);
+          else if (Date.now() - onScreen.current.readAt > POINT_AFTER_READING_MS) showPointRef.current(point, "auto");
         })();
       },
-      (label) => change((list) => list.filter((x) => x.label !== label)),
+      (label) => {
+        logPointRef.current("taken_back", label);
+        change((list) => list.filter((x) => x.label !== label));
+      },
       // A new set of points (a second speaker) clears the list once its first is titled (p.restart, above).
     );
     tracker.current = t;
@@ -728,8 +783,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     setPoints([]);
     setPointUp(null);
   }, [live.serviceId]);
-  const showPoint = (p: SermonPoint) => {
+  const showPoint = (p: SermonPoint, how: PointShownHow = "operator") => {
     if (!liveRef.current) return;
+    logPoint("shown", p.label, { title: p.title, how });
     const slide = pointSlideOf(p);
     void screen.current?.show(slide);
     markCleared(false);
@@ -753,7 +809,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     pointsRef.current = pointsRef.current.map((x) => (x.label === e.label ? { label: x.label, title } : x));
     setPoints(pointsRef.current);
     titled.current = titled.current.map((t) => (t.startsWith(`${e.label}: `) ? `${e.label}: ${title}` : t));
-    if (pointUp === e.label) showPoint({ label: e.label, title });
+    logPoint("edited", e.label, { title });
+    if (pointUp === e.label) showPoint({ label: e.label, title }, "edited");
     if (pointNextRef.current?.label === e.label) setPointNext({ label: e.label, title });
   };
   useEffect(() => {
@@ -880,6 +937,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const next = pointNextRef.current;
       if (next) {
         setPointNext(null);
+        logPoint("shown", next.label, { title: next.title, how: "live_on" });
         const slide = pointSlideOf(next);
         void screen.current?.show(slide);
         shownRef.current = null;
@@ -897,7 +955,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         logShown(slide, sel.ref, "step");
       }
     },
-    [logShown, markCleared, wentUp, leaveQr, setPointNext],
+    [logShown, logPoint, markCleared, wentUp, leaveQr, setPointNext],
   );
   useEffect(() => {
     goLiveRef.current = goLive;
@@ -1466,6 +1524,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       <IconButton
                         label={`Dismiss ${p.label}`}
                         onClick={() => {
+                          logPoint("dismissed", p.label, { title: p.title });
                           pointsRef.current = pointsRef.current.filter((x) => x.label !== p.label);
                           setPoints(pointsRef.current);
                           if (pointNextRef.current?.label === p.label) setPointNext(null);

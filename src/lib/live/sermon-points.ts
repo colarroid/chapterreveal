@@ -13,6 +13,8 @@
 // plain ones ("the second thing"), which show as "Point". No book of the
 // Bible here: "Mark one" or "Revelation one" is scripture, not a point.
 const NOUNS = [
+  // "Key point" is a point, not a key: before "key" so it matches first.
+  "key point", "main point",
   "pillar", "point", "principle", "lesson", "key", "step", "truth", "secret", "reason", "law", "pointer", "nugget", "insight",
   "thing", "factor", "way", "rule", "habit", "sign", "area", "dimension", "level", "stage", "phase", "quality", "benefit",
   "mystery", "strategy", "instruction", "pillar", "fact",
@@ -26,15 +28,34 @@ const ORDINALS: Record<string, number> = {
 };
 const ADVERBS: Record<string, number> = { firstly: 1, secondly: 2, thirdly: 3, fourthly: 4, fifthly: 5, sixthly: 6, seventhly: 7 };
 const NOUN = `(${[...new Set(NOUNS)].join("|")})s?`;
+/** One noun, not several: "the first step", never "taking first steps". */
+const NOUN_ONE = `(${[...new Set(NOUNS)].join("|")})`;
+/** Number words, for "five point two" (a decimal, not a point). */
+const NUMBER_WORD = String.raw`(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
 const NUM = `(${Object.keys(NUMBERS).join("|")}|\\d{1,2})`;
 const ORD = `(${Object.keys(ORDINALS).join("|")})`;
 /** The start of a sentence, or of the stretch heard. */
 const START = String.raw`(?:^|[.!?:;]\s+)`;
 
-/** "Pillar number one", "point two", "principle 3". Not "at this point, one…". */
-const NAMED = new RegExp(`(?<!\\b(?:this|that|a|which|what|some|any|every|no|turning|boiling|main)\\s+)\\b${NOUN}\\s+(?:number\\s+|no\\.?\\s+)?${NUM}\\b`, "gi");
-/** "The third point", "my second principle", "the second thing". */
-const ORDINAL = new RegExp(`\\b${ORD}\\s+${NOUN}\\b`, "gi");
+/**
+ * "Pillar number one", "point two", "principle 3". Not "at this point,
+ * one…", and not a decimal: "zero point three seconds", "five point two"
+ * (setup sessions at Grace Assembly and Habitat).
+ */
+const NAMED = new RegExp(
+  `(?<!\\b(?:this|that|a|which|what|some|any|every|no|turning|boiling|main)\\s+)(?<!\\b${NUMBER_WORD}\\s+)\\b${NOUN}\\s+(?:number\\s+|no\\.?\\s+)?${NUM}\\b(?!\\s+point\\b)`,
+  "gi",
+);
+/**
+ * "The third point", "my second principle", "the second thing": one noun,
+ * starting a sentence or after "the", "my"… Not "taking first steps"
+ * (Sons of God is Zion, 2026-11-15).
+ */
+const ORDINAL = new RegExp(
+  // "First first first thing you have to understand": a stammer counts as a start.
+  `(?:^|[.!?,:;]\\s+|\\b(?:the|my|our|his|her|this|that|a|and|so|now)\\s+|\\b(?:${Object.keys(ORDINALS).join("|")})\\s+)${ORD}\\s+${NOUN_ONE}\\b`,
+  "gi",
+);
 /** "Number one, faith comes by hearing." Only starting a sentence: not "…an economy that number one, your father knows". */
 const NUMBER_FIRST = new RegExp(`${START}number\\s+${NUM}\\b`, "gi");
 /** "Firstly…", "Secondly…", starting a sentence. */
@@ -94,6 +115,8 @@ export interface HeardPoint {
   text: string;
   /** Just the words after the signpost: the point as said, shown when the AI can't title it. */
   said: string;
+  /** A clear signpost ("Number one", "Pillar two"): only these go up by themselves. */
+  strong: boolean;
   /**
    * The first of a new set of points (a second speaker): the console clears
    * the earlier ones once the AI confirms this is a point, so an aside that
@@ -123,7 +146,7 @@ interface Cue {
 const words = (text: string) => text.split(/\s+/).filter(Boolean);
 const toNumber = (w: string) => NUMBERS[w.toLowerCase()] ?? ORDINALS[w.toLowerCase()] ?? Number(w);
 const label = (series: string, n: number) => `${series[0].toUpperCase()}${series.slice(1)} ${n}`;
-const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) ? "point" : noun.toLowerCase());
+const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) || /\bpoint$/i.test(noun) ? "point" : noun.toLowerCase());
 
 /**
  * The last numbered point signposted in a sentence, if any. `series` is
@@ -133,8 +156,9 @@ const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) ? "point" :
 export function findCue(text: string, series: string | null, lastNumber = 0): Cue | null {
   let found = null as Cue | null;
   const at = (s: string, n: number, end: number, start: number, strong = true) => {
-    // A plain phrase, once points are being numbered, only as the next one.
-    if (!strong && lastNumber > 0 && n !== lastNumber + 1) return;
+    // A plain phrase, once points are being numbered, only as the next one,
+    // or a first, which the tracker keeps until a second shows it's a new set.
+    if (!strong && lastNumber > 0 && n !== lastNumber + 1 && n !== 1) return;
     if (n >= 1 && n <= 12 && (!found || end > found.end)) found = { series: s, number: n, start, end, strong };
   };
   const plain = series ?? "point";
@@ -142,10 +166,11 @@ export function findCue(text: string, series: string | null, lastNumber = 0): Cu
   // the preacher isn't numbering with another word: inside "Pillar number
   // three", they're part of the pillar.
   const fits = (noun: string) => !AS_POINT.has(noun.toLowerCase()) || !series || series === "point";
-  for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length, m.index, !AS_POINT.has(m[1].toLowerCase()));
   for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index, !AS_POINT.has(m[2].toLowerCase()));
   for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index);
-  for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index);
+  // "Secondly" is as often a story's as a sermon's: like a plain phrase, only as the next point.
+  for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
   if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
@@ -169,11 +194,19 @@ export class PointTracker {
   private lastNumber = 0;
   private done = new Set<string>();
   private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean } | null = null;
-  private last: { key: string; label: string; at: number } | null = null;
+  private last: { key: string; label: string; at: number; strong: boolean } | null = null;
   /** The point being heard starts a new set. */
   private restarting = false;
   /** When giving was last talked about. */
   private givingAt = -Infinity;
+  /**
+   * A "first" heard again after a set of points, waiting for a "second" to
+   * show it's a new set. "So the first thing you need to know…" twenty
+   * minutes on was Grace Assembly's second talk (2026-11-13); "Number one,
+   * James four verse seven" said again and again was one sermon's asides
+   * (Habitat, 2026-11-15). Heard like any point, but kept until then.
+   */
+  private maybe: { point: HeardPoint | null; at: number; open: PointTracker["open"] } | null = null;
 
   constructor(
     private onPoint: (p: HeardPoint) => void,
@@ -191,6 +224,17 @@ export class PointTracker {
     this.open = null;
     this.last = null;
     this.restarting = false;
+    this.maybe = null;
+  }
+
+  /** A new set of points begins: the ones before belong to the last speaker. */
+  private startOver() {
+    this.done.clear();
+    this.series = null;
+    this.lastNumber = 0;
+    this.last = null;
+    this.restarting = true;
+    this.onRestart();
   }
 
   /** A finished sentence of the transcript. */
@@ -205,17 +249,56 @@ export class PointTracker {
       this.onTakeBack(this.last.label);
       this.last = null;
     }
+    if (this.maybe && now - this.maybe.at > RESTART_MS) this.maybe = null;
+    // The same point again under another word: "Number two… the second
+    // reason why", "point number three… the third pillar" (Habitat,
+    // 2026-11-08). Not a new series.
+    if (cue && this.series && cue.series !== this.series && cue.number !== 1 && cue.number <= this.lastNumber) cue = null;
     if (cue) {
       const key = `${cue.series}|${cue.number}`;
-      // Numbering from one again, minutes after the last point: start afresh.
-      if (cue.number === 1 && cue.strong && this.done.has(key) && !this.open && this.last && now - this.last.at > RESTART_MS) {
-        this.done.clear();
-        this.series = null;
-        this.lastNumber = 0;
-        this.last = null;
-        this.restarting = true;
-        this.onRestart();
+      const again = cue.number === 1 && this.done.has(key) && !this.open && this.last && now - this.last.at > RESTART_MS;
+      if (again && cue.strong && (this.lastNumber >= 2 || !this.last!.strong) && !this.maybe) {
+        // "Number one" again, minutes after a set of points, or after a
+        // "first thing you need to know" that was only the introduction
+        // (Hope Nation, 2026-11-15: "Number one, strongholds"): a new set.
+        this.startOver();
+      } else if (again) {
+        // A "first" again: wait for a "second" before believing it.
+        this.maybe = { point: null, at: now, open: null };
+        this.maybe.open = this.opened(cue, text, now);
+        this.tickMaybe(now);
+        return;
+      } else if (this.maybe && cue.number === 2 && !this.open) {
+        // The second of the new set: the first was a new set after all.
+        const first = this.maybe;
+        // Still being heard when the second came: what was said of it so far.
+        const fp = first.point ?? (first.open && this.point(first.open, false));
+        this.maybe = null;
+        this.startOver();
+        this.restarting = false;
+        this.lastNumber = 1;
+        if (fp) {
+          this.series = fp.series;
+          this.done.add(`${fp.series}|1`);
+          this.last = { key: `${fp.series}|1`, label: fp.label, at: first.at, strong: fp.strong };
+          this.onPoint({ ...fp, restart: true });
+        }
+        if (cue.series !== (this.series ?? cue.series) && !cue.strong) cue = { ...cue, series: this.series! };
       }
+      if (this.maybe?.open && !this.done.has(key)) {
+        // Before the "first" being kept finished, something else: let it go.
+        this.maybe = null;
+      }
+    }
+    if (this.maybe?.open) {
+      this.maybe.open.words.push(...words(text));
+      this.maybe.open.said.push(...words(text));
+      this.maybe.open.ended = SENTENCE_END.test(text);
+      this.tickMaybe(now);
+      if (!cue) return;
+    }
+    if (cue) {
+      const key = `${cue.series}|${cue.number}`;
       if (this.open && this.open.cue.series === cue.series && this.open.cue.number === cue.number) {
         // Said again straight away ("Pillar number one… Pillar number one, the world's pattern").
         this.add(text);
@@ -224,11 +307,7 @@ export class PointTracker {
         this.series = cue.series;
         this.seriesAt = now;
         this.lastNumber = cue.number;
-        // From the signpost on: what came before it in the sentence ("…to the
-        // Lord. Alright? Now the second point is…") belongs to the last point.
-        const before = text.slice(0, cue.start);
-        const from = text.slice(Math.max(before.lastIndexOf(". "), before.lastIndexOf("? "), before.lastIndexOf("! ")) + 1).replace(/^[.!?:;\s]+/, "");
-        this.open = { cue, at: now, words: words(from), said: words(text.slice(cue.end)), ended: SENTENCE_END.test(text) };
+        this.open = this.opened(cue, text, now);
       } else if (this.open) {
         this.add(text);
       }
@@ -236,6 +315,31 @@ export class PointTracker {
       this.add(text);
     }
     this.tick(now);
+  }
+
+  /** A point starting at its signpost. */
+  private opened(cue: Cue, text: string, now: number) {
+    // From the signpost on: what came before it in the sentence ("…to the
+    // Lord. Alright? Now the second point is…") belongs to the last point.
+    const before = text.slice(0, cue.start);
+    const from = text.slice(Math.max(before.lastIndexOf(". "), before.lastIndexOf("? "), before.lastIndexOf("! ")) + 1).replace(/^[.!?:;\s]+/, "");
+    return { cue, at: now, words: words(from), said: words(text.slice(cue.end)), ended: SENTENCE_END.test(text) };
+  }
+
+  /** The kept "first", once heard in full. */
+  private tickMaybe(now: number) {
+    const o = this.maybe?.open;
+    if (!this.maybe || !o) return;
+    const waited = now - o.at;
+    if (waited < POINT_WINDOW_MS && o.words.length < ENOUGH_WORDS) return;
+    if (!o.ended && waited < POINT_MAX_MS && o.words.length < ENOUGH_WORDS) return;
+    this.maybe.open = null;
+    this.maybe.point = this.point(o, false);
+  }
+
+  private point(o: NonNullable<PointTracker["open"]>, restart: boolean): HeardPoint {
+    const l = label(o.cue.series, o.cue.number);
+    return { label: l, series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), strong: o.cue.strong, restart };
   }
 
   /** More of the point being heard. */
@@ -248,6 +352,7 @@ export class PointTracker {
 
   /** Call every second or so: a point goes for its title once enough has been said. */
   tick(now: number) {
+    this.tickMaybe(now);
     const o = this.open;
     if (!o) return;
     const waited = now - o.at;
@@ -257,9 +362,21 @@ export class PointTracker {
     this.open = null;
     const key = `${o.cue.series}|${o.cue.number}`;
     this.done.add(key);
-    this.last = { key, label: label(o.cue.series, o.cue.number), at: now };
+    this.last = { key, label: label(o.cue.series, o.cue.number), at: now, strong: o.cue.strong };
     const restart = this.restarting;
     this.restarting = false;
-    this.onPoint({ label: label(o.cue.series, o.cue.number), series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), restart });
+    this.onPoint(this.point(o, restart));
   }
+}
+
+/** Words too small to matter when checking a title against what was heard. */
+const SMALL_WORDS = new Set(["a", "an", "the", "and", "or", "of", "to", "in", "on", "is", "are", "be", "it", "we", "you", "your", "our", "his", "my", "for", "with", "that", "this", "as", "at", "by"]);
+const wordsOf = (s: string) => s.toLowerCase().replace(/[’']/g, "'").match(/[a-z0-9']+/g) ?? [];
+
+/** Every word of the title was heard (allowing plurals and endings): nothing put in by the AI. */
+export function asHeard(title: string, heard: string): boolean {
+  // A word and the same word without an ending: "places" and "place", "fortified" and "fortify".
+  const forms = (w: string) => [w, ...["'s", "s", "es", "ed", "d", "ing"].filter((e) => w.endsWith(e) && w.length > e.length + 2).map((e) => w.slice(0, -e.length))];
+  const said = new Set(wordsOf(heard).flatMap(forms));
+  return wordsOf(title).every((w) => SMALL_WORDS.has(w) || forms(w).some((f) => said.has(f)));
 }

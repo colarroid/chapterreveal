@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Clock, Music } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock, ListOrdered, Music } from "lucide-react";
 import Link from "next/link";
 import { PendingIcon } from "@/components/pending";
 import { Chip } from "@/components/ui";
@@ -33,6 +33,61 @@ interface Gap {
   reason: "connection" | "restarted" | "poor_sound";
 }
 
+/** What happened to a sermon point, from the console's log (migration 0079). */
+interface PointEvent {
+  id: number;
+  at: string;
+  kind: "heard" | "titled" | "shown" | "edited" | "dismissed" | "taken_back";
+  label: string;
+  strong: boolean | null;
+  heard: string | null;
+  title: string | null;
+  sure: boolean | null;
+  why: string | null;
+  how: string | null;
+}
+
+interface PointRow {
+  key: number;
+  at: string;
+  label: string;
+  heard: string;
+  /** The AI's title. */
+  title: string | null;
+  /** The operator's, when they changed it. */
+  edited: string | null;
+  sure: boolean;
+  why: string | null;
+  shown: string | null;
+  dismissed: boolean;
+}
+
+/** One row per point heard, in order: its title, and what was done with it. */
+function pointRows(events: PointEvent[]): PointRow[] {
+  const rows: PointRow[] = [];
+  const by = new Map<string, PointRow>();
+  for (const e of events) {
+    if (e.kind === "heard") {
+      const row: PointRow = { key: e.id, at: e.at, label: e.label, heard: e.heard ?? "", title: null, edited: null, sure: false, why: null, shown: null, dismissed: false };
+      rows.push(row);
+      by.set(e.label, row);
+      continue;
+    }
+    const row = by.get(e.label);
+    if (!row) continue;
+    if (e.kind === "titled") {
+      row.title = e.title;
+      row.sure = !!e.sure;
+      row.why = e.why;
+    } else if (e.kind === "edited") row.edited = e.title;
+    else if (e.kind === "shown") row.shown ??= e.how === "auto" ? "went up by itself" : e.how === "live_on" ? "went up with Live" : "shown by the operator";
+    else row.dismissed = true;
+  }
+  return rows;
+}
+
+const WHY: Record<string, string> = { "not-a-point": "AI said it isn't a point", "no-title": "AI gave no title" };
+
 export default async function ServicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const m = await requireMembership();
@@ -40,7 +95,7 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
   const kjv = (await getTranslations()).find((t) => t.id === "kjv");
   const supabase = await supabaseServer();
 
-  const [{ data: service }, { data: segments }, { data: shown }, { data: songs }, { count: detections }, { data: gaps }] = await Promise.all([
+  const [{ data: service }, { data: segments }, { data: shown }, { data: songs }, { count: detections }, { data: gaps }, { data: pointEvents }] = await Promise.all([
     supabase.from("services").select("id, started_at, ended_at").eq("id", id).maybeSingle(),
     supabase.from("transcript_segments").select("seq, start_ms, text").eq("service_id", id).order("seq").limit(5000),
     // "*": the speech-to-screen time (to_screen_ms) is there from migration 0062.
@@ -51,7 +106,10 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
     supabase.from("song_detections").select("id", { count: "exact", head: true }).eq("service_id", id).eq("kind", "heard"),
     // Before migration 0062 the table is missing: no gaps shown.
     supabase.from("listening_gaps").select("id, started_at, ended_at, reason").eq("service_id", id).order("started_at"),
+    // Before migration 0079 the table is missing: no points shown.
+    supabase.from("sermon_point_events").select("id, at, kind, label, strong, heard, title, sure, why, how").eq("service_id", id).order("at").order("id").limit(1000),
   ]);
+  const points = pointRows((pointEvents ?? []) as PointEvent[]);
   if (!service) notFound();
 
   // Where each shown verse was spoken, by segment.
@@ -134,6 +192,44 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
             ))}
             {!shown?.length && <li className="text-muted">None.</li>}
           </ol>
+          {/* Each point the preacher numbered: the AI's title, the operator's edit, and whether it went up. */}
+          {!!points.length && (
+            <>
+              <h2 className="mt-6 flex items-center gap-2 font-bold">
+                <ListOrdered size={15} className="text-muted" /> Sermon points
+              </h2>
+              <ol className="mt-3 space-y-3 text-sm">
+                {points.map((p) => (
+                  <li key={p.key} className="flex items-baseline gap-3">
+                    <span className="w-14 shrink-0 font-mono text-xs text-faint tabular-nums">
+                      {new Date(p.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="font-bold">{p.label}</span>
+                      {(p.edited ?? p.title) && <> · {p.edited ?? p.title}</>}
+                      {p.edited && p.title && p.edited !== p.title && <span className="block text-xs text-faint">AI wrote: {p.title}</span>}
+                      <span className="block text-xs text-faint">
+                        {[
+                          p.shown ?? (p.dismissed ? "dismissed" : "not shown"),
+                          p.edited && "edited",
+                          !p.title && (p.why ? (WHY[p.why] ?? p.why) : "no title"),
+                          p.title && !p.sure && "AI wasn't sure",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      {m.role === "admin" && p.heard && (
+                        <details className="mt-1 text-xs text-muted">
+                          <summary className="cursor-pointer text-faint">Heard</summary>
+                          <p className="mt-1">{p.heard}</p>
+                        </details>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
           {/* When nothing was being heard, and why. */}
           {!!gaps?.length && (
             <>

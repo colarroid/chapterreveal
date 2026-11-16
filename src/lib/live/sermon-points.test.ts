@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findCue, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
+import { asHeard, findCue, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
 
 const cue = (text: string, series: string | null = null) => {
   const c = findCue(text, series);
@@ -282,8 +282,127 @@ describe("Hope Nation, 2026-11-15: two points, prayer and the offering", () => {
   it("hears 'the second one' only as the next point", () => {
     expect(findCue("The second one, imaginations and arguments.", "point", 1)?.number).toBe(2);
     expect(findCue("The second one is mine", null, 0)).toBeNull();
-    expect(findCue("The first thing in your mind", "point", 2)).toBeNull();
+    // A plain "first" comes back only as a weak cue: the tracker keeps it until a "second" follows.
+    expect(findCue("The first thing in your mind", "point", 2)?.strong).toBe(false);
     // A story, not a signpost (Harvesting Faith, 2026-11-15).
     expect(findCue("And before you know it, the second one jumped inside.", "point", 1)).toBeNull();
+  });
+});
+
+/** A whole service, a line every few seconds, minutes given as [minute, text]. */
+function service(lines: [number, string][]) {
+  const heard: HeardPoint[] = [];
+  const t = new PointTracker((p) => heard.push(p));
+  let last = 0;
+  for (const [min, text] of lines) {
+    const at = min * 60_000;
+    for (let x = last + 1000; x < at; x += 1000) t.tick(x);
+    t.heard(text, at);
+    last = at;
+  }
+  for (let x = last + 1000; x < last + 30_000; x += 1000) t.tick(x);
+  return heard;
+}
+const shown = (h: HeardPoint[]) => h.map((p) => `${p.label}${p.strong ? "" : "?"}${p.restart ? " (new set)" : ""}`);
+
+describe("every service so far, replayed (2026-11-16)", () => {
+  it("never takes a number with a decimal point for a point", () => {
+    expect(cue("Zero point three seconds. Okay.")).toBe("none");
+    expect(cue("The other is fable five point two.")).toBe("none");
+    expect(cue("So three three point eight is for read app.")).toBe("none");
+    expect(cue("It's version point zero point four two.")).toBe("none");
+  });
+
+  it("needs a signpost, not just an ordinal next to a noun", () => {
+    expect(cue("before they start taking first steps")).toBe("none");
+    expect(cue("We are first thing at the seams")).toBe("none");
+    expect(cue("First first first thing you have to understand, receiving is not passive.")).toBe("point 1");
+  });
+
+  it("counts a key point as a point, not a key", () => {
+    expect(cue("So the second key point is your cream")).toBe("point 2");
+  });
+
+  it("hears a plain phrase and 'secondly' only as the next point", () => {
+    expect(findCue("Secondly, that day I get home.", "point", 3)).toBeNull();
+    expect(findCue("Secondly, he never fails.", "point", 1)?.number).toBe(2);
+  });
+
+  it("doesn't make a second point of the same point said under another word", () => {
+    const h = service([
+      [10, "Number one, we stand in the gap because God looks for a man."],
+      [10.6, "Number two, why must we stand in the gap? Because somebody is vulnerable."],
+      [11.7, "So ah, second reason why we must stand in the gap, because somebody's vulnerable."],
+      [17.6, "Number three, is that prayer must sometimes be led by the spirit."],
+    ]);
+    expect(shown(h)).toEqual(["Point 1", "Point 2", "Point 3"]);
+  });
+
+  it("doesn't start over for 'Number one…' said again and again in one sermon (Habitat, 2026-11-15)", () => {
+    const h = service([
+      [20, "Number one, James four verse seven. Submit yourselves therefore to God."],
+      [30.8, "Number one way you cannot exercise authority is through power."],
+      [38.2, "It's dangerous. Number one thing is you will live below your spiritual capacity."],
+      [56.9, "Firstly, for giving us your begotten son. Thank you for the sacrifice."],
+    ]);
+    expect(shown(h)).toEqual(["Point 1"]);
+  });
+
+  it("starts over for 'Number one' after an introduction's 'first thing' (Hope Nation, 2026-11-15)", () => {
+    const h = service([
+      [90.2, "The first thing you need to know is that the mind is the leader or the forerunner."],
+      [102.7, "Number one, strongholds. Stronghold is a fortress like a fortified place."],
+      [107.6, "The second one, imaginations and arguments. The NIV describes that as arguments."],
+    ]);
+    expect(shown(h)).toEqual(["Point 1?", "Point 1 (new set)", "Point 2?"]);
+  });
+
+  it("finds a second talk's points when its first is a plain 'first thing' (Grace Assembly, 2026-11-13)", () => {
+    const h = service([
+      [8.7, "So the first point is waiting on God is active. Alright?"],
+      [9.1, "So, the second point that I'm going to make would show us exactly what to do."],
+      [9.4, "And then the third point is being still doesn't mean doing nothing."],
+      [9.8, "So point number four is what we keep sowing in the waiting season."],
+      [23.4, "So today, I'm going to be giving you three points"],
+      [23.7, "So the first thing you need to know is we are called to give thanks in all things."],
+      [24.1, "go to the second point"],
+      [24.2, "The second point is God's mercy anew in every morning."],
+      [24.5, "Alright. So the third point is thanksgiving is how we come into his presence."],
+    ]);
+    expect(shown(h)).toEqual(["Point 1", "Point 2", "Point 3", "Point 4", "Point 1? (new set)", "Point 2", "Point 3"]);
+  });
+
+  it("lets a kept 'first' go when no second follows (prayer, minutes after the points)", () => {
+    const h = service([
+      [10, "Number one, faith. Faith comes by hearing."],
+      [12, "Number two, love. Love never fails."],
+      [30, "Father, the first thing in our hearts today is thanks to you."],
+      [40, "Amen. You may be seated."],
+    ]);
+    expect(shown(h)).toEqual(["Point 1", "Point 2"]);
+  });
+});
+
+describe("asHeard: a title goes up by itself only in the words heard", () => {
+  it("accepts the preacher's words, with endings and small words", () => {
+    expect(asHeard("Strongholds are fortified places", "Number one, strongholds. Stronghold is a fortress like a fortified place.")).toBe(true);
+    expect(asHeard("God's mercy is new every morning", "The second point is God's mercy anew in every morning, new every morning.")).toBe(true);
+  });
+  it("refuses a word the AI put in (Hope Nation, 2026-11-15)", () => {
+    const heard = "The first thing you need to know is that the mind is the leader or the foreigner of the man.";
+    expect(asHeard("The mind is the forerunner of the man", heard)).toBe(false);
+    expect(asHeard("The mind is the leader of the man", heard)).toBe(true);
+  });
+});
+
+describe("a new set whose second comes quickly", () => {
+  it("keeps the first even when the second follows within seconds", () => {
+    const h = service([
+      [5, "Number one, faith. Faith comes by hearing."],
+      [6, "Number two, love. Love never fails."],
+      [20, "The first thing you need to know is we are called to give thanks."],
+      [20.05, "The second point is God's mercy is new every morning."],
+    ]);
+    expect(shown(h)).toEqual(["Point 1", "Point 2", "Point 1? (new set)", "Point 2"]);
   });
 });
