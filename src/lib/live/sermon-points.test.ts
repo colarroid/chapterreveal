@@ -199,6 +199,8 @@ describe("a point said mid-sentence (Grace Assembly, 2026-11-13)", () => {
     expect(pointWords("is put your pens orderly. Alright? So it means")).toBe("Put your pens orderly");
     expect(pointWords(", the world's pattern.")).toBe("The world's pattern");
     expect(pointWords("isaiah forty is the key")).toBe("Isaiah forty is the key");
+    // Hope Nation, 2026-11-15: without the lead-in.
+    expect(pointWords("you need to know is that the mind is the leader or the foreigner of all your actions.")).toBe("The mind is the leader or the foreigner of all your actions");
     expect(pointWords(Array.from({ length: 30 }, (_, i) => `w${i}`).join(" ")).split(" ")).toHaveLength(20);
   });
 });

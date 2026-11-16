@@ -217,10 +217,11 @@ export function findCue(text: string, series: string | null, lastNumber = 0): Cu
 
 /**
  * The point as said, for a row the AI couldn't title: its first sentence after
- * the signpost, without a leading "is" or comma, up to 20 words.
+ * the signpost, without a leading "is", "that" or comma, up to 20 words
+ * (whole, for the operator to trim: it never goes up by itself).
  */
 export function pointWords(said: string): string {
-  const first = said.replace(/^[\s,:;-]*(?:(?:is|are|was|says?)\b)?[\s,:;-]*/i, "").split(/(?<=[.!?])\s/)[0] ?? "";
+  const first = said.replace(/^[\s,:;-]*(?:(?:you\s+need\s+to\s+know\s+)?(?:is|are|was|says?)\b)?[\s,:;-]*(?:that\b)?[\s,:;-]*/i, "").split(/(?<=[.!?])\s/)[0] ?? "";
   const w = words(first.replace(/[.!?]+$/, ""));
   const t = w.slice(0, 20).join(" ") + (w.length > 20 ? "…" : "");
   return t ? t[0].toUpperCase() + t.slice(1) : "";

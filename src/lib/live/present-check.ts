@@ -24,7 +24,7 @@ export function mayProjectHere(sender: ScreenSender | null | undefined): Promise
   const other = sender?.otherOnScreen();
   if (!other) return Promise.resolve(true);
   const what =
-    other.kind === "song" ? "Song lyrics are" : other.kind === "image" || other.kind === "video" || other.kind === "text" ? "A slide is" : `${other.label} is`;
+    other.kind === "song" ? "Song lyrics are" : other.kind === "text" && other.point ? "A sermon point is" : other.kind === "image" || other.kind === "video" || other.kind === "text" ? "A slide is" : `${other.label} is`;
   return confirmDialog({
     title: "Another computer is projecting",
     body: `${what} on the screen from another computer or browser tab. Project from here instead? It stops projecting there.`,

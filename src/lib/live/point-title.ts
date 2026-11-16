@@ -17,7 +17,7 @@ Write this point's title for the projector screen:
 - Use the preacher's own words for the point as he stated it, usually the phrase straight after the signpost, before he starts explaining it. Don't summarise his explanation and don't add ideas.
 - Fix words the speech recognition clearly misheard, using the context, the verse and the earlier points (e.g. "the renewed man" in a series on "the renewed mind"; "the mind is the leader or the foreigner" when he meant "forerunner"). Read every word of your title as the congregation will: a word that doesn't make sense there was misheard.
 - "doubtful": every word in your title you changed from what was heard, or that may have been misheard (it sounds odd, rare or out of place in a sermon). An empty list only when every word is exactly what was heard and plainly makes sense.
-- At most 20 words. Sentence case: a capital only for the first word, names, and words for God. No full stop at the end. Don't repeat the signpost or number in the title.
+- Short, as a sermon slide is: the few words that state the point, usually 3 to 8 and never more than 12 ("The mind is the forerunner of your actions", not the sentence he said it in). Leave out "you need to know that", "is that", "the first thing", and his explanation. Sentence case: a capital only for the first word, names, and words for God. No full stop at the end. Don't repeat the signpost or number in the title.
 - If these words aren't the preacher stating a numbered point of the sermon (an aside such as "number one, your father knows", an announcement, the offering), say it isn't a point.
 - "sure": true only when the preacher clearly stated the whole point in the words heard and your title keeps his wording. false when the words are cut off or stop mid-phrase (e.g. "you should give one tenth of your"), garbled, or you had to guess or fill in what he meant. The title goes on the church's screen by itself only when sure, so be strict.
 - Never end a title mid-phrase. If the words heard stop before the point is finished, write what was said and set "sure" to false.
@@ -26,8 +26,11 @@ Write this point's title for the projector screen:
 
 Answer in JSON only: {"point": true, "title": "...", "sure": true, "doubtful": []} (with "points": [...] for a run-through) or {"point": false}.`;
 
-/** The longest title that goes up by itself. */
-const MAX_WORDS = 20;
+/**
+ * The longest title that goes up by itself. Hope Nation's first point on
+ * 2026-11-15 was far too long for the screen: titles now aim for 3 to 8 words.
+ */
+const MAX_WORDS = 12;
 
 /** A title ending on one of these stopped mid-phrase. */
 const DANGLING = /\b(?:of|your|my|our|his|her|their|the|a|an|to|and|or|but|for|in|on|with|by|from|at|as|that|is|are|be|will|should|shall|must|can)$/i;
@@ -61,7 +64,7 @@ export async function titlePoint(input: {
   const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown; doubtful?: unknown; points?: unknown } | null;
   const title = reply?.point === true && typeof reply.title === "string" ? reply.title.trim().replace(/[.。]+$/, "").slice(0, 90) : "";
   if (!title) return { ok: true, result: { title: null, sure: false, why: reply?.point === false ? "not-a-point" : "no-title" } };
-  // Short enough for the screen too: past 20 words it's usually the
+  // Short enough for the screen too: past 12 words it's usually the
   // explanation, not the point; one ending on "of", "your" or "the" was cut
   // off mid-phrase. (At 10 and 16 words, points said in full sentences waited.)
   //
