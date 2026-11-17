@@ -97,7 +97,7 @@ function videoSeconds(file: File): Promise<number> {
 /** Checks the file, uploads it and records it. Throws an Error with a message to show. */
 /** The name a lower third's picture is saved under: shown only in Design → Livestream. */
 export const LOWER_THIRD_PICTURE = "Lower third";
-/** A lower third's picture is at least this many times wider than it is tall (1584 × 396, LinkedIn's cover, is 4). */
+/** A lower third's picture is at least this many times wider than it is tall (1584 × 396 is 4). */
 export const LOWER_THIRD_MIN_RATIO = 2;
 
 /** A picture's width and height, read in the browser. */
@@ -118,7 +118,7 @@ export async function uploadLowerThirdPicture(file: File, onProgress?: (fraction
   const size = await pictureSize(file);
   if (!size) throw new Error("That picture can't be read. Save it again as a JPG or PNG.");
   if (size.w < size.h * LOWER_THIRD_MIN_RATIO) {
-    throw new Error(`That picture is ${size.w} × ${size.h}. Use a wide one, at least twice as wide as it is tall: 1584 × 396 (LinkedIn's cover size) is ideal.`);
+    throw new Error(`That picture is ${size.w} × ${size.h}. Use a landscape one, 1584 × 396.`);
   }
   return uploadBackground(file, onProgress, LOWER_THIRD_PICTURE);
 }

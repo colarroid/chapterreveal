@@ -694,7 +694,7 @@ export function DisplayEditor({
                     }}
                   />
                   <p className="text-xs text-muted">
-                    A wide picture, landscape like a LinkedIn cover: <b>1584 × 396</b> is ideal, and it must be at least twice as wide as it is tall. JPG, PNG or WebP, up to 8 MB. It fills only the area the words sit in, with room above and below them; the rest of the screen stays green for vMix or OBS. Avoid green in it.
+                    Landscape, <b>1584 × 396</b>. JPG, PNG or WebP, up to 8 MB.
                   </p>
                 </div>
                 <p className="text-xs text-muted">
