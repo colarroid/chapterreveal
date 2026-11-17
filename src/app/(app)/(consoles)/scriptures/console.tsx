@@ -9,23 +9,25 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  CircleOff,
   ExternalLink,
-  Mic,
-  Play,
+  Eye,
+  EyeOff,
+  Languages,
+  ListOrdered,
   Maximize,
+  Mic,
+  Pencil,
   Pin,
+  Play,
   Search,
   Square,
+  Timer,
   TriangleAlert,
   Undo2,
-  Languages,
   WifiOff,
-  Timer,
   X,
   Zap,
-  CircleOff,
-  ListOrdered,
-  Pencil,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -1018,6 +1020,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (liveRef.current) goLive(false);
     else void liveOn();
   }, [goLive, liveOn]);
+  /** The words back up after Hide content (Esc): the same verse. */
+  const showAgain = useCallback(() => {
+    if (clearedRef.current && selectionRef.current) putUp(selectionRef.current, "step");
+  }, [putUp]);
   const clear = useCallback(() => {
     if (!liveRef.current) return;
     void screen.current?.clearWords();
@@ -1638,12 +1644,23 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               {isLive ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
-                  {cleared && <span className="font-semibold text-faint">· words cleared, Enter to show</span>}
                 </span>
               ) : null}
               {/* The screens following the output, and how quickly. */}
               <ScreenReceipts token={token} />
               <div className="ml-auto flex items-center gap-2">
+                {/* Hide content: the words off, the background kept (Esc); Show puts the same words back (Enter). */}
+                <button
+                  type="button"
+                  disabled={!isLive}
+                  aria-label={cleared ? "Show content" : "Hide content"}
+                  onClick={cleared ? showAgain : clear}
+                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 px-3 text-sm font-semibold transition hover:bg-surface-3 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  {cleared ? <Eye size={15} aria-hidden /> : <EyeOff size={15} aria-hidden />}
+                  <span className="hidden @md:inline">{cleared ? "Show content" : "Hide content"}</span>
+                  <Kbd>{cleared ? "Enter" : "Esc"}</Kbd>
+                </button>
                 <button
                   type="button"
                   role="switch"
@@ -1657,7 +1674,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 </button>
                 <InfoTip label="What Live does" attention={!isLive && elsewhere}>
                   {isLive
-                    ? "Live: the verses you pick go straight to the screen. Esc clears the words and keeps the background; L blanks the screen."
+                    ? "Live: the verses you pick go straight to the screen. Hide content (Esc) takes the words off and keeps the background; turning Live off (L) blanks the screen."
                     : elsewhere
                       ? "Not live here: another computer is projecting. Turn on Live to project from this one instead (you're asked first)."
                       : "Not live: the screen is blank, and the verses you pick show in the preview only. Turn on Live, or press L, to put them on the screen."}

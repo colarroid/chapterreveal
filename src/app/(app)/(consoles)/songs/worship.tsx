@@ -6,14 +6,16 @@ import {
   AudioLines,
   BookOpen,
   ChevronLeft,
-  EarOff,
   ChevronRight,
+  EarOff,
   ExternalLink,
+  Eye,
+  EyeOff,
   ListOrdered,
   Lock as LockIcon,
   LockOpen,
-  Mic,
   Maximize,
+  Mic,
   Pencil,
   Plus,
   Search,
@@ -690,6 +692,10 @@ export function Worship({
     if (liveRef.current) goLive(false);
     else void liveOn();
   }, [goLive, liveOn]);
+  /** The words back up after Hide content (Esc): the same line. */
+  const showAgain = useCallback(() => {
+    if (clearedRef.current && currentRef.current) putUp(currentRef.current.id, currentRef.current.slide);
+  }, [putUp]);
   const clear = useCallback(() => {
     if (!liveRef.current) return;
     void screen.current?.clearWords("song");
@@ -1461,23 +1467,35 @@ export function Worship({
             </>
           </section>
 
-          {/* On screen */}
-          <section className="flex min-h-0 flex-col card">
+          {/* On screen. @container: the Hide content button goes icon-only when this panel is narrow. */}
+          <section className="@container flex min-h-0 flex-col card">
             <div className="flex h-14 shrink-0 items-center gap-3 px-4">
               <h2 className="font-bold whitespace-nowrap">On screen</h2>
               {isLive ? (
                 <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
                   <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-negative" /> Live
-                  {cleared && <span className="truncate font-semibold text-faint">· words cleared, Enter to show</span>}
                 </span>
               ) : null}
               <ScreenReceipts token={token} />
+              <span className="ml-auto" />
+              {/* Hide content: the words off, the background kept (Esc); Show puts the same words back (Enter). */}
+              <button
+                type="button"
+                disabled={!isLive}
+                aria-label={cleared ? "Show content" : "Hide content"}
+                onClick={cleared ? showAgain : clear}
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 px-3 text-sm font-semibold transition hover:bg-surface-3 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+              >
+                {cleared ? <Eye size={15} aria-hidden /> : <EyeOff size={15} aria-hidden />}
+                <span className="hidden @md:inline">{cleared ? "Show content" : "Hide content"}</span>
+                <Kbd>{cleared ? "Enter" : "Esc"}</Kbd>
+              </button>
               <button
                 type="button"
                 role="switch"
                 aria-checked={isLive}
                 onClick={toggleLive}
-                className="ml-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3"
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3"
               >
                 Live
                 <Kbd>L</Kbd>
@@ -1485,7 +1503,7 @@ export function Worship({
               </button>
               <InfoTip label="What Live does" attention={!isLive && elsewhere}>
                 {isLive
-                  ? "Live: the lyrics you pick go straight to the screen. Esc clears the words; L blanks the screen."
+                  ? "Live: the lyrics you pick go straight to the screen. Hide content (Esc) takes the words off and keeps the background; turning Live off (L) blanks the screen."
                   : elsewhere
                     ? "Not live here: another computer is projecting. Turn on Live to project from this one instead (you're asked first)."
                     : "Not live: the screen is blank, and the lyrics you pick show in the preview only. Turn on Live, or press L, to put them on the screen."}
