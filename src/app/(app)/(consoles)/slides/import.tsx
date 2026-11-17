@@ -12,9 +12,12 @@ import { useLeaveWarning } from "@/lib/use-leave-warning";
 // designed (app/api/slides/import). PowerPoint is converted by Cloudinary
 // first, so the console asks every few seconds until it's ready.
 
-/** The limit on files Cloudinary converts from PowerPoint. */
-const OFFICE_MAX = 10 * 1024 * 1024;
-const PDF_MAX = 40 * 1024 * 1024;
+/**
+ * The largest PowerPoint or PDF imported. Cloudinary's plan can cap lower:
+ * then it refuses the file, and the console says so plainly (below).
+ */
+const OFFICE_MAX = 100 * 1024 * 1024;
+const PDF_MAX = 100 * 1024 * 1024;
 const POLL_MS = 3000;
 /** PowerPoint taking longer than this to convert is given up on. */
 const CONVERT_MAX_MS = 4 * 60_000;
@@ -37,8 +40,8 @@ function fileProblem(file: File): string | null {
   if (ext === "key") return "Keynote files can't be imported directly. In Keynote, choose File, Export To, PDF, and import that.";
   if (ext === "odp") return "Save the presentation as PowerPoint (.pptx) or PDF, and import that.";
   if (ext !== "pdf" && !(OFFICE_SLIDES as readonly string[]).includes(ext)) return "Use a PowerPoint file (.pptx or .ppt) or a PDF.";
-  if (ext !== "pdf" && file.size > OFFICE_MAX) return "This PowerPoint is over 10 MB. In PowerPoint, choose File, Compress Pictures, or save it as a PDF and import that.";
-  if (ext === "pdf" && file.size > PDF_MAX) return "This PDF is over 40 MB. Export it again at a smaller size.";
+  if (ext !== "pdf" && file.size > OFFICE_MAX) return "This PowerPoint is over 100 MB. In PowerPoint, choose File, Compress Pictures, or save it as a PDF and import that.";
+  if (ext === "pdf" && file.size > PDF_MAX) return "This PDF is over 100 MB. Export it again at a smaller size.";
   return null;
 }
 
@@ -78,6 +81,9 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
           // The account's PowerPoint conversion (Cloudinary's Aspose add-on) isn't switched on.
           // Cloudinary's own words go at the end, for whoever sets the account up.
           if (/aspose|raw_convert|add-?on/i.test(message)) reject(new Error(`PowerPoint files can't be imported right now. Save it as a PDF (File, Save As, PDF) and import that. (Cloudinary: ${message})`));
+          // Over what the account's Cloudinary plan takes, though under 100 MB.
+          else if (/file size too large|too large/i.test(message))
+            reject(new Error(office ? "This PowerPoint is too big to import. In PowerPoint, choose File, Compress Pictures, or save it as a PDF and import that." : "This PDF is too big to import. Export it again at a smaller size."));
           else reject(new Error(message ? `Upload failed: ${message}` : "Upload failed."));
         };
         xhr.onerror = () => reject(new Error("Upload failed. Check the connection and try again."));
@@ -146,7 +152,7 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
           >
             <FileUp size={20} className="text-muted" />
             <span className="text-sm font-bold">Choose or drop a file</span>
-            <span className="text-xs text-muted">PowerPoint (up to 10 MB) or PDF</span>
+            <span className="text-xs text-muted">PowerPoint or PDF, up to 100 MB</span>
           </button>
           <input
             ref={input}

@@ -23,7 +23,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { SideColumn, useMemberQr } from "../member-card";
 import { AddSlideChoice } from "./add-slide";
 import { ImportPresentation } from "./import";
-import { LocalVideoPanel, VideoSource } from "./local-video";
+import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
 import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
@@ -53,7 +53,7 @@ const isQuick = (d: SlideDeck | null) => d?.id === QUICK.id;
 const UNTITLED = "Untitled presentation";
 
 /** A new slide being made: choosing what it is, writing its words, setting a countdown, a video or an import. */
-type Adding = "choose" | "text" | "timer" | "import" | "video";
+type Adding = "choose" | "text" | "timer" | "import";
 const LOOP_KEY = "reedark.slideLoop";
 /** How long each slide stays up when a presentation plays on its own. */
 const LOOP_SECONDS = [5, 8, 10, 15, 20, 30];
@@ -80,7 +80,6 @@ export interface SavedSlide {
 }
 
 const IMAGE_MAX = 8 * 1024 * 1024;
-const VIDEO_MAX = 80 * 1024 * 1024;
 const DAY = 86_400_000;
 
 /** "Deletes in 3 days", for Free plan pictures and videos. */
@@ -210,7 +209,6 @@ export function Slides({
   const [uploading, setUploading] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const addInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
   useLeaveWarning(uploading !== null);
 
   // ---- The screen ------------------------------------------------------------
@@ -569,11 +567,10 @@ export function Slides({
   /** Checks picked files: pictures (up to the plan's per-slide number) or one video. */
   function checkFiles(files: File[], room: number): string | null {
     const videos = files.filter((f) => f.type.startsWith("video/"));
-    if (files.some((f) => !/^(image\/(jpeg|png|webp)|video\/(mp4|webm|quicktime))$/.test(f.type))) return "Use JPG, PNG or WebP pictures, or an MP4, MOV or WebM video.";
-    if (videos.length && !limits.videoSlides) return "Video slides are on the Pro plan. Upload pictures instead, or upgrade.";
-    if (videos.length && files.length > 1) return "A video slide is one video on its own. Pick just the video.";
+    // Videos aren't uploaded: they play from this computer (the Video button).
+    if (videos.length) return "Videos play from this computer and aren't uploaded. Use Video, then choose the file.";
+    if (files.some((f) => !/^image\/(jpeg|png|webp)$/.test(f.type))) return "Use JPG, PNG or WebP pictures.";
     if (files.some((f) => !f.type.startsWith("video/") && f.size > IMAGE_MAX)) return "A picture is over 8 MB. Save a smaller copy (1920 pixels wide is plenty).";
-    if (videos.some((f) => f.size > VIDEO_MAX)) return "That video is over 80 MB. Export it at 1080p, or at a lower bitrate.";
     if (!videos.length && files.length > room)
       return room <= 0 ? `This slide already has ${limits.slideImages} pictures, the most on the ${planName(plan)} plan.` : `Pick up to ${room} picture${room === 1 ? "" : "s"}: the ${planName(plan)} plan shows ${limits.slideImages} on one slide.`;
     return null;
@@ -814,11 +811,8 @@ export function Slides({
   const pickText = () => setAdding("text");
   const pickTimer = () => setAdding("timer");
   const pickPicture = () => fileInput.current?.click();
-  const pickVideo = () => (limits.videoSlides ? setAdding("video") : setUpsell("video"));
-  const uploadVideo = () => {
-    setAdding(null);
-    videoInput.current?.click();
-  };
+  // Videos play from this computer, never uploaded: the file never leaves it.
+  const pickVideo = () => (limits.videoSlides ? void addLocalVideo() : setUpsell("video"));
 
   // Browsers that can't remember files pick one the usual way, for this visit.
   const localInput = useRef<HTMLInputElement>(null);
@@ -1134,7 +1128,7 @@ export function Slides({
               )}
               <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
-          ) : deck && !slides.length && adding !== "text" && adding !== "import" && adding !== "video" ? (
+          ) : deck && !slides.length && adding !== "text" && adding !== "import" ? (
             <div className="grid flex-1 place-items-center p-4">
               <AddSlideChoice
                 big
@@ -1161,9 +1155,7 @@ export function Slides({
                       ? "Set the countdown on the right."
                       : adding === "import"
                         ? "Choose the presentation on the right."
-                        : adding === "video"
-                          ? "Choose where the video comes from, on the right."
-                      : "Pick a slide on the right."
+                        : "Pick a slide on the right."
                   : "Show a slide now, or build a presentation."}
               </p>
               {!deck && (
@@ -1479,8 +1471,7 @@ export function Slides({
                 <li className="pt-1">
                   {adding === "text" ? (
                     <TextEditor key="new" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
-                  ) : adding === "video" ? (
-                    <VideoSource onLocal={() => void addLocalVideo()} onUpload={uploadVideo} onCancel={() => setAdding(null)} />
+
                   ) : adding === "import" && deck ? (
                     <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
                   ) : adding === "timer" ? (
@@ -1522,17 +1513,12 @@ export function Slides({
                   <TimerEditor key="first-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
                 </li>
               )}
-              {!slides.length && adding === "video" && (
-                <li>
-                  <VideoSource onLocal={() => void addLocalVideo()} onUpload={uploadVideo} onCancel={() => setAdding(null)} />
-                </li>
-              )}
               {!slides.length && adding === "import" && (
                 <li>
                   <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
                 </li>
               )}
-              {!slides.length && adding !== "text" && adding !== "timer" && adding !== "import" && adding !== "video" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
+              {!slides.length && adding !== "text" && adding !== "timer" && adding !== "import" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
             </ol>
 
             {/* Under Quick slides: the presentations, to open one (Import and New are beside the title above). */}
@@ -1590,17 +1576,6 @@ export function Slides({
           onChange={(e) => {
             const files = [...(e.target.files ?? [])];
             if (files.length) void upload(files);
-            e.target.value = "";
-          }}
-        />
-        <input
-          ref={videoInput}
-          type="file"
-          accept="video/mp4,video/quicktime,video/webm"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void upload([f]);
             e.target.value = "";
           }}
         />

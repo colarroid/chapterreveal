@@ -17,28 +17,6 @@ import { formatDuration, VIDEO_ENDS, type LocalVideoSettings, type VideoEnd } fr
  * A new video slide: from this computer (nothing uploaded, best for big
  * files and poor internet) or uploaded (plays on every output, vMix too).
  */
-export function VideoSource({ onLocal, onUpload, onCancel }: { onLocal: () => void; onUpload: () => void; onCancel: () => void }) {
-  const option = "flex w-full flex-col items-start gap-0.5 rounded-lg bg-bg px-3 py-2.5 text-left transition hover:bg-surface-3 active:scale-[0.99]";
-  return (
-    <div className="space-y-2 rounded-lg bg-surface-2 p-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold">New video slide</p>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      <button type="button" onClick={onLocal} className={option}>
-        <span className="text-sm font-bold">From this computer</span>
-        <span className="text-xs text-muted">Plays straight from the file: nothing uploaded, no internet needed. Best for big videos. Shows on the projector opened with Present.</span>
-      </button>
-      <button type="button" onClick={onUpload} className={option}>
-        <span className="text-sm font-bold">Upload</span>
-        <span className="text-xs text-muted">Up to 80 MB. Plays on every output, vMix and OBS too, from any computer.</span>
-      </button>
-    </div>
-  );
-}
-
 /** No word from the projector for this long while live: it isn't open in this browser. */
 const SILENT_MS = 3000;
 

@@ -149,7 +149,7 @@ const GROUPS: Group[] = [
       {
         icon: Video,
         title: "Video slides",
-        body: "Upload a video, or play one straight from this computer with nothing uploaded. Play, pause, restart, sound on or off, and choose what happens at the end.",
+        body: "Play a video straight from this computer, with nothing uploaded and no internet needed. Play, pause, restart, sound on or off, and choose what happens at the end.",
       },
       { icon: Timer, title: "Countdowns and clocks", body: "Count down to the start of the service, or show the time, on the screen." },
       { icon: Layers, title: "Organised by service", body: "Keep each service's slides together in a presentation. Delete a single slide, an import or a whole presentation." },

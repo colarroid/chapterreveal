@@ -30,8 +30,9 @@ export async function POST(req: Request) {
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
   ]);
   const limits = PLAN_LIMITS[plan as Plan] ?? PLAN_LIMITS.free;
-  if (video && !limits.videoSlides) {
-    return NextResponse.json({ error: "Video slides are on the Pro plan. Upload pictures instead, or upgrade." }, { status: 402 });
+  // Video slides play from the computer (the Slides console's Video button): never uploaded.
+  if (video) {
+    return NextResponse.json({ error: "Videos play from this computer and aren't uploaded. Use Video, then choose the file." }, { status: 400 });
   }
   // Adding a picture to an existing slide doesn't make another slide.
   const limit = limits.slide;
