@@ -1197,6 +1197,8 @@ export function Worship({
             </Button>
           )}
           <div className="ml-auto flex items-center gap-3">
+            {/* Only once worship has started: before that there's no singing to follow. */}
+            {live.phase === "live" && (
             <button
               type="button"
               role="switch"
@@ -1209,6 +1211,7 @@ export function Worship({
               Follow
               <SwitchTrack on={auto} tone="accent" />
             </button>
+            )}
             {/* Listening shows on the song panel; only a dropped connection shows here. */}
             {live.phase === "live" && live.status !== "live" && (
               <Chip tone="warn">

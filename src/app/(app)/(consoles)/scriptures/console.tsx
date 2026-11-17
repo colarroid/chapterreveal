@@ -2078,6 +2078,8 @@ function ControlBar({
       )}
 
       <div className="ml-auto flex items-center gap-3">
+        {/* Only once the service has started: before that nothing is heard. */}
+        {live.phase === "live" && (
         <button
           type="button"
           role="switch"
@@ -2090,6 +2092,7 @@ function ControlBar({
           Auto
           <SwitchTrack on={auto} tone="accent" />
         </button>
+        )}
         {live.phase === "live" && live.status !== "live" && !live.warnings.offline && (
           <Chip tone="warn">
             <WifiOff size={13} /> Reconnecting
