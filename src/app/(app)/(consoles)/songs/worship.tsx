@@ -1489,7 +1489,7 @@ export function Worship({
                 <h2 className="font-bold whitespace-nowrap">Preview</h2>
               )}
               {isLive ? (
-                <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
                   <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-negative" /> Live
                 </span>
               ) : null}
@@ -1528,7 +1528,8 @@ export function Worship({
                   </div>
                 </div>
               </div>
-              <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2">
+              {/* The slide counter centred under the preview, the projector buttons on a row of their own below. */}
+              <div className="mt-3 flex shrink-0 flex-col items-center gap-2">
                     <div className="inline-flex h-10 items-center rounded-full bg-surface-2 p-0.5">
                       <IconButton label="Previous slide (←)" onClick={() => step(-1)} disabled={!current} className="h-9 w-9 text-ink hover:bg-surface-3">
                         <ChevronLeft size={18} />
@@ -1541,7 +1542,7 @@ export function Worship({
                       </IconButton>
                     </div>
                     {outputUrl && (
-                      <div className="ml-auto flex items-center gap-1">
+                      <div className="flex flex-wrap items-center justify-center gap-1">
                         <a
                           href={outputUrl}
                           target="_blank"

@@ -85,6 +85,18 @@ export const receiptTopic = (token: string) => `screen-ack:${token}`;
 /** Receipts from an output in this same browser, in about a millisecond. */
 export const localReceiptChannel = (token: string) => `scripture-screen-ack:${token}`;
 export const RECEIPT_EVENT = "seen";
+/**
+ * "Still here", from the console with something on the screen, every
+ * PING_MS. A screen's live connection can look up and deliver nothing after
+ * a quiet spell (an idle connection dropped by the network): the screens
+ * answer each one, so the console's warning clears once they're back, and a
+ * screen that stops hearing them rebuilds its connection before the next
+ * slide, instead of getting it late from the saved copy.
+ */
+export const PING_EVENT = "ping";
+export const PING_MS = 20_000;
+/** When this browser last sent a ping, from any console in it: one is enough. */
+let pingedAt = 0;
 
 export interface ScreenReceipt {
   /** This output page (each load is new). */
@@ -116,6 +128,7 @@ export class ScreenSender {
   private lastSaved = true;
   private connected = false;
   private onOnline = () => void this.catchUp();
+  private ping: ReturnType<typeof setInterval> | null = null;
   /** The look every slide is sent with, unless the slide brings its own. */
   theme: DisplayTheme | null = null;
   /** Settings saved on another computer. */
@@ -148,6 +161,13 @@ export class ScreenSender {
     this.local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localScreenChannel(token));
     if (this.local) this.local.onmessage = (e: MessageEvent<ScreenPayload>) => this.observe(e.data, true);
     window.addEventListener("online", this.onOnline);
+    this.ping = setInterval(() => {
+      const p = this.last;
+      // Only while this computer has something up (not blank), and it's still the newest.
+      if (!this.connected || !p?.slide || this.seen !== p || Date.now() - pingedAt < PING_MS - 1000) return;
+      pingedAt = Date.now();
+      void this.channel.send({ type: "broadcast", event: PING_EVENT, payload: { id: p.id } });
+    }, PING_MS);
     // What is up right now, from whichever computer put it there.
     void this.current().then((p) => this.observe(p, false));
   }
@@ -264,6 +284,7 @@ export class ScreenSender {
   }
 
   close() {
+    if (this.ping) clearInterval(this.ping);
     window.removeEventListener("online", this.onOnline);
     this.local?.close();
     void this.supabase.removeChannel(this.channel);

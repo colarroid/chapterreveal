@@ -13,6 +13,8 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 // when a screen is only getting updates from the saved copy (its live
 // connection is down, so up to a second behind) or hasn't answered the
 // latest update. Screens on a page from before receipts don't show here.
+// The screens answer the console's ping every 20 s (lib/live/screen.ts), so a
+// warning clears by itself once a screen is back on its live connection.
 
 /** A screen not heard from for this long has gone (closed, or the PC is off). */
 const GONE_MS = 10 * 60_000;
@@ -41,7 +43,13 @@ export function ScreenReceipts({ token }: { token: string }) {
       if (!r?.screen || !r.id) return;
       const t = sent.current.get(r.id);
       const ms = t === undefined ? null : Math.round(performance.now() - t);
-      setScreens((all) => ({ ...all, [r.screen]: { label: r.label || "Screen", via: r.via, id: r.id, ms, at: Date.now() } }));
+      setScreens((all) => {
+        const was = all[r.screen];
+        // The same update again (a screen answering the console's ping): how
+        // it's getting updates now, but the time it took stays the first one.
+        const again = was?.id === r.id;
+        return { ...all, [r.screen]: { label: r.label || "Screen", via: r.via, id: r.id, ms: again ? was.ms : ms, at: Date.now() } };
+      });
     };
     const onSent = (e: Event) => {
       const { id, at } = (e as CustomEvent<{ id: string; at: number }>).detail;

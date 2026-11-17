@@ -1659,7 +1659,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 <h2 className="font-bold whitespace-nowrap">Preview</h2>
               )}
               {isLive ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
                 </span>
               ) : null}

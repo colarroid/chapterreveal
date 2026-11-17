@@ -7,7 +7,7 @@ import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { projectorMayReload, watchForUpdate } from "@/lib/release";
-import { localReceiptChannel, localScreenChannel, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, type ScreenPayload, type ScreenReceipt } from "@/lib/live/screen";
+import { localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, type ScreenPayload, type ScreenReceipt } from "@/lib/live/screen";
 import { supabaseScreen } from "@/lib/supabase/client";
 
 // The page vMix loads as a browser input and the projector shows full
@@ -164,6 +164,7 @@ export function OutputScreen({
       if (replacedRef.current) return;
       if (!p || applied.current.has(p.id) || (via === "saved" && p.at <= latest.current)) return;
       applied.current.add(p.id);
+      showing = p.id;
       lastChange.current = Date.now();
       receipt(p.id, via);
       missed(via);
@@ -243,23 +244,45 @@ export function OutputScreen({
     // made as the link comes up doesn't count: that one is always "saved".
     let upSince = 0;
     let misses = 0;
+    /** The update on this screen now, for answering the console's pings. */
+    let showing: string | null = null;
+    /** When the live link last delivered anything (an update or a ping); 0 until a ping has come. */
+    let heardAt = 0;
+    function rebuild() {
+      const stale = channel;
+      channel = null;
+      up = false;
+      heardAt = 0;
+      if (stale) void supabase.removeChannel(stale);
+      if (retry) clearTimeout(retry);
+      connect();
+    }
     function missed(via: ScreenReceipt["via"]) {
       if (via !== "saved") return void (misses = 0);
       if (!up || Date.now() - upSince < 3000) return;
       if (++misses < 2) return;
       misses = 0;
-      const stale = channel;
-      channel = null;
-      up = false;
-      if (stale) void supabase.removeChannel(stale);
-      if (retry) clearTimeout(retry);
-      connect();
+      rebuild();
     }
     const connect = () => {
       if (stopped) return;
       const ch = supabase.channel(screenTopic(token), { config: { private: true } });
       channel = ch;
-      ch.on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => apply(payload as ScreenPayload, "live")).subscribe((status) => {
+      ch.on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => {
+        heardAt = Date.now();
+        apply(payload as ScreenPayload, "live");
+      });
+      // The console's "still here": answer it (its warning clears once this
+      // screen is back on the live link), and fetch an update it names that
+      // never arrived here.
+      ch.on("broadcast", { event: PING_EVENT }, ({ payload }) => {
+        heardAt = Date.now();
+        const id = (payload as { id?: unknown } | null)?.id;
+        if (typeof id !== "string") return;
+        if (id === showing) receipt(id, "live");
+        else if (!applied.current.has(id)) void refresh();
+      });
+      ch.subscribe((status) => {
         if (stopped || channel !== ch) return;
         if (status === "SUBSCRIBED") {
           up = true;
@@ -304,6 +327,9 @@ export function OutputScreen({
     // and deliver nothing, and a wrong verse must not sit there), every second while it's down.
     let lastRead = Date.now();
     const poll = setInterval(() => {
+      // Pings were coming and have stopped: the live link has gone quiet without
+      // saying so. Rebuilt now, before the next slide, not after it arrives late.
+      if (up && heardAt && Date.now() - heardAt > PING_MS * 2.5) rebuild();
       if (!up || Date.now() - lastRead >= 5_000) {
         lastRead = Date.now();
         void refresh();
