@@ -12,8 +12,6 @@ import {
   Eye,
   EyeOff,
   ListOrdered,
-  Lock as LockIcon,
-  LockOpen,
   Maximize,
   Mic,
   Pencil,
@@ -88,6 +86,8 @@ interface Current {
 
 /** What put a slide on screen, for the detection log. */
 type ShownHow = "auto" | "early" | "suggestion" | "operator";
+/** A song listening put up and the operator cleared within this long was the wrong one. */
+const WRONG_SONG_MS = 60_000;
 
 
 
@@ -580,25 +580,12 @@ export function Worship({
 
 
   // ---- Following ------------------------------------------------------------
-  // Once a song is up it's locked: matching follows its lines and other
-  // songs are only suggested until the singing has clearly moved on
-  // (lib/songs/follow.ts). The operator can lock it for good (K).
+  // Once a song is up, matching follows its lines and other songs are only
+  // suggested until the singing has clearly moved on (lib/songs/follow.ts).
+  // (No lock button: detection isn't sure enough yet to hold a song for good.)
   const engine = useRef(new FollowEngine());
-  const [lock, setLock] = useState<{ id: string; manual: boolean } | null>(null);
-  const syncLock = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    syncLock.current = () => {
-      const l = engine.current.follower.lock;
-      setLock(l ? { ...l } : null);
-    };
-  }, []);
-  const toggleLock = useCallback(() => {
-    const f = engine.current.follower;
-    const cur = currentRef.current;
-    if (f.lock?.manual) f.unlock();
-    else if (cur) f.lockTo(cur.id, true);
-    syncLock.current?.();
-  }, []);
+  /** The song that came up last, when, and whether listening put it there: for telling "wrong" from "done" on Clear song. */
+  const firstUp = useRef<{ id: string; at: number; auto: boolean } | null>(null);
   // How widely each song is sung (migration 0027): a small lift for
   // well-known songs and this church's recent ones, to settle near-ties.
   // The songs this church sang in the last few months: hints for the
@@ -625,7 +612,10 @@ export function Worship({
     const song = songById(id);
     if (!song) return;
     // How a song first came up, for History (songs_shown.source, migration 0061).
-    if (currentRef.current?.id !== id) songHow.current.set(id, how === "early" ? "auto" : how);
+    if (currentRef.current?.id !== id) {
+      songHow.current.set(id, how === "early" ? "auto" : how);
+      firstUp.current = { id, at: Date.now(), auto: how === "auto" || how === "early" };
+    }
     let i = Math.max(0, Math.min(slide, song.slides.length - 1));
     const before = currentRef.current;
     // Where it is in the song's order: as given, the same place if it's the
@@ -655,7 +645,6 @@ export function Worship({
       path.current.steps.push({ slide: i, at: Date.now() });
     }
     engine.current.shown(id, before, Date.now(), how === "operator", i);
-    syncLock.current?.();
     // A song detection found in ReedArk's library joins this church's when it goes up.
     if (liveRef.current && !song.inLibrary) {
       setSongs((list) => list?.map((x) => (x.id === id ? { ...x, inLibrary: true } : x)) ?? list);
@@ -703,20 +692,6 @@ export function Worship({
     leaveQr();
   }, [markCleared, leaveQr]);
 
-  // Wrong song (W): off the screen (the background stays), no longer
-  // followed, and not put up or suggested again for a couple of minutes.
-  // Close (×): done with this song. Its cards go, its words come off the
-  // screen if they're up, and it's no longer followed.
-  const closeSong = useCallback(() => {
-    const cur = currentRef.current;
-    if (!cur) return;
-    if (!clearedRef.current) clear();
-    if (engine.current.follower.lock?.id === cur.id) engine.current.follower.unlock();
-    currentRef.current = null;
-    setCurrent(null);
-    syncLock.current?.();
-  }, [clear]);
-
   /** Drops what was learned about how a song is heard (it learns again from the next service). */
   async function forgetSounds(id: string) {
     const ok = await confirmDialog({
@@ -734,17 +709,26 @@ export function Worship({
     });
   }
 
-  const rejectSong = useCallback(() => {
+  // Clear song (W): done with this song, or it's the wrong one. Its words
+  // come off the screen (the background stays, when live), it's no longer
+  // followed, its cards go, and listening won't put it straight back for a
+  // couple of minutes (REJECT_MS); picking it by hand still works.
+  const clearSong = useCallback(() => {
     const cur = currentRef.current;
     if (!cur) return;
+    // Put up by listening and cleared within a minute: it was the wrong song
+    // (the detection log, and History's "Wrong song put up"). Later, it was
+    // just done.
+    const up = firstUp.current;
+    if (up?.id === cur.id && up.auto && Date.now() - up.at < WRONG_SONG_MS) {
+      logDetection.current?.({ kind: "shown", decision: "rejected", song_id: cur.id, slide: cur.slide, current_song_id: cur.id, current_slide: cur.slide });
+    }
     engine.current.reject(cur.id);
     if (path.current?.id === cur.id) path.current = null;
-    logDetection.current?.({ kind: "shown", decision: "rejected", song_id: cur.id, slide: cur.slide, current_song_id: cur.id, current_slide: cur.slide });
-    clear();
+    if (!clearedRef.current) clear();
     currentRef.current = null;
     setCurrent(null);
     setSuggestions([]);
-    syncLock.current?.();
   }, [clear]);
 
   // Through the song in its order (repeats and all).
@@ -801,8 +785,7 @@ export function Worship({
       const cur = currentRef.current;
       const now = Date.now();
       const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current, now });
-      syncLock.current?.();
-      // How this song is heard, for learning (while it's on the screen), and
+        // How this song is heard, for learning (while it's on the screen), and
       // whether this line was clearly the song itself (see lib/songs/sounds.ts).
       if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 400) path.current.lines.push({ text, slide: cur.slide, at: now, sung: o.sung });
       setSuggestions(o.suggestions);
@@ -958,12 +941,11 @@ export function Worship({
         putUp(currentRef.current.id, currentRef.current.slide);
       }
       else if (e.key === "a" || e.key === "A") setAuto((v) => !v);
-      else if (e.key === "k" || e.key === "K") toggleLock();
-      else if ((e.key === "w" || e.key === "W") && currentRef.current) rejectSong();
+      else if ((e.key === "w" || e.key === "W") && currentRef.current) clearSong();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, step, clear, putUp, toggleLive, toggleLock, rejectSong]);
+  }, [active, step, clear, putUp, toggleLive, clearSong]);
 
   // ---- Library and editing --------------------------------------------------
   const [query, setQuery] = useState("");
@@ -1255,45 +1237,15 @@ export function Worship({
             <>
                 <div className="flex h-14 shrink-0 items-center gap-2 px-4">
                   <h2 className="min-w-0 flex-1 truncate font-bold">{currentSong?.title ?? "Song"}</h2>
-                  {currentSong &&
-                    (() => {
-                      // Locked by the operator, followed (locked on its own
-                      // until the singing moves on), or neither.
-                      const state = lock?.id !== currentSong.id ? "off" : lock.manual ? "locked" : "following";
-                      return (
-                        <button
-                          type="button"
-                          aria-pressed={state === "locked"}
-                          onClick={toggleLock}
-                          title={
-                            state === "locked"
-                              ? "Locked: following stays on this song until you unlock it (K)"
-                              : state === "following"
-                                ? "Following this song until the singing moves on. Lock it to stay on it whatever else it sounds like (K)"
-                                : "Lock: follow only this song, whatever else it sounds like (K)"
-                          }
-                          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition active:scale-[0.97] ${
-                            state === "locked"
-                              ? "bg-ink text-bg"
-                              : state === "following"
-                                ? "bg-accent-fill/15 text-accent hover:bg-accent-fill/25"
-                                : "bg-surface-2 text-muted hover:bg-surface-3 hover:text-ink"
-                          }`}
-                        >
-                          {state === "locked" ? <LockIcon size={13} /> : <LockOpen size={13} />}
-                          <span className="hidden sm:inline">{state === "locked" ? "Locked" : state === "following" ? "Following" : "Lock"}</span>
-                        </button>
-                      );
-                    })()}
-                  {/* Only while it's on the screen: that's when a wrong song matters. */}
-                  {currentSong && onAir && (
+                  {/* Done with this song, or it's the wrong one: off the screen, the background stays. */}
+                  {currentSong && (
                     <button
                       type="button"
-                      onClick={rejectSong}
-                      title="Wrong song: take it off (W)"
+                      onClick={clearSong}
+                      title="Clear song: its words come off the screen and the background stays (W)"
                       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-negative/10 hover:text-negative active:scale-[0.97]"
                     >
-                      <X size={13} /> <span className="hidden sm:inline">Wrong song</span>
+                      <X size={13} /> <span className="hidden sm:inline">Clear song</span>
                     </button>
                   )}
                   {currentSong && sounds.has(currentSong.id) && (
@@ -1303,11 +1255,6 @@ export function Worship({
                       className="text-accent"
                     >
                       <EarOff size={16} />
-                    </IconButton>
-                  )}
-                  {currentSong && (
-                    <IconButton label="Close this song (its words come off the screen if they're up)" onClick={closeSong}>
-                      <X size={16} />
                     </IconButton>
                   )}
                 </div>
