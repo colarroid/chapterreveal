@@ -1,23 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { leadAndBig, neonLines } from "./neon";
 
-describe("Neon lyrics: translations in brackets go on a small line of their own", () => {
+describe("Neon lyrics: translations in brackets go on a small line of their own, brackets kept", () => {
   it("takes ( ) and [ ] out of the line", () => {
-    expect(neonLines(["Oluwa o (Oh Lord)"])).toEqual([{ words: ["Oluwa", "o"], notes: ["Oh Lord"] }]);
-    expect(neonLines(["Emi o ni ku [I will not die] o"])).toEqual([{ words: ["Emi", "o", "ni", "ku", "o"], notes: ["I will not die"] }]);
+    expect(neonLines(["Oluwa o (Oh Lord)"])).toEqual([{ words: ["Oluwa", "o"], notes: ["(Oh Lord)"] }]);
+    expect(neonLines(["Emi o ni ku [I will not die] o"])).toEqual([{ words: ["Emi", "o", "ni", "ku", "o"], notes: ["[I will not die]"] }]);
   });
 
   it("keeps a line that's only a translation as just its note", () => {
     expect(neonLines(["Ese o", "(Thank you)"])).toEqual([
       { words: ["Ese", "o"], notes: [] },
-      { words: [], notes: ["Thank you"] },
+      { words: [], notes: ["(Thank you)"] },
     ]);
   });
 
   it("follows a bracket left open into the next line", () => {
     expect(neonLines(["Baba mi (my Father,", "you are good) Oluwa"])).toEqual([
-      { words: ["Baba", "mi"], notes: ["my Father,"] },
-      { words: ["Oluwa"], notes: ["you are good"] },
+      { words: ["Baba", "mi"], notes: ["(my Father,"] },
+      { words: ["Oluwa"], notes: ["you are good)"] },
     ]);
   });
 

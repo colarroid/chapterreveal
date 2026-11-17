@@ -1,14 +1,14 @@
 // The Neon lyrics style's lines (components/slide-view.tsx): what goes large,
 // and what's a translation. Words in ( ) or [ ] are usually a translation of
 // the line ("Oluwa o (Oh Lord)"): they come out of the line and go on a small
-// line of their own underneath, without the brackets. A bracket left open at
-// the end of a line carries on into the next ("(Oh my God, you are" | "so
+// line of their own underneath, brackets and all. A bracket left open at the
+// end of a line carries on into the next ("(Oh my God, you are" | "so
 // good)").
 
 export interface NeonLine {
   /** The line's words, outside the brackets: the last goes large. Empty for a line that's only a translation. */
   words: string[];
-  /** What was in brackets on this line, each a small line under it. */
+  /** What was in brackets on this line, brackets included, each a small line under it. */
   notes: string[];
 }
 
@@ -26,15 +26,17 @@ export function neonLines(lines: string[]): NeonLine[] {
       if (!open && OPEN.has(ch)) {
         open = true;
         main += " ";
+        note = ch;
       } else if (open && CLOSE.has(ch)) {
         open = false;
-        if (clean(note)) notes.push(clean(note));
+        // Nothing between the brackets: nothing to show.
+        if (clean(note.slice(1))) notes.push(clean(note + ch));
         note = "";
       } else if (open) note += ch;
       else main += ch;
     }
     // Still open at the end of the line: what's been said of it so far, and the rest follows.
-    if (open && clean(note)) notes.push(clean(note));
+    if (open && clean(note.replace(/^[([]/, ""))) notes.push(clean(note));
     return { words: clean(main).split(" ").filter(Boolean), notes };
   });
 }
