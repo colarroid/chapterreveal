@@ -44,7 +44,7 @@ export interface LowerThird {
   /**
    * A shadow under the words, to lift them off busy video. On green (keyed
    * in vMix or OBS) it's solid and sharp-edged: a soft one keys out as a
-   * green haze.
+   * green haze. On by default.
    */
   shadow: boolean;
 }
@@ -52,7 +52,7 @@ export interface LowerThird {
 /** The key colour behind the livestream outputs: pure green (#00FF00), what the church keys on. */
 export const CHROMA_GREEN = "#00ff00";
 
-export const DEFAULT_LOWER: LowerThird = { position: "bottom", align: "left", color: "#ffffff", scale: 1, uppercase: false, width: 100, height: 34, shadow: false };
+export const DEFAULT_LOWER: LowerThird = { position: "bottom", align: "left", color: "#ffffff", scale: 1, uppercase: false, width: 100, height: 34, shadow: true };
 
 export interface DisplayTheme {
   /** The ready-made theme it started from, for the picker. */
@@ -258,7 +258,8 @@ function cleanLower(v: unknown): LowerThird {
     uppercase: l.uppercase === true,
     width: Math.round(clamp(l.width, 30, 100, DEFAULT_LOWER.width)),
     height: Math.round(clamp(l.height, 15, 60, DEFAULT_LOWER.height)),
-    shadow: l.shadow === true,
+    // On unless turned off: looks saved before it existed get it too.
+    shadow: l.shadow !== false,
   };
 }
 
