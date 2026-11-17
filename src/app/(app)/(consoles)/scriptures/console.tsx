@@ -1638,9 +1638,26 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           {/* Screen control */}
           {/* @container: the buttons below go icon-only when this panel is narrow. */}
           <section className="@container flex min-h-0 flex-col card">
-            {/* Header: what the screen is doing on the left, the Live switch on the right. */}
+            {/* Header: "Preview" on the left (Hide content in its place while live), the Live switch on the right. */}
             <div className="flex h-14 shrink-0 items-center gap-3 px-4">
-              <h2 className="font-bold whitespace-nowrap">On screen</h2>
+              {isLive ? (
+                <>
+                  <h2 className="sr-only">Preview</h2>
+                  {/* Hide content: the words off, the background kept (Esc); Show puts the same words back (Enter). */}
+                  <button
+                    type="button"
+                    aria-label={cleared ? "Show content" : "Hide content"}
+                    onClick={cleared ? showAgain : clear}
+                    className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 px-3 text-sm font-semibold transition hover:bg-surface-3 active:scale-[0.97]"
+                  >
+                    {cleared ? <Eye size={15} aria-hidden /> : <EyeOff size={15} aria-hidden />}
+                    <span className="hidden @md:inline">{cleared ? "Show content" : "Hide content"}</span>
+                    <Kbd>{cleared ? "Enter" : "Esc"}</Kbd>
+                  </button>
+                </>
+              ) : (
+                <h2 className="font-bold whitespace-nowrap">Preview</h2>
+              )}
               {isLive ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
@@ -1649,18 +1666,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               {/* The screens following the output, and how quickly. */}
               <ScreenReceipts token={token} />
               <div className="ml-auto flex items-center gap-2">
-                {/* Hide content: the words off, the background kept (Esc); Show puts the same words back (Enter). */}
-                <button
-                  type="button"
-                  disabled={!isLive}
-                  aria-label={cleared ? "Show content" : "Hide content"}
-                  onClick={cleared ? showAgain : clear}
-                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 px-3 text-sm font-semibold transition hover:bg-surface-3 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
-                >
-                  {cleared ? <Eye size={15} aria-hidden /> : <EyeOff size={15} aria-hidden />}
-                  <span className="hidden @md:inline">{cleared ? "Show content" : "Hide content"}</span>
-                  <Kbd>{cleared ? "Enter" : "Esc"}</Kbd>
-                </button>
                 <button
                   type="button"
                   role="switch"
@@ -2199,7 +2204,7 @@ export function EndServiceButton({
 // Draws straight to the DOM on each animation frame from the hook's level
 // ref, so audio-rate updates never re-render React.
 /**
- * Button words that give way to the icon alone when the On screen panel is
+ * Button words that give way to the icon alone when the Preview panel is
  * narrow (each button's title still says what it does). Present keeps its
  * word: it never shows alongside Fill projector screen and Stop presenting.
  */
