@@ -20,9 +20,9 @@ const QUICK_MS = 350;
 const READY_MS = 500;
 const FADE_MS = 400;
 const GIVE_UP_MS = 15_000;
-/** The loader's scale: the word is 0.42 of it less 30%. */
+/** The loader's scale: the word is 0.42 of it, less 30%, then 40% smaller again. */
 const SIZE = 72;
-const WORD_PX = SIZE * 0.42 * 0.7;
+const WORD_PX = SIZE * 0.42 * 0.7 * 0.6;
 /** What a letter shows while it's still scrambling. */
 const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>/*#@";
 /** One pass of the word settling, letter by letter. */

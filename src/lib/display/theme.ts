@@ -164,9 +164,18 @@ export const GRADIENTS: { name: string; from: string; to: string; angle: number 
   { name: "Royal", from: "#4c1d95", to: "#0f0520", angle: 150 },
 ];
 
+/**
+ * The shared library's videos every church starts with (backgrounds table,
+ * shared): "Fadedlights" behind scripture, "Abstract colorful dot wave"
+ * behind lyrics.
+ */
+const SHARED_VIDEO = "https://res.cloudinary.com/dnm98oah2/video/upload/q_auto,w_1920,c_limit/scriptures/backgrounds/shared";
+export const DEFAULT_SCRIPTURE_VIDEO = `${SHARED_VIDEO}/kp5hutfxdth3tzitfgc8.mp4`;
+export const DEFAULT_LYRICS_VIDEO = `${SHARED_VIDEO}/o8mstaj9umuv7dekq9vx.mp4`;
+
 export const DEFAULT_DISPLAY: DisplaySettings = {
-  scripture: PRESETS[0].theme,
-  songs: { ...PRESETS[1].theme },
+  scripture: { ...PRESETS[0].theme, preset: "custom", background: { type: "video", url: DEFAULT_SCRIPTURE_VIDEO } },
+  songs: { ...PRESETS[1].theme, preset: "custom", background: { type: "video", url: DEFAULT_LYRICS_VIDEO } },
   slides: { ...PRESETS[0].theme },
 };
 

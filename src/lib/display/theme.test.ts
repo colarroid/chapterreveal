@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cleanDisplay, cleanTheme, DEFAULT_DISPLAY, isOwnMedia, PRESETS } from "./theme";
+import { cleanDisplay, cleanTheme, DEFAULT_DISPLAY, DEFAULT_LYRICS_VIDEO, DEFAULT_SCRIPTURE_VIDEO, isOwnMedia, PRESETS } from "./theme";
 
 process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = "demo-church";
 const own = "https://res.cloudinary.com/demo-church/image/upload/f_auto,q_auto,w_1920,c_limit/scriptures/backgrounds/church-1/abc123";
 
 describe("display themes", () => {
-  it("falls back to the classic look when nothing is set", () => {
+  it("falls back to the shared videos when nothing is set: Fadedlights for scripture, the dot wave for lyrics", () => {
     expect(cleanDisplay(undefined)).toEqual(DEFAULT_DISPLAY);
-    expect(cleanDisplay(undefined).scripture.preset).toBe("classic");
+    expect(cleanDisplay(undefined).scripture.background).toEqual({ type: "video", url: DEFAULT_SCRIPTURE_VIDEO });
+    expect(cleanDisplay(undefined).songs.background).toEqual({ type: "video", url: DEFAULT_LYRICS_VIDEO });
   });
 
   it("keeps every preset intact", () => {
