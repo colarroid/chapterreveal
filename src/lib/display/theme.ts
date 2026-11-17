@@ -47,7 +47,16 @@ export interface LowerThird {
    * green haze. On by default.
    */
   shadow: boolean;
+  /**
+   * A background behind the words only (the rest of the screen stays green):
+   * a colour, a gradient or one of the church's pictures, solid, with room
+   * above and below the words. None when unset.
+   */
+  band?: LowerBand;
 }
+
+/** What can sit behind a lower third's words: not a video. */
+export type LowerBand = Exclude<Background, { type: "video" }>;
 
 /** The key colour behind the livestream outputs: pure green (#00FF00), what the church keys on. */
 export const CHROMA_GREEN = "#00ff00";
@@ -227,6 +236,15 @@ function cleanBackground(v: unknown, fallback: Background): Background {
   return fallback;
 }
 
+/** A lower third's band, if it has a valid one: a colour, a gradient, or a picture from this app's storage. */
+function cleanBand(v: unknown): { band?: LowerBand } {
+  const type = (v as { type?: unknown } | null)?.type;
+  if (type !== "color" && type !== "gradient" && type !== "image") return {};
+  const b = cleanBackground(v, { type: "color", color: "#000000" });
+  if (type === "image" && b.type !== "image") return {};
+  return { band: b as LowerBand };
+}
+
 export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {
   if (!v || typeof v !== "object") return fallback;
   const t = v as Record<string, unknown>;
@@ -260,6 +278,7 @@ function cleanLower(v: unknown): LowerThird {
     height: Math.round(clamp(l.height, 15, 60, DEFAULT_LOWER.height)),
     // On unless turned off: looks saved before it existed get it too.
     shadow: l.shadow !== false,
+    ...cleanBand(l.band),
   };
 }
 

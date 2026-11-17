@@ -610,6 +610,59 @@ export function DisplayEditor({
                   </label>
                 </div>
                 <ColorField label="Text colour in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
+                {/* A band behind the words only; the rest of the lower third stays green. */}
+                <div className="space-y-3 border-t border-line pt-4">
+                  <div>
+                    <span className="mb-1.5 block text-sm font-bold">Background behind the words</span>
+                    <Segmented
+                      value={lower.band?.type ?? "none"}
+                      options={[
+                        ["none", "None"],
+                        ["color", "Colour"],
+                        ["gradient", "Gradient"],
+                        ["image", "Picture"],
+                      ]}
+                      onChange={(t) => {
+                        if (t === "none") setLower({ band: undefined });
+                        else if (t === "color") setLower({ band: { type: "color", color: "#0b1a3a" } });
+                        else if (t === "gradient") setLower({ band: { type: "gradient", from: "#0b1a3a", to: "#1d4ed8", angle: 90 } });
+                        else {
+                          const first = uploads.find((u) => !u.video);
+                          if (first) setLower({ band: { type: "image", url: first.url } });
+                        }
+                      }}
+                    />
+                  </div>
+                  {lower.band?.type === "color" && <ColorField label="Colour" value={lower.band.color} onChange={(c) => setLower({ band: { type: "color", color: c } })} />}
+                  {lower.band?.type === "gradient" && (
+                    <GradientControls churchId={churchId} gradientLimit={PLAN_LIMITS[plan].gradient} plan={plan} background={lower.band} onChange={(g) => g.type !== "video" && setLower({ band: g })} />
+                  )}
+                  {lower.band?.type === "image" && (
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                      {uploads
+                        .filter((u) => !u.video)
+                        .map((u) => {
+                          const active = lower.band?.type === "image" && lower.band.url === u.url;
+                          return (
+                            <button
+                              key={u.id}
+                              type="button"
+                              title={u.name || undefined}
+                              onClick={() => setLower({ band: { type: "image", url: u.url } })}
+                              className={`block aspect-video w-full overflow-hidden rounded-lg bg-black ${active ? "ring-2 ring-accent" : "ring-1 ring-line"}`}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of an uploaded background */}
+                              <img src={u.url} alt="" className="h-full w-full object-cover" />
+                            </button>
+                          );
+                        })}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted">
+                    Only the area the words sit in, with room above and below them; the rest of the screen stays green for vMix or OBS to key out. It&apos;s solid: a see-through band would come out tinted green. Avoid green in it.
+                    {lower.band?.type === "image" && " Pictures come from your backgrounds: upload more under Background, as a Picture."}
+                  </p>
+                </div>
                 <p className="text-xs text-muted">
                   {kind === "slides" ? "For text slides on the Lower Third outputs." : `For the ${kind === "scripture" ? "Scripture" : "Lyrics"} Lower Third outputs.`} The words wrap across the box and size themselves to fill it, up to the largest size, so long verses always fit. The Frame outputs use the same capitals, size and alignment, filling whatever size your OBS source is. The font comes from Text; the projector isn&apos;t affected.
                 </p>

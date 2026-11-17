@@ -631,7 +631,10 @@ export const SlideView = memo(function SlideView({
     // On green (livestream output) there's no band at all: the words sit on
     // the key colour, so only they show over the video once keyed. Off green,
     // a dark fade from the edge the words sit on.
-    const band = chroma
+    // A band of the church's own behind the words (Design → Livestream) takes
+    // the place of the dark fade; on green it's all that isn't key colour.
+    const own = lt.band;
+    const band = chroma || own
       ? top ? "pb-[2.6cqw]" : "pt-[2.6cqw]"
       : top
         ? "bg-gradient-to-b from-black/90 via-black/80 to-black/0 pb-[4cqw]"
@@ -644,12 +647,19 @@ export const SlideView = memo(function SlideView({
         >
           {/* The text box: its width (of the space between the margins) and
               height (of the screen's, 56.25cqw on 16:9) come from the settings. */}
-          <div
-            ref={box}
-            className={`relative overflow-hidden ${lt.align === "center" ? "mx-auto" : lt.align === "right" ? "ml-auto" : ""}`}
-            style={{ width: `${lt.width}%`, maxHeight: `${((lt.height / 100) * 56.25).toFixed(2)}cqw` }}
-          >
-            {body}
+          <div className={`relative ${lt.align === "center" ? "mx-auto" : lt.align === "right" ? "ml-auto" : ""}`} style={{ width: `${lt.width}%` }}>
+            {/* The band: behind the text box only, solid (a see-through one keys out tinted green). */}
+            {own && (
+              <div className="absolute inset-0 overflow-hidden rounded-[0.5cqw]">
+                <Backdrop background={own} dim={0} />
+              </div>
+            )}
+            {/* Room above and below, and at the sides, so the words never sit on the band's edge. */}
+            <div className="relative" style={own ? { padding: "1.9cqw 2.6cqw" } : undefined}>
+              <div ref={box} className="relative overflow-hidden" style={{ maxHeight: `${((lt.height / 100) * 56.25).toFixed(2)}cqw` }}>
+                {body}
+              </div>
+            </div>
           </div>
         </div>
       </div>
