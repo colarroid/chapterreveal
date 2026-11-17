@@ -1173,7 +1173,7 @@ export function Worship({
     <div className="flex flex-col gap-4 px-4 pb-4 lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
       <div className="flex min-h-0 flex-col gap-4">
         {/* Controls */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
+        <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
           <label className="flex min-w-0 items-center gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-muted">
               <Mic size={17} />
@@ -1186,10 +1186,10 @@ export function Worship({
               disabled={live.phase === "starting" || live.phase === "ending"}
               placeholder="No inputs found"
               options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
-              className="h-9 w-64 max-w-full text-sm font-semibold"
+              className="h-9 w-36 max-w-full text-sm font-semibold @[50rem]:w-44 @[64rem]:w-64"
             />
           </label>
-          <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} />
+          <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} labelClassName="hidden @[52rem]:inline" />
           {live.phase === "idle" && (
             <Button variant={live.testing ? "secondary" : "outline"} size="sm" onClick={() => void live.toggleTest()}>
               {live.testing ? <Square size={11} className="fill-current" /> : <Mic size={13} />}
