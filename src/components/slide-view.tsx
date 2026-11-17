@@ -46,6 +46,67 @@ export function themeFor(slide: Slide | null, theme?: DisplayTheme): DisplayThem
   return theme ?? slide?.theme ?? (slide?.kind === "song" ? DEFAULT_DISPLAY.songs : DEFAULT_DISPLAY.scripture);
 }
 
+/** Narrower than this, a background is a preview (a console, Settings), not a screen. */
+const PREVIEW_MAX_PX = 1000;
+/** A smaller copy of a shared video background, from Cloudinary, for a preview. */
+const previewCopy = (url: string) => url.replace(/(\/video\/upload\/(?:[\w,]*,)?)w_1920\b/, "$1w_960");
+
+/**
+ * A looping video background. On a screen (the projector, an output page)
+ * it plays as it always has. In a preview it's the half-size copy (a quarter
+ * of the pixels to decode), and it plays only while the preview can be
+ * seen: not in a console that's hidden behind another, nor while the
+ * browser tab is in the background. With three consoles loaded and video
+ * backgrounds by default (2026-11-17), a media PC was decoding three
+ * full-size videos besides the projector's.
+ */
+function BackgroundVideo({ src }: { src: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  // Measured once, before the video loads, so only one size is ever fetched.
+  const [preview, setPreview] = useState<boolean | null>(null);
+  useLayoutEffect(() => {
+    const w = box.current?.getBoundingClientRect().width ?? 0;
+    // Hidden (0 wide, in a console behind another) counts as a preview too.
+    setPreview(w < PREVIEW_MAX_PX);
+  }, []);
+  useEffect(() => {
+    const v = video.current;
+    if (!v || !preview) return;
+    let seen = false;
+    const sync = () => {
+      if (seen && document.visibilityState === "visible") void v.play().catch(() => {});
+      else v.pause();
+    };
+    const io = new IntersectionObserver(([e]) => {
+      seen = e.isIntersecting;
+      sync();
+    });
+    io.observe(v);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      io.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [preview]);
+  return (
+    <div ref={box} className="absolute inset-0">
+      {preview !== null && (
+        <video
+          ref={video}
+          src={preview ? previewCopy(src) : src}
+          autoPlay={!preview}
+          muted
+          loop
+          playsInline
+          preload={preview ? "metadata" : "auto"}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+    </div>
+  );
+}
+
 // The background on its own, so changing the words never reloads a picture
 // or restarts a looping video.
 export const Backdrop = memo(function Backdrop({ background, dim }: { background: Background; dim: number }) {
@@ -63,9 +124,7 @@ export const Backdrop = memo(function Backdrop({ background, dim }: { background
         // eslint-disable-next-line @next/next/no-img-element -- a full-bleed background from storage, not a layout image
         <img src={background.url} alt="" className="absolute inset-0 h-full w-full object-cover" />
       )}
-      {background.type === "video" && background.url && (
-        <video src={background.url} autoPlay muted loop playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" />
-      )}
+      {background.type === "video" && background.url && <BackgroundVideo src={background.url} />}
       {dim > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: dim }} />}
     </div>
   );

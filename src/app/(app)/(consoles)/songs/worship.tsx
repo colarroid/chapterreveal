@@ -86,7 +86,7 @@ interface Current {
 
 /** What put a slide on screen, for the detection log. */
 type ShownHow = "auto" | "early" | "suggestion" | "operator";
-/** The preview with no song: the lyrics background and no words, as Clear song leaves the screen. */
+/** The preview after Clear song: the lyrics background and no words, as the screen is left. */
 const BACKGROUND_ONLY: Slide = { label: "", lines: [], translation: "", kind: "song" };
 /** A song listening put up and the operator cleared within this long was the wrong one. */
 const WRONG_SONG_MS = 60_000;
@@ -715,9 +715,12 @@ export function Worship({
   // come off the screen (the background stays, when live), it's no longer
   // followed, its cards go, and listening won't put it straight back for a
   // couple of minutes (REJECT_MS); picking it by hand still works.
+  /** A song has been cleared: the preview shows the background, as the screen does. */
+  const [songCleared, setSongCleared] = useState(false);
   const clearSong = useCallback(() => {
     const cur = currentRef.current;
     if (!cur) return;
+    setSongCleared(true);
     // Put up by listening and cleared within a minute: it was the wrong song
     // (the detection log, and History's "Wrong song put up"). Later, it was
     // just done.
@@ -1471,9 +1474,15 @@ export function Worship({
                 <div className="flex h-[60vw] items-center justify-center [container-type:size] lg:h-auto lg:min-h-[150px] lg:flex-1">
                   <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
                     <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
-                      {/* No song (none yet, or cleared): the background on its own, as the screen shows it. */}
-                      <SlideView slide={qr ?? selectedSlide ?? BACKGROUND_ONLY} theme={qr ? undefined : display.songs} />
-                      {!selectedSlide && !qr && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/50 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">No song</span>}
+                      {/* After Clear song: the background on its own, as the screen shows it. Before any song: clear, as it was. */}
+                      <SlideView slide={qr ?? selectedSlide ?? (songCleared ? BACKGROUND_ONLY : null)} theme={qr ? undefined : display.songs} />
+                      {!selectedSlide &&
+                        !qr &&
+                        (songCleared ? (
+                          <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/50 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">No song</span>
+                        ) : (
+                          <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>
+                        ))}
                     </div>
                   </div>
                 </div>
