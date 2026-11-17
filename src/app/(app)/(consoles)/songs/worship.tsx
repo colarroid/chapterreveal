@@ -667,7 +667,9 @@ export function Worship({
     leaveQr();
     const cur = currentRef.current;
     const song = cur ? songById(cur.id) : null;
-    void screen.current?.show(on && song && cur ? toSlide(song, cur.slide) : null);
+    // Live with no song yet: the background, ready for the first lyrics (not a black screen).
+    if (on && !(song && cur)) void screen.current?.clearWords("song");
+    else void screen.current?.show(on && song && cur ? toSlide(song, cur.slide) : null);
   }, [songById, markCleared, leaveQr]);
   useEffect(() => {
     goLiveRef.current = goLive;

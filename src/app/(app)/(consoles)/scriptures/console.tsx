@@ -997,7 +997,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       // Going live sends whatever is selected (the preview) to the screen.
       const sel = selectionRef.current;
       const slide = sel?.slides[sel.index] ?? null;
-      void screen.current?.show(slide);
+      // Nothing selected yet: the background, ready for the first verse (not a black screen).
+      void (slide ? screen.current?.show(slide) : screen.current?.clearWords());
       if (sel && slide) {
         wentUp(slide);
         shownRef.current = { key: shownKey(sel, slide), ref: sel.ref };
