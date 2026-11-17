@@ -1,28 +1,27 @@
 "use client";
 
-import { CircleCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { DAY, SETTLE, Wash } from "@/components/landing/difference-cards";
 import type { ConsolePath } from "./active";
 import { STEPS, useStepsDone } from "./load-steps";
 
-// While a console opens, the whole screen shows what it's getting ready, in
-// the style of the home page's "The AI powered platform self-improves."
-// card turned light: a pale green wash filling the screen, and on it, in
-// dark, a status line that rolls over as each step finishes and a glass bar
-// filling. Driven by what has really loaded (load-steps.ts). The console stays
-// hidden underneath until everything's in, then the loader fades.
+// While a console opens, the whole screen shows how far it has got: a plain
+// light background and, in dark, a percentage over a thin bar (beui's
+// "Percent" loader), driven by what has really loaded (load-steps.ts). The
+// console stays hidden underneath until everything's in, then the loader
+// fades.
 //
 // Never for long: after 15 seconds it steps aside whatever is left, so it
 // can't hold up a service. Ready at once (everything kept on this
-// computer): it goes straight away, without stopping on "Ready".
+// computer): it goes straight away.
 
-/** Ready sooner than this: no "Ready" moment, just a quick fade. */
+/** Ready sooner than this: no 100% moment, just a quick fade. */
 const QUICK_MS = 350;
-/** Otherwise "Ready" stays this long before fading. */
-const READY_MS = 700;
+/** Otherwise 100% stays this long before fading. */
+const READY_MS = 500;
 const FADE_MS = 400;
 const GIVE_UP_MS = 15_000;
+/** The loader's scale: the number is 0.42 of it, the bar 1.4 wide. */
+const SIZE = 72;
 
 export function ConsoleLoader({ path }: { path: ConsolePath }) {
   const steps = STEPS[path];
@@ -57,8 +56,8 @@ export function ConsoleLoader({ path }: { path: ConsolePath }) {
     }
   }, [phase]);
 
-  // The bar: towards the share of steps done, creeping on within the current
-  // step so it never looks stuck, and to the end when everything's in.
+  // Towards the share of steps done, creeping on within the current step so
+  // it never looks stuck, and to 100 when everything's in.
   const goal = ready ? 100 : Math.min(95, ((count + 0.85) / steps.length) * 100);
   const target = useRef(goal);
   useEffect(() => {
@@ -66,45 +65,33 @@ export function ConsoleLoader({ path }: { path: ConsolePath }) {
   }, [goal]);
   useEffect(() => {
     if (phase === "gone") return;
-    const t = setInterval(() => setP((v) => v + (target.current - v) * (target.current === 100 ? 0.35 : 0.05)), 80);
+    const t = setInterval(() => setP((v) => v + (target.current - v) * (target.current === 100 ? 0.35 : 0.05)), 40);
     return () => clearInterval(t);
   }, [phase]);
 
   if (phase === "gone") return null;
   const finished = ready || phase !== "loading";
+  // Rounded up once it's finishing, so it lands on 100.
+  const shown = Math.min(100, finished ? Math.ceil(p) : Math.round(p));
   const label = finished ? "Ready" : steps.find((s) => !done.has(s.key))!.label;
-  const shown = Math.round(finished ? Math.max(p, 99.5) : p);
 
   return (
     <div
       role="status"
       aria-live="polite"
       aria-label={label}
-      className="fixed inset-0 z-[90] grid place-items-center overflow-hidden"
-      style={{ background: DAY[1], opacity: phase === "fading" ? 0 : 1, transition: `opacity ${FADE_MS}ms ease`, pointerEvents: phase === "fading" ? "none" : undefined }}
+      className="fixed inset-0 z-[90] grid place-items-center bg-[#fafafa] text-[#0a0a0a]"
+      style={{ opacity: phase === "fading" ? 0 : 1, transition: `opacity ${FADE_MS}ms ease`, pointerEvents: phase === "fading" ? "none" : undefined }}
     >
-      <Wash palette={DAY} scale={3} />
-      <div className="relative w-[min(70vw,300px)]">
-        {/* The status line: each new step rises in as the last one goes. */}
-        <div className="relative h-3.5">
-          <span key={label} className="absolute inset-x-0 top-0 flex items-center justify-center gap-1.5" style={{ animation: `line-in 600ms ${SETTLE} both` }}>
-            <CircleCheck size={13} className={`shrink-0 text-black transition-[opacity,transform] duration-[600ms] ${label === "Ready" ? "scale-110 opacity-100" : "opacity-50"}`} />
-            <span className="text-sheen-dark text-[14px] leading-none tracking-[-0.02em] whitespace-nowrap tabular-nums">
-              {label === "Ready" ? "Ready" : `${label} · ${shown}%`}
-            </span>
-          </span>
-        </div>
-        {/* The glass bar, in dark. */}
-        <div
-          className="relative mt-4 h-[10px] overflow-hidden rounded-full"
-          style={{ background: "linear-gradient(169.5deg, rgb(0 0 0 / 0.08) 35%, rgb(0 0 0 / 0.02) 107%)", boxShadow: "inset 0 0 0 0.5px rgb(0 0 0 / 0.55)" }}
-        >
-          <div
-            className="bar-sweep absolute inset-y-0 left-0 overflow-hidden rounded-full"
-            style={{ width: `${shown}%`, transition: "width 200ms linear", background: "linear-gradient(90deg, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.75) 60%, #0a0a0a)" }}
-          />
-        </div>
-      </div>
+      <span className="flex flex-col items-center" style={{ gap: SIZE * 0.14, width: SIZE * 1.4 }}>
+        <span className="font-mono font-medium tabular-nums" style={{ fontSize: SIZE * 0.42, lineHeight: 1 }}>
+          {shown}%
+        </span>
+        <span className="w-full overflow-hidden rounded-full bg-current/15" style={{ height: Math.max(3, SIZE * 0.1) }}>
+          <span className="block h-full rounded-full bg-current" style={{ width: `${shown}%`, transition: "width 120ms linear" }} />
+        </span>
+      </span>
+      <span className="sr-only">{label}</span>
     </div>
   );
 }
