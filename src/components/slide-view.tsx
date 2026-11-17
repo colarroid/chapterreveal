@@ -244,7 +244,19 @@ export const SlideView = memo(function SlideView({
     fontFamily: font.family,
     fontWeight: font.weight,
     textTransform: (lower && !styled ? lt.uppercase : t.uppercase) ? "uppercase" : undefined,
-    textShadow: chroma ? chromaEdge : t.shadow && (!lower || styled) ? "0 0.06em 0.3em rgba(0,0,0,0.7)" : undefined,
+    // The lower third has its own shadow setting (Design → Livestream): on
+    // green a solid, sharp one under the edge (a blurred one keys out as a
+    // green haze), elsewhere the soft one.
+    textShadow:
+      lower && !styled && lt.shadow
+        ? chroma
+          ? `0.07em 0.07em 0 #000, ${chromaEdge}`
+          : "0 0.06em 0.3em rgba(0,0,0,0.75), 0 0.02em 0.06em rgba(0,0,0,0.6)"
+        : chroma
+          ? chromaEdge
+          : t.shadow && (!lower || styled)
+            ? "0 0.06em 0.3em rgba(0,0,0,0.7)"
+            : undefined,
   };
   // The largest size (--fit, 0.2 to 1) at which the words fit their box,
   // found by measuring before the screen paints (a few quick layouts, no

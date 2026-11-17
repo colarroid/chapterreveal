@@ -599,10 +599,16 @@ export function DisplayEditor({
                   <Slider label="Box height" value={lower.height} min={15} max={60} step={1} format={(v) => `${v}%`} onChange={(v) => setLower({ height: v })} />
                 </div>
                 <Slider label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ scale: v / 100 })} />
-                <label className="flex items-center gap-2 text-sm font-semibold">
-                  <input type="checkbox" checked={lower.uppercase} onChange={(e) => setLower({ uppercase: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
-                  ALL CAPITALS
-                </label>
+                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={!!lower.shadow} onChange={(e) => setLower({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
+                    Shadow under the words
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={lower.uppercase} onChange={(e) => setLower({ uppercase: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
+                    ALL CAPITALS
+                  </label>
+                </div>
                 <ColorField label="Text colour in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
                 <p className="text-xs text-muted">
                   {kind === "slides" ? "For text slides on the Lower Third outputs." : `For the ${kind === "scripture" ? "Scripture" : "Lyrics"} Lower Third outputs.`} The words wrap across the box and size themselves to fill it, up to the largest size, so long verses always fit. The Frame outputs use the same capitals, size and alignment, filling whatever size your OBS source is. The font comes from Text; the projector isn&apos;t affected.

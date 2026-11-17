@@ -41,12 +41,18 @@ export interface LowerThird {
   width: number;
   /** ...and height as % of the screen's height (15 to 60). The words wrap and size to fit it. */
   height: number;
+  /**
+   * A shadow under the words, to lift them off busy video. On green (keyed
+   * in vMix or OBS) it's solid and sharp-edged: a soft one keys out as a
+   * green haze.
+   */
+  shadow: boolean;
 }
 
 /** The key colour behind the livestream outputs: pure green (#00FF00), what the church keys on. */
 export const CHROMA_GREEN = "#00ff00";
 
-export const DEFAULT_LOWER: LowerThird = { position: "bottom", align: "left", color: "#ffffff", scale: 1, uppercase: false, width: 100, height: 34 };
+export const DEFAULT_LOWER: LowerThird = { position: "bottom", align: "left", color: "#ffffff", scale: 1, uppercase: false, width: 100, height: 34, shadow: false };
 
 export interface DisplayTheme {
   /** The ready-made theme it started from, for the picker. */
@@ -252,6 +258,7 @@ function cleanLower(v: unknown): LowerThird {
     uppercase: l.uppercase === true,
     width: Math.round(clamp(l.width, 30, 100, DEFAULT_LOWER.width)),
     height: Math.round(clamp(l.height, 15, 60, DEFAULT_LOWER.height)),
+    shadow: l.shadow === true,
   };
 }
 
