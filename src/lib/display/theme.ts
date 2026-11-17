@@ -48,15 +48,15 @@ export interface LowerThird {
    */
   shadow: boolean;
   /**
-   * A background behind the words only (the rest of the screen stays green):
-   * a colour, a gradient or one of the church's pictures, solid, with room
-   * above and below the words. None when unset.
+   * A picture behind the words only (the rest of the screen stays green), a
+   * wide one the church uploaded for it, with room above and below the
+   * words. None when unset.
    */
   band?: LowerBand;
 }
 
-/** What can sit behind a lower third's words: not a video. */
-export type LowerBand = Exclude<Background, { type: "video" }>;
+/** What can sit behind a lower third's words: a picture. */
+export type LowerBand = Extract<Background, { type: "image" }>;
 
 /** The key colour behind the livestream outputs: pure green (#00FF00), what the church keys on. */
 export const CHROMA_GREEN = "#00ff00";
@@ -236,13 +236,10 @@ function cleanBackground(v: unknown, fallback: Background): Background {
   return fallback;
 }
 
-/** A lower third's band, if it has a valid one: a colour, a gradient, or a picture from this app's storage. */
+/** A lower third's band, if it has a valid one: a picture from this app's storage. */
 function cleanBand(v: unknown): { band?: LowerBand } {
-  const type = (v as { type?: unknown } | null)?.type;
-  if (type !== "color" && type !== "gradient" && type !== "image") return {};
   const b = cleanBackground(v, { type: "color", color: "#000000" });
-  if (type === "image" && b.type !== "image") return {};
-  return { band: b as LowerBand };
+  return b.type === "image" ? { band: b } : {};
 }
 
 export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {

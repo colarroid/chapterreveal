@@ -95,7 +95,35 @@ function videoSeconds(file: File): Promise<number> {
 }
 
 /** Checks the file, uploads it and records it. Throws an Error with a message to show. */
-export async function uploadBackground(file: File, onProgress?: (fraction: number) => void): Promise<UploadedBackground> {
+/** The name a lower third's picture is saved under: shown only in Design → Livestream. */
+export const LOWER_THIRD_PICTURE = "Lower third";
+/** A lower third's picture is at least this many times wider than it is tall (1584 × 396, LinkedIn's cover, is 4). */
+export const LOWER_THIRD_MIN_RATIO = 2;
+
+/** A picture's width and height, read in the browser. */
+async function pictureSize(file: File): Promise<{ w: number; h: number } | null> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const size = { w: bmp.width, h: bmp.height };
+    bmp.close();
+    return size;
+  } catch {
+    return null;
+  }
+}
+
+/** A picture for behind a lower third's words: a JPG, PNG or WebP, wide (landscape, at least 2:1). */
+export async function uploadLowerThirdPicture(file: File, onProgress?: (fraction: number) => void): Promise<UploadedBackground> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Use a JPG, PNG or WebP picture.");
+  const size = await pictureSize(file);
+  if (!size) throw new Error("That picture can't be read. Save it again as a JPG or PNG.");
+  if (size.w < size.h * LOWER_THIRD_MIN_RATIO) {
+    throw new Error(`That picture is ${size.w} × ${size.h}. Use a wide one, at least twice as wide as it is tall: 1584 × 396 (LinkedIn's cover size) is ideal.`);
+  }
+  return uploadBackground(file, onProgress, LOWER_THIRD_PICTURE);
+}
+
+export async function uploadBackground(file: File, onProgress?: (fraction: number) => void, name?: string): Promise<UploadedBackground> {
   const video = file.type.startsWith("video/");
   if (!/^(image\/(jpeg|png|webp)|video\/(mp4|webm|quicktime))$/.test(file.type)) throw new Error("Use a JPG, PNG or WebP picture, or an MP4, MOV or WebM video.");
   if (!video && file.size > IMAGE_MAX) throw new Error("That picture is over 8 MB. Save a smaller copy (1920 pixels wide is plenty).");
@@ -115,11 +143,11 @@ export async function uploadBackground(file: File, onProgress?: (fraction: numbe
   const res = await fetch("/api/backgrounds", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(uploaded),
+    body: JSON.stringify({ ...uploaded, ...(name && { name }) }),
   });
   const saved = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(saved.error ?? "Couldn't save the upload.");
-  return { ...(saved as UploadedBackground), shared: false, name: "" };
+  return { ...(saved as UploadedBackground), shared: false, name: name ?? "" };
 }
 
 interface CloudinaryResult {

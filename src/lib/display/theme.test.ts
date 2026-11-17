@@ -87,12 +87,12 @@ describe("the Neon lyrics style", () => {
 
 describe("a lower third's band (the background behind its words)", () => {
   const lowerWith = (band: unknown) => cleanTheme({ ...PRESETS[0].theme, lower: { ...DEFAULT_LOWER, band } }, DEFAULT_DISPLAY.scripture).lower;
-  it("keeps a colour, a gradient, or one of the church's pictures", () => {
-    expect(lowerWith({ type: "color", color: "#0b1a3a" }).band).toEqual({ type: "color", color: "#0b1a3a" });
-    expect(lowerWith({ type: "gradient", from: "#0b1a3a", to: "#1d4ed8", angle: 90 }).band).toEqual({ type: "gradient", from: "#0b1a3a", to: "#1d4ed8", angle: 90 });
+  it("keeps one of the church's uploaded pictures", () => {
     expect(lowerWith({ type: "image", url: own }).band).toEqual({ type: "image", url: own });
   });
-  it("has none when unset, and drops a video or a picture from elsewhere", () => {
+  it("has none when unset, and drops a colour, a gradient, a video or a picture from elsewhere", () => {
+    expect(lowerWith({ type: "color", color: "#0b1a3a" })).not.toHaveProperty("band");
+    expect(lowerWith({ type: "gradient", from: "#0b1a3a", to: "#1d4ed8", angle: 90 })).not.toHaveProperty("band");
     expect(lowerWith(undefined)).not.toHaveProperty("band");
     expect(lowerWith({ type: "video", url: own })).not.toHaveProperty("band");
     expect(lowerWith({ type: "image", url: "https://evil.example/x.jpg" })).not.toHaveProperty("band");

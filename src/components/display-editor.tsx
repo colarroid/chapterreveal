@@ -9,7 +9,7 @@ import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { Button, IconButton, Notice } from "@/components/ui";
 import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, LOOKS, PRESETS, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
-import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, saveGradient, uploadBackground, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
+import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, LOWER_THIRD_PICTURE, saveGradient, uploadBackground, uploadLowerThirdPicture, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
 import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import { publishToConsoles } from "@/lib/live/screen";
 import type { Slide } from "@/lib/scripture/bible";
@@ -121,6 +121,23 @@ export function DisplayEditor({
     void listBackgrounds().then((list) => setUploads(list.map(toUpload)));
   }, [churchId]);
 
+  // Lower third pictures (Design → Livestream): wide, uploaded there, and kept out of the projector's backgrounds.
+  const bandInput = useRef<HTMLInputElement>(null);
+  const bandPictures = uploads.filter((u) => !u.video && u.name === LOWER_THIRD_PICTURE);
+  async function uploadBand(file: File) {
+    setError("");
+    setProgress(0);
+    try {
+      const item = toUpload(await uploadLowerThirdPicture(file, setProgress));
+      setUploads((u) => [item, ...u]);
+      setLower({ band: { type: "image", url: item.url } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed.");
+    } finally {
+      setProgress(null);
+    }
+  }
+
   async function upload(file: File) {
     setError("");
     setProgress(0);
@@ -184,7 +201,8 @@ export function DisplayEditor({
   }
 
   const bgType = theme.background.type;
-  const media = useMemo(() => uploads.filter((u) => u.video === (bgType === "video")), [uploads, bgType]);
+  // A lower third's wide pictures aren't projector backgrounds.
+  const media = useMemo(() => uploads.filter((u) => u.video === (bgType === "video") && u.name !== LOWER_THIRD_PICTURE), [uploads, bgType]);
   const library = media.filter((u) => u.shared);
   const own = media.filter((u) => !u.shared);
   // The plan's allowance for this kind. Only the church's own uploads count; the shared library is free.
@@ -610,57 +628,73 @@ export function DisplayEditor({
                   </label>
                 </div>
                 <ColorField label="Text colour in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
-                {/* A band behind the words only; the rest of the lower third stays green. */}
+                {/* A wide picture behind the words only; the rest of the lower third stays green. */}
                 <div className="space-y-3 border-t border-line pt-4">
                   <div>
-                    <span className="mb-1.5 block text-sm font-bold">Background behind the words</span>
+                    <span className="mb-1.5 block text-sm font-bold">Picture behind the words</span>
                     <Segmented
-                      value={lower.band?.type ?? "none"}
+                      value={lower.band ? "image" : "none"}
                       options={[
                         ["none", "None"],
-                        ["color", "Colour"],
-                        ["gradient", "Gradient"],
                         ["image", "Picture"],
                       ]}
                       onChange={(t) => {
                         if (t === "none") setLower({ band: undefined });
-                        else if (t === "color") setLower({ band: { type: "color", color: "#0b1a3a" } });
-                        else if (t === "gradient") setLower({ band: { type: "gradient", from: "#0b1a3a", to: "#1d4ed8", angle: 90 } });
-                        else {
-                          const first = uploads.find((u) => !u.video);
-                          if (first) setLower({ band: { type: "image", url: first.url } });
-                        }
+                        else if (bandPictures[0]) setLower({ band: { type: "image", url: bandPictures[0].url } });
+                        else bandInput.current?.click();
                       }}
                     />
                   </div>
-                  {lower.band?.type === "color" && <ColorField label="Colour" value={lower.band.color} onChange={(c) => setLower({ band: { type: "color", color: c } })} />}
-                  {lower.band?.type === "gradient" && (
-                    <GradientControls churchId={churchId} gradientLimit={PLAN_LIMITS[plan].gradient} plan={plan} background={lower.band} onChange={(g) => g.type !== "video" && setLower({ band: g })} />
-                  )}
-                  {lower.band?.type === "image" && (
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                      {uploads
-                        .filter((u) => !u.video)
-                        .map((u) => {
-                          const active = lower.band?.type === "image" && lower.band.url === u.url;
-                          return (
-                            <button
-                              key={u.id}
-                              type="button"
-                              title={u.name || undefined}
-                              onClick={() => setLower({ band: { type: "image", url: u.url } })}
-                              className={`block aspect-video w-full overflow-hidden rounded-lg bg-black ${active ? "ring-2 ring-accent" : "ring-1 ring-line"}`}
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of an uploaded background */}
-                              <img src={u.url} alt="" className="h-full w-full object-cover" />
-                            </button>
-                          );
-                        })}
-                    </div>
-                  )}
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {bandPictures.map((u) => {
+                      const active = lower.band?.url === u.url;
+                      return (
+                        <div key={u.id} className={`group relative overflow-hidden rounded-lg ${active ? "ring-2 ring-accent" : "ring-1 ring-line"}`}>
+                          <button type="button" onClick={() => setLower({ band: { type: "image", url: u.url } })} className="block aspect-[4/1] w-full bg-black">
+                            {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of an uploaded picture */}
+                            <img src={u.url} alt="" className="h-full w-full object-cover" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Delete this picture"
+                            onClick={() => void removeUpload(u)}
+                            className="absolute top-1 right-1 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => bandInput.current?.click()}
+                      disabled={progress !== null}
+                      title="Upload a wide picture"
+                      className="grid aspect-[4/1] place-items-center rounded-lg border-2 border-dashed border-line-strong text-muted transition hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      {progress !== null ? (
+                        <span className="flex items-center gap-1.5 text-xs font-bold tabular-nums">
+                          <LoaderCircle size={16} className="animate-spin" />
+                          {Math.round(progress * 100)}%
+                        </span>
+                      ) : (
+                        <ImagePlus size={18} />
+                      )}
+                    </button>
+                  </div>
+                  <input
+                    ref={bandInput}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void uploadBand(f);
+                      e.target.value = "";
+                    }}
+                  />
                   <p className="text-xs text-muted">
-                    Only the area the words sit in, with room above and below them; the rest of the screen stays green for vMix or OBS to key out. It&apos;s solid: a see-through band would come out tinted green. Avoid green in it.
-                    {lower.band?.type === "image" && " Pictures come from your backgrounds: upload more under Background, as a Picture."}
+                    A wide picture, landscape like a LinkedIn cover: <b>1584 × 396</b> is ideal, and it must be at least twice as wide as it is tall. JPG, PNG or WebP, up to 8 MB. It fills only the area the words sit in, with room above and below them; the rest of the screen stays green for vMix or OBS. Avoid green in it.
                   </p>
                 </div>
                 <p className="text-xs text-muted">
