@@ -75,7 +75,9 @@ describe("display themes", () => {
 describe("the Neon lyrics style", () => {
   it("is kept when chosen, and nothing else changes for a look without it", () => {
     expect(cleanTheme({ ...DEFAULT_DISPLAY.songs, style: "neon" }, DEFAULT_DISPLAY.songs).style).toBe("neon");
-    expect(cleanTheme(DEFAULT_DISPLAY.songs, DEFAULT_DISPLAY.songs)).not.toHaveProperty("style");
+    expect(cleanTheme(DEFAULT_DISPLAY.scripture, DEFAULT_DISPLAY.scripture)).not.toHaveProperty("style");
+    // Every church's song lyrics are Neon unless it chose Standard.
+    expect(DEFAULT_DISPLAY.songs.style).toBe("neon");
     expect(cleanTheme({ ...DEFAULT_DISPLAY.songs, style: "sparkly" }, DEFAULT_DISPLAY.songs)).not.toHaveProperty("style");
   });
 });

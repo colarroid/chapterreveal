@@ -182,7 +182,8 @@ export const DEFAULT_LYRICS_VIDEO = `${SHARED_VIDEO}/o8mstaj9umuv7dekq9vx.mp4`;
 
 export const DEFAULT_DISPLAY: DisplaySettings = {
   scripture: { ...PRESETS[0].theme, preset: "custom", background: { type: "video", url: DEFAULT_SCRIPTURE_VIDEO } },
-  songs: { ...PRESETS[1].theme, preset: "custom", background: { type: "video", url: DEFAULT_LYRICS_VIDEO } },
+  // Neon lyrics by default (the lower thirds keep the standard words).
+  songs: { ...PRESETS[1].theme, preset: "custom", background: { type: "video", url: DEFAULT_LYRICS_VIDEO }, style: "neon" },
   slides: { ...PRESETS[0].theme },
 };
 
