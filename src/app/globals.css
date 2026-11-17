@@ -416,42 +416,122 @@ body {
   background-clip: text;
   letter-spacing: 0.04em;
 }
-@keyframes neon-glitch {
+/* A translation (words in brackets): small, softer, on a line of its own. */
+.neon-note {
+  margin-top: 0.35em;
+  font-family: var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif;
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: #9fdcff;
+  opacity: 0.85;
+}
+
+/* The big word slams in: large, split into red and cyan like a broken
+   signal, jumping through a few sliced frames, then overshooting and
+   settling. No filter on the text (it would paint a dark box: see .neon-glow). */
+@keyframes neon-slam {
   0% {
     opacity: 0;
-    clip-path: inset(42% 0 44% 0);
-    transform: translateX(-5%);
+    transform: scale(1.7) translateY(-6%);
+    clip-path: inset(0 0 100% 0);
+    text-shadow: none;
   }
-  18% {
+  8% {
     opacity: 1;
-    clip-path: inset(8% 0 68% 0);
-    transform: translateX(4%);
+    transform: scale(1.4) translateX(-7%);
+    clip-path: inset(28% 0 48% 0);
+    text-shadow: -0.07em 0 rgb(255 30 90 / 0.85), 0.07em 0 rgb(0 235 255 / 0.85);
   }
-  34% {
-    clip-path: inset(58% 0 12% 0);
-    transform: translateX(-2.5%);
+  16% {
+    transform: scale(1.26) translateX(8%);
+    clip-path: inset(62% 0 6% 0);
   }
-  50% {
+  24% {
     opacity: 0.55;
-    clip-path: inset(0 0 0 0);
-    transform: translateX(1.5%);
+    transform: scale(1.16) translateX(-5%);
+    clip-path: inset(4% 0 66% 0);
   }
-  66% {
+  32% {
     opacity: 1;
-    transform: none;
+    transform: scale(1.08) translateX(2.5%);
+    clip-path: inset(0 0 0 0);
+    text-shadow: -0.035em 0 rgb(255 30 90 / 0.7), 0.035em 0 rgb(0 235 255 / 0.7);
+  }
+  42% {
+    transform: scale(0.96);
+    text-shadow: none;
+  }
+  56% {
+    transform: scale(1.025);
+  }
+  72% {
+    transform: scale(0.995);
   }
   /* No clip once it's in: it would cut off the reflection under the word. */
   100% {
     opacity: 1;
+    transform: none;
     clip-path: none;
+    text-shadow: none;
+  }
+}
+.neon-slam {
+  animation: neon-slam 720ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* The small words flicker on like a neon tube, the letters drawing together.
+   Drawn together by a stretch, not letter-spacing: the screen measures the
+   words to fit them as they arrive, and spacing would make them look wider. */
+@keyframes neon-flicker {
+  0% {
+    opacity: 0;
+    transform: translateY(-0.25em) scaleX(1.45);
+  }
+  20% {
+    opacity: 0.9;
+  }
+  28% {
+    opacity: 0.15;
+  }
+  40% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+  62% {
+    opacity: 1;
+    transform: scaleX(1.04);
+  }
+  100% {
+    opacity: 1;
     transform: none;
   }
 }
-.neon-in {
-  animation: neon-glitch 380ms steps(1, end) both;
+.neon-flicker {
+  animation: neon-flicker 560ms ease-out both;
+}
+
+/* The translation fades in after the line. */
+@keyframes neon-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.3em);
+  }
+  to {
+    opacity: 0.85;
+    transform: none;
+  }
+}
+.neon-note-in {
+  animation: neon-note-in 420ms ease-out both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .neon-in {
+  .neon-slam,
+  .neon-flicker,
+  .neon-note-in {
     animation: none;
   }
 }

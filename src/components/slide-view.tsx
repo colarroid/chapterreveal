@@ -5,6 +5,7 @@ import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { QrCode } from "./qr-code";
 import { wordKey } from "@/lib/scripture/words";
 import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
+import { leadAndBig, neonLines } from "@/lib/display/neon";
 
 /**
  * "full": the whole screen, in the church's look. "lower": a lower third on
@@ -272,7 +273,16 @@ export const SlideView = memo(function SlideView({
       };
       // A child's own scrollWidth: a word too long for the line, without the child's own transform.
       const wide = () => Math.max(0, ...(Array.from(el.children) as HTMLElement[]).map((c) => c.offsetLeft + c.scrollWidth));
-      const fits = () => tall() <= el.clientHeight + 1 && wide() <= el.clientWidth - parseFloat(getComputedStyle(el).paddingRight) + 1;
+      // Neon lyrics: each line's own width. Its entrance starts the big word
+      // at 1.7 times its size, which scrollWidth counts, and which shrank
+      // the whole slide to a fraction of its size.
+      const neonParts = Array.from(el.querySelectorAll<HTMLElement>(".neon-lyrics > div > *"));
+      const fitsAcross = () => {
+        const css = getComputedStyle(el);
+        if (!neonParts.length) return wide() <= el.clientWidth - parseFloat(css.paddingRight) + 1;
+        return Math.max(...neonParts.map((c) => c.offsetWidth)) <= el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + 1;
+      };
+      const fits = () => tall() <= el.clientHeight + 1 && fitsAcross();
       el.style.setProperty("--fit", "1");
       if (fits()) return;
       let lo = MIN_FIT;
@@ -334,10 +344,15 @@ export const SlideView = memo(function SlideView({
   // last word large, the words before it small above. Sized so the longest
   // big word fits across, and the lines fit down (--fit finishes the job).
   const neonOn = slide?.kind === "song" && t.style === "neon" && full;
-  const neonLines = neonOn ? slide!.lines.map((l) => l.text.trim().split(/\s+/).filter(Boolean)) : [];
-  const neonLongest = Math.max(3, ...neonLines.map((w) => w[w.length - 1]?.length ?? 0));
-  const neonBig = Math.min(14, 210 / neonLongest, 34 / Math.max(1, neonLines.length)) * scale;
+  // Words in brackets are a translation: a small line of their own (lib/display/neon.ts).
+  const neon = neonOn ? neonLines(slide!.lines.map((l) => l.text)) : [];
+  const neonLongest = Math.max(3, ...neon.map((l) => leadAndBig(l.words).big.length));
+  const neonRows = neon.filter((l) => l.words.length).length + 0.4 * neon.reduce((n, l) => n + l.notes.length, 0);
+  const neonBig = Math.min(14, 210 / neonLongest, 34 / Math.max(1, neonRows)) * scale;
   const neonLead = Math.max(2.6 * scale, neonBig * 0.36);
+  const neonNote = Math.max(2.2 * scale, neonLead * 0.85);
+  // The reflection goes under the last line that has a big word.
+  const neonLast = neon.map((l) => l.words.length > 0).lastIndexOf(true);
 
   // A sermon point or a text slide, full screen, wears the QR slide's type:
   // large tight words under a small line in spaced capitals.
@@ -401,30 +416,37 @@ export const SlideView = memo(function SlideView({
     ) : neonOn && slide ? (
       // Replayed (keyed by the words) when the slide changes, unless Transition is None.
       <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="neon-lyrics flex flex-col items-center text-center">
-        {neonLines.map((w, i) => {
-          const big = w[w.length - 1] ?? "";
-          const lead = w.slice(0, -1).join(" ");
+        {neon.map((l, i) => {
+          const { lead, big } = leadAndBig(l.words);
+          const at = i * 160;
           return (
-            // The last line keeps room below for its reflection, so the screen's fit allows for it.
-            <div
-              key={i}
-              className={`neon-glow flex flex-col items-center ${i ? "mt-[1.4cqw]" : ""}`}
-              style={i === neonLines.length - 1 ? { paddingBottom: sized(neonBig * 0.3) } : undefined}
-            >
+            <div key={i} className={`neon-glow flex flex-col items-center ${i ? "mt-[1.4cqw]" : ""}`}>
               {lead && (
-                <span className={`neon-text neon-lead text-balance ${moving ? "neon-in" : ""}`} style={{ fontSize: sized(neonLead), animationDelay: `${i * 140}ms` }}>
+                <span className={`neon-text neon-lead text-balance ${moving ? "neon-flicker" : ""}`} style={{ fontSize: sized(neonLead), animationDelay: `${at}ms` }}>
                   {lead}
                 </span>
               )}
-              <span className={`relative ${moving ? "neon-in" : ""}`} style={{ fontSize: sized(neonBig), animationDelay: `${i * 140 + 90}ms` }}>
-                <span className="neon-text block">{big}</span>
-                {/* Under the last line only, and outside the fitting: it may run into the margin. */}
-                {i === neonLines.length - 1 && (
-                  <span aria-hidden className="neon-reflect">
-                    <span className="neon-mirror">{big}</span>
-                  </span>
-                )}
-              </span>
+              {big && (
+                // The last big word keeps room below for its reflection (before any
+                // translation under it), so the screen's fit allows for it.
+                <span
+                  className={`relative ${moving ? "neon-slam" : ""}`}
+                  style={{ fontSize: sized(neonBig), animationDelay: `${at + 120}ms`, ...(i === neonLast && { marginBottom: sized(neonBig * 0.3) }) }}
+                >
+                  <span className="neon-text block">{big}</span>
+                  {/* Under the last big line only, and outside the fitting: it may run into the margin. */}
+                  {i === neonLast && (
+                    <span aria-hidden className="neon-reflect">
+                      <span className="neon-mirror">{big}</span>
+                    </span>
+                  )}
+                </span>
+              )}
+              {l.notes.map((n, k) => (
+                <span key={k} className={`neon-note text-balance ${moving ? "neon-note-in" : ""}`} style={{ fontSize: sized(neonNote), animationDelay: `${at + 520}ms` }}>
+                  {n}
+                </span>
+              ))}
             </div>
           );
         })}
