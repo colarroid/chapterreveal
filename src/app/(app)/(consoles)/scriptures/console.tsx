@@ -61,7 +61,7 @@ import { HEADER_ACTIONS_ID } from "../../header";
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
 import { SideColumn, useMemberQr } from "../member-card";
-import { SwitchTrack, Tooltip } from "@/components/motion";
+import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
 import { SoundNotice } from "./sound-notice";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
@@ -1640,9 +1640,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
                   {cleared && <span className="font-semibold text-faint">· words cleared, Enter to show</span>}
                 </span>
-              ) : (
-                <span className="min-w-0 truncate text-xs font-bold text-faint">{elsewhere ? "Not live · another computer is projecting" : "Not live · screen blank"}</span>
-              )}
+              ) : null}
               {/* The screens following the output, and how quickly. */}
               <ScreenReceipts token={token} />
               <div className="ml-auto flex items-center gap-2">
@@ -1651,13 +1649,19 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   role="switch"
                   aria-checked={isLive}
                   onClick={toggleLive}
-                  title={isLive ? "Live: selected verses go to the screen. Esc clears the words and keeps the background; L blanks the screen." : "Not live: verses only preview here. Press L to go live."}
                   className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3 active:scale-[0.97]"
                 >
                   Live
                   <Kbd>L</Kbd>
                   <SwitchTrack on={isLive} tone="live" />
                 </button>
+                <InfoTip label="What Live does" attention={!isLive && elsewhere}>
+                  {isLive
+                    ? "Live: the verses you pick go straight to the screen. Esc clears the words and keeps the background; L blanks the screen."
+                    : elsewhere
+                      ? "Not live here: another computer is projecting. Turn on Live to project from this one instead (you're asked first)."
+                      : "Not live: the screen is blank, and the verses you pick show in the preview only. Turn on Live, or press L, to put them on the screen."}
+                </InfoTip>
               </div>
             </div>
   

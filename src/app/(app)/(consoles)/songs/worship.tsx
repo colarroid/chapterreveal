@@ -58,7 +58,7 @@ import { SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
-import { SwitchTrack } from "@/components/motion";
+import { InfoTip, SwitchTrack } from "@/components/motion";
 import { ArrangeOrder } from "./arrange";
 import { PublicSongRow, usePublicSongSearch } from "./public-library";
 import { SetlistPanel, type Setlist } from "./setlist";
@@ -1470,9 +1470,7 @@ export function Worship({
                   <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-negative" /> Live
                   {cleared && <span className="truncate font-semibold text-faint">· words cleared, Enter to show</span>}
                 </span>
-              ) : (
-                <span className="min-w-0 truncate text-xs font-bold text-faint">{elsewhere ? "Not live · another computer is projecting" : "Not live · screen blank"}</span>
-              )}
+              ) : null}
               <ScreenReceipts token={token} />
               <button
                 type="button"
@@ -1485,6 +1483,13 @@ export function Worship({
                 <Kbd>L</Kbd>
                 <SwitchTrack on={isLive} tone="live" />
               </button>
+              <InfoTip label="What Live does" attention={!isLive && elsewhere}>
+                {isLive
+                  ? "Live: the lyrics you pick go straight to the screen. Esc clears the words; L blanks the screen."
+                  : elsewhere
+                    ? "Not live here: another computer is projecting. Turn on Live to project from this one instead (you're asked first)."
+                    : "Not live: the screen is blank, and the lyrics you pick show in the preview only. Turn on Live, or press L, to put them on the screen."}
+              </InfoTip>
             </div>
             {/* The preview fills the panel at 16:9; the stepper and buttons sit
                 under it, outside the box sized to it (as in the Scriptures console),

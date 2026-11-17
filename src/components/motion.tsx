@@ -7,7 +7,8 @@
 // they add next to nothing to what the console downloads. Reduced motion is
 // honoured by globals.css.
 
-import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { Info } from "lucide-react";
+import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /** A spring-like ease that overshoots a touch, then settles. */
@@ -159,6 +160,94 @@ export function Tooltip({ label, children, side = "top" }: { label: string; chil
             }}
           >
             {label}
+          </span>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/**
+ * A small "i" that explains something next to it. Hover shows it at once;
+ * a click or tap keeps it open (touch screens, and anyone who clicks);
+ * clicking it again, clicking elsewhere, Esc or scrolling closes it.
+ * Rendered on the page body, like Tooltip, so a panel's edge never clips it.
+ */
+export function InfoTip({ label, children, attention = false, side = "bottom" }: { label: string; children: ReactNode; attention?: boolean; side?: "top" | "bottom" }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement | null>(null);
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const open = hover || pinned;
+
+  const place = useCallback(() => {
+    const r = button.current?.getBoundingClientRect();
+    if (!r) return;
+    // Kept inside the window: the bubble is up to 264px wide, centred on the icon.
+    const x = Math.min(window.innerWidth - 140, Math.max(140, r.left + r.width / 2));
+    setAt({ x, y: side === "top" ? r.top : r.bottom });
+  }, [side]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => {
+      setPinned(false);
+      setHover(false);
+    };
+    const outside = (e: PointerEvent) => {
+      if (!button.current?.contains(e.target as Node)) close();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("pointerdown", outside, true);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        aria-describedby={open ? id : undefined}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "mouse") return;
+          place();
+          setHover(true);
+        }}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setHover(false)}
+        onClick={() => {
+          place();
+          setPinned((p) => !p);
+        }}
+        className={`grid h-7 w-7 shrink-0 place-items-center rounded-full transition hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent ${attention ? "text-warning" : "text-faint"}`}
+      >
+        <Info size={15} aria-hidden />
+      </button>
+      {open &&
+        at &&
+        createPortal(
+          <span
+            id={id}
+            role="tooltip"
+            className="tooltip-in fixed z-[100] w-max max-w-[264px] rounded-lg bg-ink px-3 py-2 text-left text-xs leading-relaxed font-semibold whitespace-normal text-bg shadow-pop"
+            style={{
+              left: at.x,
+              top: at.y,
+              translate: side === "top" ? "-50% calc(-100% - 8px)" : "-50% 8px",
+              transformOrigin: side === "top" ? "bottom center" : "top center",
+            }}
+          >
+            {children}
           </span>,
           document.body,
         )}

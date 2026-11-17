@@ -30,7 +30,7 @@ import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, serializeLocalVid
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
-import { SwitchTrack, Tooltip } from "@/components/motion";
+import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 
 /** A named set of slides ("Sunday announcements"), migration 0033. */
 export interface SlideDeck {
@@ -950,22 +950,26 @@ export function Slides({
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-negative">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
             </span>
-          ) : (
-            <span className="text-xs font-bold text-faint">{elsewhere ? "Not live · another computer is projecting" : "Not live · screen blank"}</span>
-          )}
+          ) : null}
           <ScreenReceipts token={token} />
           <button
             type="button"
             role="switch"
             aria-checked={isLive}
             onClick={toggleLive}
-            title={isLive ? "Live: the selected slide is on screen. Press L or Esc to blank it." : "Not live: slides only preview here. Press L to go live."}
             className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3"
           >
             Live
             <Kbd>L</Kbd>
             <SwitchTrack on={isLive} tone="live" />
           </button>
+          <InfoTip label="What Live does" attention={!isLive && elsewhere}>
+            {isLive
+              ? "Live: the slide you pick is on the screen. L or Esc blanks it."
+              : elsewhere
+                ? "Not live here: another computer is projecting. Turn on Live to project from this one instead (you're asked first)."
+                : "Not live: the screen is blank, and the slides you pick show in the preview only. Turn on Live, or press L, to put them on the screen."}
+          </InfoTip>
           {/* Play the presentation round on its own (announcements before the service). */}
           {deck && slides.length > 1 && (
             <span className="inline-flex items-center gap-1">
