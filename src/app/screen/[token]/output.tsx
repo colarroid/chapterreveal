@@ -7,7 +7,7 @@ import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { projectorMayReload, watchForUpdate } from "@/lib/release";
-import { localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, type ScreenPayload, type ScreenReceipt } from "@/lib/live/screen";
+import { CATCH_UP_MS, localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, type ScreenPayload, type ScreenReceipt } from "@/lib/live/screen";
 import { supabaseScreen } from "@/lib/supabase/client";
 
 // The page vMix loads as a browser input and the projector shows full
@@ -166,7 +166,11 @@ export function OutputScreen({
       applied.current.add(p.id);
       showing = p.id;
       lastChange.current = Date.now();
-      receipt(p.id, via);
+      // Read from the saved copy as the page opened or the live link came
+      // (back) up: catching up, not running on backup (a false warning in
+      // the consoles after every projector reload).
+      const catchingUp = via === "saved" && (Date.now() - openedAt < CATCH_UP_MS || (up && Date.now() - upSince < CATCH_UP_MS));
+      receipt(p.id, catchingUp ? "start" : via);
       missed(via);
       if (applied.current.size > 200) applied.current.delete(applied.current.values().next().value!);
       latest.current = Math.max(latest.current, p.at);
@@ -244,6 +248,7 @@ export function OutputScreen({
     // made as the link comes up doesn't count: that one is always "saved".
     let upSince = 0;
     let misses = 0;
+    const openedAt = Date.now();
     /** The update on this screen now, for answering the console's pings. */
     let showing: string | null = null;
     /** When the live link last delivered anything (an update or a ping); 0 until a ping has come. */

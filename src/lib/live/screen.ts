@@ -95,6 +95,8 @@ export const RECEIPT_EVENT = "seen";
  */
 export const PING_EVENT = "ping";
 export const PING_MS = 20_000;
+/** A screen's reads from the saved copy this soon after opening or reconnecting are catching up (ScreenReceipt "start"). */
+export const CATCH_UP_MS = 5_000;
 /** When this browser last sent a ping, from any console in it: one is enough. */
 let pingedAt = 0;
 
@@ -105,8 +107,12 @@ export interface ScreenReceipt {
   label: string;
   /** The update it showed. */
   id: string;
-  /** How it got it: live, from a console in this browser, or from the saved copy. */
-  via: "live" | "local" | "saved";
+  /**
+   * How it got it: live, from a console in this browser, or from the saved
+   * copy. "start": read from the saved copy as the page opened or its live
+   * link came (back) up, which is how a screen catches up, not a fault.
+   */
+  via: "live" | "local" | "saved" | "start";
 }
 
 /** Fired on window as an update leaves this console; detail: { id, at } (performance.now()). */
