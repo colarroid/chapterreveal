@@ -8,7 +8,7 @@ import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { Button, IconButton, Notice } from "@/components/ui";
-import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, LOOKS, PRESETS, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
+import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, LOOKS, NEON_FONT, PRESETS, SONG_THEMES, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
 import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, LOWER_THIRD_PICTURE, saveGradient, uploadBackground, uploadLowerThirdPicture, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
 import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import { publishToConsoles } from "@/lib/live/screen";
@@ -96,6 +96,8 @@ export function DisplayEditor({
   const [section, setSection] = useState<Section>("theme");
   // Bumped to play the songs transition again in the preview.
   const [replay, setReplay] = useState(0);
+  /** Songs on the Neon theme: Text sets its font and size; it draws its own colours, capitals and glow. */
+  const neonOn = kind === "songs" && theme.style === "neon";
 
   const set = (patch: Partial<DisplayTheme>) => {
     setSaved(false);
@@ -361,7 +363,43 @@ export function DisplayEditor({
           </div>
 
           <div className="mt-4 space-y-4">
-            {shown === "theme" && (
+            {/* Songs: the theme is how the words are drawn; the font and size are under Text. */}
+            {shown === "theme" && kind === "songs" && (
+              <Panel title="Theme" hint="Change its font and size under Text.">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-3">
+                  {SONG_THEMES.map((x) => {
+                    const active = theme.style === x.key;
+                    const f = FONTS.find((y) => y.key === theme.font)!;
+                    return (
+                      <button
+                        key={x.name}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          set({ style: x.key });
+                          setReplay((n) => n + 1);
+                        }}
+                        className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ${active ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-line-strong"}`}
+                      >
+                        <span className="grid aspect-video place-items-center bg-black">
+                          {x.key === "neon" ? (
+                            <span className="neon-glow">
+                              <span className="neon-text block" style={{ fontSize: 26 }}>
+                                Aa
+                              </span>
+                            </span>
+                          ) : (
+                            <span style={{ fontFamily: f.family, fontWeight: f.weight, color: "#ffffff", fontSize: 18 }}>Aa</span>
+                          )}
+                        </span>
+                        <span className="block truncate bg-surface-2 px-2 py-1 text-[11px] font-bold">{x.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Panel>
+            )}
+            {shown === "theme" && kind !== "songs" && (
               <Panel title="Start from a theme" hint="A ready-made look. Change anything after in the other sections.">
                 <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 lg:grid-cols-4">
                   {PRESETS.map((p) => {
@@ -475,48 +513,25 @@ export function DisplayEditor({
 
             {shown === "text" && (
               <Panel title="Words">
-                {/* Songs only: the standard lyrics, or Neon (components/slide-view.tsx). */}
-                {kind === "songs" && (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {(
-                      [
-                        [undefined, "Standard", "The lines as set below, in the font you choose"],
-                        ["neon", "Neon", "Each line's last word large and glowing blue, with a reflection and a quick glitch as it arrives. Full screen only"],
-                      ] as const
-                    ).map(([key, label, hint]) => {
-                      const active = theme.style === key;
-                      return (
-                        <button
-                          key={label}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => {
-                            set({ style: key });
-                            setReplay((n) => n + 1);
-                          }}
-                          className={`rounded-lg px-3 py-2.5 text-left transition ${active ? "bg-accent-fill/10 ring-2 ring-accent" : "bg-surface-2 ring-1 ring-line hover:ring-line-strong"}`}
-                        >
-                          <span className="block text-sm font-bold">{label}</span>
-                          <span className="mt-0.5 block text-xs text-muted">{hint}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <span className="text-sm font-bold">Font</span>
                     <Dropdown
                       ariaLabel="Font"
-                      value={theme.font}
-                      onChange={(v) => set({ font: v as FontKey })}
+                      value={neonOn ? (theme.neonFont ?? NEON_FONT) : theme.font}
+                      onChange={(v) => set(neonOn ? { neonFont: v as FontKey } : { font: v as FontKey })}
                       options={FONTS.map((f) => ({ value: f.key, label: f.label }))}
                       className="mt-1.5 h-10 w-full text-sm"
                     />
                   </div>
                   <Slider label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} format={(v) => `${v}%`} onChange={(v) => set({ scale: v / 100 })} />
-                  <ColorField label="Text colour" value={theme.textColor} onChange={(c) => set({ textColor: c })} />
-                  <ColorField label={kind === "scripture" ? "Reference and verse numbers" : kind === "slides" ? "Headings" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
+                  {/* Neon draws its own colours. */}
+                  {!neonOn && (
+                    <>
+                      <ColorField label="Text colour" value={theme.textColor} onChange={(c) => set({ textColor: c })} />
+                      <ColorField label={kind === "scripture" ? "Reference and verse numbers" : kind === "slides" ? "Headings" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
+                    </>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   <div>
@@ -531,6 +546,7 @@ export function DisplayEditor({
                       onChange={(v) => set({ position: v as DisplayTheme["position"] })}
                     />
                   </div>
+                  {!neonOn && (
                   <div>
                     <span className="mb-1.5 block text-sm font-bold">Align</span>
                     <Segmented
@@ -542,7 +558,9 @@ export function DisplayEditor({
                       onChange={(v) => set({ align: v as DisplayTheme["align"] })}
                     />
                   </div>
+                  )}
                 </div>
+                {!neonOn && (
                 <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={theme.shadow} onChange={(e) => set({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
@@ -553,6 +571,7 @@ export function DisplayEditor({
                     ALL CAPITALS
                   </label>
                 </div>
+                )}
               </Panel>
             )}
 

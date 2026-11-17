@@ -391,8 +391,9 @@ body {
 /* Plain blue, not the cut-out gradient: Chrome won't draw that under a mask. */
 .neon-mirror {
   display: block;
-  font-family: var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif;
-  font-weight: 400;
+  /* The theme's font (Text → Font), set on .neon-lyrics; Bebas Neue unless changed. */
+  font-family: var(--neon-font, var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif);
+  font-weight: var(--neon-weight, 400);
   text-transform: uppercase;
   line-height: 0.92;
   letter-spacing: 0.01em;
@@ -400,8 +401,9 @@ body {
   transform: scaleY(-1);
 }
 .neon-text {
-  font-family: var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif;
-  font-weight: 400;
+  /* The theme's font (Text → Font), set on .neon-lyrics; Bebas Neue unless changed. */
+  font-family: var(--neon-font, var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif);
+  font-weight: var(--neon-weight, 400);
   text-transform: uppercase;
   line-height: 0.92;
   letter-spacing: 0.01em;
@@ -419,8 +421,9 @@ body {
 /* A translation (words in brackets): small, softer, on a line of its own. */
 .neon-note {
   margin-top: 0.35em;
-  font-family: var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif;
-  font-weight: 400;
+  /* The theme's font (Text → Font), set on .neon-lyrics; Bebas Neue unless changed. */
+  font-family: var(--neon-font, var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif);
+  font-weight: var(--neon-weight, 400);
   text-transform: uppercase;
   line-height: 1;
   letter-spacing: 0.06em;

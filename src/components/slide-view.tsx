@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
-import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, type Background, type DisplayTheme } from "@/lib/display/theme";
+import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, NEON_FONT, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { QrCode } from "./qr-code";
 import { wordKey } from "@/lib/scripture/words";
@@ -365,6 +365,7 @@ export const SlideView = memo(function SlideView({
   const neonNote = Math.max(2.2 * scale, neonLead * 0.85);
   // The reflection goes under the last line that has a big word.
   const neonLast = neon.map((l) => l.words.length > 0).lastIndexOf(true);
+  const neonFace = FONTS.find((f) => f.key === (t.neonFont ?? NEON_FONT)) ?? FONTS[0];
 
   // A sermon point or a text slide, full screen, wears the QR slide's type:
   // large tight words under a small line in spaced capitals.
@@ -427,7 +428,9 @@ export const SlideView = memo(function SlideView({
       </>
     ) : neonOn && slide ? (
       // Replayed (keyed by the words) when the slide changes, unless Transition is None.
-      <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="neon-lyrics flex flex-col items-center text-center">
+      <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="neon-lyrics flex flex-col items-center text-center"
+        style={{ "--neon-font": neonFace.family, "--neon-weight": neonFace.weight } as React.CSSProperties}
+      >
         {neon.map((l, i) => {
           const { lead, big } = leadAndBig(l.words);
           const at = i * 160;

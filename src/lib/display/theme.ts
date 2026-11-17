@@ -12,7 +12,7 @@ export type Background =
   | { type: "image"; url: string }
   | { type: "video"; url: string };
 
-export type FontKey = "inter" | "serif" | "sans" | "bold" | "elegant";
+export type FontKey = "inter" | "serif" | "sans" | "bold" | "elegant" | "tall";
 
 /** How a new lyric slide comes onto the screen (songs; on by default). */
 export type LyricTransition = "drop" | "rise" | "fade" | "zoom" | "none";
@@ -91,6 +91,8 @@ export interface DisplayTheme {
    * the standard lyrics.
    */
   style?: "neon";
+  /** Neon's font (Text → Font while Neon is the theme). Unset: NEON_FONT. */
+  neonFont?: FontKey;
 }
 
 export interface DisplaySettings {
@@ -119,7 +121,16 @@ export const FONTS: { key: FontKey; label: string; family: string; weight: numbe
   { key: "sans", label: "Clean (Geist)", family: "var(--font-ui), system-ui, sans-serif", weight: 600 },
   { key: "bold", label: "Bold (Montserrat)", family: "var(--font-bold-face), system-ui, sans-serif", weight: 800 },
   { key: "elegant", label: "Elegant (Playfair)", family: "var(--font-elegant-face), Georgia, serif", weight: 600 },
+  { key: "tall", label: "Tall (Bebas Neue)", family: 'var(--font-neon-face), "Bebas Neue", Impact, sans-serif', weight: 400 },
 ];
+
+/** The song themes (Design → Song Lyrics → Theme): Classic, the lines as set under Text, or Neon. */
+export const SONG_THEMES: { key: DisplayTheme["style"]; name: string }[] = [
+  { key: undefined, name: "Classic" },
+  { key: "neon", name: "Neon" },
+];
+/** Neon's font until the church picks another under Text. */
+export const NEON_FONT: FontKey = "tall";
 
 const base: Omit<DisplayTheme, "preset" | "background"> = {
   dim: 0,
@@ -260,6 +271,7 @@ export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {
     transition: TRANSITIONS.some((x) => x.key === t.transition) ? (t.transition as LyricTransition) : (fallback.transition ?? "drop"),
     lower: cleanLower(t.lower),
     ...(t.style === "neon" && { style: "neon" as const }),
+    ...(FONTS.some((f) => f.key === t.neonFont) && { neonFont: t.neonFont as FontKey }),
   };
 }
 
