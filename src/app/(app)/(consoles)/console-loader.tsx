@@ -23,6 +23,11 @@ const GIVE_UP_MS = 15_000;
 /** The loader's scale: the word is 0.42 of it, less 30%, then 40% smaller again. */
 const SIZE = 72;
 const WORD_PX = SIZE * 0.42 * 0.7 * 0.6;
+/**
+ * The bar is 2.5 times as wide as the word. "LOADING" in Geist Mono with
+ * 0.2em spacing is 5.4em wide (7 letters of 0.6em, 6 gaps of 0.2em).
+ */
+const BAR_PX = Math.round(WORD_PX * 5.4 * 2.5);
 /** What a letter shows while it's still scrambling. */
 const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>/*#@";
 /** One pass of the word settling, letter by letter. */
@@ -113,7 +118,7 @@ export function ConsoleLoader({ path }: { path: ConsolePath }) {
       className="fixed inset-0 z-[90] grid place-items-center bg-[#fafafa] text-[#0a0a0a]"
       style={{ opacity: phase === "fading" ? 0 : 1, transition: `opacity ${FADE_MS}ms ease`, pointerEvents: phase === "fading" ? "none" : undefined }}
     >
-      <span className="inline-flex flex-col items-stretch" style={{ gap: SIZE * 0.14 }}>
+      <span className="flex flex-col items-center" style={{ gap: SIZE * 0.14, width: BAR_PX }}>
         <Scramble key={finished ? "ready" : "loading"} target={finished ? "READY" : "LOADING"} />
         <span className="w-full overflow-hidden rounded-full bg-current/15" style={{ height: Math.max(3, SIZE * 0.1) }}>
           <span className="block h-full rounded-full bg-current" style={{ width: `${shown}%`, transition: "width 120ms linear" }} />
