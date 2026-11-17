@@ -253,7 +253,7 @@ export const SlideView = memo(function SlideView({
   // off the bottom.
   const full = layout === "full";
   const box = useRef<HTMLDivElement>(null);
-  const fitKey = (lower || full) && slide ? `${slide.label}|${slide.heading ?? ""}|${slide.lines.map((l) => l.text).join("|")}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}` : "";
+  const fitKey = (lower || full) && slide ? `${slide.label}|${slide.heading ?? ""}|${slide.lines.map((l) => l.text).join("|")}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}|${t.style ?? ""}` : "";
   useLayoutEffect(() => {
     const el = box.current;
     if (!(lower || full) || !el) return;
@@ -329,6 +329,16 @@ export const SlideView = memo(function SlideView({
   const perWord = transition === "drop" || transition === "rise";
   const lyricMotion = !moving ? "" : perWord ? "animate-lyric-float" : transition === "fade" ? "animate-lyric-fade" : "animate-lyric-zoom";
 
+  // Neon lyrics (Design → Song Lyrics → Text → Style), full screen only: the
+  // lower thirds keep plain words, to stay readable over video. Each line's
+  // last word large, the words before it small above. Sized so the longest
+  // big word fits across, and the lines fit down (--fit finishes the job).
+  const neonOn = slide?.kind === "song" && t.style === "neon" && full;
+  const neonLines = neonOn ? slide!.lines.map((l) => l.text.trim().split(/\s+/).filter(Boolean)) : [];
+  const neonLongest = Math.max(3, ...neonLines.map((w) => w[w.length - 1]?.length ?? 0));
+  const neonBig = Math.min(14, 210 / neonLongest, 34 / Math.max(1, neonLines.length)) * scale;
+  const neonLead = Math.max(2.6 * scale, neonBig * 0.36);
+
   // A sermon point or a text slide, full screen, wears the QR slide's type:
   // large tight words under a small line in spaced capitals.
   const pointLook = slide?.kind === "text" && full;
@@ -388,6 +398,37 @@ export const SlideView = memo(function SlideView({
           </p>
         )}
       </>
+    ) : neonOn && slide ? (
+      // Replayed (keyed by the words) when the slide changes, unless Transition is None.
+      <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="neon-lyrics flex flex-col items-center text-center">
+        {neonLines.map((w, i) => {
+          const big = w[w.length - 1] ?? "";
+          const lead = w.slice(0, -1).join(" ");
+          return (
+            // The last line keeps room below for its reflection, so the screen's fit allows for it.
+            <div
+              key={i}
+              className={`neon-glow flex flex-col items-center ${i ? "mt-[1.4cqw]" : ""}`}
+              style={i === neonLines.length - 1 ? { paddingBottom: sized(neonBig * 0.3) } : undefined}
+            >
+              {lead && (
+                <span className={`neon-text neon-lead text-balance ${moving ? "neon-in" : ""}`} style={{ fontSize: sized(neonLead), animationDelay: `${i * 140}ms` }}>
+                  {lead}
+                </span>
+              )}
+              <span className={`relative ${moving ? "neon-in" : ""}`} style={{ fontSize: sized(neonBig), animationDelay: `${i * 140 + 90}ms` }}>
+                <span className="neon-text block">{big}</span>
+                {/* Under the last line only, and outside the fitting: it may run into the margin. */}
+                {i === neonLines.length - 1 && (
+                  <span aria-hidden className="neon-reflect">
+                    <span className="neon-mirror">{big}</span>
+                  </span>
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
     ) : slide?.kind === "text" && slide.points?.length ? (
       // Sermon points named in one breath: each label over its words, with
       // room between them. Full screen, in the point's own look; in the

@@ -69,6 +69,13 @@ export interface DisplayTheme {
   transition: LyricTransition;
   /** The livestream lower third. */
   lower: LowerThird;
+  /**
+   * Songs only, full screen: "neon" sets each line's last word large in a
+   * tall display face, white to electric blue with a glow and a reflection,
+   * the words before it small above, arriving with a short glitch. Unset:
+   * the standard lyrics.
+   */
+  style?: "neon";
 }
 
 export interface DisplaySettings {
@@ -230,6 +237,7 @@ export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {
     uppercase: t.uppercase === true,
     transition: TRANSITIONS.some((x) => x.key === t.transition) ? (t.transition as LyricTransition) : (fallback.transition ?? "drop"),
     lower: cleanLower(t.lower),
+    ...(t.style === "neon" && { style: "neon" as const }),
   };
 }
 

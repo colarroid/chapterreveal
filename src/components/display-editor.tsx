@@ -457,6 +457,34 @@ export function DisplayEditor({
 
             {shown === "text" && (
               <Panel title="Words">
+                {/* Songs only: the standard lyrics, or Neon (components/slide-view.tsx). */}
+                {kind === "songs" && (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        [undefined, "Standard", "The lines as set below, in the font you choose"],
+                        ["neon", "Neon", "Each line's last word large and glowing blue, with a reflection and a quick glitch as it arrives. Full screen only"],
+                      ] as const
+                    ).map(([key, label, hint]) => {
+                      const active = theme.style === key;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            set({ style: key });
+                            setReplay((n) => n + 1);
+                          }}
+                          className={`rounded-lg px-3 py-2.5 text-left transition ${active ? "bg-accent-fill/10 ring-2 ring-accent" : "bg-surface-2 ring-1 ring-line hover:ring-line-strong"}`}
+                        >
+                          <span className="block text-sm font-bold">{label}</span>
+                          <span className="mt-0.5 block text-xs text-muted">{hint}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <span className="text-sm font-bold">Font</span>

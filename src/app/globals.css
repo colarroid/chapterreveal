@@ -369,6 +369,93 @@ body {
   animation: lyric-zoom 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* The Neon lyrics style (Design → Song Lyrics → Text; components/slide-view.tsx):
+   a tall display face, white to electric blue, glowing, the slide's block
+   reflected below as on a wet floor, each line arriving with a short glitch. */
+/* The glow on each line, not on the letters themselves: a filter on text cut
+   out of its gradient paints a dark box around it in Chrome. */
+.neon-glow {
+  filter: drop-shadow(0 0 0.04em rgb(89 214 255 / 0.85)) drop-shadow(0 0 0.28em rgb(29 123 255 / 0.5));
+}
+/* The last word mirrored underneath, fading out. */
+.neon-reflect {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* Up against the word: the mirrored capitals sit low in their line. */
+  top: calc(100% - 0.17em);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.45), transparent 48%);
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.45), transparent 48%);
+}
+/* Plain blue, not the cut-out gradient: Chrome won't draw that under a mask. */
+.neon-mirror {
+  display: block;
+  font-family: var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif;
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+  color: #3aa8ff;
+  transform: scaleY(-1);
+}
+.neon-text {
+  font-family: var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif;
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+  background: linear-gradient(180deg, #ffffff 0%, #e9fbff 34%, #59d6ff 68%, #1d7bff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.neon-lead {
+  background: linear-gradient(180deg, #ffffff 0%, #d8f4ff 60%, #8fdcff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  letter-spacing: 0.04em;
+}
+@keyframes neon-glitch {
+  0% {
+    opacity: 0;
+    clip-path: inset(42% 0 44% 0);
+    transform: translateX(-5%);
+  }
+  18% {
+    opacity: 1;
+    clip-path: inset(8% 0 68% 0);
+    transform: translateX(4%);
+  }
+  34% {
+    clip-path: inset(58% 0 12% 0);
+    transform: translateX(-2.5%);
+  }
+  50% {
+    opacity: 0.55;
+    clip-path: inset(0 0 0 0);
+    transform: translateX(1.5%);
+  }
+  66% {
+    opacity: 1;
+    transform: none;
+  }
+  /* No clip once it's in: it would cut off the reflection under the word. */
+  100% {
+    opacity: 1;
+    clip-path: none;
+    transform: none;
+  }
+}
+.neon-in {
+  animation: neon-glitch 380ms steps(1, end) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .neon-in {
+    animation: none;
+  }
+}
+
 /* The website header's logo (components/brand-logo.tsx): the mark settles in,
    then the name slides out from behind it, left to right. */
 @keyframes brand-mark-in {
