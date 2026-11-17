@@ -5,10 +5,10 @@ import type { ConsolePath } from "./active";
 import { STEPS, useStepsDone } from "./load-steps";
 
 // While a console opens, the whole screen shows how far it has got: a plain
-// light background and, in dark, a percentage over a thin bar (beui's
-// "Percent" loader), driven by what has really loaded (load-steps.ts). The
-// console stays hidden underneath until everything's in, then the loader
-// fades.
+// light background and, in dark, "LOADING" scrambling into place (beui's
+// "Scramble" loader) over a thin bar driven by what has really loaded
+// (load-steps.ts). It settles on "READY", the console underneath stays
+// hidden until everything's in, then the loader fades.
 //
 // Never for long: after 15 seconds it steps aside whatever is left, so it
 // can't hold up a service. Ready at once (everything kept on this
@@ -20,8 +20,38 @@ const QUICK_MS = 350;
 const READY_MS = 500;
 const FADE_MS = 400;
 const GIVE_UP_MS = 15_000;
-/** The loader's scale: the number is 0.42 of it, the bar 1.4 wide. */
+/** The loader's scale: the word is 0.42 of it less 30%. */
 const SIZE = 72;
+const WORD_PX = SIZE * 0.42 * 0.7;
+/** What a letter shows while it's still scrambling. */
+const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>/*#@";
+/** One pass of the word settling, letter by letter. */
+const SCRAMBLE_MS = 1000;
+
+/** `target` scrambling into place, left to right, over and over; still with reduced motion. */
+function Scramble({ target }: { target: string }) {
+  const [text, setText] = useState(target);
+  useEffect(() => {
+    // Reduced motion: the word as it is (keyed by it, so already showing).
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let tick = 0;
+    const total = target.length + 4;
+    const id = setInterval(() => {
+      const reveal = tick % total;
+      let next = "";
+      for (let i = 0; i < target.length; i++) next += i < reveal ? target[i] : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      setText(next);
+      tick++;
+    }, (SCRAMBLE_MS / target.length) * 0.55);
+    return () => clearInterval(id);
+  }, [target]);
+  return (
+    // The letter spacing also follows the last letter: taken back, so the word sits centred.
+    <span aria-hidden className="mr-[-0.2em] font-mono font-medium tracking-[0.2em] tabular-nums" style={{ fontSize: WORD_PX, lineHeight: 1 }}>
+      {text}
+    </span>
+  );
+}
 
 export function ConsoleLoader({ path }: { path: ConsolePath }) {
   const steps = STEPS[path];
@@ -83,10 +113,8 @@ export function ConsoleLoader({ path }: { path: ConsolePath }) {
       className="fixed inset-0 z-[90] grid place-items-center bg-[#fafafa] text-[#0a0a0a]"
       style={{ opacity: phase === "fading" ? 0 : 1, transition: `opacity ${FADE_MS}ms ease`, pointerEvents: phase === "fading" ? "none" : undefined }}
     >
-      <span className="flex flex-col items-center" style={{ gap: SIZE * 0.14, width: SIZE * 1.4 }}>
-        <span className="font-mono font-medium tabular-nums" style={{ fontSize: SIZE * 0.42, lineHeight: 1 }}>
-          {shown}%
-        </span>
+      <span className="inline-flex flex-col items-stretch" style={{ gap: SIZE * 0.14 }}>
+        <Scramble key={finished ? "ready" : "loading"} target={finished ? "READY" : "LOADING"} />
         <span className="w-full overflow-hidden rounded-full bg-current/15" style={{ height: Math.max(3, SIZE * 0.1) }}>
           <span className="block h-full rounded-full bg-current" style={{ width: `${shown}%`, transition: "width 120ms linear" }} />
         </span>
