@@ -1189,7 +1189,7 @@ export function Worship({
               className="h-9 w-36 max-w-full text-sm font-semibold @[50rem]:w-44 @[64rem]:w-64"
             />
           </label>
-          <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} labelClassName="hidden @[52rem]:inline" />
+          <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} />
           {live.phase === "idle" && (
             <Button variant={live.testing ? "secondary" : "outline"} size="sm" onClick={() => void live.toggleTest()}>
               {live.testing ? <Square size={11} className="fill-current" /> : <Mic size={13} />}

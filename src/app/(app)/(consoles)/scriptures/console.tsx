@@ -2062,7 +2062,7 @@ function ControlBar({
           className="h-9 w-36 max-w-full text-sm font-semibold @[50rem]:w-44 @[64rem]:w-64"
         />
       </label>
-      <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} labelClassName="hidden @[52rem]:inline" />
+      <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} />
       {live.phase === "idle" && (
         // Checks the desk feed before the service: the meter moves with the
         // input, no transcription. Also unlocks the real device names.
@@ -2216,16 +2216,12 @@ const BUTTON_LABEL = "hidden @[34rem]:inline";
 export function LevelMeter({
   levelRef,
   active,
-  labelClassName = "",
 }: {
   levelRef: React.RefObject<{ rms: number; peak: number }>;
   active: boolean;
-  /** Hides the "Level" word where room is short (the bar alone still shows it). */
-  labelClassName?: string;
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const tick = useRef<HTMLDivElement>(null);
-  const label = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     // Speech sits around -30 to -12 dBFS; map -60..0 dB onto the bar.
@@ -2246,10 +2242,6 @@ export function LevelMeter({
         wasHot = hot;
         bar.current?.classList.toggle("bg-negative", hot);
         bar.current?.classList.toggle("bg-accent-fill", !hot);
-        if (label.current) {
-          label.current.textContent = hot ? "Clipping" : "Level";
-          label.current.classList.toggle("text-negative", hot);
-        }
       }
       raf = requestAnimationFrame(draw);
     };
@@ -2258,14 +2250,11 @@ export function LevelMeter({
   }, [active, levelRef]);
 
   return (
-    <div className="flex items-center gap-2.5" title="Input level">
+    <div className="flex items-center" title="Input level (red: too loud)">
       <div className="relative h-1.5 w-32 overflow-hidden rounded-full bg-surface-3">
         <div ref={bar} className="absolute inset-y-0 left-0 w-0 rounded-full bg-accent-fill" />
         <div ref={tick} className="absolute inset-y-0 w-0.5 bg-ink/60" />
       </div>
-      <span ref={label} className={`text-xs font-semibold text-faint ${labelClassName}`}>
-        Level
-      </span>
     </div>
   );
 }
