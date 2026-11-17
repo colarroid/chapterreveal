@@ -3,8 +3,8 @@
 import { Palette, SlidersHorizontal } from "lucide-react";
 import { Tooltip } from "./motion";
 import { useEffect, useRef, useState } from "react";
-import { backgroundCss, FONTS, PRESETS, type Background, type DisplaySettings, type DisplayTheme } from "@/lib/display/theme";
-import { listBackgrounds } from "@/lib/display/backgrounds";
+import { backgroundCss, FONTS, PRESETS, SONG_THEMES, type Background, type DisplaySettings, type DisplayTheme } from "@/lib/display/theme";
+import { listBackgrounds, LOWER_THIRD_PICTURE } from "@/lib/display/backgrounds";
 import { publishToConsoles } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { DisplayEditor } from "./display-editor";
@@ -64,7 +64,7 @@ export function DisplayQuick({
 
   useEffect(() => {
     if (!open || uploads) return;
-    void listBackgrounds().then((list) => setUploads(list.map((b) => ({ url: b.url, video: b.kind === "video", shared: b.shared }))));
+    void listBackgrounds().then((list) => setUploads(list.filter((b) => b.name !== LOWER_THIRD_PICTURE).map((b) => ({ url: b.url, video: b.kind === "video", shared: b.shared }))));
   }, [open, uploads]);
 
   // Saved a moment after the last change: the newest settings are read and
@@ -114,6 +114,37 @@ export function DisplayQuick({
             </span>
           </div>
 
+          {/* Songs: the theme (Classic or Neon); the others: a ready-made look. */}
+          {kind === "songs" ? (
+            <div className="grid grid-cols-4 gap-1.5">
+              {SONG_THEMES.map((x) => {
+                const f = FONTS.find((y) => y.key === theme.font)!;
+                return (
+                  <button
+                    key={x.name}
+                    type="button"
+                    title={x.name}
+                    aria-pressed={theme.style === x.key}
+                    onClick={() => set({ style: x.key, preset: theme.preset })}
+                    className={`overflow-hidden rounded-md ${theme.style === x.key ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-line-strong"}`}
+                  >
+                    <span className="grid aspect-video place-items-center bg-black">
+                      {x.key === "neon" ? (
+                        <span className="neon-glow">
+                          <span className="neon-text block" style={{ fontSize: 15 }}>
+                            Aa
+                          </span>
+                        </span>
+                      ) : (
+                        <span style={{ fontFamily: f.family, fontWeight: f.weight, color: "#ffffff", fontSize: 12 }}>Aa</span>
+                      )}
+                    </span>
+                    <span className="block truncate bg-surface-2 px-1 py-0.5 text-[10px] font-bold">{x.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
           <div className="grid grid-cols-4 gap-1.5">
             {PRESETS.map((p) => {
               const f = FONTS.find((x) => x.key === p.theme.font)!;
@@ -132,6 +163,7 @@ export function DisplayQuick({
               );
             })}
           </div>
+          )}
 
           {/* The admin site's shared backgrounds, then the church's own uploads. */}
           {uploads &&
