@@ -86,6 +86,8 @@ interface Current {
 
 /** What put a slide on screen, for the detection log. */
 type ShownHow = "auto" | "early" | "suggestion" | "operator";
+/** The preview with no song: the lyrics background and no words, as Clear song leaves the screen. */
+const BACKGROUND_ONLY: Slide = { label: "", lines: [], translation: "", kind: "song" };
 /** A song listening put up and the operator cleared within this long was the wrong one. */
 const WRONG_SONG_MS = 60_000;
 
@@ -1469,8 +1471,9 @@ export function Worship({
                 <div className="flex h-[60vw] items-center justify-center [container-type:size] lg:h-auto lg:min-h-[150px] lg:flex-1">
                   <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
                     <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
-                      <SlideView slide={qr ?? selectedSlide} theme={qr ? undefined : display.songs} />
-                      {!selectedSlide && !qr && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/30">Screen is clear</span>}
+                      {/* No song (none yet, or cleared): the background on its own, as the screen shows it. */}
+                      <SlideView slide={qr ?? selectedSlide ?? BACKGROUND_ONLY} theme={qr ? undefined : display.songs} />
+                      {!selectedSlide && !qr && <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/50 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">No song</span>}
                     </div>
                   </div>
                 </div>
