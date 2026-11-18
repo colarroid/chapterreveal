@@ -146,5 +146,23 @@ describe("readings from 2026-11-18 that didn't move on", () => {
     expect(up.map((u) => u.verse)).toEqual([2, 3]);
     expect(up[0].line).toBe(3);
   });
+
+  it("1 Peter 3:4-5: a pause after verse 4, then verse 5 begun with 'For'", () => {
+    const peter3 = [
+      "rather let it be the hidden person of the heart, with the incorruptible beauty of a gentle and quiet spirit, which is very precious in the sight of God.",
+      "For in this manner, in former times, the holy women who trusted in God also adorned themselves, being submissive to their own husbands,",
+      "as Sarah obeyed Abraham, calling him lord, whose daughters you are if you do good and are not afraid with any terror.",
+    ];
+    const up = followLines(peter3, [
+      "I read, rather, let it be",
+      "the hidden person of the heart with the incorruptible beauty",
+      "of a gentle and quiet spirit",
+      "which is very precious in the sight",
+      "of God.",
+      "For in this manner,",
+      "in former times, the only women who trust",
+    ]);
+    expect(up[0]).toEqual({ verse: 2, line: 5 });
+  });
 });
 
