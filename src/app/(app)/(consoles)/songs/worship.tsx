@@ -1494,17 +1494,20 @@ export function Worship({
               </div>
               {/* The slide counter centred under the preview, the projector buttons on a row of their own below. */}
               <div className="mt-3 flex shrink-0 flex-col items-center gap-2">
+                    {/* Only once a song's slide is up: nothing to step through before. */}
+                    {currentSong && current && (
                     <div className="inline-flex h-10 items-center rounded-full bg-surface-2 p-0.5">
-                      <IconButton label="Previous slide (←)" onClick={() => step(-1)} disabled={!current} className="h-9 w-9 text-ink hover:bg-surface-3">
+                      <IconButton label="Previous slide (←)" onClick={() => step(-1)} className="h-9 w-9 text-ink hover:bg-surface-3">
                         <ChevronLeft size={18} />
                       </IconButton>
-                      <span className={`min-w-20 px-2 text-center text-sm font-bold tabular-nums ${current ? "text-ink" : "text-faint"}`}>
-                        {currentSong && current ? `${(current.pos ?? positionOf(currentOrder.order, current.slide)) + 1} / ${currentOrder.order.length}` : "No slide"}
+                      <span className="min-w-20 px-2 text-center text-sm font-bold text-ink tabular-nums">
+                        {(current.pos ?? positionOf(currentOrder.order, current.slide)) + 1} / {currentOrder.order.length}
                       </span>
-                      <IconButton label="Next slide (→ or Space)" onClick={() => step(1)} disabled={!current} className="h-9 w-9 text-ink hover:bg-surface-3">
+                      <IconButton label="Next slide (→ or Space)" onClick={() => step(1)} className="h-9 w-9 text-ink hover:bg-surface-3">
                         <ChevronRight size={18} />
                       </IconButton>
                     </div>
+                    )}
                     {outputUrl && (
                       <div className="flex flex-wrap items-center justify-center gap-1">
                         <a

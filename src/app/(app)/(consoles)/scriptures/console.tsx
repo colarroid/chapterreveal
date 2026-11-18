@@ -1769,17 +1769,18 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 below (outside the preview's box, which shrinks to make room). */}
             <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2">
               <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
+                  {/* The stepper and word study only once there's a verse to move from or study. */}
+                  {selectedSlide && (
                   <div className="inline-flex h-10 shrink-0 items-center rounded-full bg-surface-2 p-0.5">
-                    <IconButton label="Previous verse (←)" onClick={() => step(-1)} disabled={!selection} className="h-9 w-9 text-ink hover:bg-surface-3">
+                    <IconButton label="Previous verse (←)" onClick={() => step(-1)} className="h-9 w-9 text-ink hover:bg-surface-3">
                       <ChevronLeft size={18} />
                     </IconButton>
-                    <span className={`min-w-28 px-2 text-center text-sm font-bold tabular-nums ${selectedSlide ? "text-ink" : "text-faint"}`}>
-                      {selectedSlide?.label ?? "No verse yet"}
-                    </span>
-                    <IconButton label="Next verse (→)" onClick={() => step(1)} disabled={!selection} className="h-9 w-9 text-ink hover:bg-surface-3">
+                    <span className="min-w-28 px-2 text-center text-sm font-bold text-ink tabular-nums">{selectedSlide.label}</span>
+                    <IconButton label="Next verse (→)" onClick={() => step(1)} className="h-9 w-9 text-ink hover:bg-surface-3">
                       <ChevronRight size={18} />
                     </IconButton>
                   </div>
+                  )}
                   {previous && (
                     <Tooltip label={`Back to ${previous.slides[previous.index]?.label ?? "the last verse"} (Backspace)`}>
                       <IconButton label="Back to the previous verse (Backspace)" onClick={() => putUp(previous, "step")} className="h-10 w-10 text-muted hover:bg-surface-2 hover:text-ink">
@@ -1787,6 +1788,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       </IconButton>
                     </Tooltip>
                   )}
+                  {selectedSlide && (
                   <Tooltip label={studyOn ? "Word study on: click a dotted word in the preview to show its Hebrew or Greek" : "Word study: the Hebrew or Greek behind the verse's words"}>
                     <button
                       type="button"
@@ -1800,6 +1802,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       <span className={BUTTON_LABEL}>Words</span>
                     </button>
                   </Tooltip>
+                  )}
                   {autoKey !== null && autoKey === onAirKey && (
                     <Chip>
                       <Zap size={12} className="fill-current" /> Auto
