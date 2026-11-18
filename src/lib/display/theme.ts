@@ -91,6 +91,12 @@ export interface DisplayTheme {
    * the standard lyrics.
    */
   style?: "neon";
+  /**
+   * Scripture's transition (Design → Scripture → Transition), its own: the
+   * old `transition` was saved as "drop" on scripture without anyone seeing
+   * it. Unset: none, the verses change at once.
+   */
+  verseTransition?: LyricTransition;
   /** Neon's font (Text → Font while Neon is the theme). Unset: NEON_FONT. */
   neonFont?: FontKey;
 }
@@ -272,6 +278,7 @@ export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {
     lower: cleanLower(t.lower),
     ...(t.style === "neon" && { style: "neon" as const }),
     ...(FONTS.some((f) => f.key === t.neonFont) && { neonFont: t.neonFont as FontKey }),
+    ...(TRANSITIONS.some((x) => x.key === t.verseTransition) && { verseTransition: t.verseTransition as LyricTransition }),
   };
 }
 

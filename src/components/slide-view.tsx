@@ -345,11 +345,17 @@ export const SlideView = memo(function SlideView({
   // Song lyrics move, full screen and in the lower third (on green too), as
   // the church chose (Design → Transition); see the song body below. The
   // words-in-a-box frame stays still.
-  const transition = t.transition ?? "drop";
-  const moving = slide?.kind === "song" && (full || layout === "lower") && transition !== "none";
+  // Bible verses have their own (Design → Scripture → Transition), none unless chosen.
+  const verse = !!slide && !slide.kind && slide.lines.length > 0;
+  const transition = verse ? (t.verseTransition ?? "none") : (t.transition ?? "drop");
+  const moving = (slide?.kind === "song" || verse) && (full || layout === "lower") && transition !== "none";
   // Drop in and Rise bring the words one by one; Fade and Zoom the whole slide.
   const perWord = transition === "drop" || transition === "rise";
   const lyricMotion = !moving ? "" : perWord ? "animate-lyric-float" : transition === "fade" ? "animate-lyric-fade" : "animate-lyric-zoom";
+  // The float and zoom grow the words a little: from the side they're aligned
+  // to, so left-aligned words (a lower third's) don't grow past the box's edge.
+  const sideways = lower && !styled ? lt.align : t.align;
+  const motionOrigin: CSSProperties | undefined = moving ? { transformOrigin: sideways === "left" ? "left center" : sideways === "right" ? "right center" : "center" } : undefined;
 
   // Neon lyrics (Design → Song Lyrics → Text → Style), full screen only: the
   // lower thirds keep plain words, to stay readable over video. Each line's
@@ -521,7 +527,7 @@ export const SlideView = memo(function SlideView({
           // is half see-through, and would key out as a green haze.
           key={moving ? slide.lines.map((l) => l.text).join("|") : undefined}
           className={`${pointLook ? "leading-[1.08]" : "leading-[1.25]"} text-balance ${moving ? `${lyricMotion} motion-reduce:animate-none` : ""}`}
-          style={{ ...words, fontSize: sized((pointLook ? 4.8 : songSize(chars, slide.lines.length, layout)) * scale) }}
+          style={{ ...words, ...motionOrigin, fontSize: sized((pointLook ? 4.8 : songSize(chars, slide.lines.length, layout)) * scale) }}
         >
           {slide.lines.map((l, i) => (
             <span key={i} className="block">
@@ -538,15 +544,26 @@ export const SlideView = memo(function SlideView({
     ) : (
       slide && (
         <>
-          <p className="leading-[1.32] text-balance" style={{ ...words, fontSize: sized(textSize(chars, layout) * scale) }}>
-            {slide.lines.map((l) => (
+          <p
+            // A new verse comes in as the church chose (Transition), keyed by its words so only a new one replays it.
+            key={moving ? slide.lines.map((l) => l.text).join("|") : undefined}
+            className={`leading-[1.32] text-balance ${moving ? `${lyricMotion} motion-reduce:animate-none` : ""}`}
+            style={{ ...words, ...motionOrigin, fontSize: sized(textSize(chars, layout) * scale) }}
+          >
+            {slide.lines.map((l, i) => (
               <span key={`${l.verse}-${l.text.slice(0, 12)}`}>
                 {many && (
                   <sup className="mr-[0.25em] align-[0.5em] font-sans text-[0.5em] font-semibold" style={{ color: accent }}>
                     {l.verse}
                   </sup>
                 )}
-                {study ? <StudyWords text={l.text} verse={l.verse} study={study} /> : l.text}{" "}
+                {study ? (
+                  <StudyWords text={l.text} verse={l.verse} study={study} />
+                ) : moving && perWord ? (
+                  <DroppingWords text={l.text} from={slide.lines.slice(0, i).reduce((n, x) => n + x.text.split(" ").length, 0)} sharp={!!chroma} rise={transition === "rise"} />
+                ) : (
+                  l.text
+                )}{" "}
               </span>
             ))}
           </p>

@@ -245,7 +245,9 @@ export function DisplayEditor({
 
   // The sections of the editor, one at a time so the page stays short.
   // Transition is for songs only.
-  const sections = SECTIONS.filter((x) => x.key !== "transition" || kind === "songs");
+  const sections = SECTIONS.filter((x) => x.key !== "transition" || kind === "songs" || kind === "scripture");
+  // Scripture's transition is its own field (lib/display/theme.ts), none until chosen.
+  const transitionOf = kind === "scripture" ? (theme.verseTransition ?? "none") : theme.transition;
   const shown = sections.some((x) => x.key === section) ? section : "theme";
   // The livestream section previews the lower third large; everything else the projector.
   const bigLower = shown === "livestream";
@@ -576,24 +578,24 @@ export function DisplayEditor({
             )}
 
             {shown === "transition" && (
-              <Panel title="Transition" hint="How each new lyric slide comes onto the screen, on the projector and the lower third. The Frame outputs stay still.">
+              <Panel title="Transition" hint={`How each new ${kind === "scripture" ? "verse" : "lyric slide"} comes onto the screen, on the projector and the lower third. The Frame outputs stay still.`}>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {TRANSITIONS.map((x) => {
-                    const active = theme.transition === x.key;
+                    const active = transitionOf === x.key;
                     return (
                       <button
                         key={x.key}
                         type="button"
                         aria-pressed={active}
                         onClick={() => {
-                          set({ transition: x.key });
+                          set(kind === "scripture" ? { verseTransition: x.key } : { transition: x.key });
                           setReplay((n) => n + 1);
                         }}
                         className={`rounded-lg px-3 py-2.5 text-left transition ${active ? "bg-accent-fill/10 ring-2 ring-accent" : "bg-surface-2 ring-1 ring-line hover:ring-line-strong"}`}
                       >
                         <span className="flex items-center gap-1.5 text-sm font-bold">
                           {x.label}
-                          {x.key === "drop" && <span className="text-xs font-normal text-muted">default</span>}
+                          {x.key === (kind === "scripture" ? "none" : "drop") && <span className="text-xs font-normal text-muted">default</span>}
                         </span>
                         <span className="mt-0.5 block text-xs text-muted">{x.hint}</span>
                       </button>
