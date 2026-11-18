@@ -71,6 +71,27 @@ export class ReadAlong {
   }
 }
 
+/**
+ * Reading on without stopping, a verse goes up as the one on screen nears its
+ * end; a reader who stopped part way (to explain it) waits for the next
+ * verse's opening words instead (VerseStart, below). Read straight through, a
+ * verse takes no longer than this much per word, and a little more.
+ */
+export const FLOW_MS_PER_WORD = 700;
+export const FLOW_SLACK_MS = 4000;
+/** Of the latest STRAY_OF words heard, this many not in the verse (or the one before) mean the reader stopped reading it. */
+const STRAY_OF = 8;
+const STRAYS = 4;
+
+/**
+ * Whether a verse of `words` words, its reading begun `elapsedMs` ago, was
+ * read straight through: the reading of the passage is flowing, so the next
+ * verse can go up before the reader starts it.
+ */
+export function readStraightThrough(words: number, elapsedMs: number): boolean {
+  return elapsedMs <= words * FLOW_MS_PER_WORD + FLOW_SLACK_MS;
+}
+
 /** Words a verse often opens with that say little on their own: one more opening word is wanted after them. */
 const FILLER = new Set(["and", "but", "for", "then", "so", "now", "the", "a", "and the", "therefore", "behold"]);
 /** How many of the next verse's opening words, heard in order, mean the reader has started it. */
@@ -131,3 +152,60 @@ export function withoutRefrain(text: string, next: string): string {
   if (shared < 3 || words.length - shared < 3) return text;
   return words.slice(0, words.length - shared).join(" ");
 }
+
+/**
+ * Following the reading of a passage, from the verse on screen: how many
+ * verses to move on when the reader's words arrive (0, 1 or 2).
+ *
+ * - Read straight through as part of a flowing reading (`flowing`: it went
+ *   up because the one before it was read), the next verse goes up as the
+ *   reader nears this one's end.
+ * - Otherwise (the first verse of the passage, or one the reader stopped part
+ *   way through, to explain it), once this one is read, the next goes up when
+ *   the reader starts it: a verse being explained stays on screen.
+ * - A garbled line can hide a verse's start: the one after it starting moves on two.
+ *
+ * Stopped part way: too long on it for a straight reading, or words heard
+ * that aren't the verse's (an explanation). Explaining can echo the verse's
+ * own end ("he holds my head high" for "the lifter up of mine head"), which
+ * on its own would read as the verse finished.
+ */
+export class FollowReading {
+  private readonly trackers: ReadAlong[];
+  private readonly next: VerseStart;
+  private readonly skip: VerseStart | null;
+  private readonly words: number;
+  private read = false;
+  /** The verse's words and the one before's (still being finished as this one goes up), as they sound. */
+  private readonly own: Set<string>;
+  private stopped = false;
+
+  constructor(
+    now: string,
+    after: string,
+    afterThat: string | null,
+    private readonly flowing: boolean,
+    private readonly since: number,
+    before: string | null = null,
+  ) {
+    // Read once its end is heard, or the end before a refrain the congregation answers with.
+    this.trackers = [new ReadAlong(now), new ReadAlong(withoutRefrain(now, after))];
+    // Verses that open alike count as started at the first word that differs.
+    this.next = new VerseStart(after, now);
+    this.skip = afterThat ? new VerseStart(afterThat, after) : null;
+    this.words = now.split(/\s+/).filter(Boolean).length;
+    this.own = new Set([...verseWords(now), ...(before ? verseWords(before) : [])].flatMap((w) => [w, soundKey(w)]));
+  }
+
+  heard(text: string, at: number): 0 | 1 | 2 {
+    // Several of the latest words not the verse's: the reader stopped to talk about it.
+    const latest = verseWords(text).slice(-STRAY_OF);
+    if (latest.filter((w) => !this.own.has(w) && !this.own.has(soundKey(w))).length >= STRAYS) this.stopped = true;
+    if (!this.read && this.trackers.some((t) => t.heard(text))) this.read = true;
+    const onTime = this.flowing && !this.stopped && readStraightThrough(this.words, at - this.since);
+    if (this.read && (onTime || this.next.heard(text))) return 1;
+    if (this.skip?.heard(text)) return 2;
+    return 0;
+  }
+}
+

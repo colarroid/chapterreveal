@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Translation } from "@/lib/scripture/bible";
-import { ReadAlong, VerseStart } from "./read-along";
+import { ReadAlong, readStraightThrough, VerseStart } from "./read-along";
 import { withoutRefrain } from "./read-along";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
@@ -105,5 +105,16 @@ describe("a psalm read as call and response (Hope Nation, 2026-11-15)", () => {
     expect(next.heard("to him that stretched")).toBe(true);
     expect(new VerseStart(ps(2), ps(1)).heard("o give thanks unto the")).toBe(false);
     expect(new VerseStart(ps(2), ps(1)).heard("o give thanks unto the God of gods")).toBe(true);
+  });
+});
+
+describe("reading straight through a verse", () => {
+  // Psalm 3:2 (KJV), 17 words: "Many there be which say of my soul, There is no help for him in God. Selah."
+  it("counts a verse read at a preacher's pace, even a slow one", () => {
+    expect(readStraightThrough(17, 6_000)).toBe(true);
+    expect(readStraightThrough(17, 15_000)).toBe(true);
+  });
+  it("doesn't count one the reader stopped part way through to explain", () => {
+    expect(readStraightThrough(17, 40_000)).toBe(false);
   });
 });

@@ -55,7 +55,7 @@ import { bookLabel, completeOnSpace, suggestBooks, typingBook } from "@/lib/scri
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
-import { ReadAlong, VerseStart, withoutRefrain } from "@/lib/live/read-along";
+import { FollowReading } from "@/lib/live/read-along";
 import { readTo } from "@/lib/live/read-to";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -1338,12 +1338,18 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, []);
   // ---- Reading along a range --------------------------------------------------
   // "Matthew 3:13-15" goes up a verse at a time (slidesFor, above). With Auto
-  // on, the next verse goes up once the one on screen has been read and the
-  // reader starts the next (lib/live/read-along.ts): a preacher who stops to
-  // explain a verse keeps it on screen while they do. The last stays. In
-  // whichever translation is up: a switch redraws the range in it and the
-  // reading is followed in its words.
-  const along = useRef<{ key: string; trackers: ReadAlong[]; next: VerseStart; skip: VerseStart | null; read: boolean } | null>(null);
+  // on, it follows the reading (lib/live/read-along.ts):
+  // - reading on without stopping, the next verse goes up as the reader
+  //   nears the end of the one on screen (its second-to-last word), so it's
+  //   there as they start it;
+  // - the first verse, and one the reader stopped part way through (to
+  //   explain it), wait for the reader to start the next: a preacher
+  //   explaining a verse keeps it on screen while they do.
+  // The last stays. In whichever translation is up: a switch redraws the
+  // range in it and the reading is followed in its words.
+  const along = useRef<{ key: string; follow: FollowReading } | null>(null);
+  /** The verse that went up because the one before it was read: the reading is flowing into it. */
+  const flowedInto = useRef<string | null>(null);
   useEffect(() => {
     alongRef.current = (text) => {
       const sel = selectionRef.current;
@@ -1355,28 +1361,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const key = `${slide.label}|${slide.translation}`;
       const words = (i: number) => (sel.slides[i]?.lines ?? []).map((l) => l.text).join(" ");
       if (along.current?.key !== key) {
-        const now = words(sel.index);
-        const after = words(sel.index + 1);
-        along.current = {
-          key,
-          // Read once its end is heard, or the end before a refrain the
-          // congregation answers with (lib/live/read-along.ts).
-          trackers: [new ReadAlong(now), new ReadAlong(withoutRefrain(now, after))],
-          // Verses that open alike count as started at the first word that differs.
-          next: new VerseStart(after, now),
-          // A garbled line can hide a verse's start: the one after it starting moves on two.
-          skip: sel.index + 2 < sel.slides.length ? new VerseStart(words(sel.index + 2), after) : null,
-          read: false,
-        };
+        const hasNextButOne = sel.index + 2 < sel.slides.length;
+        along.current = { key, follow: new FollowReading(words(sel.index), words(sel.index + 1), hasNextButOne ? words(sel.index + 2) : null, flowedInto.current === key, Date.now(), sel.index > 0 ? words(sel.index - 1) : null) };
       }
-      const a = along.current;
-      if (!a.read && a.trackers.some((t) => t.heard(text))) a.read = true;
-      if (a.read && a.next.heard(text)) {
+      const on = along.current.follow.heard(text, Date.now());
+      if (on) {
         along.current = null;
-        putUp({ ...sel, index: sel.index + 1 }, "detected");
-      } else if (a.skip?.heard(text)) {
-        along.current = null;
-        putUp({ ...sel, index: sel.index + 2 }, "detected");
+        const to = sel.index + on;
+        flowedInto.current = `${sel.slides[to].label}|${sel.slides[to].translation}`;
+        putUp({ ...sel, index: to }, "detected");
       }
     };
   }, [putUp]);
