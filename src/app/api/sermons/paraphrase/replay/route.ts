@@ -1,0 +1,88 @@
+import { createClient } from "@supabase/supabase-js";
+import { NextResponse, type NextRequest } from "next/server";
+import { formatRef } from "@/lib/scripture/parser";
+import type { Translation } from "@/lib/scripture/bible";
+import { versesFor } from "@/lib/scripture/bible";
+import { VerseTextIndex } from "@/lib/scripture/verse-text";
+import { findParaphrase } from "@/lib/live/paraphrase";
+import { paraphraseAsks } from "@/lib/live/paraphrase-replay";
+import { supabaseServer } from "@/lib/supabase/server";
+
+// For a platform admin: every line of past services that would have been
+// asked about as a verse in the preacher's own words, through the same AI,
+// to see the verses it would have offered as cards. Changes nothing and shows
+// churches nothing. ?days=14 (default 60), ?service=<id> for one service.
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+const AT_ONCE = 4;
+/** Stop asking with this much of the time left, so the page still comes back. */
+const STOP_MS = 270_000;
+const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+export async function GET(req: NextRequest) {
+  const started = Date.now();
+  const { data: admin } = await (await supabaseServer()).rpc("is_platform_admin");
+  if (admin !== true) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return NextResponse.json({ error: "Not set up" }, { status: 500 });
+  const db = createClient(url, serviceKey, { auth: { persistSession: false } });
+
+  // The built-in KJV, from this site's own files.
+  const kjv = (await fetch(new URL("/bibles/kjv.json", req.nextUrl.origin)).then((r) => r.json())) as Translation;
+  const index = await VerseTextIndex.build(kjv, Infinity);
+
+  const days = Math.min(Number(req.nextUrl.searchParams.get("days")) || 60, 365);
+  const one = req.nextUrl.searchParams.get("service");
+  let q = db.from("services").select("id, started_at, churches(name)").order("started_at");
+  q = one ? q.eq("id", one) : q.gte("started_at", new Date(Date.now() - days * 86_400_000).toISOString());
+  const { data: services } = await q;
+
+  const rows: { church: string; date: string; minute: number; heard: string; verse?: string; text?: string; why?: string }[] = [];
+  for (const s of services ?? []) {
+    const segs: { start_ms: number; text: string }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data } = await db.from("transcript_segments").select("start_ms, text").eq("service_id", s.id).order("seq").range(from, from + 999);
+      segs.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    const church = (s.churches as unknown as { name: string } | null)?.name ?? "";
+    for (const a of paraphraseAsks(segs, kjv, index)) rows.push({ church, date: s.started_at.slice(0, 10), minute: Math.round(a.at / 6000) / 10, heard: a.heard });
+  }
+
+  let next = 0;
+  const work = async () => {
+    while (next < rows.length && Date.now() - started < STOP_MS) {
+      const r = rows[next++];
+      const got = await findParaphrase(r.heard);
+      if (!got.ok) {
+        r.why = `AI unavailable: ${got.why}`;
+        continue;
+      }
+      if (!got.ref) {
+        r.why = "no verse";
+        continue;
+      }
+      r.verse = formatRef(got.ref);
+      r.text = versesFor(kjv, got.ref)
+        .map((v) => v.text)
+        .join(" ");
+      r.why = "";
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, work));
+
+  const asked = rows.filter((r) => r.why !== undefined).length;
+  const cards = rows.filter((r) => r.verse).length;
+  const html = `<!doctype html><meta charset="utf-8"><title>Paraphrase replay</title>
+<style>body{font:13px system-ui,sans-serif;margin:16px;color:#111}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f4f4f4;position:sticky;top:0}.y{color:#0a7a2f;font-weight:600}.n{color:#888}.h{max-width:420px}.k{color:#555;max-width:380px}</style>
+<h1 style="font-size:18px">Verses in the preacher's own words: replay</h1>
+<p>${rows.length} lines asked about in ${(services ?? []).length} services. ${asked} answered: ${cards} would have been a card, ${asked - cards} no verse.${asked < rows.length ? ` ${rows.length - asked} not reached in time; open with ?days= fewer to see them.` : ""}</p>
+<table><tr><th>Church</th><th>Date</th><th>Min</th><th>Heard</th><th>Card</th><th>Verse (KJV)</th></tr>
+${rows
+  .map((r) => `<tr><td>${escape(r.church)}</td><td>${r.date}</td><td>${r.minute}</td><td class="h">${escape(r.heard)}</td><td class="${r.verse ? "y" : "n"}">${r.verse ? escape(r.verse) : escape(r.why ?? "")}</td><td class="k">${escape(r.text ?? "")}</td></tr>`)
+  .join("\n")}
+</table>`;
+  return new NextResponse(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+}

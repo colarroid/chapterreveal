@@ -14,7 +14,7 @@ describe("a line that brings in scripture without a reference", () => {
       expect(soundsLikeScripture(line), line).toBe(true);
   });
   it("isn't every line about God", () => {
-    for (const line of ["God is good all the time", "Let's lift our hands and worship Jesus", "Turn to your neighbour and say welcome", "We are going to the youth camp next week"])
+    for (const line of ["God is good all the time", "Let's lift our hands and worship Jesus", "Turn to your neighbour and say welcome", "We are going to the youth camp next week", "I heard the man of God said that when his wife said they are greedy"])
       expect(soundsLikeScripture(line), line).toBe(false);
   });
   it("counts the words after the cue, so a cue that ends the line waits for the next", () => {

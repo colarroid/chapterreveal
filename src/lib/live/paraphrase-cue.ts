@@ -11,7 +11,8 @@ const CUES = [
   /\bas\s+it\s+is\s+written\b/,
   /\bthe\s+bible\s+(?:is\s+clear|makes\s+it\s+clear)\b/,
   // Someone in the Bible said or wrote it.
-  /\b(?:jesus|the\s+lord|god|paul|peter|john|james|david|solomon|moses|isaiah|jeremiah|the\s+psalmist|the\s+apostle(?:\s+\w+)?|the\s+prophet(?:\s+\w+)?|the\s+writer\s+of\s+hebrews|the\s+preacher)\s+(?:said|says|wrote|writes|declared|declares|told|tells|promised|reminds)\b/,
+  // Not "the man of God said" (the pastor) or "a woman of God".
+  /\b(?<!\bof\s)(?:jesus|the\s+lord|god|paul|peter|john|james|david|solomon|moses|isaiah|jeremiah|the\s+psalmist|the\s+apostle(?:\s+\w+)?|the\s+prophet(?:\s+\w+)?|the\s+writer\s+of\s+hebrews|the\s+preacher)\s+(?:said|says|wrote|writes|declared|declares|told|tells|promised|reminds)\b/,
   /\bin\s+the\s+words\s+of\s+(?:jesus|paul|the\s+psalmist|scripture)\b/,
   /\bremember\s+what\s+(?:jesus|paul|the\s+bible|scripture|god)\s+said\b/,
 ];
