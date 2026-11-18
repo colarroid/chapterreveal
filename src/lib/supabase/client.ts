@@ -5,6 +5,15 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { COOKIE_DOMAIN } from "@/lib/app-host";
 import { guardRefreshes } from "./refresh-guard";
 
+/**
+ * The live link's heartbeat from a worker: browsers slow a window's own
+ * timers when it isn't in front (a console behind another window, vMix or
+ * OBS drawing a browser source off screen), the heartbeat runs late, and
+ * Supabase drops the link. Until it's back, slides go the slow way. A
+ * worker's timer keeps time.
+ */
+const REALTIME = { worker: true };
+
 let client: SupabaseClient | null = null;
 
 /** One browser client per tab, so the realtime socket is shared. */
@@ -15,6 +24,7 @@ export function supabaseBrowser(): SupabaseClient {
       ...(COOKIE_DOMAIN ? { cookieOptions: { domain: COOKIE_DOMAIN } } : {}),
       // Sign-in refreshes go through a guard, so no tab can flood Supabase (lib/supabase/refresh-guard.ts).
       global: { fetch: guardRefreshes({ fetch: (...a) => fetch(...a) }) },
+      realtime: REALTIME,
     });
   }
   return client;
@@ -50,6 +60,7 @@ export function supabaseScreen(): SupabaseClient {
   if (!screenClient) {
     screenClient = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "reedark-screen" },
+      realtime: REALTIME,
     });
   }
   return screenClient;
