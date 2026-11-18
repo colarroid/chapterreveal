@@ -111,6 +111,8 @@ export function DisplayEditor({
   // Stored in Cloudinary; the list comes from the backgrounds table.
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [progress, setProgress] = useState<number | null>(null);
+  /** Several files picked at once: which one is going up, of how many. */
+  const [batch, setBatch] = useState<{ at: number; of: number } | null>(null);
   // Ask before a refresh or close cuts off an upload.
   useLeaveWarning(progress !== null);
   // The plan decides how many backgrounds the church can keep.
@@ -140,18 +142,35 @@ export function DisplayEditor({
     }
   }
 
-  async function upload(file: File) {
+  /**
+   * Backgrounds picked in one go, uploaded one after another. As many as the
+   * plan has room for; one that fails (too big, too long) doesn't stop the
+   * rest. The first to go up becomes the background.
+   */
+  async function upload(files: File[]) {
     setError("");
-    setProgress(0);
-    try {
-      const item = toUpload(await uploadBackground(file, setProgress));
-      setUploads((u) => [item, ...u]);
-      setBackground({ type: item.video ? "video" : "image", url: item.url });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
-    } finally {
-      setProgress(null);
+    const room = Number.isFinite(limit) ? Math.max(0, limit - ownCount) : files.length;
+    const take = files.slice(0, room);
+    const problems: string[] = [];
+    if (take.length < files.length)
+      problems.push(`The ${planName(plan)} plan has room for ${room} more, so ${files.length - take.length === 1 ? "1 wasn't" : `${files.length - take.length} weren't`} uploaded.`);
+    let first = true;
+    for (let i = 0; i < take.length; i++) {
+      const file = take[i];
+      setBatch(take.length > 1 ? { at: i + 1, of: take.length } : null);
+      setProgress(0);
+      try {
+        const item = toUpload(await uploadBackground(file, setProgress));
+        setUploads((u) => [item, ...u]);
+        if (first) setBackground({ type: item.video ? "video" : "image", url: item.url });
+        first = false;
+      } catch (e) {
+        problems.push(`${file.name}: ${e instanceof Error ? e.message : "Upload failed."}`);
+      }
     }
+    setProgress(null);
+    setBatch(null);
+    if (problems.length) setError(problems.join(" "));
   }
 
   async function removeUpload(u: Upload) {
@@ -467,12 +486,13 @@ export function DisplayEditor({
                         type="button"
                         onClick={() => fileInput.current?.click()}
                         disabled={progress !== null || full}
-                        title={full ? `The ${planName(plan)} plan includes ${limitText(mediaKind, limit)}` : "Upload"}
+                        title={full ? `The ${planName(plan)} plan includes ${limitText(mediaKind, limit)}` : "Upload (pick several at once)"}
                         className="grid aspect-video place-items-center rounded-lg border-2 border-dashed border-line-strong text-muted transition hover:text-ink disabled:pointer-events-none disabled:opacity-40"
                       >
                         {progress !== null ? (
                           <span className="flex flex-col items-center gap-1 text-xs font-bold tabular-nums">
                             <LoaderCircle size={18} className="animate-spin" />
+                            {batch && <span className="font-semibold text-faint">{batch.at} of {batch.of}</span>}
                             {Math.round(progress * 100)}%
                           </span>
                         ) : (
@@ -501,9 +521,10 @@ export function DisplayEditor({
                       type="file"
                       accept={bgType === "video" ? "video/mp4,video/quicktime,video/webm" : "image/jpeg,image/png,image/webp"}
                       className="hidden"
+                      multiple
                       onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void upload(f);
+                        const picked = Array.from(e.target.files ?? []);
+                        if (picked.length) void upload(picked);
                         e.target.value = "";
                       }}
                     />
