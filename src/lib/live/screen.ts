@@ -121,8 +121,62 @@ export const SCREEN_SENT = "reedark:screen-sent";
 /** How long after a failed save each new try waits. */
 const SAVE_RETRIES = [1_000, 3_000, 8_000];
 
+// One live channel per screen for the whole tab. The consoles (Scriptures,
+// Song Lyrics, Slides) stay open together, and Supabase hands back the same
+// channel for the same screen: when each had "its own", one console closing
+// or restarting its sender closed it for all the others, which then sent
+// every verse the slow way (a web request each, or the saved copy, read
+// every 5 s), while the console that last opened it stayed instant
+// (2026-11-18: scripture lower thirds slow, lyrics instant). Shared now, and
+// closed only when the last console lets it go.
+interface SharedChannel {
+  channel: RealtimeChannel;
+  users: Set<ScreenSender>;
+  up: boolean;
+}
+const channels = new Map<string, SharedChannel>();
+
+function joinChannel(supabase: SupabaseClient, token: string, user: ScreenSender): SharedChannel {
+  let shared = channels.get(token);
+  if (!shared) {
+    const entry: SharedChannel = { channel: null as unknown as RealtimeChannel, users: new Set(), up: false };
+    // Private: only signed-in members of the church may send to its screen
+    // (migration 0019), so the connection carries the operator's sign-in.
+    entry.channel = supabase
+      .channel(screenTopic(token), { config: { private: true, broadcast: { ack: false, self: false } } })
+      // What other laptops put up, so this one knows when the screen was taken.
+      .on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => entry.users.forEach((u) => u.heard(payload as ScreenPayload)))
+      .on("broadcast", { event: SETTINGS_EVENT }, ({ payload }) => entry.users.forEach((u) => u.onMessage?.(payload as ConsoleMessage)));
+    void supabase.realtime
+      .setAuth()
+      .catch(() => {})
+      .then(() =>
+        entry.channel.subscribe((status) => {
+          entry.up = status === "SUBSCRIBED";
+          entry.users.forEach((u) => u.linked(entry.up));
+        }),
+      );
+    channels.set(token, entry);
+    shared = entry;
+  }
+  shared.users.add(user);
+  return shared;
+}
+
+function leaveChannel(supabase: SupabaseClient, token: string, user: ScreenSender) {
+  const shared = channels.get(token);
+  if (!shared) return;
+  shared.users.delete(user);
+  if (shared.users.size) return;
+  channels.delete(token);
+  void supabase.removeChannel(shared.channel);
+}
+
 export class ScreenSender {
-  private channel: RealtimeChannel;
+  private shared: SharedChannel;
+  private get channel(): RealtimeChannel {
+    return this.shared.channel;
+  }
   private local: BroadcastChannel | null;
   /** What is on screen now, for catching other screens up after an outage. */
   private last: ScreenPayload | null = null;
@@ -145,25 +199,8 @@ export class ScreenSender {
     private churchId: string,
     private token: string,
   ) {
-    // Private: only signed-in members of the church may send to its screen
-    // (migration 0019), so the connection carries the operator's sign-in.
-    this.channel = supabase
-      .channel(screenTopic(token), { config: { private: true, broadcast: { ack: false, self: false } } })
-      // What other laptops put up, so this one knows when the screen was taken.
-      .on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => this.observe(payload as ScreenPayload, true))
-      .on("broadcast", { event: SETTINGS_EVENT }, ({ payload }) => this.onMessage?.(payload as ConsoleMessage));
-    // When the socket comes back after a drop, vMix and other PCs missed
-    // whatever went up meanwhile: send the current slide again.
-    void supabase.realtime
-      .setAuth()
-      .catch(() => {})
-      .then(() =>
-        this.channel.subscribe((status) => {
-          const up = status === "SUBSCRIBED";
-          if (up && !this.connected) void this.catchUp();
-          this.connected = up;
-        }),
-      );
+    this.shared = joinChannel(supabase, token, this);
+    this.connected = this.shared.up;
     this.local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localScreenChannel(token));
     if (this.local) this.local.onmessage = (e: MessageEvent<ScreenPayload>) => this.observe(e.data, true);
     window.addEventListener("online", this.onOnline);
@@ -176,6 +213,21 @@ export class ScreenSender {
     }, PING_MS);
     // What is up right now, from whichever computer put it there.
     void this.current().then((p) => this.observe(p, false));
+  }
+
+  /** Another laptop's update, from the shared channel. */
+  heard(p: ScreenPayload) {
+    this.observe(p, true);
+  }
+
+  /**
+   * The shared channel came up or went down. When it comes back after a
+   * drop, vMix and other PCs missed whatever went up meanwhile: send the
+   * current slide again.
+   */
+  linked(up: boolean) {
+    if (up && !this.connected) void this.catchUp();
+    this.connected = up;
   }
 
   private async current(): Promise<ScreenPayload | null> {
@@ -293,6 +345,6 @@ export class ScreenSender {
     if (this.ping) clearInterval(this.ping);
     window.removeEventListener("online", this.onOnline);
     this.local?.close();
-    void this.supabase.removeChannel(this.channel);
+    leaveChannel(this.supabase, this.token, this);
   }
 }
