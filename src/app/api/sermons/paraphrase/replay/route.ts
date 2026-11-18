@@ -15,7 +15,9 @@ import { supabaseServer } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const AT_ONCE = 4;
+/** Two at a time, each asked again while the AI is busy: four at once ran into its limit (429) after about 80. */
+const AT_ONCE = 2;
+const TRIES = 5;
 /** Stop asking with this much of the time left, so the page still comes back. */
 const STOP_MS = 270_000;
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -36,7 +38,9 @@ export async function GET(req: NextRequest) {
   const days = Math.min(Number(req.nextUrl.searchParams.get("days")) || 60, 365);
   const one = req.nextUrl.searchParams.get("service");
   let q = db.from("services").select("id, started_at, churches(name)").order("started_at");
-  q = one ? q.eq("id", one) : q.gte("started_at", new Date(Date.now() - days * 86_400_000).toISOString());
+  const fromDate = req.nextUrl.searchParams.get("from");
+  const since = fromDate && /^\d{4}-\d{2}-\d{2}$/.test(fromDate) ? new Date(fromDate).toISOString() : new Date(Date.now() - days * 86_400_000).toISOString();
+  q = one ? q.eq("id", one) : q.gte("started_at", since);
   const { data: services } = await q;
 
   const rows: { church: string; date: string; minute: number; heard: string; verse?: string; text?: string; why?: string }[] = [];
@@ -55,7 +59,7 @@ export async function GET(req: NextRequest) {
   const work = async () => {
     while (next < rows.length && Date.now() - started < STOP_MS) {
       const r = rows[next++];
-      const got = await findParaphrase(r.heard);
+      const got = await findParaphrase(r.heard, TRIES);
       if (!got.ok) {
         r.why = `AI unavailable: ${got.why}`;
         continue;
@@ -75,10 +79,12 @@ export async function GET(req: NextRequest) {
 
   const asked = rows.filter((r) => r.why !== undefined).length;
   const cards = rows.filter((r) => r.verse).length;
+  const none = rows.filter((r) => r.why === "no verse").length;
+  const failed = asked - cards - none;
   const html = `<!doctype html><meta charset="utf-8"><title>Paraphrase replay</title>
 <style>body{font:13px system-ui,sans-serif;margin:16px;color:#111}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f4f4f4;position:sticky;top:0}.y{color:#0a7a2f;font-weight:600}.n{color:#888}.h{max-width:420px}.k{color:#555;max-width:380px}</style>
 <h1 style="font-size:18px">Verses in the preacher's own words: replay</h1>
-<p>${rows.length} lines asked about in ${(services ?? []).length} services. ${asked} answered: ${cards} would have been a card, ${asked - cards} no verse.${asked < rows.length ? ` ${rows.length - asked} not reached in time; open with ?days= fewer to see them.` : ""}</p>
+<p>${rows.length} lines asked about in ${(services ?? []).length} services. ${asked - failed} answered: ${cards} would have been a card, ${none} no verse.${failed ? ` ${failed} the AI couldn't answer (busy or down).` : ""}${asked < rows.length ? ` ${rows.length - asked} not reached in time: open with ?days= fewer, or ?from= a date (2026-11-01), to see them.` : ""}</p>
 <table><tr><th>Church</th><th>Date</th><th>Min</th><th>Heard</th><th>Card</th><th>Verse (KJV)</th></tr>
 ${rows
   .map((r) => `<tr><td>${escape(r.church)}</td><td>${r.date}</td><td>${r.minute}</td><td class="h">${escape(r.heard)}</td><td class="${r.verse ? "y" : "n"}">${r.verse ? escape(r.verse) : escape(r.why ?? "")}</td><td class="k">${escape(r.text ?? "")}</td></tr>`)

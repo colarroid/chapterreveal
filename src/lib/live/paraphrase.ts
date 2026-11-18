@@ -18,8 +18,16 @@ Only when you are sure which verse it is: a saying that's in several places, a g
 
 Answer in JSON only: {"verse": "John 3:16"} or {"verse": null}.`;
 
-export async function findParaphrase(heard: string): Promise<{ ok: true; ref: VerseRef | null } | { ok: false; why: string }> {
-  const answer = await askKimi(SYSTEM, JSON.stringify({ heard }), { timeoutMs: 8000, think: false });
+/** The AI's "too many at once" (429): wait a little and ask again, longer each time. */
+const BUSY_WAIT_MS = 1500;
+
+/** `tries`: how many times to ask when the AI is busy (a service asks twice: a card later than that isn't worth it). */
+export async function findParaphrase(heard: string, tries = 2): Promise<{ ok: true; ref: VerseRef | null } | { ok: false; why: string }> {
+  let answer = await askKimi(SYSTEM, JSON.stringify({ heard }), { timeoutMs: 8000, think: false });
+  for (let i = 1; i < tries && !answer.ok && /429/.test(answer.why); i++) {
+    await new Promise((r) => setTimeout(r, BUSY_WAIT_MS * i));
+    answer = await askKimi(SYSTEM, JSON.stringify({ heard }), { timeoutMs: 8000, think: false });
+  }
   if (!answer.ok) return { ok: false, why: answer.why };
   const verse = (answer.json as { verse?: unknown } | null)?.verse;
   if (typeof verse !== "string" || !verse.trim()) return { ok: true, ref: null };

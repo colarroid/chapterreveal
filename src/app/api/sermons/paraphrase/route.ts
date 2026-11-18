@@ -3,7 +3,7 @@ import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { findParaphrase } from "@/lib/live/paraphrase";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
+export const maxDuration = 25;
 
 // A verse put in the preacher's own words, during a service (lib/live/paraphrase.ts).
 
