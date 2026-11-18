@@ -7,10 +7,11 @@ import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capt
 import { outbox } from "@/lib/live/outbox";
 import { commandsIn, cuesIn, type VoiceCommand } from "@/lib/live/spoken-commands";
 import { SoundCheck } from "@/lib/live/sound-check";
+import { soundsLikeScripture, wordsAfterCue } from "@/lib/live/paraphrase-cue";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
-import { quoteConfidence, quotePlaces, VerseTextIndex, type QuotePlaces, type VerseHit } from "@/lib/scripture/verse-text";
+import { bestQuote, quoteConfidence, VerseTextIndex, type QuotePlaces } from "@/lib/scripture/verse-text";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -27,6 +28,8 @@ export interface Suggestion {
   ref: VerseRef;
   confidence: number;
   kind: Detection["kind"];
+  /** Recognised in this translation's wording (its id), not the one on screen's: shown in it. */
+  translation?: string;
   /** When it was last heard. */
   at: number;
   /** Where it was spoken, for marking the saved transcript. */
@@ -171,8 +174,12 @@ interface Options {
   session?: () => SessionRequest;
   /** The verse on screen now, so a reading aloud is followed from it. */
   currentVerse?: () => { book: number; chapter: number; verse: number } | null;
-  /** The KJV as the church has it (built in, or uploaded on the admin site): also listened for when another translation is up. */
-  kjv?: TranslationInfo;
+  /**
+   * Other translations a verse may be quoted in, most likely first (the KJV,
+   * then this person's starred ones and the church's own): their wording is
+   * listened for too, and a verse quoted in one shows in it.
+   */
+  quoteIn?: TranslationInfo[];
   /** Chapters on screen in the last few minutes, latest first: a reading can go back to one. */
   recentPassages?: () => { book: number; chapter: number }[];
   /** Which console this is, so a reload picks the service back up in the one that had it. */
@@ -181,10 +188,15 @@ interface Options {
   ready: boolean;
 }
 
+/** Translations whose wording is listened for at once, the one on screen included: each costs a few megabytes. */
+const QUOTE_TRANSLATIONS = 5;
+/** At most one verse put in the preacher's own words asked about this often. */
+const PARAPHRASE_EVERY_MS = 6000;
+
 /** How long a verse named wrongly waits for the words that say which was meant. */
 const MISSPOKE_MS = 60_000;
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, kjv: kjvInfo, name, ready }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, quoteIn, name, ready }: Options) {
   // This console, as services.listening_on names the computer listening (migration 0078).
   const [listenerId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random())));
   const [phase, setPhase] = useState<Phase>("idle");
@@ -220,7 +232,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const carryRef = useRef<string | null>(null);
   // Verses recognised from their words (lib/scripture/verse-text): the
   // translation on screen, and the KJV too, the one most quoted from memory.
-  const verseIndexes = useRef<VerseTextIndex[]>([]);
+  const verseIndexes = useRef<{ index: VerseTextIndex; bible: Translation }[]>([]);
   const lastFinal = useRef("");
   const lastQuote = useRef({ key: "", at: 0 });
   /** A verse just named that doesn't exist, for a quote of the one meant (QuotePlaces.misspoke). */
@@ -262,26 +274,36 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages]);
 
   // Index the translation's words for recognising verses from what's said,
-  // and the KJV's when another translation is on screen. Built in the
-  // background (about a second); recognition starts once they're ready.
+  // then the other translations a verse is likely quoted in (the KJV first),
+  // one at a time in the background (about a second each); recognition
+  // starts with the first.
+  const quoteInKey = (quoteIn ?? []).map((t) => `${t.id}@${t.url}`).join(",");
   useEffect(() => {
     if (!bible) return;
     let live = true;
     const build = async () => {
       const own = await VerseTextIndex.build(bible);
       if (!live) return;
-      verseIndexes.current = [own];
-      if (bible.id === "kjv" || !kjvInfo) return;
-      const kjv = await loadTranslation(kjvInfo).catch(() => null);
-      if (!kjv || !live) return;
-      const kjvIndex = await VerseTextIndex.build(kjv);
-      if (live) verseIndexes.current = [own, kjvIndex];
+      verseIndexes.current = [{ index: own, bible }];
+      const others = (quoteIn ?? []).filter((t, i, all) => t.id !== bible.id && all.findIndex((x) => x.id === t.id) === i).slice(0, QUOTE_TRANSLATIONS - 1);
+      for (const info of others) {
+        const other = await loadTranslation(info).catch(() => null);
+        if (!live) return;
+        if (!other) continue;
+        const index = await VerseTextIndex.build(other);
+        if (!live) return;
+        verseIndexes.current = [...verseIndexes.current, { index, bible: other }];
+      }
     };
     void build();
     return () => {
       live = false;
     };
-  }, [bible, kjvInfo]);
+    // The list by what's in it, not by the array passed each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bible, quoteInKey]);
+  /** A translation a verse was recognised in, loaded for listening: for showing the verse in it. */
+  const quoteBible = useCallback((id: string) => verseIndexes.current.find((x) => x.bible.id === id)?.bible ?? null, []);
 
   /**
    * A verse recognised from its words, when the text named no reference:
@@ -306,14 +328,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       misspoke: misspoke.current && Date.now() - misspoke.current.at < MISSPOKE_MS ? misspoke.current : null,
     };
     const heard = `${lastFinal.current} ${text}`;
-    let hit: VerseHit | null = null;
-    for (const index of verseIndexes.current) {
-      for (const place of quotePlaces(places)) {
-        const h = index.match(heard, place);
-        if (h?.confident && (!hit || h.score > hit.score)) hit = h;
-      }
-    }
-    if (!hit) return null;
+    const found = bestQuote(verseIndexes.current.map((x) => ({ index: x.index, id: x.bible.id })), heard, places);
+    if (!found) return null;
+    const { hit } = found;
+    const other = found.translation !== verseIndexes.current[0]?.bible.id ? found.translation : undefined;
     const confidence = quoteConfidence(hit, places);
     if (confidence === null) return null;
     const key = `${hit.book}:${hit.chapter}:${hit.verse}`;
@@ -326,7 +344,42 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       end: text.length,
       confidence,
       kind: "quote",
+      ...(other && { translation: other }),
     };
+  }, []);
+
+  /**
+   * A verse put in the preacher's own words: a finished line that sounds
+   * like scripture ("the Bible says…", lib/live/paraphrase-cue.ts) but
+   * matched no verse's wording is asked about (api/sermons/paraphrase). The
+   * answer is a card, a second or two later; never shown by itself.
+   */
+  const paraphraseAt = useRef(0);
+  const cueLine = useRef<string | null>(null);
+  const askParaphrase = useCallback((text: string, seq: number) => {
+    // The cue said at the end of a line ("The Bible says"): the words come in the next one.
+    const cueHere = soundsLikeScripture(text);
+    const waiting = cueLine.current;
+    cueLine.current = null;
+    if (cueHere && wordsAfterCue(text) < 6) {
+      cueLine.current = text;
+      return;
+    }
+    if (!cueHere && !waiting) return;
+    const now = Date.now();
+    if (now - paraphraseAt.current < PARAPHRASE_EVERY_MS || !navigator.onLine) return;
+    paraphraseAt.current = now;
+    const heard = waiting ? `${waiting} ${text}` : text;
+    void fetch("/api/sermons/paraphrase", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ heard }) })
+      .then((r) => (r.ok ? (r.json() as Promise<{ ref?: VerseRef | null }>) : null))
+      .then((res) => {
+        const ref = res?.ref;
+        const b = bibleRef.current;
+        // A verse this Bible has (a book outside it, or a verse it numbers differently, is left).
+        if (!ref || !b || ref.verseStart === undefined || !b.books[ref.book]?.[ref.chapter - 1]?.[ref.verseStart - 1]) return;
+        addSuggestionsRef.current([{ ref, start: 0, end: text.length, confidence: 0.7, kind: "paraphrase" }], seq);
+      })
+      .catch(() => {});
   }, []);
 
   // Voice commands are acted on from the live (partial) text, the moment
@@ -491,13 +544,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       let next = prev;
       for (const d of dets) {
         const key = refKey(d.ref);
-        const s: Suggestion = { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: now, seq, start: d.start, end: d.end };
+        const s: Suggestion = { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: now, seq, start: d.start, end: d.end, ...(d.translation && { translation: d.translation }) };
         next = [s, ...next.filter((x) => x.key !== key)];
       }
       return next.slice(0, MAX_SUGGESTIONS);
     });
   }, []);
 
+  const addSuggestionsRef = useRef(addSuggestions);
   const dismiss = useCallback((key: string) => setSuggestions((p) => p.filter((s) => s.key !== key)), []);
 
   // Newest first. One per book and chapter, so "2 Peter 4" said at a pause
@@ -583,6 +637,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         // Found the verse meant: no need to say the one named doesn't exist.
         if (quote && wrong && quote.ref.book === wrong.book && quote.ref.verseStart === wrong.verse) res.missing = res.missing.filter((m) => m !== wrong);
       }
+      // Nothing named or quoted word for word: maybe a verse in the preacher's own words.
+      if (b && !res.detections.length) askParaphrase(text, seq);
+      else cueLine.current = null;
       ctxRef.current = res.context;
       // Chained, so a reference cut twice ("second" | "Peter chapter four verse" | "seven") keeps its start.
       carryRef.current = unfinishedTail(carryRef.current ? `${carryRef.current} ${text}` : text);
@@ -605,7 +662,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }
       segStart.current = 0;
     },
-    [addSuggestions, addNotFound, churchId, quoteDetection],
+    [addSuggestions, addNotFound, churchId, quoteDetection, askParaphrase],
   );
 
   // ---- Service time ---------------------------------------------------------
@@ -1074,6 +1131,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     partial,
     suggestions,
     dismiss,
+    quoteBible,
     notFound,
     dismissNotFound,
     levelRef,

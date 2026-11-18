@@ -284,7 +284,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, []);
   // The KJV from the church's own list, wherever it's stored, for recognising verses read in another translation.
   const kjvInfo = useMemo(() => translations.find((t) => t.id === "kjv"), [translations]);
-  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, kjv: kjvInfo, name: "/scriptures", ready: !!bible });
+  // Translations a verse may be quoted in, listened for as well as the one up:
+  // the KJV (most quoted from memory), this person's starred ones, the church's own.
+  const quoteIn = useMemo(
+    () => [kjvInfo, ...initialStars.map((id) => translations.find((t) => t.id === id)), translations.find((t) => t.id === translationId)].filter((t): t is TranslationInfo => !!t),
+    [kjvInfo, initialStars, translations, translationId],
+  );
+  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, quoteIn, name: "/scriptures", ready: !!bible });
   const backLive = useLiveAfterReload("/scriptures", isLive, live.reconnected);
   useEffect(() => {
     if (!backLive || screen.current?.otherOnScreen()) return;
@@ -638,6 +644,21 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // False when it let the reference pass (see the range read along below).
     (ref: VerseRef, source: ShowSource, s?: Suggestion): boolean => {
       if (!bible) return false;
+      // Quoted word for word in another translation: shown in it, and the console moves to it.
+      const quoted = s?.translation && s.translation !== bible.id ? live.quoteBible(s.translation) : null;
+      if (quoted) {
+        const r = ref.verseStart === undefined ? { ...ref, verseStart: 1 } : ref;
+        // A verse of the passage being read along: the passage, in that wording, at that verse.
+        const cur = selectionRef.current;
+        const inRange =
+          !!cur?.oneByOne && cur.ref.book === r.book && cur.ref.chapter === r.chapter && (cur.ref.verseStart ?? 0) <= r.verseStart! && r.verseStart! <= (cur.ref.verseEnd ?? 0);
+        const slides = inRange ? slidesFor(quoted, cur!.ref, true) : slidesFor(quoted, r, false);
+        if (!slides.length) return false;
+        const at = inRange ? Math.max(0, slides.findIndex((sl) => sl.lines[0]?.verse === r.verseStart)) : 0;
+        putUp(inRange ? { ref: cur!.ref, slides, index: at, oneByOne: true } : { ref: r, slides, index: 0 }, source, s);
+        setTranslation(quoted.id);
+        return true;
+      }
       // A chapter on its own opens at verse 1, as a reading: followed verse by
       // verse as it's read ("Psalm one thirty six", then read aloud, at Hope
       // Nation, 2026-11-15).
@@ -667,7 +688,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       putUp({ ref: r, slides, index: from, oneByOne }, source, s);
       return true;
     },
-    [bible, putUp],
+    [bible, putUp, live],
   );
 
   // Stable across renders so memoised cards don't re-render on every partial.
@@ -1196,7 +1217,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         // Transcription lag, plus our own time (including any hold) up to the send.
         const ms = Math.round(lagMs + (performance.now() - heardAt));
         toScreenMs.current = ms;
-        const shown = showRefLatest.current(d.ref, "detected", { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: Date.now(), start: d.start, end: d.end });
+        const shown = showRefLatest.current(d.ref, "detected", { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: Date.now(), start: d.start, end: d.end, ...(d.translation && { translation: d.translation }) });
         toScreenMs.current = null;
         if (!shown) return false;
         if (liveRef.current) setSpeechToScreen(ms);
@@ -1609,7 +1630,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 <SuggestionCard
                   key={`live-${refKey(d.ref)}`}
                   bible={bible}
-                  s={{ key: refKey(d.ref), ref: d.ref, confidence: d.confidence, kind: d.kind, at: 0 }}
+                  s={{ key: refKey(d.ref), ref: d.ref, confidence: d.confidence, kind: d.kind, at: 0, ...(d.translation && { translation: d.translation }) }}
+                  quoteBible={live.quoteBible}
                   hearing
                   onShow={showCard}
                 />
@@ -1623,6 +1645,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   onAir={onAirKey === s.key}
                   onShow={showCard}
                   onDismiss={live.dismiss}
+                  quoteBible={live.quoteBible}
                 />
               ))}
               {liveCards.length === 0 && live.suggestions.length === 0 && live.notFound.length === 0 && points.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
@@ -2280,9 +2303,12 @@ const SuggestionCard = memo(
     onAir,
     onShow,
     onDismiss,
+    quoteBible,
   }: {
     bible: Translation | null;
     s: Suggestion;
+    /** A translation a quote was recognised in (Suggestion.translation). */
+    quoteBible?: (id: string) => Translation | null;
     hearing?: boolean;
     hotkey?: number;
     onAir?: boolean;
@@ -2290,7 +2316,10 @@ const SuggestionCard = memo(
     onDismiss?: (key: string) => void;
   }) {
     const refx = s.ref;
-    const preview = bible ? versesFor(bible, refx.verseStart ? refx : { ...refx, verseStart: 1 }) : [];
+    // Quoted in another translation's wording: previewed in it.
+    const quotedIn = s.translation ? (quoteBible?.(s.translation) ?? null) : null;
+    const from = quotedIn ?? bible;
+    const preview = from ? versesFor(from, refx.verseStart ? refx : { ...refx, verseStart: 1 }) : [];
     const text = preview.map((v) => v.text).join(" ");
     const conf = confidence(s.confidence);
     const show = () => onShow(s);
@@ -2323,6 +2352,8 @@ const SuggestionCard = memo(
               <SignalBars level={conf.level} label={conf.label} />
               {s.kind === "followup" && <Chip>Follow-up</Chip>}
               {s.kind === "quote" && <Chip>From its words</Chip>}
+              {s.kind === "paraphrase" && <Chip>In their own words</Chip>}
+              {s.translation && quotedIn && <Chip>{quotedIn.short ?? quotedIn.id.toUpperCase()}</Chip>}
             </>
           )}
           <Button size="sm" onClick={show} className="ml-auto">
@@ -2337,6 +2368,7 @@ const SuggestionCard = memo(
     a.s.key === b.s.key &&
     a.s.confidence === b.s.confidence &&
     a.s.kind === b.s.kind &&
+    a.s.translation === b.s.translation &&
     a.hearing === b.hearing &&
     a.hotkey === b.hotkey &&
     a.onAir === b.onAir &&

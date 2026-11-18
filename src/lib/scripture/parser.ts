@@ -24,8 +24,14 @@ export interface Detection {
   end: number;
   /** 0 to 1. Clear chapter-and-verse citations score highest. */
   confidence: number;
-  /** "quote": recognised from the verse's own words, no reference said. */
-  kind: "explicit" | "followup" | "quote";
+  /**
+   * "quote": recognised from the verse's own words, no reference said.
+   * "paraphrase": the verse in the preacher's own words, found by the AI
+   * (lib/live/paraphrase.ts): only ever a card.
+   */
+  kind: "explicit" | "followup" | "quote" | "paraphrase";
+  /** A quote recognised in another translation's wording (its id) than the one on screen: shown in it. */
+  translation?: string;
   /**
    * Said to correct the reference before it: "Luke fourteen one… Matthew, I
    * beg your pardon, Matthew eighteen one to four", "1 Timothy 6:12. Okay.

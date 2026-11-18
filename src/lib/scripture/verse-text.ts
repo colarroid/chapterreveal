@@ -273,6 +273,37 @@ export function quotePlaces({ current, named, recent, misspoke }: QuotePlaces): 
 }
 
 /**
+ * A quote in another translation's wording shows in that one only when it
+ * matches clearly better than the one on screen: most verses read alike in
+ * several (John 11:35), and those stay as they are.
+ */
+export const OTHER_WORDING = 1.25;
+
+/**
+ * The verse `heard` is, from the wording of each translation listened for
+ * (the one on screen first), and which translation's wording it is: the one
+ * on screen's unless another's matches clearly better (OTHER_WORDING).
+ */
+export function bestQuote(indexes: { index: VerseTextIndex; id: string }[], heard: string, places: QuotePlaces): { hit: VerseHit; translation: string } | null {
+  const near = quotePlaces(places);
+  let found: { hit: VerseHit; translation: string } | null = null;
+  let ownScore = 0;
+  indexes.forEach(({ index, id }, i) => {
+    let best: VerseHit | null = null;
+    for (const place of near) {
+      const h = index.match(heard, place);
+      if (h?.confident && (!best || h.score > best.score)) best = h;
+    }
+    if (!best) return;
+    const b: VerseHit = best;
+    if (i === 0) ownScore = b.score;
+    const bar = i === 0 ? 0 : Math.max(found?.hit.score ?? 0, ownScore * OTHER_WORDING);
+    if (!found || b.score > bar) found = { hit: b, translation: id };
+  });
+  return found;
+}
+
+/**
  * How sure the console may be that a recognised verse is what's being
  * read, as a confidence: 0.9 goes up by itself in Auto, 0.7 is a card,
  * null is not worth offering.
