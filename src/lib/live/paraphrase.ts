@@ -22,9 +22,10 @@ Answer in JSON only: {"verse": "John 3:16"} or {"verse": null}.`;
 const BUSY_WAIT_MS = 1500;
 
 /** `tries`: how many times to ask when the AI is busy (a service asks twice: a card later than that isn't worth it). */
-export async function findParaphrase(heard: string, tries = 2): Promise<{ ok: true; ref: VerseRef | null } | { ok: false; why: string }> {
+/** `deadline` (a time): no asking again that would run past it. */
+export async function findParaphrase(heard: string, tries = 2, deadline = Infinity): Promise<{ ok: true; ref: VerseRef | null } | { ok: false; why: string }> {
   let answer = await askKimi(SYSTEM, JSON.stringify({ heard }), { timeoutMs: 8000, think: false });
-  for (let i = 1; i < tries && !answer.ok && /429/.test(answer.why); i++) {
+  for (let i = 1; i < tries && !answer.ok && /429/.test(answer.why) && Date.now() + BUSY_WAIT_MS * i + 8000 < deadline; i++) {
     await new Promise((r) => setTimeout(r, BUSY_WAIT_MS * i));
     answer = await askKimi(SYSTEM, JSON.stringify({ heard }), { timeoutMs: 8000, think: false });
   }
