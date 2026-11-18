@@ -84,3 +84,67 @@ describe("following a reading of Psalm 3:1-5", () => {
     for (const u of up.slice(1)) expect(u.word).toBeLessThan(starts[u.verse - 1]);
   });
 });
+
+/**
+ * A reading as the transcriber delivered it on 2026-11-18 (Grace Assembly's
+ * tests): line by line, each line's words arriving one by one as it was
+ * heard. Returns the line each verse after the first went up on.
+ */
+function followLines(verses: string[], lines: string[]) {
+  let index = 0;
+  let flowed = false;
+  let now = 0;
+  let f: FollowReading | null = null;
+  const up: { verse: number; line: number }[] = [];
+  lines.forEach((line, li) => {
+    const ws = line.split(" ");
+    for (let i = 1; i <= ws.length; i++) {
+      now += 350;
+      if (index >= verses.length - 1) return;
+      f ??= new FollowReading(verses[index], verses[index + 1], verses[index + 2] ?? null, flowed, now, verses[index - 1] ?? null);
+      const on = f.heard(ws.slice(0, i).join(" "), now);
+      if (on) {
+        index += on;
+        flowed = true;
+        f = null;
+        up.push({ verse: index + 1, line: li });
+      }
+    }
+  });
+  return up;
+}
+
+// NKJV, as the church had it.
+const mark3 = [
+  "So they watched Him closely, whether He would heal him on the Sabbath, so that they might accuse Him.",
+  "And He said to the man who had the withered hand, Step forward.",
+  "Then He said to them, Is it lawful on the Sabbath to do good or to do evil, to save life or to kill? But they kept silent.",
+];
+const timothy1 = [
+  "desiring to be teachers of the law, understanding neither what they say nor the things which they affirm.",
+  "But we know that the law is good if one uses it lawfully,",
+  "knowing this: that the law is not made for a righteous person, but for the lawless and insubordinate, for the ungodly and for sinners, for the unholy and profane, for murderers of fathers and murderers of mothers, for manslayers,",
+];
+
+describe("readings from 2026-11-18 that didn't move on", () => {
+  it("Mark 3:2-3: verse 3 read without its 'And'", () => {
+    const up = followLines(mark3, ["So they watched him closely.", "Whether he would heal him on the Sabbath.", "So that they might accuse him.", "Alright. Next, guys.", "He said to the man who had", "withered hand, step forward."]);
+    expect(up[0]).toEqual({ verse: 2, line: 4 });
+  });
+
+  it("1 Timothy 1:7-9: 'that' heard as 'what', and 'But' as 'So'", () => {
+    const up = followLines(timothy1, [
+      "Desiring to be teachers of the law,",
+      "understanding neither work they say.",
+      "Nor the things which they affirm.",
+      "But we know what the law is good.",
+      "So we know that the law is good.",
+      "If one uses it lawfully.",
+      "Knowing this,",
+      "that the law is not made for a righteous person,",
+    ]);
+    expect(up.map((u) => u.verse)).toEqual([2, 3]);
+    expect(up[0].line).toBe(3);
+  });
+});
+

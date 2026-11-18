@@ -92,10 +92,10 @@ export function readStraightThrough(words: number, elapsedMs: number): boolean {
   return elapsedMs <= words * FLOW_MS_PER_WORD + FLOW_SLACK_MS;
 }
 
-/** Words a verse often opens with that say little on their own: one more opening word is wanted after them. */
-const FILLER = new Set(["and", "but", "for", "then", "so", "now", "the", "a", "and the", "therefore", "behold"]);
+/** Words a verse often opens with that readers drop or change ("And He said…" read as "He said…"): left out of its opening. */
+const FILLER = new Set(["and", "but", "for", "then", "so", "now", "therefore", "behold", "verily", "also", "moreover", "furthermore"]);
 /** How many of the next verse's opening words, heard in order, mean the reader has started it. */
-const OPENING = 3;
+const OPENING = 4;
 /** Only the end of what's heard counts: the words the reader is saying now. */
 const RECENT = 10;
 
@@ -104,9 +104,17 @@ const RECENT = 10;
  * to explain it (Hope Nation, 2026-11-08, read Matthew 6:24-34 that way), so
  * the next verse goes up when its opening words are heard, not as the one on
  * screen ends.
+ *
+ * Readers drop the "And" or "But" a verse opens with, and the transcriber
+ * mishears a small word: on 2026-11-18 "And He said to the man" was read
+ * "He said to the man", and "But we know that the law" heard as "But we know
+ * what the law" and "So we know that the law", and the reading never moved
+ * on. So the opening leaves those words out, and one word of it may be off.
  */
 export class VerseStart {
   private readonly opening: string[];
+  /** Words the opening shares with the verse before: the one after them must be heard as it is. */
+  private readonly shared: number;
 
   /**
    * `previous`: the verse before it. When the two open alike ("To Him who…",
@@ -114,23 +122,42 @@ export class VerseStart {
    * opening heard has to reach the first one that differs.
    */
   constructor(text: string, previous?: string) {
-    const w = verseWords(text);
-    let need = OPENING + (FILLER.has(w[0] ?? "") ? 1 : 0);
+    const strip = (ws: string[]) => {
+      let i = 0;
+      while (i < ws.length - 1 && FILLER.has(ws[i])) i++;
+      return ws.slice(i);
+    };
+    const w = strip(verseWords(text));
+    let shared = 0;
     if (previous) {
-      const p = verseWords(previous);
-      let shared = 0;
+      const p = strip(verseWords(previous));
       while (shared < w.length && shared < p.length && same(w[shared], p[shared])) shared++;
-      need = Math.max(need, shared + 1);
     }
-    this.opening = w.slice(0, Math.min(need, w.length));
+    this.shared = shared;
+    this.opening = w.slice(0, Math.min(Math.max(OPENING, shared + 1), w.length));
   }
 
-  /** Whether the latest words heard include the verse's opening words, in order. */
+  /** Whether the latest words heard include the verse's opening words, in order (one of them may be off). */
   heard(text: string): boolean {
     const o = this.opening;
-    if (o.length < 2) return false;
+    if (o.length < 3) return o.length === 2 && this.exact(text);
     const h = verseWords(text).slice(-RECENT);
-    for (let i = 0; i + o.length <= h.length; i++) if (o.every((w, k) => same(w, h[i + k]))) return true;
+    const key = Math.min(this.shared, o.length - 1);
+    // The opening's last word may not be said yet: it counts as the one off.
+    for (let i = 0; i + o.length - 1 <= h.length; i++) {
+      // Where the verses part (or the opening's first word): heard as it is.
+      if (i + key >= h.length || !same(o[key], h[i + key]) || !same(o[0], h[i])) continue;
+      let off = 0;
+      for (let k = 0; k < o.length && off <= 1; k++) if (i + k >= h.length || !same(o[k], h[i + k])) off++;
+      if (off <= 1) return true;
+    }
+    return false;
+  }
+
+  /** A two-word opening: both, as they are. */
+  private exact(text: string): boolean {
+    const h = verseWords(text).slice(-RECENT);
+    for (let i = 0; i + 2 <= h.length; i++) if (same(this.opening[0], h[i]) && same(this.opening[1], h[i + 1])) return true;
     return false;
   }
 }
