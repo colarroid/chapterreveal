@@ -305,8 +305,15 @@ export function bestQuote(indexes: { index: VerseTextIndex; id: string }[], hear
 
 /**
  * How sure the console may be that a recognised verse is what's being
- * read, as a confidence: 0.9 goes up by itself in Auto, 0.7 is a card,
- * null is not worth offering.
+ * read, as a confidence: 0.9 ("Clear") goes up by itself in Auto; 0.75
+ * ("Likely", in the chapter up or one just shown) goes up by itself too,
+ * unless the verse on screen is still being read (lib/live/auto-show.ts);
+ * 0.7 ("Likely", from anywhere else) is a card; null is not worth offering.
+ *
+ * Replayed over every church's services to 2026-11-18: of the "Likely"
+ * ones, about 9 in 10 in a chapter up or just shown were right, against
+ * about 2 in 3 from elsewhere (mostly lines of a prayer that share a
+ * phrase with a verse), which would have been one wrong verse a service.
  *
  * Reading on from the verse on screen is the common case and the safe
  * one. A jump further into the chapter, or back, on a few phrases is more
@@ -316,16 +323,17 @@ export function bestQuote(indexes: { index: VerseTextIndex; id: string }[], hear
  * (the sermon's text, after a verse quoted from elsewhere). The chapter
  * named with nothing up yet is being turned to: any verse of it.
  */
-export function quoteConfidence(hit: VerseHit, { current, named, recent, misspoke }: QuotePlaces): 0.9 | 0.7 | null {
+export function quoteConfidence(hit: VerseHit, { current, named, recent, misspoke }: QuotePlaces): 0.9 | 0.75 | 0.7 | null {
   // The verse a preacher named wrongly, by a chapter: the one meant.
   if (misspoke && hit.book === misspoke.book && hit.verse === misspoke.verse && Math.abs(hit.chapter - misspoke.chapter) === 1) return 0.9;
   if (current && samePlace(current, hit)) {
     const on = hit.verse > current.verse && hit.verse <= current.verse + READ_ON_VERSES;
-    return on || hit.phrases >= QUOTE_JUMP_PHRASES ? 0.9 : 0.7;
+    return on || hit.phrases >= QUOTE_JUMP_PHRASES ? 0.9 : 0.75;
   }
   if (samePlace(named, hit)) return 0.9;
   const back = recent.some((r) => samePlace(r, hit));
   if (back && hit.phrases >= QUOTE_BACK_PHRASES) return 0.9;
+  if (back) return 0.75;
   // Not offered at all: too little of a verse from nowhere near.
-  return back || hit.phrases - hit.plain >= QUOTE_ELSEWHERE_PHRASES ? 0.7 : null;
+  return hit.phrases - hit.plain >= QUOTE_ELSEWHERE_PHRASES ? 0.7 : null;
 }

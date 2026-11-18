@@ -81,9 +81,19 @@ const UNITS = new Set(["one", "two", "three", "four", "five", "six", "seven", "e
 
 export type Readiness = "now" | "hold" | "never";
 
+/**
+ * A verse recognised from its words with no reference said, "Likely" but in
+ * the chapter up or one just shown (verse-text.ts quoteConfidence), or put in
+ * the preacher's own words (lib/live/paraphrase.ts): shown by itself too,
+ * but never over a verse that's still being read.
+ */
+export const AUTO_QUOTE_CONFIDENCE = 0.75;
+export const AUTO_PARAPHRASE_CONFIDENCE = 0.7;
+
 /** Whether a detection may be shown without the operator. */
 export function eligible(d: Detection): boolean {
-  return d.ref.verseStart !== undefined && d.confidence >= AUTO_MIN_CONFIDENCE;
+  const min = d.kind === "quote" ? AUTO_QUOTE_CONFIDENCE : d.kind === "paraphrase" ? AUTO_PARAPHRASE_CONFIDENCE : AUTO_MIN_CONFIDENCE;
+  return d.ref.verseStart !== undefined && d.confidence >= min;
 }
 
 /**
@@ -142,6 +152,8 @@ export interface AutoShowOptions {
   handAt?: () => number;
   /** Whether the verse up is being read aloud now: then a new passage is a new turn, not a list. */
   reading?: () => boolean;
+  /** The verse on screen is being read right now (its words heard in the last few seconds). */
+  readingNow?: () => boolean;
   /**
    * Put a heard reference on the screen. `heardAt` is performance.now() when
    * the words arrived. False when the console let it pass (a verse read
@@ -222,7 +234,9 @@ export class AutoShow {
 
   private fire(d: Detection, lagMs: number, heardAt: number) {
     this.hold = null;
-    if (d.kind === "quote" && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return;
+    if ((d.kind === "quote" || d.kind === "paraphrase") && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return;
+    // Less than clear: not over the verse on screen while it's still being read.
+    if (d.confidence < AUTO_MIN_CONFIDENCE && this.opts.readingNow?.()) return;
     const key = refKey(d.ref);
     const cur = this.opts.current();
     if (cur?.key === key) return;

@@ -321,3 +321,39 @@ describe("AutoShow, when the preacher corrects the reference", () => {
     expect(shown).toEqual(["Romans 12:1-2"]);
   });
 });
+
+describe("AutoShow, a verse said with no reference", () => {
+  const JOHN = 42;
+  const quote = (verse: number, confidence: number, kind: "quote" | "paraphrase" = "quote"): Detection => ({ ref: { book: JOHN, chapter: 12, verseStart: verse }, start: 0, end: 10, confidence, kind });
+  let shown: string[];
+  let readingNow: boolean;
+  let auto: AutoShow;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    shown = [];
+    readingNow = false;
+    auto = new AutoShow(bible, { current: () => null, show: (d) => void shown.push(formatRef(d.ref)), readingNow: () => readingNow });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("goes up when Likely in the chapter up (0.75), and stays a card from elsewhere (0.7)", () => {
+    auto.heard([quote(24, 0.7)], "a line", true, 100, 0);
+    expect(shown).toEqual([]);
+    auto.heard([quote(24, 0.75)], "a line", true, 100, 0);
+    expect(shown).toEqual(["John 12:24"]);
+  });
+
+  it("puts a verse in the preacher's own words up", () => {
+    auto.heard([quote(26, 0.7, "paraphrase")], "the Bible says", true, 0, 0);
+    expect(shown).toEqual(["John 12:26"]);
+  });
+
+  it("never over the verse on screen while it's being read; a clear one still goes up", () => {
+    readingNow = true;
+    auto.heard([quote(24, 0.75)], "a line", true, 100, 0);
+    auto.heard([quote(25, 0.7, "paraphrase")], "the Bible says", true, 0, 0);
+    expect(shown).toEqual([]);
+    auto.heard([quote(26, 0.9)], "a line", true, 100, 0);
+    expect(shown).toEqual(["John 12:26"]);
+  });
+});

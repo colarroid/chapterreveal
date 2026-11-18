@@ -66,17 +66,18 @@ describe("what to do with a verse recognised from its words", () => {
     expect(quoteConfidence(hit(41, 35, 3), places)).toBe(0.9);
   });
 
-  it("needs most of a verse before jumping within the chapter (verse 44 over 41, from 'Then Pharaoh said to Joseph, I am…')", () => {
+  it("needs most of a verse to be clear about a jump within the chapter (verse 44 over 41, from 'Then Pharaoh said to Joseph, I am…')", () => {
     const places = { current: { book: GENESIS, chapter: 41, verse: 41 }, named: { book: GENESIS, chapter: 41 }, recent: [] };
-    expect(quoteConfidence(hit(41, 44, 3), places)).toBe(0.7);
+    // Likely: shown by itself, but not over verse 41 while it's being read (auto-show.ts).
+    expect(quoteConfidence(hit(41, 44, 3), places)).toBe(0.75);
     expect(quoteConfidence(hit(41, 44, 7), places)).toBe(0.9);
-    expect(quoteConfidence(hit(41, 15, 3), places)).toBe(0.7);
+    expect(quoteConfidence(hit(41, 15, 3), places)).toBe(0.75);
   });
 
   it("goes back to a chapter that was up lately, on enough of a verse (Genesis 41 under Psalm 105)", () => {
     const places = { current: { book: PSALMS, chapter: 105, verse: 15 }, named: { book: PSALMS, chapter: 105 }, recent: [{ book: PSALMS, chapter: 105 }, { book: GENESIS, chapter: 41 }] };
     expect(quoteConfidence(hit(41, 15, 5), places)).toBe(0.9);
-    expect(quoteConfidence(hit(41, 15, 2), places)).toBe(0.7);
+    expect(quoteConfidence(hit(41, 15, 2), places)).toBe(0.75);
     // Looked for there too, after the passage in hand.
     expect(quotePlaces(places)).toEqual([{ book: PSALMS, chapter: 105, verse: 15 }, { book: GENESIS, chapter: 41 }]);
   });

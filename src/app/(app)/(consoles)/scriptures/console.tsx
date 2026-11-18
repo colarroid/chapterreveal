@@ -1212,6 +1212,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       current: () => shownRef.current,
       // The verse up is being read: heard since it went up (take-down's reading check).
       reading: () => onScreen.current.readAt > onScreen.current.since,
+      readingNow: () => onScreen.current.readAt > onScreen.current.since && Date.now() - onScreen.current.readAt < READING_HOLD_MS,
       show: (d, lagMs, heardAt) => {
         const key = refKey(d.ref);
         // Transcription lag, plus our own time (including any hold) up to the send.
@@ -1429,6 +1430,20 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     return () => clearInterval(t);
   }, [armed, takeDown, clear]);
 
+  // A verse of the passage being read along, heard (from its words, or "verse 4"):
+  // with Auto on the reading moves the screen to it, so it isn't a card of its
+  // own. Shown as one, it never said "On screen" (that's the passage, "Mark
+  // 3:2-8") and looked like it was waiting for a click (Grace Assembly, 2026-11-18).
+  const inReading = (r: VerseRef) =>
+    auto &&
+    !!selection?.oneByOne &&
+    r.book === selection.ref.book &&
+    r.chapter === selection.ref.chapter &&
+    r.verseStart !== undefined &&
+    (r.verseEnd ?? r.verseStart) === r.verseStart &&
+    r.verseStart >= (selection.ref.verseStart ?? 0) &&
+    r.verseStart <= (selection.ref.verseEnd ?? 0);
+  const cards = live.suggestions.filter((s) => !inReading(s.ref));
   useEffect(() => {
     // Only the console on screen answers the keyboard (see ../active.ts).
     if (!active) return;
@@ -1444,7 +1459,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       // Alt + 1 to 9 shows the matching suggestion card.
       if (e.altKey && !typing && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
-        const s = live.suggestions[Number(e.key) - 1];
+        const s = cards[Number(e.key) - 1];
         if (s) showRef(s.ref, "detected", s);
         return;
       }
@@ -1478,11 +1493,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, clear, step, showRef, live.suggestions, typeDigit, putUp, armed, kept, toggleLive]);
+  }, [active, clear, step, showRef, cards, typeDigit, putUp, armed, kept, toggleLive]);
 
   // ---- Render -------------------------------------------------------------
 
-  const liveCards = live.partial.detections.filter((d) => !live.suggestions.some((s) => s.key === refKey(d.ref)));
+  const liveCards = live.partial.detections.filter((d) => !inReading(d.ref) && !live.suggestions.some((s) => s.key === refKey(d.ref)));
   const onAirKey = selection && onAir ? refKey(selection.ref) : null;
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
@@ -1636,7 +1651,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   onShow={showCard}
                 />
               ))}
-              {live.suggestions.map((s, i) => (
+              {cards.map((s, i) => (
                 <SuggestionCard
                   key={s.key}
                   bible={bible}
@@ -1648,7 +1663,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   quoteBible={live.quoteBible}
                 />
               ))}
-              {liveCards.length === 0 && live.suggestions.length === 0 && live.notFound.length === 0 && points.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
+              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && points.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
             </div>
           </section>
   
