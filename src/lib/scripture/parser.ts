@@ -28,7 +28,7 @@ export interface Detection {
    * "quote": recognised from the verse's own words, no reference said.
    * "paraphrase": the verse in the preacher's own words, found by the AI
    * (lib/live/paraphrase.ts): a card, and with Auto on shown by itself
-   * when found in time (lib/live/auto-show.ts).
+   * (lib/live/auto-show.ts).
    */
   kind: "explicit" | "followup" | "quote" | "paraphrase";
   /** A quote recognised in another translation's wording (its id) than the one on screen: shown in it. */

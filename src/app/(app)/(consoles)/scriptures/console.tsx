@@ -255,7 +255,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const pointRef = useRef<((text: string) => void) | null>(null);
   /** The last couple of minutes' words, for the AI to read a point in context. */
   const recentWords = useRef<string[]>([]);
+  /** The last finished line, for following a reading across lines ("…in the sight" | "of God."). */
+  const lastLine = useRef("");
   const onText = useCallback((text: string, final: boolean) => {
+    // The reading goes on across the transcriber's lines: a line can start on the verse's second-to-last word.
+    alongRef.current?.(`${lastLine.current} ${text}`);
+    if (final) lastLine.current = text;
     if (final) {
       recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-200);
       pointRef.current?.(text);
@@ -264,7 +269,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     readRef.current?.(text);
     backRef.current?.(text);
     wordRef.current?.(text);
-    alongRef.current?.(text);
   }, []);
   // The last verse on screen, so a passage read aloud is followed from it.
   const currentVerse = useCallback(() => {
@@ -1361,17 +1365,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // ---- Reading along a range --------------------------------------------------
   // "Matthew 3:13-15" goes up a verse at a time (slidesFor, above). With Auto
   // on, it follows the reading (lib/live/read-along.ts):
-  // - reading on without stopping, the next verse goes up as the reader
-  //   nears the end of the one on screen (its second-to-last word), so it's
-  //   there as they start it;
-  // - the first verse, and one the reader stopped part way through (to
-  //   explain it), wait for the reader to start the next: a preacher
-  //   explaining a verse keeps it on screen while they do.
+  // - the next verse goes up as the reader reaches the second-to-last word
+  //   of the one on screen, so it's there as they start it;
+  // - one the reader stopped part way through (to explain it) stays up, and
+  //   the next goes up when they start reading it.
   // The last stays. In whichever translation is up: a switch redraws the
   // range in it and the reading is followed in its words.
   const along = useRef<{ key: string; follow: FollowReading } | null>(null);
-  /** The verse that went up because the one before it was read: the reading is flowing into it. */
-  const flowedInto = useRef<string | null>(null);
   useEffect(() => {
     alongRef.current = (text) => {
       const sel = selectionRef.current;
@@ -1384,14 +1384,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const words = (i: number) => (sel.slides[i]?.lines ?? []).map((l) => l.text).join(" ");
       if (along.current?.key !== key) {
         const hasNextButOne = sel.index + 2 < sel.slides.length;
-        along.current = { key, follow: new FollowReading(words(sel.index), words(sel.index + 1), hasNextButOne ? words(sel.index + 2) : null, flowedInto.current === key, Date.now(), sel.index > 0 ? words(sel.index - 1) : null) };
+        along.current = { key, follow: new FollowReading(words(sel.index), words(sel.index + 1), hasNextButOne ? words(sel.index + 2) : null, sel.index > 0 ? words(sel.index - 1) : null) };
       }
-      const on = along.current.follow.heard(text, Date.now());
+      const on = along.current.follow.heard(text);
       if (on) {
         along.current = null;
-        const to = sel.index + on;
-        flowedInto.current = `${sel.slides[to].label}|${sel.slides[to].translation}`;
-        putUp({ ...sel, index: to }, "detected");
+        putUp({ ...sel, index: sel.index + on }, "detected");
       }
     };
   }, [putUp]);

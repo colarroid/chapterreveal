@@ -190,8 +190,6 @@ interface Options {
 
 /** Translations whose wording is listened for at once, the one on screen included: each costs a few megabytes. */
 const QUOTE_TRANSLATIONS = 5;
-/** A verse in the preacher's own words found later than this after the line is only a card. */
-const PARAPHRASE_IN_TIME_MS = 6000;
 /** At most one verse put in the preacher's own words asked about this often. */
 const PARAPHRASE_EVERY_MS = 6000;
 
@@ -355,7 +353,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
    * like scripture ("the Bible says…", lib/live/paraphrase-cue.ts) but
    * matched no verse's wording is asked about (api/sermons/paraphrase). The
    * answer is a card, a second or two later, and with Auto on goes up by
-   * itself when it comes in time (not over a verse being read).
+   * itself (not over a verse being read).
    */
   const paraphraseAt = useRef(0);
   const cueLine = useRef<string | null>(null);
@@ -382,8 +380,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         if (!ref || !b || ref.verseStart === undefined || !b.books[ref.book]?.[ref.chapter - 1]?.[ref.verseStart - 1]) return;
         const d: Detection = { ref, start: 0, end: heard.length, confidence: 0.7, kind: "paraphrase" };
         addSuggestionsRef.current([d], seq);
-        // In time, it goes up by itself as well, with Auto on (lib/live/auto-show.ts): too late, the preacher has moved on.
-        if (Date.now() - now < PARAPHRASE_IN_TIME_MS) onHeardRef.current?.([d], heard, true, 0);
+        // With Auto on it goes up by itself as well (lib/live/auto-show.ts).
+        onHeardRef.current?.([d], heard, true, 0);
       })
       .catch(() => {});
   }, []);

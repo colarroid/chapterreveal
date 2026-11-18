@@ -305,15 +305,15 @@ export function bestQuote(indexes: { index: VerseTextIndex; id: string }[], hear
 
 /**
  * How sure the console may be that a recognised verse is what's being
- * read, as a confidence: 0.9 ("Clear") goes up by itself in Auto; 0.75
- * ("Likely", in the chapter up or one just shown) goes up by itself too,
- * unless the verse on screen is still being read (lib/live/auto-show.ts);
- * 0.7 ("Likely", from anywhere else) is a card; null is not worth offering.
+ * read, as a confidence: 0.9 ("Clear"); 0.75 ("Likely", in the chapter up
+ * or one just shown); 0.7 ("Likely", from anywhere else); null is not
+ * worth offering. With Auto on, "Likely" and "Clear" both go up by
+ * themselves (lib/live/auto-show.ts), as the church asked.
  *
  * Replayed over every church's services to 2026-11-18: of the "Likely"
  * ones, about 9 in 10 in a chapter up or just shown were right, against
  * about 2 in 3 from elsewhere (mostly lines of a prayer that share a
- * phrase with a verse), which would have been one wrong verse a service.
+ * phrase with a verse).
  *
  * Reading on from the verse on screen is the common case and the safe
  * one. A jump further into the chapter, or back, on a few phrases is more

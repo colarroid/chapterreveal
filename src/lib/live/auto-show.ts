@@ -82,17 +82,17 @@ const UNITS = new Set(["one", "two", "three", "four", "five", "six", "seven", "e
 export type Readiness = "now" | "hold" | "never";
 
 /**
- * A verse recognised from its words with no reference said, "Likely" but in
- * the chapter up or one just shown (verse-text.ts quoteConfidence), or put in
- * the preacher's own words (lib/live/paraphrase.ts): shown by itself too,
- * but never over a verse that's still being read.
+ * A verse said with no reference, recognised from its words
+ * (verse-text.ts quoteConfidence) or put in the preacher's own words
+ * (lib/live/paraphrase.ts): shown by itself from "Likely" up (the cards'
+ * signal: 0.6 and over), as the church asked on 2026-11-18. Never over a
+ * verse that's still being read (fire, below).
  */
-export const AUTO_QUOTE_CONFIDENCE = 0.75;
-export const AUTO_PARAPHRASE_CONFIDENCE = 0.7;
+export const AUTO_QUOTE_CONFIDENCE = 0.6;
 
 /** Whether a detection may be shown without the operator. */
 export function eligible(d: Detection): boolean {
-  const min = d.kind === "quote" ? AUTO_QUOTE_CONFIDENCE : d.kind === "paraphrase" ? AUTO_PARAPHRASE_CONFIDENCE : AUTO_MIN_CONFIDENCE;
+  const min = d.kind === "quote" || d.kind === "paraphrase" ? AUTO_QUOTE_CONFIDENCE : AUTO_MIN_CONFIDENCE;
   return d.ref.verseStart !== undefined && d.confidence >= min;
 }
 
@@ -199,8 +199,10 @@ export class AutoShow {
 
   /** The newest detections from one piece of transcript, partial or final. */
   heard(dets: Detection[], text: string, final: boolean, lagMs: number, heardAt: number): void {
-    // Newer words replace any reference we were waiting on.
-    this.cancel();
+    // Newer words replace any reference we were waiting on. A verse in the
+    // preacher's own words comes from the AI a moment after its line: it
+    // leaves a reference still being said alone.
+    if (!dets.every((x) => x.kind === "paraphrase")) this.cancel();
     const cur = this.opts.current();
     if (cur && cur.key === this.mine?.key && dets.some((x) => refKey(x.ref) === cur.key)) this.named = this.now();
     const candidates = dets.filter(eligible);
@@ -248,7 +250,9 @@ export class AutoShow {
     // read: a list. It waits as a card. Unless the preacher said it to
     // correct the one up ("Luke fourteen one… Matthew, I beg your pardon,
     // Matthew eighteen", Habitat, 2026-11-15): then it replaces it at once.
-    if (!d.correction && ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.()) return;
+    // (A verse said with no reference isn't a list being announced.)
+    const unnamed = d.kind === "quote" || d.kind === "paraphrase";
+    if (!d.correction && !unnamed && ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.()) return;
     const last = this.recent.get(key);
     if (!d.correction && !widens(cur, d) && !ownPick && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return;
     // Remembered only if it went up: one the console let pass mustn't stop

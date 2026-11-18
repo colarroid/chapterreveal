@@ -336,11 +336,16 @@ describe("AutoShow, a verse said with no reference", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("goes up when Likely in the chapter up (0.75), and stays a card from elsewhere (0.7)", () => {
+  it("goes up when Likely, nearby (0.75) or from anywhere (0.7)", () => {
     auto.heard([quote(24, 0.7)], "a line", true, 100, 0);
-    expect(shown).toEqual([]);
-    auto.heard([quote(24, 0.75)], "a line", true, 100, 0);
     expect(shown).toEqual(["John 12:24"]);
+    auto.heard([quote(25, 0.75)], "a line", true, 100, 0);
+    expect(shown).toEqual(["John 12:24", "John 12:25"]);
+  });
+
+  it("not below Likely", () => {
+    auto.heard([quote(24, 0.55)], "a line", true, 100, 0);
+    expect(shown).toEqual([]);
   });
 
   it("puts a verse in the preacher's own words up", () => {
@@ -356,4 +361,20 @@ describe("AutoShow, a verse said with no reference", () => {
     auto.heard([quote(26, 0.9)], "a line", true, 100, 0);
     expect(shown).toEqual(["John 12:26"]);
   });
+
+  it("goes up straight after a passage auto mode put up (not a list being announced)", () => {
+    let current: OnScreen | null = null;
+    const a = new AutoShow(bible, { current: () => current, show: (d) => { shown.push(formatRef(d.ref)); current = { key: refKey(d.ref), ref: d.ref }; } });
+    a.heard(detect("Turn to Romans eight twenty eight", bible).detections, "Turn to Romans eight twenty eight", true, 100, 0);
+    a.heard([quote(24, 0.7, "paraphrase")], "the Bible says", true, 0, 0);
+    expect(shown).toEqual(["Romans 8:28", "John 12:24"]);
+  });
+
+  it("a paraphrase arriving doesn't drop a reference still being said", () => {
+    auto.heard(detect("Luke chapter nine verse twenty", bible).detections, "Luke chapter nine verse twenty", false, 100, 0);
+    auto.heard([quote(24, 0.7, "paraphrase")], "the Bible says", true, 0, 0);
+    vi.advanceTimersByTime(HOLD_NUMBER_MS);
+    expect(shown).toEqual(["John 12:24", "Luke 9:20"]);
+  });
 });
+
