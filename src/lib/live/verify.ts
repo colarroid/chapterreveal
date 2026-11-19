@@ -12,7 +12,7 @@ import { askKimi } from "@/lib/summary/sermon";
 const SYSTEM = `You help a church's media team during a live service. Speech recognition is transcribing the preacher, and it mishears words.
 "heard" is what the preacher has just said (the last few sentences). "verse" is a Bible verse the system thinks they are on now, with its text.
 
-Answer true only when the preacher is, right now, clearly reading or quoting this verse (its words, give or take mishearing and small changes like "you" for "thee"), or pointing to it by its reference.
+Answer true only when the preacher is, right now, clearly reading or quoting this verse (its words, give or take mishearing and small changes like "you" for "thee"), or pointing to it by its reference. Spoken numbers run together: "Proverbs thirty eight to nine" can be Proverbs 30:8-9.
 Answer false when the words only share a common phrase with it ("God is good", "in the name of Jesus"), when they are praying or preaching in their own words that merely sound like it, when another verse fits them better, or when you are unsure.
 
 Answer in JSON only: {"verse_now": true} or {"verse_now": false}.`;

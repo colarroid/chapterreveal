@@ -87,12 +87,13 @@ const DECIDED_AGAIN_MS = 30_000;
 /** The AI's yes to a Likely verse later than this after asking: the moment has passed, it stays a card. */
 const VERIFY_LATE_MS = 6000;
 /**
- * Whether the AI's yes puts a Likely verse up by itself. Off until its
- * replay over past services shows the yes can be trusted: until then it's
- * asked and its answer kept with the service (auto_decisions), and the verse
- * stays a card.
+ * Whether the AI's yes puts a Likely verse up by itself. On since its
+ * replay over past services (2026-11-19, the first 40 of 285): all 26 of its
+ * yes were the verse the preacher was on, and its no kept the chance
+ * matches (Joshua 7:15, 2 Samuel 13:32…) as cards. Its answers are kept with
+ * the service either way (auto_decisions).
  */
-const SECOND_LOOK_SHOWS = false;
+const SECOND_LOOK_SHOWS = true;
 const TRANSLATION_KEY = "scripture.translation";
 /** How long a chapter that was on screen stays a place a reading may go back to. */
 const RECENT_PASSAGE_MS = 6 * 60_000;
