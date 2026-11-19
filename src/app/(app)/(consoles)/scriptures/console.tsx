@@ -49,6 +49,9 @@ import { useLoaded } from "../load-steps";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
+import { planKeyterms, readPlan } from "@/lib/scripture/plan";
+import type { SessionRequest } from "@/lib/live/transcriber";
+import { MAX_PLAN, useScripturePlan } from "./use-scripture-plan";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { bookLabel, completeOnSpace, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
@@ -81,6 +84,15 @@ const READING_HOLD_MS = 4000;
 const CORRECTED_MS = 20_000;
 /** The same decision about the same verse is recorded again only after this long. */
 const DECIDED_AGAIN_MS = 30_000;
+/** The AI's yes to a Likely verse later than this after asking: the moment has passed, it stays a card. */
+const VERIFY_LATE_MS = 6000;
+/**
+ * Whether the AI's yes puts a Likely verse up by itself. Off until its
+ * replay over past services shows the yes can be trusted: until then it's
+ * asked and its answer kept with the service (auto_decisions), and the verse
+ * stays a card.
+ */
+const SECOND_LOOK_SHOWS = false;
 const TRANSLATION_KEY = "scripture.translation";
 /** How long a chapter that was on screen stays a place a reading may go back to. */
 const RECENT_PASSAGE_MS = 6 * 60_000;
@@ -290,6 +302,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     recentRef.current = recentRef.current.filter((r) => r.at >= since);
     return recentRef.current.map(({ book, chapter }) => ({ book, chapter }));
   }, []);
+  // The day's scriptures, entered before the service (lib/scripture/plan.ts):
+  // expected by the transcriber, clear when referred to or read, and buttons.
+  const plan = useScripturePlan(churchId, userId);
+  const planRefs = useMemo(() => (bible ? readPlan(plan.refs, shapeOf(bible)) : []), [bible, plan.refs]);
+  const planRef = useRef<VerseRef[]>([]);
+  useEffect(() => {
+    planRef.current = planRefs;
+  }, [planRefs]);
+  const planned = useCallback(() => planRef.current, []);
+  const session = useCallback((): SessionRequest => ({ mode: "sermon", keyterms: bible ? planKeyterms(planRef.current, bible) : [] }), [bible]);
   // The KJV from the church's own list, wherever it's stored, for recognising verses read in another translation.
   const kjvInfo = useMemo(() => translations.find((t) => t.id === "kjv"), [translations]);
   // Translations a verse may be quoted in, listened for as well as the one up:
@@ -298,7 +320,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     () => [kjvInfo, ...initialStars.map((id) => translations.find((t) => t.id === id)), translations.find((t) => t.id === translationId)].filter((t): t is TranslationInfo => !!t),
     [kjvInfo, initialStars, translations, translationId],
   );
-  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, quoteIn, name: "/scriptures", ready: !!bible });
+  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, planned, session, quoteIn, name: "/scriptures", ready: !!bible });
   const backLive = useLiveAfterReload("/scriptures", isLive, live.reconnected);
   useEffect(() => {
     if (!backLive || screen.current?.otherOnScreen()) return;
@@ -1280,7 +1302,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       readingNow: () => onScreen.current.readAt > onScreen.current.since && Date.now() - onScreen.current.readAt < READING_HOLD_MS,
       onDecision: (d, outcome, reason) => {
         const label = formatRef(d.ref);
-        const more = { kind: d.kind, confidence: d.confidence, reason };
+        const more = { kind: d.kind, confidence: d.confidence, reason: d.checked && outcome === "shown" ? "AI checked" : reason };
+        // Likely: a second look by the AI, and up by itself if it agrees.
+        if (outcome === "card" && !d.checked) void secondLook(d);
         if (outcome !== "shown") return logDecision(label, outcome, more);
         if (!liveRef.current) {
           // In the preview only: say so, plainly, where it can't be missed.
@@ -1306,6 +1330,40 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       },
     });
     autoShow.current = a;
+    // The AI's second look at a Likely verse (lib/live/verify.ts): one at a
+    // time, each verse once in a while, the last minute's words beside the
+    // verse's. Yes, in time: back through Auto, its checks and all. No, or no
+    // answer: it stays a card.
+    let looking = false;
+    const lookedAt = new Map<string, number>();
+    const secondLook = async (d: Detection) => {
+      const key = refKey(d.ref);
+      const now = Date.now();
+      if (!autoRef.current || looking || now - (lookedAt.get(key) ?? 0) < DECIDED_AGAIN_MS || !navigator.onLine) return;
+      const text = versesFor(bible, d.ref)
+        .map((v) => v.text)
+        .join(" ")
+        .slice(0, 700);
+      if (!text) return;
+      lookedAt.set(key, now);
+      looking = true;
+      const label = formatRef(d.ref);
+      try {
+        const res = await fetch("/api/sermons/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ heard: recentWords.current.slice(-70).join(" "), ref: label, text }),
+        }).catch(() => null);
+        const data = (res?.ok ? await res.json().catch(() => null) : null) as { yes?: boolean } | null;
+        if (data?.yes !== true) return logDecision(label, "card", { kind: d.kind, confidence: d.confidence, reason: data ? "AI said no" : "AI didn't answer" });
+        if (Date.now() - now > VERIFY_LATE_MS) return logDecision(label, "card", { kind: d.kind, confidence: d.confidence, reason: "AI said yes, too late" });
+        // Recorded only, until its replay over past services (api/sermons/verify/replay) shows its yes can be trusted.
+        if (!SECOND_LOOK_SHOWS) return logDecision(label, "card", { kind: d.kind, confidence: d.confidence, reason: "AI said yes (not shown yet)" });
+        a.heard([{ ...d, confidence: 0.9, checked: true }], heardLine.current, true, 0, performance.now());
+      } finally {
+        looking = false;
+      }
+    };
     heardRef.current = (dets, text, final, lagMs) => {
       heardLine.current = text;
       if (!autoRef.current) {
@@ -1988,6 +2046,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
       {/* Bible sidebar: find a verse, then browse its chapter. */}
       <SideColumn>
+      <TodayScriptures refs={plan.refs} bible={bible} error={plan.error} onSave={(next) => void plan.save(next)} onShow={(ref) => showRef(ref, "search")} />
       <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
         <div className="flex items-center gap-2 px-1 pt-1">
           <h2 className="font-bold">Bible</h2>
@@ -2680,3 +2739,73 @@ const Highlighted = memo(function Highlighted({ text, detections, dim }: { text:
   parts.push(text.slice(at));
   return <span className={dim ? "text-muted" : ""}>{parts} </span>;
 });
+
+/**
+ * Today's scriptures: the sermon's passages, typed in before the service
+ * (several at once, separated by commas). Each is a button that puts it up;
+ * while listening, a reference to one, or its words read, goes up as clear.
+ */
+function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[]; bible: Translation | null; error: string; onSave: (next: string[]) => void; onShow: (ref: VerseRef) => void }) {
+  const [text, setText] = useState("");
+  const [bad, setBad] = useState("");
+  const add = () => {
+    if (!bible) return;
+    const shape = shapeOf(bible);
+    const next = [...refs];
+    const wrong: string[] = [];
+    for (const part of text.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+      const ref = parseSearch(part, shape);
+      if (!ref) wrong.push(part);
+      else if (!next.includes(formatRef(ref))) next.push(formatRef(ref));
+    }
+    setBad(wrong.length ? `Not a reference: ${wrong.join(", ")}` : "");
+    if (next.length !== refs.length) onSave(next.slice(0, MAX_PLAN));
+    setText(wrong.join(", "));
+  };
+  return (
+    <section className="card p-3">
+      <div className="flex items-center gap-2 px-1">
+        <h2 className="font-bold">Today&apos;s scriptures</h2>
+        <InfoTip label="What today's scriptures do">
+          The sermon&apos;s passages, typed in before the service. When the preacher refers to one or reads it, it goes up by itself, and each is a button here. Every computer of the church sees the same list today.
+        </InfoTip>
+      </div>
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Romans 8:28, Psalm 23"
+          aria-label="Add today's scriptures"
+          className="h-9 min-w-0 flex-1 rounded-lg bg-surface-2 px-3 text-sm ring-1 ring-line outline-none focus:ring-accent"
+        />
+        <Button size="sm" type="submit" className="h-9!" disabled={!text.trim() || !bible}>
+          Add
+        </Button>
+      </form>
+      {(bad || error) && <p className="mt-1.5 px-1 text-xs font-semibold text-warning">{bad || error}</p>}
+      {refs.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {refs.map((r) => {
+            const ref = bible ? parseSearch(r, shapeOf(bible)) : null;
+            return (
+              <li key={r} className="inline-flex items-center rounded-full bg-surface-2 ring-1 ring-line">
+                <button type="button" disabled={!ref} onClick={() => ref && onShow(ref)} title={`Show ${r}`} className="h-8 pr-1 pl-3 text-xs font-bold hover:text-accent">
+                  {r}
+                </button>
+                <button type="button" aria-label={`Remove ${r}`} onClick={() => onSave(refs.filter((x) => x !== r))} className="grid h-8 w-7 place-items-center rounded-full text-muted hover:text-negative">
+                  <X size={12} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

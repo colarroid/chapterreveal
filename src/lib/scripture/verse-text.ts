@@ -252,6 +252,8 @@ export interface QuotePlaces {
    * the one meant.
    */
   misnamed?: Passage | null;
+  /** The day's scriptures (lib/scripture/plan.ts): a verse of them read aloud is clear. */
+  planned?: (Passage & { verseStart?: number; verseEnd?: number })[];
 }
 
 /** Reading on from the verse on screen: how far ahead the next line read may be. */
@@ -270,13 +272,20 @@ export const QUOTE_ELSEWHERE_PHRASES = 2;
 const samePlace = (a: Passage | null | undefined, b: Passage) => !!a && a.book === b.book && a.chapter === b.chapter;
 
 /** The places to look first, nearest first: the passage in hand, then the chapters up lately (at most four). */
-export function quotePlaces({ current, named, recent, misspoke }: QuotePlaces): (Passage & { verse?: number })[] {
+export function quotePlaces({ current, named, recent, misspoke, planned }: QuotePlaces): (Passage & { verse?: number })[] {
   const out: (Passage & { verse?: number })[] = [];
   const beside = misspoke ? [{ ...misspoke, chapter: misspoke.chapter + 1 }, { ...misspoke, chapter: misspoke.chapter - 1 }].filter((p) => p.chapter >= 1) : [];
   for (const p of [...beside, current, named, ...recent]) {
     if (p && !out.some((o) => samePlace(o, p)) && out.length < 4) out.push(p);
   }
+  // The day's passages too, after those.
+  for (const p of planned ?? []) if (!out.some((o) => samePlace(o, p)) && out.length < 8) out.push({ book: p.book, chapter: p.chapter });
   return out;
+}
+
+/** In one of the day's passages (a chapter planned takes any of its verses). */
+function inPlanned(hit: VerseHit, planned: QuotePlaces["planned"]): boolean {
+  return (planned ?? []).some((p) => p.book === hit.book && p.chapter === hit.chapter && (p.verseStart === undefined || (hit.verse >= p.verseStart && hit.verse <= (p.verseEnd ?? p.verseStart))));
 }
 
 /**
@@ -330,7 +339,9 @@ export function bestQuote(indexes: { index: VerseTextIndex; id: string }[], hear
  * (the sermon's text, after a verse quoted from elsewhere). The chapter
  * named with nothing up yet is being turned to: any verse of it.
  */
-export function quoteConfidence(hit: VerseHit, { current, named, recent, misspoke, misnamed }: QuotePlaces): 0.9 | 0.75 | 0.7 | null {
+export function quoteConfidence(hit: VerseHit, { current, named, recent, misspoke, misnamed, planned }: QuotePlaces): 0.9 | 0.75 | 0.7 | null {
+  // One of the day's scriptures, read: the preacher was always going to.
+  if (inPlanned(hit, planned)) return 0.9;
   // The verse a preacher named wrongly, by a chapter: the one meant.
   if (misspoke && hit.book === misspoke.book && hit.verse === misspoke.verse && Math.abs(hit.chapter - misspoke.chapter) === 1) return 0.9;
   // A chapter named wrongly, its verse quoted from another chapter of the book.

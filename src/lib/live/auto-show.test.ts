@@ -434,3 +434,21 @@ describe("AutoShow, its decisions for the service's record", () => {
     expect(log).toEqual(["John 3:16 shown", "John 3:17 held (operator just picked one)", "John 3:18 card (Likely)"]);
   });
 });
+
+describe("AutoShow, a Likely verse the AI confirmed", () => {
+  const checked: Detection = { ref: { book: 42, chapter: 12, verseStart: 24 }, start: 0, end: 10, confidence: 0.9, kind: "quote", checked: true };
+  it("goes up, but not over a verse being read, and doesn't drop a reference still being said", () => {
+    vi.useFakeTimers();
+    const shown: string[] = [];
+    let readingNow = true;
+    const a = new AutoShow(bible, { current: () => null, show: (d) => void shown.push(formatRef(d.ref)), readingNow: () => readingNow });
+    a.heard([checked], "words", true, 0, 0);
+    expect(shown).toEqual([]);
+    readingNow = false;
+    a.heard(detect("Luke chapter nine verse twenty", bible).detections, "Luke chapter nine verse twenty", false, 100, 0);
+    a.heard([{ ...checked, ref: { book: 42, chapter: 12, verseStart: 25 } }], "words", true, 0, 0);
+    vi.advanceTimersByTime(HOLD_NUMBER_MS);
+    expect(shown).toEqual(["John 12:25", "Luke 9:20"]);
+    vi.useRealTimers();
+  });
+});

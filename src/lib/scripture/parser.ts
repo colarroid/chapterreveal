@@ -33,6 +33,10 @@ export interface Detection {
   kind: "explicit" | "followup" | "quote" | "paraphrase";
   /** A quote recognised in another translation's wording (its id) than the one on screen: shown in it. */
   translation?: string;
+  /** One of the day's scriptures (lib/scripture/plan.ts): made Clear for it. */
+  planned?: boolean;
+  /** A Likely one the AI looked at and confirmed (lib/live/verify.ts). */
+  checked?: boolean;
   /**
    * Said to correct the reference before it: "Luke fourteen one… Matthew, I
    * beg your pardon, Matthew eighteen one to four", "1 Timothy 6:12. Okay.

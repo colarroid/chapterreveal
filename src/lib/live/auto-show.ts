@@ -239,7 +239,8 @@ export class AutoShow {
   heard(dets: Detection[], text: string, final: boolean, lagMs: number, heardAt: number): void {
     // A verse in the preacher's own words comes from the AI a moment after
     // its line: it leaves a reference still being said alone.
-    const paraphrase = dets.length > 0 && dets.every((x) => x.kind === "paraphrase");
+    // (So does a Likely verse the AI has just confirmed, lib/live/verify.ts.)
+    const paraphrase = dets.length > 0 && dets.every((x) => x.kind === "paraphrase" || x.checked);
     const cur = this.opts.current();
     if (cur && cur.key === this.mine?.key && dets.some((x) => refKey(x.ref) === cur.key)) this.named = this.now();
     const candidates = dets.filter(eligible);
@@ -298,9 +299,9 @@ export class AutoShow {
     this.hold = null;
     this.waiting = null;
     const held = (reason: string) => this.opts.onDecision?.(d, "held", reason);
-    if ((d.kind === "quote" || d.kind === "paraphrase") && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return held("operator just picked one");
+    if ((d.kind === "quote" || d.kind === "paraphrase" || d.checked) && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return held("operator just picked one");
     // Less than clear: not over the verse on screen while it's still being read.
-    if (d.confidence < AUTO_MIN_CONFIDENCE && this.opts.readingNow?.()) return held("a verse is being read");
+    if ((d.confidence < AUTO_MIN_CONFIDENCE || d.checked) && this.opts.readingNow?.()) return held("a verse is being read");
     const key = refKey(d.ref);
     const cur = this.opts.current();
     if (cur?.key === key) return;

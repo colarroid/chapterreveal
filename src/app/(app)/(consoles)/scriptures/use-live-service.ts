@@ -12,6 +12,7 @@ import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { bestQuote, quoteConfidence, VerseTextIndex, type QuotePlaces } from "@/lib/scripture/verse-text";
+import { withPlan } from "@/lib/scripture/plan";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -182,6 +183,8 @@ interface Options {
   quoteIn?: TranslationInfo[];
   /** Chapters on screen in the last few minutes, latest first: a reading can go back to one. */
   recentPassages?: () => { book: number; chapter: number }[];
+  /** The day's scriptures (lib/scripture/plan.ts): a Likely reference to them, or their words read, is clear. */
+  planned?: () => VerseRef[];
   /** Which console this is, so a reload picks the service back up in the one that had it. */
   name: ListeningConsole;
   /** Whether it could start now: Scriptures waits for its Bible. */
@@ -196,7 +199,7 @@ const PARAPHRASE_EVERY_MS = 6000;
 /** How long a verse named wrongly waits for the words that say which was meant. */
 const MISSPOKE_MS = 60_000;
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, quoteIn, name, ready }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned, quoteIn, name, ready }: Options) {
   // This console, as services.listening_on names the computer listening (migration 0078).
   const [listenerId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random())));
   const [phase, setPhase] = useState<Phase>("idle");
@@ -241,6 +244,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const misnamed = useRef<{ book: number; chapter: number; at: number } | null>(null);
   const currentVerseRef = useRef(currentVerse);
   const recentPassagesRef = useRef(recentPassages);
+  const plannedRef = useRef(planned);
   // Audio seconds from earlier parts of a reopened service.
   const audioBaseRef = useRef(0);
   const seqRef = useRef(0);
@@ -269,11 +273,12 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     bibleRef.current = bible;
     currentVerseRef.current = currentVerse;
     recentPassagesRef.current = recentPassages;
+    plannedRef.current = planned;
     onHeardRef.current = onHeard;
     onCommandRef.current = onCommand;
     onTextRef.current = onText;
     sessionRef.current = session;
-  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages]);
+  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned]);
 
   // Index the translation's words for recognising verses from what's said,
   // then the other translations a verse is likely quoted in (the KJV first),
@@ -329,6 +334,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       recent: recentPassagesRef.current?.() ?? [],
       misspoke: misspoke.current && Date.now() - misspoke.current.at < MISSPOKE_MS ? misspoke.current : null,
       misnamed: misnamed.current && Date.now() - misnamed.current.at < MISSPOKE_MS ? misnamed.current : null,
+      planned: plannedRef.current?.() ?? [],
     };
     const heard = `${lastFinal.current} ${text}`;
     const found = bestQuote(verseIndexes.current.map((x) => ({ index: x.index, id: x.bible.id })), heard, places);
@@ -617,7 +623,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     lastSpeech.current = Date.now();
     fireCommands(text);
     onTextRef.current?.(text, false, lagMs);
-    let dets = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections : [];
+    const plan = plannedRef.current?.() ?? [];
+    let dets = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections.map((d) => withPlan(d, plan)) : [];
     if (b && !dets.length) {
       const quote = quoteDetection(text, false);
       if (quote) dets = [quote];
@@ -641,6 +648,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // The next stretch of speech starts counting from zero.
       commandsFired.current = 0;
       const res = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current) : { detections: [], context: ctxRef.current, missing: [] };
+      const plan = plannedRef.current?.() ?? [];
+      res.detections = res.detections.map((d) => withPlan(d, plan));
       // A verse named that doesn't exist: the words quoted next may say which was meant.
       const wrong = res.missing.findLast((m) => m.verse !== undefined);
       if (wrong) misspoke.current = { book: wrong.book, chapter: wrong.chapter, verse: wrong.verse!, at: now };
