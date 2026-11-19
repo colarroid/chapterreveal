@@ -6,8 +6,9 @@ import { scoreServices, type DecisionRow, type PointRow, type ServiceRow, type V
 import { supabaseServer } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/summary/send";
 
-// Daily, called by the database (pg_cron, migration 0082): every service of
-// the last day, scored for what a church would notice going wrong (verses
+// Twice a week, Thursday about 9 pm and Sunday about 5 pm Nigeria time,
+// called by the database (pg_cron, migration 0082): every service since the
+// last report, scored for what a church would notice going wrong (verses
 // that flashed up, Auto's picks the operator replaced, references heard
 // while Live or Auto was off, untitled sermon points, services left
 // listening: lib/ops/service-report.ts), emailed to ReedArk's owner. Each
@@ -21,8 +22,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const AT_MOST_EVERY_MS = 20 * 60 * 60_000;
-/** Services started this far back are looked at. */
-const LOOK_BACK_MS = 48 * 60 * 60_000;
+/** Services started this far back are looked at (each reported once): past the longest gap between reports. */
+const LOOK_BACK_MS = 8 * 24 * 60 * 60_000;
 /** A service still listening, its last line this recent, waits for the next report. */
 const STILL_ON_MS = 2 * 60 * 60_000;
 const STATE = "service-report";
