@@ -60,6 +60,19 @@ const TEEN_STEMS = new Set(["four", "six", "seven", "eight", "nine"]);
  * sentence, whatever the book. Reading on into a range doesn't wait.
  */
 export const SETTLE_MS = 3_000;
+/** For this long after a verse goes up, the same chapter with only the end of its number ("eight" for fifty-eight) is the same verse said again. */
+export const REPEAT_TAIL_MS = 15_000;
+
+/** `next` is `up`'s chapter with a verse that's only the end of `up`'s number: 58 then 8, 127 then 27 or 7. */
+export function repeatsTail(up: VerseRef, next: VerseRef): boolean {
+  if (up.book !== next.book || up.chapter !== next.chapter || up.verseStart === undefined || next.verseStart === undefined) return false;
+  if (next.verseEnd !== undefined && next.verseEnd !== next.verseStart) return false;
+  // Only where a word can drop off the front: "fifty | eight", "one hundred | twenty seven".
+  // (Eighteen is one word: 18 then 8 is a real move.)
+  const a = up.verseStart;
+  const b = next.verseStart;
+  return (a >= 20 && b === a % 10 && b > 0) || (a >= 100 && b === a % 100 && b > 0);
+}
 const TENS = new Set(["twenty", "thirty", "forty", "fourty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred"]);
 
 const lastWord = (text: string, d: Detection) => (text.slice(d.start, d.end).toLowerCase().match(/[a-z]+|\d+|[-,]/g) ?? []).pop() ?? "";
@@ -82,17 +95,31 @@ const UNITS = new Set(["one", "two", "three", "four", "five", "six", "seven", "e
 export type Readiness = "now" | "hold" | "never";
 
 /**
- * A verse said with no reference, recognised from its words
- * (verse-text.ts quoteConfidence) or put in the preacher's own words
- * (lib/live/paraphrase.ts): shown by itself from "Likely" up (the cards'
- * signal: 0.6 and over), as the church asked on 2026-11-18. Never over a
- * verse that's still being read (fire, below).
+ * From words still being transcribed, how long a reference must stay the
+ * same before it goes up. On 2026-11-19 at City of Christ, acting on the
+ * first version put Matthew 3:16, then 3:16-17, then 3:10-17 up in three
+ * seconds; John 3:10 before 3:16; Acts 5:3-42 before 5:3-4. A finished
+ * line goes up at once.
  */
-export const AUTO_QUOTE_CONFIDENCE = 0.6;
+export const STABLE_MS = 450;
+
+/**
+ * A verse said with no reference, recognised from its words
+ * (verse-text.ts quoteConfidence): shown by itself only when "Clear", like
+ * a reference. "Likely" stays a card: on 2026-11-19 at City of Christ,
+ * shown by itself, half of them were wrong ("Holy Spirit has a will" put up
+ * Ephesians 4:30, "So he prayed to the Father" Nehemiah 2:4).
+ *
+ * Put in the preacher's own words (lib/live/paraphrase.ts): the AI names a
+ * verse only when it's sure, and every one checked was right (35 of 35
+ * over past services), so it goes up by itself. Neither goes over a verse
+ * that's still being read (fire, below).
+ */
+export const AUTO_PARAPHRASE_CONFIDENCE = 0.7;
 
 /** Whether a detection may be shown without the operator. */
 export function eligible(d: Detection): boolean {
-  const min = d.kind === "quote" || d.kind === "paraphrase" ? AUTO_QUOTE_CONFIDENCE : AUTO_MIN_CONFIDENCE;
+  const min = d.kind === "paraphrase" ? AUTO_PARAPHRASE_CONFIDENCE : AUTO_MIN_CONFIDENCE;
   return d.ref.verseStart !== undefined && d.confidence >= min;
 }
 
@@ -182,6 +209,8 @@ function widens(cur: OnScreen | null, d: Detection): boolean {
  */
 export class AutoShow {
   private hold: ReturnType<typeof setTimeout> | null = null;
+  /** The reference the hold is for. */
+  private waiting: string | null = null;
   /** When each reference last went up by itself. */
   private recent = new Map<string, number>();
   /** What auto mode itself last put up, and when. */
@@ -199,25 +228,45 @@ export class AutoShow {
 
   /** The newest detections from one piece of transcript, partial or final. */
   heard(dets: Detection[], text: string, final: boolean, lagMs: number, heardAt: number): void {
-    // Newer words replace any reference we were waiting on. A verse in the
-    // preacher's own words comes from the AI a moment after its line: it
-    // leaves a reference still being said alone.
-    if (!dets.every((x) => x.kind === "paraphrase")) this.cancel();
+    // A verse in the preacher's own words comes from the AI a moment after
+    // its line: it leaves a reference still being said alone.
+    const paraphrase = dets.length > 0 && dets.every((x) => x.kind === "paraphrase");
     const cur = this.opts.current();
     if (cur && cur.key === this.mine?.key && dets.some((x) => refKey(x.ref) === cur.key)) this.named = this.now();
     const candidates = dets.filter(eligible);
     const d = candidates[candidates.length - 1];
-    if (!d) return;
-    if (!final && this.mightBeMisheard(d)) return;
-    const r = readiness(text, d, this.bible, final);
-    if (r === "now") this.fire(d, lagMs, heardAt);
-    else if (r === "hold") this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), holdMs(text, d));
+    const r = d && (final || !this.mightBeMisheard(d)) ? readiness(text, d, this.bible, final) : "never";
+    if (r === "never" || !d) {
+      // Newer words replace any reference we were waiting on.
+      if (!paraphrase) this.cancel();
+      return;
+    }
+    const key = refKey(d.ref);
+    // Words still being transcribed get revised ("sixteen" becomes "ten to
+    // seventeen", "three to forty" becomes "three to four"): from them, a
+    // reference goes up once it has stayed the same for a moment. The same
+    // one heard again keeps its place in the wait; another one starts it over.
+    if (!final && r === "now") {
+      if (this.hold && this.waiting === key) return;
+      if (!paraphrase) this.cancel();
+      this.waiting = key;
+      this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), STABLE_MS);
+      return;
+    }
+    if (!paraphrase) this.cancel();
+    // (A paraphrase never waits: it would leave a reference's wait behind it.)
+    if (r === "now" || paraphrase) this.fire(d, lagMs, heardAt);
+    else {
+      this.waiting = key;
+      this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), Math.max(holdMs(text, d), final ? 0 : STABLE_MS));
+    }
   }
 
   /** Forgets a reference waiting on its next word (Auto switched off, the service ended). */
   cancel(): void {
     if (this.hold) clearTimeout(this.hold);
     this.hold = null;
+    this.waiting = null;
   }
 
   /**
@@ -246,6 +295,10 @@ export class AutoShow {
     // When what's up is auto mode's own pick, nobody moved away from the
     // earlier one: putting it back corrects a misheard verse.
     const ownPick = !!cur && cur.key === this.mine?.key;
+    // The verse just put up, said again with the start of its number lost
+    // ("John chapter eight verse fifty eight. John chapter eight verse…
+    // eight": John 8:8 went up for a moment at City of Christ, 2026-11-19).
+    if (ownPick && this.mine && this.now() - this.mine.at < REPEAT_TAIL_MS && repeatsTail(cur.ref, d.ref)) return;
     // Another passage named straight after the one up, before any of it was
     // read: a list. It waits as a card. Unless the preacher said it to
     // correct the one up ("Luke fourteen one… Matthew, I beg your pardon,

@@ -440,6 +440,33 @@ function numberSingular(tokens: Token[], i: number): { book: number; end: number
   return null;
 }
 
+/**
+ * Numbers at `i` said against others with "not": "two fourteen, not two
+ * fifteen", "fourteen not fifteen" (the "not" after them), or "not two
+ * fifteen, two fourteen" (the "not" before the others). `two`: a chapter
+ * and verse; `end`: past everything said, the numbers after "not" included.
+ */
+function correctedNumbers(tokens: Token[], i: number): { two: boolean; end: number } | null {
+  if (num(tokens[i]) === undefined || tokens[i - 1]?.text === "not") return null;
+  const two = num(tokens[i + 1]) !== undefined;
+  let k = two ? i + 2 : i + 1;
+  if (tokens[k]?.text === ",") k += 1;
+  if (tokens[k]?.text === "not" && num(tokens[k + 1]) !== undefined) {
+    let end = k + 2;
+    while (end < k + 3 && num(tokens[end]) !== undefined) end += 1;
+    return { two, end };
+  }
+  // "not two fifteen, two fourteen"
+  let j = i - 1;
+  if (tokens[j]?.text === ",") j -= 1;
+  let n = 0;
+  while (n < 2 && num(tokens[j]) !== undefined) {
+    j -= 1;
+    n += 1;
+  }
+  return n > 0 && tokens[j]?.text === "not" ? { two, end: two ? i + 2 : i + 1 } : null;
+}
+
 // The chapter (and verse) said after a book name, read without checking
 // them against the Bible: "chapter four verse seven" -> 4, 7.
 function saidNumbers(tokens: Token[], k: number): { chapter: number; verse?: number; end: number } | null {
@@ -555,6 +582,13 @@ export function detect(
 
     const w = tokens[i].text;
 
+    // Numbers after "not" are the ones the preacher is putting right ("two
+    // fourteen, not two fifteen"): never a reference of their own (4d).
+    if (mode === "speech" && tokens[i - 1]?.text === "not" && num(tokens[i]) !== undefined) {
+      while (num(tokens[i]) !== undefined) i += 1;
+      continue;
+    }
+
     // 3. "chapter 4 verse 2": in a book just named without its numbers ("in
     // the book of Romans we read in chapter 12 verse 2", or "turn to Romans"
     // at the end of the last text), else the current book.
@@ -604,6 +638,29 @@ export function detect(
         chapter = p.chapter;
         i = p.end;
         continue;
+      }
+    }
+
+    // 4d. The preacher putting the verse right: "we are reading two fourteen,
+    // not two fifteen" (New Heritage, 2026-11-18, where it read as 2:2 and
+    // 2:15 stayed up), "fourteen, not fifteen", "not two fifteen, two
+    // fourteen". The numbers that aren't after "not" are the ones meant: two
+    // are a chapter and verse in the book in hand, one a verse in the chapter.
+    if (mode === "speech" && book !== undefined) {
+      const at = READ_KW.has(w) ? (tokens[i + 1]?.text === "from" ? i + 2 : i + 1) : i;
+      const pair = correctedNumbers(tokens, at);
+      if (pair && (pair.two || chapter !== undefined)) {
+        const p = pair.two
+          ? parseNumbers(tokens, at, book, mode, bible)
+          : num(tokens[at])! <= bible.verses(book, chapter!)
+            ? finishVerses(tokens, { chapter: chapter!, verses: [[num(tokens[at])!, num(tokens[at])!]], end: at + 1, colon: false, verseKw: true, chapterKw: false, adjacent: false, clamped: false }, mode, bible, book)
+            : null;
+        if (p && p.verses.length > 0) {
+          out.push(...toDetections(p, book, tokens, at, CORRECTION_CONFIDENCE - 0.05, "followup").map((d) => ({ ...d, correction: true })));
+          chapter = p.chapter;
+          i = Math.max(p.end, pair.end);
+          continue;
+        }
       }
     }
 

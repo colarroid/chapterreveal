@@ -775,7 +775,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 ? "AI said it isn't a point"
                 : res.ok
                   ? "AI gave no title"
-                  : Date.now() - asked > 8_000
+                  : Date.now() - asked > 14_000
                     ? "AI took too long"
                     : "AI couldn't be reached";
             logPointRef.current("titled", p.label, { title: null, sure: false, why });
@@ -1495,7 +1495,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // ---- Render -------------------------------------------------------------
 
-  const liveCards = live.partial.detections.filter((d) => !inReading(d.ref) && !live.suggestions.some((s) => s.key === refKey(d.ref)));
+  // (A whole chapter beside a verse of it is only the verse: see addSuggestions.)
+  const verseOf = (r: VerseRef) => [...live.partial.detections, ...live.suggestions].some((x) => x.ref.verseStart !== undefined && x.ref.book === r.book && x.ref.chapter === r.chapter);
+  const liveCards = live.partial.detections.filter(
+    (d) => !inReading(d.ref) && !live.suggestions.some((s) => s.key === refKey(d.ref)) && !(d.ref.verseStart === undefined && verseOf(d.ref)),
+  );
   const onAirKey = selection && onAir ? refKey(selection.ref) : null;
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
@@ -2338,7 +2342,11 @@ const SuggestionCard = memo(
     const preview = from ? versesFor(from, refx.verseStart ? refx : { ...refx, verseStart: 1 }) : [];
     const text = preview.map((v) => v.text).join(" ");
     const conf = confidence(s.confidence);
-    const show = () => onShow(s);
+    // Still being heard, it can change under the pointer ("Acts four" becoming
+    // "Acts two"): it can be clicked once the line is finished.
+    const show = () => {
+      if (!hearing) onShow(s);
+    };
     return (
       <article
         className={`rounded-lg p-4 transition ${
@@ -2346,7 +2354,7 @@ const SuggestionCard = memo(
         }`}
       >
         <div className="flex items-start gap-3">
-          <button onClick={show} className="min-w-0 flex-1 text-left">
+          <button onClick={show} disabled={hearing} className="min-w-0 flex-1 text-left disabled:cursor-default">
             <h3 className="flex items-center gap-2 text-lg leading-tight font-bold">
               {formatRef(refx)}
               {onAir && <Chip tone="ok">On screen</Chip>}
@@ -2372,9 +2380,11 @@ const SuggestionCard = memo(
               {s.translation && quotedIn && <Chip>{quotedIn.short ?? quotedIn.id.toUpperCase()}</Chip>}
             </>
           )}
-          <Button size="sm" onClick={show} className="ml-auto">
-            Show {hotkey && <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{hotkey}</span>}
-          </Button>
+          {!hearing && (
+            <Button size="sm" onClick={show} className="ml-auto">
+              Show {hotkey && <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{hotkey}</span>}
+            </Button>
+          )}
         </div>
       </article>
     );

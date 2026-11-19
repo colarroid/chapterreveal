@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -89,6 +89,8 @@ describe("AutoShow", () => {
     partial(auto, "Romans eight twenty");
     expect(shown).toEqual([]);
     partial(auto, "Romans eight twenty eight");
+    expect(shown).toEqual([]);
+    vi.advanceTimersByTime(STABLE_MS);
     expect(shown).toEqual(["Romans 8:28"]);
     vi.advanceTimersByTime(2000);
     expect(shown).toEqual(["Romans 8:28"]);
@@ -160,9 +162,11 @@ describe("AutoShow", () => {
     // Past a list's moment (LIST_MS): a new passage, heard half-way, goes straight up.
     vi.setSystemTime(Date.now() + LIST_MS);
     partial(auto, "Romans eight twenty eight says");
+    vi.advanceTimersByTime(STABLE_MS);
     expect(shown).toEqual(["John 3:16", "Romans 8:28"]);
     vi.setSystemTime(Date.now() + SAME_CHAPTER_CARE_MS);
     partial(auto, "Romans eight thirty says");
+    vi.advanceTimersByTime(STABLE_MS);
     expect(shown).toEqual(["John 3:16", "Romans 8:28", "Romans 8:30"]);
   });
 
@@ -208,6 +212,7 @@ describe("AutoShow", () => {
     expect(shown).toEqual([]);
     vi.advanceTimersByTime(300);
     partial(auto, "John three sixteen");
+    vi.advanceTimersByTime(STABLE_MS);
     expect(shown).toEqual(["John 3:16"]);
   });
 
@@ -219,11 +224,13 @@ describe("AutoShow", () => {
 
   it("shows verse six at once when the sentence goes on, or the chapter has no sixteen", () => {
     partial(auto, "John three six says that which is born");
+    vi.advanceTimersByTime(STABLE_MS);
     expect(shown).toEqual(["John 3:6"]);
     shown.length = 0;
     current = null;
     // Psalm 117 has two verses... Jude has 25; 3 John has 14 verses: "verse six" can't be sixteen.
     partial(auto, "Third John verse six");
+    vi.advanceTimersByTime(STABLE_MS);
     expect(shown).toEqual(["3 John 1:6"]);
   });
 
@@ -241,7 +248,43 @@ describe("AutoShow", () => {
     partial(auto, "Matthew six verse fourteen.", true);
     vi.setSystemTime(Date.now() + LIST_MS + SETTLE_MS);
     partial(auto, "Revelation three verse five says");
+    vi.advanceTimersByTime(STABLE_MS);
     expect(shown).toEqual(["Matthew 6:14", "Revelation 3:5"]);
+  });
+
+  // City of Christ, 19 November 2026: the transcriber's first versions went up.
+  it("doesn't put up a reference the transcriber is still revising", () => {
+    partial(auto, "the book of Matthew chapter three sixteen");
+    vi.advanceTimersByTime(200);
+    partial(auto, "the book of Matthew chapter three sixteen to seventeen");
+    vi.advanceTimersByTime(200);
+    partial(auto, "the book of Matthew chapter three ten to seventeen. At the");
+    vi.advanceTimersByTime(STABLE_MS);
+    expect(shown).toEqual(["Matthew 3:10-17"]);
+  });
+
+  it("puts a reference up as soon as its line is finished, without the wait", () => {
+    partial(auto, "So let us open to the book of Acts chapter five from verse three to four.", true);
+    expect(shown).toEqual(["Acts 5:3-4"]);
+  });
+
+  it("the same reference heard again while it settles keeps its place in the wait", () => {
+    partial(auto, "John three sixteen says");
+    vi.advanceTimersByTime(300);
+    partial(auto, "John three sixteen says for God");
+    vi.advanceTimersByTime(STABLE_MS - 300);
+    expect(shown).toEqual(["John 3:16"]);
+  });
+
+  it("doesn't take the verse up, said again with the start of its number lost, as another verse", () => {
+    partial(auto, "John chapter eight verse fifty eight.", true);
+    partial(auto, "John chapter eight verse eight, when he was addressing the Jews", true);
+    expect(shown).toEqual(["John 8:58"]);
+    expect(repeatsTail({ book: 42, chapter: 8, verseStart: 58 }, { book: 42, chapter: 8, verseStart: 8 })).toBe(true);
+    expect(repeatsTail({ book: 18, chapter: 119, verseStart: 105 }, { book: 18, chapter: 119, verseStart: 5 })).toBe(true);
+    expect(repeatsTail({ book: 18, chapter: 119, verseStart: 127 }, { book: 18, chapter: 119, verseStart: 27 })).toBe(true);
+    // Eighteen is one word: verse 8 after 18 is a real move.
+    expect(repeatsTail({ book: 42, chapter: 3, verseStart: 18 }, { book: 42, chapter: 3, verseStart: 8 })).toBe(false);
   });
 
   it("forgets a held reference on cancel", () => {
@@ -336,16 +379,12 @@ describe("AutoShow, a verse said with no reference", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("goes up when Likely, nearby (0.75) or from anywhere (0.7)", () => {
+  it("keeps a Likely one, nearby (0.75) or from anywhere (0.7), a card; a Clear one goes up", () => {
     auto.heard([quote(24, 0.7)], "a line", true, 100, 0);
-    expect(shown).toEqual(["John 12:24"]);
     auto.heard([quote(25, 0.75)], "a line", true, 100, 0);
-    expect(shown).toEqual(["John 12:24", "John 12:25"]);
-  });
-
-  it("not below Likely", () => {
-    auto.heard([quote(24, 0.55)], "a line", true, 100, 0);
     expect(shown).toEqual([]);
+    auto.heard([quote(26, 0.9)], "a line", true, 100, 0);
+    expect(shown).toEqual(["John 12:26"]);
   });
 
   it("puts a verse in the preacher's own words up", () => {
@@ -355,7 +394,6 @@ describe("AutoShow, a verse said with no reference", () => {
 
   it("never over the verse on screen while it's being read; a clear one still goes up", () => {
     readingNow = true;
-    auto.heard([quote(24, 0.75)], "a line", true, 100, 0);
     auto.heard([quote(25, 0.7, "paraphrase")], "the Bible says", true, 0, 0);
     expect(shown).toEqual([]);
     auto.heard([quote(26, 0.9)], "a line", true, 100, 0);

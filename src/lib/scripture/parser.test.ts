@@ -473,3 +473,15 @@ describe("a preacher correcting the reference (every service to 2026-11-15, repl
     expect(said("the base of the mountain in Exodus chapter nineteen")).toEqual(["Exodus 19"]);
   });
 });
+
+// New Heritage, 2026-11-18: "we are reading two fourteen not two fifteen"
+// read as Philippians 2:2, and 2:15 stayed up for two and a half minutes.
+describe("a verse put right with 'not'", () => {
+  const philippians2 = { book: 49, chapter: 2 };
+  it("takes the numbers that aren't after 'not', as a correction", () => {
+    for (const t of ["and crooked we are reading two fourteen not two fifteen", "it's two fourteen, not two fifteen", "not two fifteen, two fourteen", "we are reading verse fourteen not fifteen", "Philippians two fourteen not two fifteen"]) {
+      expect(refs(t, philippians2), t).toEqual(["Philippians 2:14"]);
+    }
+    expect(detect("we are reading two fourteen not two fifteen", bible, philippians2).detections[0].correction).toBe(true);
+  });
+});

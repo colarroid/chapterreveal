@@ -3,7 +3,7 @@ import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { titlePoint } from "@/lib/live/point-title";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 20;
+export const maxDuration = 40;
 
 // The title for a point the preacher numbered out loud, during a service
 // (lib/live/point-title.ts).

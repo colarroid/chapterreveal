@@ -32,6 +32,9 @@ Answer in JSON only: {"point": true, "title": "...", "sure": true, "doubtful": [
  */
 const MAX_WORDS = 12;
 
+/** How long the AI has to title a point. */
+const TITLE_TIMEOUT_MS = 15_000;
+
 /** A title ending on one of these stopped mid-phrase. */
 const DANGLING = /\b(?:of|your|my|our|his|her|their|the|a|an|to|and|or|but|for|in|on|with|by|from|at|as|that|is|are|be|will|should|shall|must|can)$/i;
 
@@ -55,11 +58,19 @@ export async function titlePoint(input: {
   overview?: boolean;
 }): Promise<{ ok: true; result: PointTitle } | { ok: false; why: string }> {
   const { label, text, earlier, before, verse, overview } = input;
-  const answer = await askKimi(
-    SYSTEM,
-    JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }) }),
-    { timeoutMs: 9000, think: false },
-  );
+  const ask = () =>
+    askKimi(
+      SYSTEM,
+      JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }) }),
+      // 15 s: at Habitat (2026-11-18) 9 s wasn't enough and the point went untitled.
+      { timeoutMs: TITLE_TIMEOUT_MS, think: false },
+    );
+  let answer = await ask();
+  // The AI busy (429): once more, after a moment.
+  if (!answer.ok && /429/.test(answer.why)) {
+    await new Promise((r) => setTimeout(r, 1500));
+    answer = await ask();
+  }
   if (!answer.ok) return { ok: false, why: answer.why };
   const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown; doubtful?: unknown; points?: unknown } | null;
   const title = reply?.point === true && typeof reply.title === "string" ? withoutLeadIn(reply.title.trim().replace(/[.。]+$/, "")).slice(0, 90) : "";

@@ -245,6 +245,13 @@ export interface QuotePlaces {
    * to it, quoted, is the one meant.
    */
   misspoke?: (Passage & { verse: number }) | null;
+  /**
+   * A chapter just named on its own, no verse: "Psalm ninety five, we enter
+   * His gates with thanksgiving" (Harvesting Faith, 2026-11-18) is Psalm
+   * 100:4. A verse of another chapter of the same book, clearly quoted, is
+   * the one meant.
+   */
+  misnamed?: Passage | null;
 }
 
 /** Reading on from the verse on screen: how far ahead the next line read may be. */
@@ -307,8 +314,8 @@ export function bestQuote(indexes: { index: VerseTextIndex; id: string }[], hear
  * How sure the console may be that a recognised verse is what's being
  * read, as a confidence: 0.9 ("Clear"); 0.75 ("Likely", in the chapter up
  * or one just shown); 0.7 ("Likely", from anywhere else); null is not
- * worth offering. With Auto on, "Likely" and "Clear" both go up by
- * themselves (lib/live/auto-show.ts), as the church asked.
+ * worth offering. With Auto on, only "Clear" goes up by itself; "Likely"
+ * is a card (lib/live/auto-show.ts).
  *
  * Replayed over every church's services to 2026-11-18: of the "Likely"
  * ones, about 9 in 10 in a chapter up or just shown were right, against
@@ -323,9 +330,11 @@ export function bestQuote(indexes: { index: VerseTextIndex; id: string }[], hear
  * (the sermon's text, after a verse quoted from elsewhere). The chapter
  * named with nothing up yet is being turned to: any verse of it.
  */
-export function quoteConfidence(hit: VerseHit, { current, named, recent, misspoke }: QuotePlaces): 0.9 | 0.75 | 0.7 | null {
+export function quoteConfidence(hit: VerseHit, { current, named, recent, misspoke, misnamed }: QuotePlaces): 0.9 | 0.75 | 0.7 | null {
   // The verse a preacher named wrongly, by a chapter: the one meant.
   if (misspoke && hit.book === misspoke.book && hit.verse === misspoke.verse && Math.abs(hit.chapter - misspoke.chapter) === 1) return 0.9;
+  // A chapter named wrongly, its verse quoted from another chapter of the book.
+  if (misnamed && hit.book === misnamed.book && hit.chapter !== misnamed.chapter && hit.phrases - hit.plain >= QUOTE_ELSEWHERE_PHRASES) return 0.9;
   if (current && samePlace(current, hit)) {
     const on = hit.verse > current.verse && hit.verse <= current.verse + READ_ON_VERSES;
     return on || hit.phrases >= QUOTE_JUMP_PHRASES ? 0.9 : 0.75;

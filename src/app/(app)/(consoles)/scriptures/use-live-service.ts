@@ -237,6 +237,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const lastQuote = useRef({ key: "", at: 0 });
   /** A verse just named that doesn't exist, for a quote of the one meant (QuotePlaces.misspoke). */
   const misspoke = useRef<{ book: number; chapter: number; verse: number; at: number } | null>(null);
+  /** A chapter just named on its own, for a quote from another chapter of the book (QuotePlaces.misnamed). */
+  const misnamed = useRef<{ book: number; chapter: number; at: number } | null>(null);
   const currentVerseRef = useRef(currentVerse);
   const recentPassagesRef = useRef(recentPassages);
   // Audio seconds from earlier parts of a reopened service.
@@ -326,6 +328,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null,
       recent: recentPassagesRef.current?.() ?? [],
       misspoke: misspoke.current && Date.now() - misspoke.current.at < MISSPOKE_MS ? misspoke.current : null,
+      misnamed: misnamed.current && Date.now() - misnamed.current.at < MISSPOKE_MS ? misnamed.current : null,
     };
     const heard = `${lastFinal.current} ${text}`;
     const found = bestQuote(verseIndexes.current.map((x) => ({ index: x.index, id: x.bible.id })), heard, places);
@@ -546,7 +549,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const now = Date.now();
     setSuggestions((prev) => {
       let next = prev;
+      const sameChapter = (a: VerseRef, b: VerseRef) => a.book === b.book && a.chapter === b.chapter;
       for (const d of dets) {
+        // A whole chapter beside a verse of it ("Romans chapter eight verse twenty
+        // seven. Romans chapter eight…"): only the verse is a card. At City of
+        // Christ (2026-11-19) the chapter's card was clicked three times for the
+        // verse, and a whole chapter went up.
+        if (d.ref.verseStart === undefined && [...dets, ...next].some((x) => x.ref.verseStart !== undefined && sameChapter(x.ref, d.ref))) continue;
+        if (d.ref.verseStart !== undefined) next = next.filter((x) => !(x.ref.verseStart === undefined && sameChapter(x.ref, d.ref)));
         const key = refKey(d.ref);
         const s: Suggestion = { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: now, seq, start: d.start, end: d.end, ...(d.translation && { translation: d.translation }) };
         next = [s, ...next.filter((x) => x.key !== key)];
@@ -634,6 +644,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // A verse named that doesn't exist: the words quoted next may say which was meant.
       const wrong = res.missing.findLast((m) => m.verse !== undefined);
       if (wrong) misspoke.current = { book: wrong.book, chapter: wrong.chapter, verse: wrong.verse!, at: now };
+      // A chapter on its own, or a verse after it: the chapter is a guess until a verse is said.
+      const named = res.detections.findLast((d) => d.kind === "explicit");
+      if (named) misnamed.current = named.ref.verseStart === undefined ? { book: named.ref.book, chapter: named.ref.chapter, at: now } : null;
       // No reference named: maybe scripture read or quoted from memory.
       if (b && !res.detections.length) {
         const quote = quoteDetection(text, true);

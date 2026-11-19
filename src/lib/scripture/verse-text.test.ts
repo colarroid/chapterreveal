@@ -132,3 +132,19 @@ describe("a verse named a chapter off, then quoted (Hope Nation, 2026-11-15)", (
     expect(quoteConfidence(hit, { current: null, named: null, recent: [] })).not.toBe(0.9);
   });
 });
+
+// Harvesting Faith, 2026-11-18: "Psalm ninety five, he says we enter his gate
+// with thanksgiving, his court with praise" is Psalm 100:4.
+describe("a chapter named wrongly, its verse quoted", () => {
+  it("is the verse quoted, from another chapter of the book: Clear", () => {
+    const heard = "Psalmist says in Psalm ninety five, he says we enter his gate with thanksgiving, his court with praise.";
+    const psalm95 = { book: PSALMS, chapter: 95 };
+    const places = { current: null, named: psalm95, recent: [] };
+    const hit = quotePlaces(places).map((p) => index.match(heard, p)).find((h) => h?.confident)!;
+    expect(hit).toMatchObject({ book: PSALMS, chapter: 100, verse: 4 });
+    expect(quoteConfidence(hit, places)).toBe(0.7);
+    expect(quoteConfidence(hit, { ...places, misnamed: psalm95 })).toBe(0.9);
+    // Not another book's verse.
+    expect(quoteConfidence({ ...hit, book: PSALMS + 1 }, { ...places, misnamed: psalm95 })).not.toBe(0.9);
+  });
+});
