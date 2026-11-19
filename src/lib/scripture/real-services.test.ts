@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Translation } from "./bible";
 import { shapeOf } from "./bible";
 import { detectWithCarry, formatRef, unfinishedTail, type ParseContext } from "./parser";
-import { bestQuote, quoteConfidence, VerseTextIndex } from "./verse-text";
+import { recogniseQuote, VerseTextIndex, withLineBefore } from "./verse-text";
 
 // Every real service, heard again: each saved transcript line read through
 // today's reference reader and quote matcher, line by line as the console
@@ -23,12 +24,33 @@ import { bestQuote, quoteConfidence, VerseTextIndex } from "./verse-text";
 const URL_ = process.env.SB_URL;
 const KEY = process.env.SB_KEY;
 const APPROVED = path.join(__dirname, "real-services.approved.json");
+/**
+ * The church Bibles most used in services, listened for beside the KJV as a
+ * console does (up to five translations): verses are read from them. From
+ * the private store with the service key, kept only in the computer's
+ * temporary folder for the check, never in the code.
+ */
+const LICENSED = ["nkjv", "nlt", "niv", "ampc"];
+const base = () => URL_!.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+
+async function licensed(id: string): Promise<Translation | null> {
+  const [row] = await rows<{ version: number }>(`translations?select=version&id=eq.${id}`);
+  if (!row) return null;
+  const dir = path.join(os.tmpdir(), "reedark-bibles");
+  const file = path.join(dir, `${id}-v${row.version}.json`);
+  if (!fs.existsSync(file)) {
+    const res = await fetch(`${base()}/storage/v1/object/bibles/${id}/v${row.version}.json`, { headers: { apikey: KEY!, Authorization: `Bearer ${KEY}` } });
+    if (!res.ok) throw new Error(`${id}: ${res.status}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  }
+  return { ...(JSON.parse(fs.readFileSync(file, "utf8")) as Translation), id };
+}
 
 async function rows<T>(query: string): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
-    const base = URL_!.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
-    const res = await fetch(`${base}/rest/v1/${query}`, { headers: { apikey: KEY!, Authorization: `Bearer ${KEY}`, Range: `${from}-${from + 999}`, "Range-Unit": "items" } });
+    const res = await fetch(`${base()}/rest/v1/${query}`, { headers: { apikey: KEY!, Authorization: `Bearer ${KEY}`, Range: `${from}-${from + 999}`, "Range-Unit": "items" } });
     const page = (await res.json()) as T[];
     if (!Array.isArray(page)) throw new Error(`${query}: ${JSON.stringify(page).slice(0, 200)}`);
     out.push(...page);
@@ -40,7 +62,25 @@ describe.skipIf(!URL_ || !KEY)("every real service, heard again", () => {
   it("hears every line as approved", async () => {
     const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
     const shape = shapeOf(kjv);
-    const index = await VerseTextIndex.build(kjv, Infinity);
+    const all = [{ index: await VerseTextIndex.build(kjv, Infinity), id: "kjv" }];
+    for (const id of LICENSED) {
+      const t = await licensed(id);
+      if (t) all.push({ index: await VerseTextIndex.build(t, Infinity), id });
+    }
+    // Each service's own translation first, as its console had it on screen
+    // (the one most of its verses went up in), the others after.
+    const shownIn = await rows<{ service_id: string; translation: string }>("verses_shown?select=service_id,translation");
+    const counts = new Map<string, Map<string, number>>();
+    for (const v of shownIn) {
+      const m = counts.get(v.service_id) ?? counts.set(v.service_id, new Map()).get(v.service_id)!;
+      m.set(v.translation, (m.get(v.translation) ?? 0) + 1);
+    }
+    const ownOf = (service: string) => {
+      const m = counts.get(service);
+      const top = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] : "kjv";
+      return all.some((x) => x.id === top) ? top! : "kjv";
+    };
+    let indexes = all;
     const segments = await rows<{ service_id: string; seq: number; text: string }>("transcript_segments?select=service_id,seq,text&order=service_id,seq");
 
     const heard: Record<string, string> = {};
@@ -54,6 +94,8 @@ describe.skipIf(!URL_ || !KEY)("every real service, heard again", () => {
     for (const g of segments) {
       if (g.service_id !== service) {
         service = g.service_id;
+        const own = ownOf(service);
+        indexes = [...all.filter((x) => x.id === own), ...all.filter((x) => x.id !== own)];
         ctx = {};
         carry = null;
         last = "";
@@ -67,10 +109,9 @@ describe.skipIf(!URL_ || !KEY)("every real service, heard again", () => {
       if (first?.ref.verseStart !== undefined) current = { book: first.ref.book, chapter: first.ref.chapter, verse: first.ref.verseStart };
       if (!res.detections.length) {
         const places = { current, named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null, recent: [], misspoke: null };
-        const f = bestQuote([{ index, id: "kjv" }], `${last} ${g.text}`, places);
-        const c = f ? quoteConfidence(f.hit, places) : null;
-        if (f && c !== null) {
-          result = `quote ${formatRef({ book: f.hit.book, chapter: f.hit.chapter, verseStart: f.hit.verse })} ${c}`;
+        const f = recogniseQuote(indexes, withLineBefore(last, g.text), places);
+        if (f) {
+          result = `quote ${formatRef({ book: f.hit.book, chapter: f.hit.chapter, verseStart: f.hit.verse })} ${f.confidence} ${f.translation}`;
           current = { book: f.hit.book, chapter: f.hit.chapter, verse: f.hit.verse };
         }
       }
@@ -96,6 +137,7 @@ describe.skipIf(!URL_ || !KEY)("every real service, heard again", () => {
     for (const id of fromKnown) if (approved.heard[id] !== heard[id]) changed.push(`"${words[id].slice(0, 100)}": ${approved.heard[id] ?? "nothing"} → ${heard[id]}`);
     // Lines heard before and not now (their words aren't kept: only that they changed).
     for (const id of Object.keys(approved.heard)) if (!(id in heard)) changed.push(`a line that heard ${approved.heard[id]} now hears nothing (or its service was deleted)`);
+    if (process.env.CHANGES) fs.writeFileSync(process.env.CHANGES, changed.join("\n"));
     expect(changed.slice(0, 60), `${changed.length} lines heard differently. If that's meant, approve with UPDATE=1.`).toEqual([]);
   }, 900_000);
 });

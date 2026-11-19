@@ -355,6 +355,41 @@ export function bestQuote(indexes: { index: VerseTextIndex; id: string }[], hear
   return found;
 }
 
+/** Words of the line before that go with the line being heard. */
+const BEFORE_WORDS = 6;
+
+/**
+ * What to match a verse against: the line being heard, with only the end of
+ * the line before it (a phrase can run across the two). The whole line
+ * before outweighed the new one when it was read in the same translation:
+ * Hope Nation's Psalm 91 in the NKJV matched the verse before each time,
+ * and a reading followed by its words ran a line behind (2026-11-20).
+ */
+export function withLineBefore(before: string, now: string): string {
+  const tail = before.split(/\s+/).filter(Boolean).slice(-BEFORE_WORDS).join(" ");
+  return tail ? `${tail} ${now}` : now;
+}
+
+/**
+ * The verse `heard` is and how sure: bestQuote, then quoteConfidence. A
+ * verse matched only in another translation's wording than the one on
+ * screen (the first) counts when it's Clear: that wording is there to catch
+ * an exact quote, and modern wording is close to everyday speech, so a
+ * Likely match in it is mostly noise ("Rock." matched 2 Corinthians 4:6 in
+ * the NLT, "I will overdo it" 1 Samuel 20:4 in the NIV, replaying every
+ * church's services on 2026-11-20).
+ */
+export function recogniseQuote(indexes: { index: VerseTextIndex; id: string }[], heard: string, places: QuotePlaces): { hit: VerseHit; translation: string; confidence: 0.9 | 0.75 | 0.7 } | null {
+  const found = bestQuote(indexes, heard, places);
+  if (!found) return null;
+  const confidence = quoteConfidence(found.hit, places);
+  if (found.translation === indexes[0]?.id || confidence === 0.9) return confidence === null ? null : { ...found, confidence };
+  // Another translation's match, not Clear: the one on screen's own, if it has one.
+  const own = indexes.length > 1 ? bestQuote(indexes.slice(0, 1), heard, places) : null;
+  const ownConfidence = own ? quoteConfidence(own.hit, places) : null;
+  return own && ownConfidence !== null ? { ...own, confidence: ownConfidence } : null;
+}
+
 /**
  * How sure the console may be that a recognised verse is what's being
  * read, as a confidence: 0.9 ("Clear"); 0.75 ("Likely", in the chapter up

@@ -11,7 +11,7 @@ import { soundsLikeScripture, wordsAfterCue } from "@/lib/live/paraphrase-cue";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
-import { bestQuote, quoteConfidence, VerseTextIndex, type QuotePlaces } from "@/lib/scripture/verse-text";
+import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { withPlan } from "@/lib/scripture/plan";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
@@ -336,13 +336,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       misnamed: misnamed.current && Date.now() - misnamed.current.at < MISSPOKE_MS ? misnamed.current : null,
       planned: plannedRef.current?.() ?? [],
     };
-    const heard = `${lastFinal.current} ${text}`;
-    const found = bestQuote(verseIndexes.current.map((x) => ({ index: x.index, id: x.bible.id })), heard, places);
+    const heard = withLineBefore(lastFinal.current, text);
+    const found = recogniseQuote(verseIndexes.current.map((x) => ({ index: x.index, id: x.bible.id })), heard, places);
     if (!found) return null;
-    const { hit } = found;
+    const { hit, confidence } = found;
     const other = found.translation !== verseIndexes.current[0]?.bible.id ? found.translation : undefined;
-    const confidence = quoteConfidence(hit, places);
-    if (confidence === null) return null;
     const key = `${hit.book}:${hit.chapter}:${hit.verse}`;
     const now = Date.now();
     if (lastQuote.current.key === key && now - lastQuote.current.at < 30_000) return null;

@@ -6,7 +6,7 @@
 import type { Translation } from "@/lib/scripture/bible";
 import { shapeOf, versesFor } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, unfinishedTail, type ParseContext } from "@/lib/scripture/parser";
-import { bestQuote, quoteConfidence, type VerseTextIndex } from "@/lib/scripture/verse-text";
+import { recogniseQuote, withLineBefore, type VerseTextIndex } from "@/lib/scripture/verse-text";
 
 export interface Likely {
   at: number;
@@ -40,8 +40,9 @@ export function likelyVerses(segments: { start_ms: number; text: string }[], bib
     if (first?.ref.verseStart !== undefined) current = { book: first.ref.book, chapter: first.ref.chapter, verse: first.ref.verseStart };
     if (!res.detections.length) {
       const places = { current, named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null, recent: [], misspoke: null };
-      const f = bestQuote([{ index, id: bible.id }], `${last} ${g.text}`, places);
-      const c = f ? quoteConfidence(f.hit, places) : null;
+      const f0 = recogniseQuote([{ index, id: bible.id }], withLineBefore(last, g.text), places);
+      const f = f0 ? { hit: f0.hit } : null;
+      const c = f0?.confidence ?? null;
       if (f && c !== null) {
         found.push({ ref: { book: f.hit.book, chapter: f.hit.chapter, verseStart: f.hit.verse }, kind: "quote", confidence: c });
         current = { book: f.hit.book, chapter: f.hit.chapter, verse: f.hit.verse };

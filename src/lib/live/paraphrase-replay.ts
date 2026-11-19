@@ -7,7 +7,7 @@
 import type { Translation } from "@/lib/scripture/bible";
 import { shapeOf } from "@/lib/scripture/bible";
 import { detectWithCarry, unfinishedTail, type ParseContext } from "@/lib/scripture/parser";
-import { bestQuote, quoteConfidence, type VerseTextIndex } from "@/lib/scripture/verse-text";
+import { recogniseQuote, withLineBefore, type VerseTextIndex } from "@/lib/scripture/verse-text";
 import { soundsLikeScripture, wordsAfterCue } from "./paraphrase-cue";
 
 /** As PARAPHRASE_EVERY_MS in use-live-service.ts. */
@@ -32,8 +32,8 @@ export function paraphraseAsks(segments: { start_ms: number; text: string }[], b
     if (named?.ref.verseStart !== undefined) current = { book: named.ref.book, chapter: named.ref.chapter, verse: named.ref.verseStart };
     if (!matched) {
       const places = { current, named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null, recent: [], misspoke: null };
-      const f = bestQuote([{ index, id: bible.id }], `${last} ${text}`, places);
-      if (f && quoteConfidence(f.hit, places) !== null) {
+      const f = recogniseQuote([{ index, id: bible.id }], withLineBefore(last, text), places);
+      if (f) {
         matched = true;
         current = { book: f.hit.book, chapter: f.hit.chapter, verse: f.hit.verse };
       }
