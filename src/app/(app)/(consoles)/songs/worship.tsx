@@ -53,7 +53,7 @@ import { PrayerVerse } from "@/lib/songs/prayer-verse";
 import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { EndServiceButton, LevelMeter } from "../scriptures/console";
+import { EndServiceButton, LevelMeter, StartOverlay } from "../scriptures/console";
 import { SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { useOrigin } from "@/lib/use-origin";
@@ -758,6 +758,8 @@ export function Worship({
 
   // ---- Following the singing -----------------------------------------------
   const [auto, setAuto] = useState(true);
+  // The start cover over the song panels, put away to work by hand without listening.
+  const [byHandOnly, setByHandOnly] = useState(false);
   const autoRef = useRef(auto);
   useEffect(() => {
     try {
@@ -1227,7 +1229,8 @@ export function Worship({
                 <WifiOff size={13} /> Reconnecting
               </Chip>
             )}
-            {(live.phase === "idle" || live.phase === "starting") && (
+            {/* Once the start cover is put away: start from here instead. */}
+            {byHandOnly && (live.phase === "idle" || live.phase === "starting") && (
               <Button
                 // The same height as the Follow switch beside it.
                 className="h-9! px-5!"
@@ -1248,7 +1251,10 @@ export function Worship({
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
         {/* Always usable by hand: listening only adds following the singing. */}
-        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          {!byHandOnly && (live.phase === "idle" || live.phase === "starting") && (
+            <StartOverlay live={live} ready={!!songs} notReadyLabel="Loading songs" title="Ready when worship starts" action="Start worship" onDismiss={() => setByHandOnly(true)} dismissLabel="Work by hand without listening" />
+          )}
           {/* The song */}
           <section className="flex min-h-[320px] flex-col overflow-hidden card lg:min-h-0">
             <>
