@@ -33,6 +33,36 @@ export interface VerseHit {
   confident: boolean;
 }
 
+const pause = () => new Promise((r) => setTimeout(r, 0));
+/** Sorted in runs this long, then merged: each step a few milliseconds. */
+const RUN = 50_000;
+
+/** Sorts numbers in pieces, pausing between them when `pausing`, so nothing else waits long. */
+async function sortInPieces(a: Float64Array<ArrayBuffer>, pausing: boolean): Promise<Float64Array<ArrayBuffer>> {
+  const n = a.length;
+  for (let i = 0; i < n; i += RUN) {
+    a.subarray(i, Math.min(i + RUN, n)).sort();
+    if (pausing) await pause();
+  }
+  let src = a;
+  let dst = new Float64Array(n);
+  for (let width = RUN; width < n; width *= 2) {
+    for (let lo = 0; lo < n; lo += 2 * width) {
+      const mid = Math.min(lo + width, n);
+      const hi = Math.min(lo + 2 * width, n);
+      let i = lo;
+      let j = mid;
+      let k = lo;
+      while (i < mid && j < hi) dst[k++] = src[i] <= src[j] ? src[i++] : src[j++];
+      while (i < mid) dst[k++] = src[i++];
+      while (j < hi) dst[k++] = src[j++];
+      if (pausing) await pause();
+    }
+    [src, dst] = [dst, src];
+  }
+  return src;
+}
+
 /** FNV-1a, 32-bit. Collisions only add a little noise to rare scores. */
 function hash(s: string): number {
   let h = 0x811c9dc5;
@@ -102,7 +132,13 @@ export class VerseTextIndex {
    * Builds the index for one translation. Yields to the browser every so
    * often, so building never freezes the console.
    */
-  static async build(t: Translation, yieldEvery = 2000): Promise<VerseTextIndex> {
+  /**
+   * Built in the background while the console runs, so in short slices:
+   * a verse being sent never waits behind it. 300 verses is a few
+   * milliseconds; the sort goes in pieces too (2026-11-19: a slice of 2,000
+   * took 38 ms, the sort another 100 or more, on a fast computer).
+   */
+  static async build(t: Translation, yieldEvery = 300): Promise<VerseTextIndex> {
     const refs: number[] = [];
     const parts: number[] = [];
     let since = 0;
@@ -127,7 +163,7 @@ export class VerseTextIndex {
         }
       }
     }
-    const entries = Float64Array.from(parts).sort();
+    const entries = await sortInPieces(Float64Array.from(parts), yieldEvery !== Infinity);
     return new VerseTextIndex(entries, Uint32Array.from(refs));
   }
 

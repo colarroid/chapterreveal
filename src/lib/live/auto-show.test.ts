@@ -268,11 +268,19 @@ describe("AutoShow", () => {
     expect(shown).toEqual(["Acts 5:3-4"]);
   });
 
-  it("the same reference heard again while it settles keeps its place in the wait", () => {
+  it("goes up as soon as the transcriber's next update says the same", () => {
     partial(auto, "John three sixteen says");
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(180);
+    expect(shown).toEqual([]);
     partial(auto, "John three sixteen says for God");
-    vi.advanceTimersByTime(STABLE_MS - 300);
+    expect(shown).toEqual(["John 3:16"]);
+  });
+
+  it("not on a repeat straight away (the same update twice): that waits", () => {
+    partial(auto, "John three sixteen says");
+    partial(auto, "John three sixteen says");
+    expect(shown).toEqual([]);
+    vi.advanceTimersByTime(STABLE_MS);
     expect(shown).toEqual(["John 3:16"]);
   });
 

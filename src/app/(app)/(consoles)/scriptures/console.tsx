@@ -646,7 +646,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (now - (decided.current.get(key) ?? 0) < DECIDED_AGAIN_MS) return;
       decided.current.set(key, now);
       if (decided.current.size > 200) decided.current.delete(decided.current.keys().next().value!);
-      outbox(supabaseBrowser()).add("auto_decisions", {
+      const row = {
         client_id: crypto.randomUUID(),
         at: new Date(now).toISOString(),
         service_id: serviceId,
@@ -657,7 +657,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         outcome,
         reason: more.reason?.slice(0, 60) ?? null,
         heard: heardLine.current.slice(-300) || null,
-      });
+      };
+      // After whatever is going to the screen right now: keeping the record never delays it.
+      setTimeout(() => outbox(supabaseBrowser()).add("auto_decisions", row), 0);
     },
     [churchId],
   );

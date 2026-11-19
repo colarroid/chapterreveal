@@ -102,6 +102,12 @@ export type Readiness = "now" | "hold" | "never";
  * line goes up at once.
  */
 export const STABLE_MS = 450;
+/**
+ * The same reference in the transcriber's next update, at least this long
+ * after it was first heard: it has settled, and goes up then rather than at
+ * the end of STABLE_MS. The transcriber revises within an update or two.
+ */
+export const CONFIRM_MS = 120;
 
 /**
  * A verse said with no reference, recognised from its words
@@ -218,8 +224,9 @@ function widens(cur: OnScreen | null, d: Detection): boolean {
  */
 export class AutoShow {
   private hold: ReturnType<typeof setTimeout> | null = null;
-  /** The reference the hold is for. */
+  /** The reference the hold is for, and since when. */
   private waiting: string | null = null;
+  private waitingSince = 0;
   /** When each reference last went up by itself. */
   private recent = new Map<string, number>();
   /** What auto mode itself last put up, and when. */
@@ -259,9 +266,18 @@ export class AutoShow {
     // reference goes up once it has stayed the same for a moment. The same
     // one heard again keeps its place in the wait; another one starts it over.
     if (!final && r === "now") {
-      if (this.hold && this.waiting === key) return;
+      if (this.hold && this.waiting === key) {
+        // Heard the same in the transcriber's next update: settled. Up now,
+        // not at the end of the wait (speed is the point: usually 150-250 ms).
+        if (this.now() - this.waitingSince >= CONFIRM_MS) {
+          this.cancel();
+          this.fire(d, lagMs, heardAt);
+        }
+        return;
+      }
       if (!paraphrase) this.cancel();
       this.waiting = key;
+      this.waitingSince = this.now();
       this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), STABLE_MS);
       return;
     }
