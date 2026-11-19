@@ -1,0 +1,123 @@
+{
+ "4aca6995-6c13-437c-b053-a9bf6af0cfd8": {
+  "checked": 141,
+  "sameSong": 125,
+  "sameSlide": 57,
+  "autoShows": 30,
+  "wrongShows": 1,
+  "offered": 8,
+  "teamMoves": 67,
+  "already": 8,
+  "undone": 6
+ },
+ "644bae98-45cc-46d9-b543-4c5ba3b5a423": {
+  "checked": 26,
+  "sameSong": 26,
+  "sameSlide": 1,
+  "autoShows": 1,
+  "wrongShows": 0,
+  "offered": 3,
+  "teamMoves": 19,
+  "already": 0,
+  "undone": 0
+ },
+ "66bc9f23-a247-40a8-a102-281a35f33551": {
+  "checked": 163,
+  "sameSong": 133,
+  "sameSlide": 133,
+  "autoShows": 1,
+  "wrongShows": 0,
+  "offered": 26,
+  "teamMoves": 69,
+  "already": 4,
+  "undone": 0
+ },
+ "792aa1aa-c868-493d-be94-76adcdfa3c6e": {
+  "checked": 98,
+  "sameSong": 98,
+  "sameSlide": 93,
+  "autoShows": 4,
+  "wrongShows": 0,
+  "offered": 11,
+  "teamMoves": 10,
+  "already": 2,
+  "undone": 0
+ },
+ "7a4943ba-1c2c-4049-9e7f-589b2e3b6bcf": {
+  "checked": 0,
+  "sameSong": 0,
+  "sameSlide": 0,
+  "autoShows": 8,
+  "wrongShows": 0,
+  "offered": 9,
+  "teamMoves": 0,
+  "already": 0,
+  "undone": 0
+ },
+ "8d86822d-36ec-4816-87d9-d7a59301aee1": {
+  "checked": 374,
+  "sameSong": 70,
+  "sameSlide": 5,
+  "autoShows": 30,
+  "wrongShows": 20,
+  "offered": 217,
+  "teamMoves": 50,
+  "already": 9,
+  "undone": 6
+ },
+ "cae9b654-9248-44e8-a4ed-c72076f456cd": {
+  "checked": 76,
+  "sameSong": 62,
+  "sameSlide": 17,
+  "autoShows": 22,
+  "wrongShows": 3,
+  "offered": 5,
+  "teamMoves": 4,
+  "already": 1,
+  "undone": 1
+ },
+ "d4123ef0-ceaa-40d4-999a-3e009f6c1274": {
+  "checked": 151,
+  "sameSong": 90,
+  "sameSlide": 7,
+  "autoShows": 10,
+  "wrongShows": 0,
+  "offered": 46,
+  "teamMoves": 42,
+  "already": 1,
+  "undone": 1
+ },
+ "e47203a2-6b95-4fc2-ad24-ab4ef702adac": {
+  "checked": 29,
+  "sameSong": 18,
+  "sameSlide": 16,
+  "autoShows": 6,
+  "wrongShows": 2,
+  "offered": 1,
+  "teamMoves": 0,
+  "already": 0,
+  "undone": 0
+ },
+ "ff840235-b249-4564-8aff-a55cc6ca007a": {
+  "checked": 48,
+  "sameSong": 46,
+  "sameSlide": 45,
+  "autoShows": 4,
+  "wrongShows": 0,
+  "offered": 4,
+  "teamMoves": 1,
+  "already": 1,
+  "undone": 0
+ },
+ "ff8c9c92-ba39-4845-9e32-553d28ae3fe3": {
+  "checked": 69,
+  "sameSong": 0,
+  "sameSlide": 0,
+  "autoShows": 50,
+  "wrongShows": 43,
+  "offered": 0,
+  "teamMoves": 1,
+  "already": 0,
+  "undone": 0
+ }
+}

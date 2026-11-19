@@ -21,6 +21,15 @@ export const NEW_SONG = { lines: 2, reach: 6 };
  * them, and the first slide goes up a line sooner.
  */
 export const NEW_SONG_PLANNED = { lines: 1, reach: 4 };
+/**
+ * One of the church's own songs this far ahead of every other song (and
+ * scoring at least SUGGEST_MIN) is as good as planned: it needs only what a
+ * playlist song needs. Churches rarely choose a playlist, and a praise
+ * sheet made for the day ("Praise 15th November") had the right slide at
+ * 3.5 against 0.2 for anything else, line after line, and never went up
+ * on its own (2026-11-15).
+ */
+export const OWN_CLEAR_LEAD = 3;
 /** A song the operator said was wrong isn't put up or suggested again for this long. */
 export const REJECT_MS = 2 * 60_000;
 /**
@@ -31,6 +40,14 @@ export const REJECT_MS = 2 * 60_000;
  * slide 0, seven changes in six seconds.
  */
 export const HAND_HOLD_MS = 10_000;
+/**
+ * A song is offered to the operator only when it scores at least this (or
+ * is clearly the one): below it, it's talk, prayer or a reading that shares
+ * a few words with some song. Over every service so far, of 1,436 lines
+ * that offered songs, the operator used 22; this keeps 13 of those and
+ * drops nine in ten of the rest (2026-11-19).
+ */
+export const SUGGEST_MIN = 3;
 /** A song from beyond the church's library must score this much more than its best own song to be taken instead. */
 export const OWN_LEAD = 1.25;
 
@@ -159,6 +176,8 @@ export class FollowEngine {
       const beats = all && (!m || all.score > m.score * (mine && m === mine ? OWN_LEAD : 1));
       if (all && beats) m = inSet ? { ...all, confident: false } : all;
     }
+    // One of the church's own songs, far ahead of anything else: as good as planned.
+    const ownClear = !!m && m === mine && m.confident && m.score >= SUGGEST_MIN && m.score >= (m.candidates.find((c) => c.id !== m!.id)?.score ?? 0) * OWN_CLEAR_LEAD;
     // Songs the operator turned down are out of the running for now.
     const turnedDown = (id: string) => (this.rejected.get(id) ?? 0) > now;
     if (m && turnedDown(m.id)) m = { ...m, confident: false };
@@ -180,12 +199,15 @@ export class FollowEngine {
     };
     const out = (decision: Decision, suggestions: Suggested[], show: Outcome["show"] = null): Outcome => ({ ...base, decision, suggestions, show });
 
-    // Other songs it could be, for the operator to pick from.
-    const others = (m?.candidates ?? []).filter((c) => c.id !== chosen?.id || !chosen?.confident);
+    // Other songs it could be, for the operator to pick from: only those
+    // that score like singing, not talk.
+    const others = (m?.candidates ?? []).filter((c) => (c.id !== chosen?.id || !chosen?.confident) && c.score >= SUGGEST_MIN);
+    const offer = (c: { id: string; slide: number; score: number; confident: boolean }) =>
+      [...(c.confident || c.score >= SUGGEST_MIN ? [{ id: c.id, slide: c.slide, score: c.score }] : []), ...others.filter((o) => o.id !== c.id)].slice(0, 3);
     // Nothing clear. Following a locked song, nothing to suggest either.
     if (!chosen) return out("none", f.lock ? [] : others);
     if (!chosen.confident || !follow) {
-      return out("suggest", [{ id: chosen.id, slide: chosen.slide, score: chosen.score }, ...others.filter((c) => c.id !== chosen.id)].slice(0, 3));
+      return out("suggest", offer(chosen));
     }
     // Still finishing the line the screen already moved on from.
     if (f.holdsBack(chosen.id, chosen.slide, now)) return out("hold", []);
@@ -206,10 +228,10 @@ export class FollowEngine {
     // line two songs share never decides, and a wrong song on the big
     // screen is worse than a line's wait.
     if (current?.id !== chosen.id) {
-      const need = planned && chosen.id === m?.id ? NEW_SONG_PLANNED : NEW_SONG;
+      const need = (planned || ownClear) && chosen.id === m?.id ? NEW_SONG_PLANNED : NEW_SONG;
       const sure = this.newSong.id === chosen.id && this.newSong.lines >= need.lines && (chosen.reach ?? 0) >= need.reach;
       if (!sure) {
-        return out("suggest", [{ id: chosen.id, slide: chosen.slide, score: chosen.score }, ...others.filter((c) => c.id !== chosen.id)].slice(0, 3));
+        return out("suggest", offer(chosen));
       }
     }
     if (settled && (current?.id !== chosen.id || current.slide !== chosen.slide)) {

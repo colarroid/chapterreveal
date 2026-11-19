@@ -131,6 +131,25 @@ describe("FollowEngine", () => {
     expect(o.chosen?.id ?? o.suggestions[0]?.id).toBe("valley");
   });
 
+  it("puts one of the church's own songs up after one line when nothing else comes close", () => {
+    const line = "i lay my burdens down every morning brand new your kindness follows me";
+    // Not theirs: two lines, as any song.
+    expect(engine().hear(heard(line)).show).toBeNull();
+    const e = engine();
+    e.own = new SongIndex([library.songs[0], library.songs[1]]);
+    expect(e.hear(heard(line))).toMatchObject({ decision: "auto", show: { id: "river", how: "auto" } });
+    // A line their song shares with another still waits.
+    const f = engine();
+    f.own = new SongIndex([library.songs[0], library.songs[2]]);
+    expect(f.hear(heard("down by the river of mercy")).show).toBeNull();
+  });
+
+  it("doesn't offer songs for talk that shares a few words with them", () => {
+    const o = engine().hear(heard("we went down to the river this morning and the kindness of the ushers"));
+    expect(o.show).toBeNull();
+    expect(o.suggestions).toEqual([]);
+  });
+
   it("keeps songs outside the playlist to suggestions", () => {
     const e = engine();
     e.playlist = new SongIndex([library.songs[1]]);
