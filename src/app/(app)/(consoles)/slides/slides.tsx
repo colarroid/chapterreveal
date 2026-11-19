@@ -1022,7 +1022,24 @@ export function Slides({
         {imported && <Notice tone="ok">{imported}</Notice>}
 
         <div className="flex min-h-0 flex-1 flex-col card p-3">
-          {qr && !current ? (
+          {deck && slides.length > 0 && (adding === "choose" || uploading !== null) ? (
+            // Adding a slide: what is it? Here, large, as for a presentation's first slide.
+            <div className="grid flex-1 place-items-center p-4">
+              <AddSlideChoice
+                big
+                videoAllowed={limits.videoSlides}
+                pro
+                mediaFull={picturesFull}
+                uploading={uploading}
+                onText={pickText}
+                onPicture={pickPicture}
+                onVideo={pickVideo}
+                onTimer={pickTimer}
+                onImport={isQuick(deck) ? () => void newDeck("import") : pickImport}
+                onCancel={() => setAdding(null)}
+              />
+            </div>
+          ) : qr && !current ? (
             // The members' QR code is up and no slide is chosen: just what's on screen.
             <div className="overflow-hidden rounded-lg ring-2 ring-negative">
               <div className="aspect-video">
@@ -1476,26 +1493,15 @@ export function Slides({
                     <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
                   ) : adding === "timer" ? (
                     <TimerEditor key="new-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
-                  ) : adding === "choose" || uploading !== null ? (
-                    <AddSlideChoice
-                      videoAllowed={limits.videoSlides}
-                pro
-                      mediaFull={picturesFull}
-                      uploading={uploading}
-                      onText={pickText}
-                      onPicture={pickPicture}
-                      onVideo={pickVideo}
-                      onTimer={pickTimer}
-                      onImport={isQuick(deck) ? () => void newDeck("import") : pickImport}
-                      onCancel={() => setAdding(null)}
-                    />
                   ) : (
+                    // The choice itself opens on the left, large (above).
                     <button
                       type="button"
-                      onClick={() => setAdding("choose")}
+                      aria-pressed={adding === "choose"}
+                      onClick={() => setAdding(adding === "choose" ? null : "choose")}
                       disabled={deckFull}
                       title={deckFull ? `A presentation on the ${planName(plan)} plan has up to ${limits.deckSlides} slides` : "Add a slide: text, a picture or a video"}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong text-sm font-bold text-muted transition hover:border-ink/30 hover:text-ink disabled:pointer-events-none disabled:opacity-50"
+                      className={`flex h-12 w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed text-sm font-bold transition hover:border-ink/30 hover:text-ink disabled:pointer-events-none disabled:opacity-50 ${adding === "choose" ? "border-accent text-ink" : "border-line-strong text-muted"}`}
                     >
                       <Plus size={16} /> {deckFull ? `${limits.deckSlides} slides, the most on ${planName(plan)}` : "Add slide"}
                     </button>
