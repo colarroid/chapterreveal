@@ -416,3 +416,21 @@ describe("AutoShow, a verse said with no reference", () => {
   });
 });
 
+
+describe("AutoShow, its decisions for the service's record", () => {
+  const verse = (v: number, confidence = 0.95, kind: Detection["kind"] = "explicit"): Detection => ({ ref: { book: 42, chapter: 3, verseStart: v }, start: 0, end: 10, confidence, kind });
+  it("says what went up, what it held back and why, and what's left as a card", () => {
+    let current: OnScreen | null = null;
+    const log: string[] = [];
+    const a = new AutoShow(bible, {
+      current: () => current,
+      show: (d) => void (current = { key: refKey(d.ref), ref: d.ref }),
+      handAt: () => Date.now(),
+      onDecision: (d, outcome, reason) => void log.push(`${formatRef(d.ref)} ${outcome}${reason ? ` (${reason})` : ""}`),
+    });
+    a.heard([verse(16)], "John 3:16", true, 0, 0);
+    a.heard([verse(17, 0.9, "quote")], "words of verse 17", true, 0, 0);
+    a.heard([verse(18, 0.7, "quote")], "words of verse 18", true, 0, 0);
+    expect(log).toEqual(["John 3:16 shown", "John 3:17 held (operator just picked one)", "John 3:18 card (Likely)"]);
+  });
+});

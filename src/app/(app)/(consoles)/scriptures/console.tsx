@@ -39,7 +39,7 @@ import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, Dots, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
-import { AutoShow, HAND_HOLD_MS } from "@/lib/live/auto-show";
+import { AutoShow, eligible, HAND_HOLD_MS } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
@@ -77,6 +77,10 @@ const shownKey = (sel: Selection, slide: Slide) => (slide.kind === "word" ? `wor
 const AUTO_KEY = "scripture.autoMode";
 /** Words heard this recently still count as the verse being read. */
 const READING_HOLD_MS = 4000;
+/** Auto's pick replaced or cleared by the operator within this long: a correction, for the service report. */
+const CORRECTED_MS = 20_000;
+/** The same decision about the same verse is recorded again only after this long. */
+const DECIDED_AGAIN_MS = 30_000;
 const TRANSLATION_KEY = "scripture.translation";
 /** How long a chapter that was on screen stays a place a reading may go back to. */
 const RECENT_PASSAGE_MS = 6 * 60_000;
@@ -600,11 +604,59 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // don't take turns (Habitat, 2026-11-15: seven changes in a minute over
   // Matthew 18:1-4). A reference said aloud still goes up at once.
   const handAt = useRef(0);
+  // ---- What Auto did, kept with the service (auto_decisions, migration 0081) --
+  // For the daily service report: what went up, what was held back and why,
+  // what was heard while Auto or Live was off, and what the operator put
+  // right soon after. Through the outbox, like verses shown.
+  const serviceIdRef = useRef(live.serviceId);
+  useEffect(() => {
+    serviceIdRef.current = live.serviceId;
+  }, [live.serviceId]);
+  const decided = useRef(new Map<string, number>());
+  const heardLine = useRef("");
+  const logDecision = useCallback(
+    (ref: string, outcome: "shown" | "preview" | "held" | "card" | "auto_off" | "corrected" | "wrong", more: { kind?: string; confidence?: number; reason?: string } = {}) => {
+      const serviceId = serviceIdRef.current;
+      if (!serviceId) return;
+      // The same thing again from the next lines: once in a while is enough.
+      const key = `${ref}|${outcome}|${more.reason ?? ""}`;
+      const now = Date.now();
+      if (now - (decided.current.get(key) ?? 0) < DECIDED_AGAIN_MS) return;
+      decided.current.set(key, now);
+      if (decided.current.size > 200) decided.current.delete(decided.current.keys().next().value!);
+      outbox(supabaseBrowser()).add("auto_decisions", {
+        client_id: crypto.randomUUID(),
+        at: new Date(now).toISOString(),
+        service_id: serviceId,
+        church_id: churchId,
+        ref: ref.slice(0, 60),
+        kind: more.kind?.slice(0, 20) ?? null,
+        confidence: more.confidence ?? null,
+        outcome,
+        reason: more.reason?.slice(0, 60) ?? null,
+        heard: heardLine.current.slice(-300) || null,
+      });
+    },
+    [churchId],
+  );
+  /** Auto's last pick on the screen: replaced or cleared by the operator soon after, it's a correction. */
+  const lastAuto = useRef<{ key: string; label: string; at: number } | null>(null);
+  /** A card clicked: the operator's choice, though it goes up as "detected". */
+  const byOperator = useRef(false);
+  /** A verse Auto put in the preview while Live was off: the operator is told. */
+  const [heardOff, setHeardOff] = useState<string | null>(null);
+
   const putUp = useCallback(
     (sel: Selection, source: ShowSource, s?: Suggestion) => {
       const slide = sel.slides[sel.index];
       if (!slide) return;
       if (source !== "detected") handAt.current = Date.now();
+      // The operator replacing Auto's pick soon after: it was wrong.
+      const auto0 = lastAuto.current;
+      if (auto0 && (source !== "detected" || byOperator.current) && Date.now() - auto0.at < CORRECTED_MS && refKey(sel.ref) !== auto0.key) {
+        logDecision(auto0.label, "corrected", { reason: formatRef(sel.ref) });
+        lastAuto.current = null;
+      }
       const was = selectionRef.current;
       if (was && refKey(was.ref) !== refKey(sel.ref)) {
         previousRef.current = was;
@@ -641,7 +693,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const { book, chapter } = sel.ref;
       recentRef.current = [{ book, chapter, at: Date.now() }, ...recentRef.current.filter((r) => r.book !== book || r.chapter !== chapter)].slice(0, 6);
     },
-    [logShown, setContext, markCleared, wentUp, leaveQr, setPointNext],
+    [logShown, setContext, markCleared, wentUp, leaveQr, setPointNext, logDecision],
   );
 
   const showRef = useCallback(
@@ -714,10 +766,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // Every point heard, its title, and what was done with it are kept with the
   // service (sermon_point_events), for its History page and for checking how
   // well points are heard. Through the outbox, like verses shown.
-  const serviceIdRef = useRef(live.serviceId);
-  useEffect(() => {
-    serviceIdRef.current = live.serviceId;
-  }, [live.serviceId]);
   const logPoint = useCallback(
     (kind: "heard" | "titled" | "shown" | "edited" | "dismissed" | "taken_back", label: string, more: { strong?: boolean; heard?: string; title?: string | null; sure?: boolean; why?: string; how?: string } = {}) => {
       const serviceId = serviceIdRef.current;
@@ -890,7 +938,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     showRefLatest.current = showRef;
   }, [showRef]);
-  const showCard = useCallback((s: Suggestion) => showRefLatest.current(s.ref, "detected", s), []);
+  const showCard = useCallback((s: Suggestion) => {
+    byOperator.current = true;
+    try {
+      return showRefLatest.current(s.ref, "detected", s);
+    } finally {
+      byOperator.current = false;
+    }
+  }, []);
 
   const step = useCallback(
     (dir: 1 | -1) => {
@@ -999,6 +1054,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     (on: boolean) => {
       liveRef.current = on;
       setIsLive(on);
+      if (on) setHeardOff(null);
       markCleared(false);
       setPointUp(null);
       leaveQr();
@@ -1052,12 +1108,17 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [putUp]);
   const clear = useCallback(() => {
     if (!liveRef.current) return;
+    const auto0 = lastAuto.current;
+    if (auto0 && Date.now() - auto0.at < CORRECTED_MS) {
+      logDecision(auto0.label, "corrected", { reason: "cleared" });
+      lastAuto.current = null;
+    }
     void screen.current?.clearWords();
     shownRef.current = null;
     markCleared(true);
     setPointUp(null);
     leaveQr();
-  }, [markCleared, leaveQr]);
+  }, [markCleared, leaveQr, logDecision]);
 
   // Switching translation redraws what's selected in the new wording, and
   // updates the screen when live.
@@ -1217,6 +1278,20 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       // The verse up is being read: heard since it went up (take-down's reading check).
       reading: () => onScreen.current.readAt > onScreen.current.since,
       readingNow: () => onScreen.current.readAt > onScreen.current.since && Date.now() - onScreen.current.readAt < READING_HOLD_MS,
+      onDecision: (d, outcome, reason) => {
+        const label = formatRef(d.ref);
+        const more = { kind: d.kind, confidence: d.confidence, reason };
+        if (outcome !== "shown") return logDecision(label, outcome, more);
+        if (!liveRef.current) {
+          // In the preview only: say so, plainly, where it can't be missed.
+          logDecision(label, "preview", { ...more, reason: "Live was off" });
+          setHeardOff(label);
+          return;
+        }
+        logDecision(label, "shown", more);
+        const sel = selectionRef.current;
+        lastAuto.current = { key: refKey(sel?.ref ?? d.ref), label, at: Date.now() };
+      },
       show: (d, lagMs, heardAt) => {
         const key = refKey(d.ref);
         // Transcription lag, plus our own time (including any hold) up to the send.
@@ -1232,7 +1307,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     });
     autoShow.current = a;
     heardRef.current = (dets, text, final, lagMs) => {
-      if (!autoRef.current) return;
+      heardLine.current = text;
+      if (!autoRef.current) {
+        // A reference that would have gone up: heard with Auto off.
+        if (final) for (const d of dets) if (eligible(d)) logDecision(formatRef(d.ref), "auto_off", { kind: d.kind, confidence: d.confidence });
+        return;
+      }
       // The verse up named again ("Acts twenty thirty five says…"): still the subject, for take-down.
       const sel = selectionRef.current;
       const v = sel?.slides[sel.index]?.lines[0]?.verse;
@@ -1246,7 +1326,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       a.cancel();
       if (autoShow.current === a) autoShow.current = null;
     };
-  }, [bible]);
+  }, [bible, logDecision]);
 
   // ---- Translations named aloud ---------------------------------------------
   // "Mark 13:4 in the KJV": with Auto on, the console switches to it (just for
@@ -1497,6 +1577,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // (A whole chapter beside a verse of it is only the verse: see addSuggestions.)
   const verseOf = (r: VerseRef) => [...live.partial.detections, ...live.suggestions].some((x) => x.ref.verseStart !== undefined && x.ref.book === r.book && x.ref.chapter === r.chapter);
+  /** Auto put up the wrong verse: back to the one before (or clear), and noted. */
+  function wrongVerse() {
+    const label = selectedSlide?.label ?? "";
+    logDecision(lastAuto.current?.label ?? label, "wrong", { reason: label });
+    lastAuto.current = null;
+    setAutoKey(null);
+    if (previousRef.current) putUp(previousRef.current, "step");
+    else clear();
+  }
   const liveCards = live.partial.detections.filter(
     (d) => !inReading(d.ref) && !live.suggestions.some((s) => s.key === refKey(d.ref)) && !(d.ref.verseStart === undefined && verseOf(d.ref)),
   );
@@ -1540,6 +1629,19 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           </div>
         )}
   
+        {/* Auto put a verse in the preview while Live was off: it isn't on the screen. */}
+        {heardOff && !isLive && live.phase === "live" && (
+          <div role="alert" className="flex flex-wrap items-center gap-2.5 rounded-lg bg-negative/10 px-4 py-2.5 text-sm font-semibold text-negative">
+            <TriangleAlert size={17} className="shrink-0" />
+            <span className="min-w-0 flex-1">Live is off: {heardOff} was heard and is in the preview, not on the screen.</span>
+            <Button size="sm" onClick={() => void liveOn()}>
+              Go live
+            </Button>
+            <IconButton label="Dismiss" onClick={() => setHeardOff(null)} className="h-8 w-8">
+              <X size={15} />
+            </IconButton>
+          </div>
+        )}
         <EndServiceButton live={live} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
@@ -1808,9 +1910,21 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   </Tooltip>
                   )}
                   {autoKey !== null && autoKey === onAirKey && (
-                    <Chip>
-                      <Zap size={12} className="fill-current" /> Auto
-                    </Chip>
+                    <>
+                      <Chip>
+                        <Zap size={12} className="fill-current" /> Auto
+                      </Chip>
+                      {/* Auto got it wrong: back to what was up before, and noted for the service report. */}
+                      <Tooltip label="Wrong verse: back to the one before (Backspace does this too)">
+                        <button
+                          type="button"
+                          onClick={wrongVerse}
+                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-muted transition hover:bg-negative/10 hover:text-negative"
+                        >
+                          <X size={13} /> Wrong verse
+                        </button>
+                      </Tooltip>
+                    </>
                   )}
                   {selection && selection.slides.length > 1 && (
                     <ol className="flex shrink-0 gap-1.5">

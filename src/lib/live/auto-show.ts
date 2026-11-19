@@ -116,6 +116,8 @@ export const STABLE_MS = 450;
  * that's still being read (fire, below).
  */
 export const AUTO_PARAPHRASE_CONFIDENCE = 0.7;
+/** From this sure, a reference is offered as a card (the cards' "Likely"). */
+const CARD_CONFIDENCE = 0.6;
 
 /** Whether a detection may be shown without the operator. */
 export function eligible(d: Detection): boolean {
@@ -182,6 +184,13 @@ export interface AutoShowOptions {
   /** The verse on screen is being read right now (its words heard in the last few seconds). */
   readingNow?: () => boolean;
   /**
+   * What Auto did with a reference, for the service's record
+   * (auto_decisions): shown, held (and why), or left as a card (not sure
+   * enough to go up by itself). From finished lines and waits that ran out,
+   * not every partial.
+   */
+  onDecision?: (d: Detection, outcome: "shown" | "held" | "card", reason?: string) => void;
+  /**
    * Put a heard reference on the screen. `heardAt` is performance.now() when
    * the words arrived. False when the console let it pass (a verse read
    * again within a range being read along): it isn't remembered as shown.
@@ -235,6 +244,8 @@ export class AutoShow {
     if (cur && cur.key === this.mine?.key && dets.some((x) => refKey(x.ref) === cur.key)) this.named = this.now();
     const candidates = dets.filter(eligible);
     const d = candidates[candidates.length - 1];
+    // A verse heard but not sure enough to go up by itself: a card.
+    if (final && !d) for (const x of dets) if (x.ref.verseStart !== undefined && x.confidence >= CARD_CONFIDENCE) this.opts.onDecision?.(x, "card", x.kind === "quote" ? "Likely" : `${Math.round(x.confidence * 100)}%`);
     const r = d && (final || !this.mightBeMisheard(d)) ? readiness(text, d, this.bible, final) : "never";
     if (r === "never" || !d) {
       // Newer words replace any reference we were waiting on.
@@ -285,9 +296,11 @@ export class AutoShow {
 
   private fire(d: Detection, lagMs: number, heardAt: number) {
     this.hold = null;
-    if ((d.kind === "quote" || d.kind === "paraphrase") && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return;
+    this.waiting = null;
+    const held = (reason: string) => this.opts.onDecision?.(d, "held", reason);
+    if ((d.kind === "quote" || d.kind === "paraphrase") && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return held("operator just picked one");
     // Less than clear: not over the verse on screen while it's still being read.
-    if (d.confidence < AUTO_MIN_CONFIDENCE && this.opts.readingNow?.()) return;
+    if (d.confidence < AUTO_MIN_CONFIDENCE && this.opts.readingNow?.()) return held("a verse is being read");
     const key = refKey(d.ref);
     const cur = this.opts.current();
     if (cur?.key === key) return;
@@ -298,22 +311,24 @@ export class AutoShow {
     // The verse just put up, said again with the start of its number lost
     // ("John chapter eight verse fifty eight. John chapter eight verse…
     // eight": John 8:8 went up for a moment at City of Christ, 2026-11-19).
-    if (ownPick && this.mine && this.now() - this.mine.at < REPEAT_TAIL_MS && repeatsTail(cur.ref, d.ref)) return;
+    if (ownPick && this.mine && this.now() - this.mine.at < REPEAT_TAIL_MS && repeatsTail(cur.ref, d.ref)) return held("the verse up, said again");
     // Another passage named straight after the one up, before any of it was
     // read: a list. It waits as a card. Unless the preacher said it to
     // correct the one up ("Luke fourteen one… Matthew, I beg your pardon,
     // Matthew eighteen", Habitat, 2026-11-15): then it replaces it at once.
     // (A verse said with no reference isn't a list being announced.)
     const unnamed = d.kind === "quote" || d.kind === "paraphrase";
-    if (!d.correction && !unnamed && ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.()) return;
+    if (!d.correction && !unnamed && ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.())
+      return held("a list being announced");
     const last = this.recent.get(key);
-    if (!d.correction && !widens(cur, d) && !ownPick && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return;
+    if (!d.correction && !widens(cur, d) && !ownPick && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return held("shown moments ago");
     // Remembered only if it went up: one the console let pass mustn't stop
     // "go back to verse three" a few seconds later.
     if (this.opts.show(d, lagMs, heardAt) !== false) {
       this.recent.set(key, this.now());
       this.mine = { key, at: this.now() };
       this.named = this.now();
-    }
+      this.opts.onDecision?.(d, "shown");
+    } else held("the console let it pass");
   }
 }

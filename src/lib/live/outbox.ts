@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // transcript lines, client_id for verses), so sending one twice after a
 // half-finished request is harmless.
 
-type Table = "transcript_segments" | "verses_shown" | "songs_shown" | "song_detections" | "listening_gaps" | "sermon_point_events";
+type Table = "transcript_segments" | "verses_shown" | "songs_shown" | "song_detections" | "listening_gaps" | "sermon_point_events" | "auto_decisions";
 
 interface Entry {
   table: Table | "services";
@@ -30,6 +30,7 @@ const CONFLICT: Record<Table, string> = {
   song_detections: "client_id",
   listening_gaps: "client_id",
   sermon_point_events: "client_id",
+  auto_decisions: "client_id",
 };
 const RETRY_MS = 5000;
 // A row the database keeps refusing (its service was deleted, say) is
