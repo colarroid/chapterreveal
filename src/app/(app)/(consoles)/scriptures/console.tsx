@@ -29,7 +29,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { confirmDialog } from "@/components/confirm";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
@@ -323,6 +323,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     [kjvInfo, initialStars, translations, translationId],
   );
   const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, planned, session, quoteIn, name: "/scriptures", ready: !!bible });
+  // Not started yet: the Design button sits on the mic row (below the preview once started).
+  const notStarted = live.phase === "idle" || live.phase === "starting";
   const backLive = useLiveAfterReload("/scriptures", isLive, live.reconnected);
   useEffect(() => {
     if (!backLive || screen.current?.otherOnScreen()) return;
@@ -1683,7 +1685,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // the header. On narrow screens everything stacks and the page scrolls.
     <div className="flex flex-col gap-4 px-4 pb-4 lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[660px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
       <div className="flex min-h-0 flex-col gap-4">
-        <ControlBar live={live} auto={auto} onToggleAuto={() => setAuto((v) => !v)} />
+        <ControlBar
+          live={live}
+          auto={auto}
+          onToggleAuto={() => setAuto((v) => !v)}
+          // Before the service starts, Design sits on the mic row; once it starts, below the preview.
+          design={canEditDisplay && notStarted ? <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} drop="down" /> : null}
+        />
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
   
         {warnings.length > 0 && (
@@ -2043,7 +2051,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         <CardsThree size={16} weight="bold" /> Present
                       </Button>
                     )}
-                    {canEditDisplay && <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} labelClassName={BUTTON_LABEL} />}
+                    {canEditDisplay && !notStarted && <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} labelClassName={BUTTON_LABEL} />}
                 </div>
               )}
             </div>
@@ -2258,10 +2266,13 @@ function ControlBar({
   live,
   auto,
   onToggleAuto,
+  design,
 }: {
   live: ReturnType<typeof useLiveService>;
   auto: boolean;
   onToggleAuto: () => void;
+  /** The Design button, on this row until the service starts. */
+  design?: ReactNode;
 }) {
   // The service's running time is recorded (History), not shown here.
 
@@ -2319,6 +2330,7 @@ function ControlBar({
           </Chip>
         )}
         {live.phase === "ending" && <PixelLoader label="Saving transcript" />}
+        {design}
       </div>
     </div>
   );

@@ -844,6 +844,8 @@ export function Worship({
   const session = useCallback(() => ({ mode: "worship" as const, keyterms: songKeyterms(hintSongs.current) }), []);
 
   const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, name: "/songs", ready: true });
+  // Not started yet: the Design button sits on the mic row (below the preview once started).
+  const notStarted = live.phase === "idle" || live.phase === "starting";
   const backLive = useLiveAfterReload("/songs", isLive, live.reconnected);
   useEffect(() => {
     if (!backLive || screen.current?.otherOnScreen()) return;
@@ -1243,6 +1245,8 @@ export function Worship({
                 {live.phase === "starting" ? "Connecting" : songs ? "Start worship" : "Loading songs"}
               </Button>
             )}
+            {/* Before worship starts, Design sits on the mic row; once it starts, below the preview. */}
+            {canEditDisplay && notStarted && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} drop="down" />}
           </div>
         </div>
 
@@ -1547,7 +1551,7 @@ export function Worship({
                             <CardsThree size={16} weight="bold" /> Present
                           </Button>
                         )}
-                        {canEditDisplay && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} />}
+                        {canEditDisplay && !notStarted && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} />}
                       </div>
                     )}
               </div>
