@@ -63,6 +63,7 @@ import { ArrangeOrder } from "./arrange";
 import { PublicSongRow, usePublicSongSearch } from "./public-library";
 import { SetlistPanel, type Setlist } from "./setlist";
 import { SideColumn, useMemberQr } from "../member-card";
+import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { SongEditor, type SongFields } from "./song-editor";
 import { SongWebSearch } from "./song-web-search";
 
@@ -535,6 +536,8 @@ export function Worship({
   const [suggestions, setSuggestions] = useState<Suggested[]>([]);
   // Live went off because another computer took the screen.
   const [elsewhere, setElsewhere] = useState(false);
+  /** Live went off here because something else took the screen: told in a pill. */
+  const [takenFrom, setTakenFrom] = useState<TakenFrom | null>(null);
   // Live stays on while another console is open (Auto keeps following the
   // sermon), until another console puts something on the screen: then this
   // one's Live goes off, so it can't knock that off again.
@@ -542,6 +545,8 @@ export function Worship({
     const onTaken = (e: Event) => {
       const by = (e as CustomEvent).detail;
       if (by === screen.current) return;
+      // Only when it was live here: then say so, plainly (../live-taken.tsx).
+      if (liveRef.current) setTakenFrom(by === TAKEN_ELSEWHERE ? "computer" : "console");
       liveRef.current = false;
       setIsLive(false);
       setElsewhere(by === TAKEN_ELSEWHERE);
@@ -679,6 +684,7 @@ export function Worship({
   const liveOn = useCallback(async () => {
     if (!(await mayProjectHere(screen.current))) return;
     setElsewhere(false);
+    setTakenFrom(null);
     goLive(true);
   }, [goLive]);
   const toggleLive = useCallback(() => {
@@ -1175,6 +1181,7 @@ export function Worship({
     <div className="flex flex-col gap-4 px-4 pb-4 lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
       <div className="flex min-h-0 flex-col gap-4">
         {/* Controls */}
+        <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
         <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
           <label className="flex min-w-0 items-center gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-muted">

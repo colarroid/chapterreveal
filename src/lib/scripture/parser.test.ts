@@ -485,3 +485,16 @@ describe("a verse put right with 'not'", () => {
     expect(detect("we are reading two fourteen not two fifteen", bible, philippians2).detections[0].correction).toBe(true);
   });
 });
+
+// Hope Nation: "I'm going to read four scriptures for you" was Psalm 91:4.
+describe("a number after 'read' that counts things", () => {
+  const psalm91 = { book: 18, chapter: 91 };
+  it("isn't a verse", () => {
+    expect(refs("I'm going to read four scriptures for you.", psalm91)).toEqual([]);
+    expect(refs("let's read it two times", psalm91)).toEqual([]);
+  });
+  it("still is when it's a verse", () => {
+    expect(refs("Can we read four together?", psalm91)).toEqual(["Psalm 91:4"]);
+  });
+});
+

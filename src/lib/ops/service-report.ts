@@ -50,11 +50,15 @@ export interface ServiceScore {
   /** Verses Auto put up, and verses the operator put up. */
   auto: number;
   operator: number;
+  /** Auto's typical time from the words spoken to the verse sent (the median), when it put any up. */
+  speedMs: number | null;
   issues: Issue[];
 }
 
 /** Two of Auto's verses this close together, the first a different one: it flashed up wrong. */
 const FLASH_MS = 5000;
+/** Auto took longer than this from the words spoken to the screen: slow, listed. */
+export const SLOW_MS = 1500;
 /** A service shorter than this (in audio) is a test, not reported. */
 const MIN_AUDIO_S = 10 * 60;
 /** Still listening this long after its last line: left open. */
@@ -99,6 +103,11 @@ export function scoreServices(
         issues.push({ minute: minute(a.shown_at), what: `${a.label} flashed up, then ${b.label}` });
     }
 
+    // Speed: speech to screen, for Auto's verses (to_screen_ms).
+    const times = autos.map((v) => v.to_screen_ms!).sort((a, b) => a - b);
+    const speedMs = times.length ? times[Math.floor(times.length / 2)] : null;
+    for (const v of autos) if (v.to_screen_ms! > SLOW_MS) issues.push({ minute: minute(v.shown_at), what: `${v.label} took ${(v.to_screen_ms! / 1000).toFixed(1)} s from the words to the screen` });
+
     for (const p of ps) {
       if (p.kind === "titled" && !p.title && p.why && p.why !== "AI said it isn't a point") issues.push({ minute: minute(p.at), what: `${p.label}: no title (${p.why})` });
     }
@@ -107,7 +116,7 @@ export function scoreServices(
     if (!s.ended_at && last && now - new Date(last).getTime() > LEFT_OPEN_MS) issues.push({ minute: minute(last), what: "Left listening: the service was never ended" });
 
     issues.sort((a, b) => a.minute - b.minute);
-    out.push({ id: s.id, church: s.church, started_at: s.started_at, minutes: Math.round((s.audio_seconds ?? 0) / 60), auto: autos.length, operator: vs.filter((v) => !byAuto(v)).length, issues });
+    out.push({ id: s.id, church: s.church, started_at: s.started_at, minutes: Math.round((s.audio_seconds ?? 0) / 60), auto: autos.length, operator: vs.filter((v) => !byAuto(v)).length, speedMs, issues });
   }
   return out.sort((a, b) => b.issues.length - a.issues.length);
 }

@@ -30,6 +30,7 @@ import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, serializeLocalVid
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
+import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 
 /** A named set of slides ("Sunday announcements"), migration 0033. */
@@ -193,6 +194,8 @@ export function Slides({
   const [isLive, setIsLive] = useState(false);
   // Live went off because another computer took the screen.
   const [elsewhere, setElsewhere] = useState(false);
+  /** Live went off here because something else took the screen: told in a pill. */
+  const [takenFrom, setTakenFrom] = useState<TakenFrom | null>(null);
   const liveRef = useRef(false);
   const onAir = isLive ? selected : null;
   const [editing, setEditing] = useState<SavedSlide | null>(null);
@@ -263,6 +266,8 @@ export function Slides({
     const onTaken = (e: Event) => {
       const by = (e as CustomEvent).detail;
       if (by === screen.current) return;
+      // Only when it was live here: then say so, plainly (../live-taken.tsx).
+      if (liveRef.current) setTakenFrom(by === TAKEN_ELSEWHERE ? "computer" : "console");
       liveRef.current = false;
       setIsLive(false);
       setLooping(false);
@@ -337,6 +342,7 @@ export function Slides({
   const liveOn = useCallback(async () => {
     if (!(await mayProjectHere(screen.current))) return;
     setElsewhere(false);
+    setTakenFrom(null);
     goLive(true);
   }, [goLive]);
   const toggleLive = useCallback(() => {
@@ -938,6 +944,7 @@ export function Slides({
   return (
     <div className="flex flex-col gap-4 px-4 pb-4 lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
       {/* Preview and screen controls */}
+        <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
       <div className="flex min-h-0 flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
           {isLive ? (

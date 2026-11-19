@@ -1,0 +1,34 @@
+"use client";
+
+import { MonitorOff, X } from "lucide-react";
+
+// Live went off in this console because something else put something on the
+// screen: another computer, or another console on this one. Said plainly, in
+// the offline notice's pill (../offline-notice.tsx), until the operator goes
+// live here again or closes it: on 2026-11-18 at Harvesting Faith, Isaiah
+// 6:1-4 was named and stayed in the preview, very likely because Live had
+// gone off this way with only a small hint beside the switch.
+
+export type TakenFrom = "computer" | "console";
+
+export function LiveTakenNotice({ from, onGoLive, onDismiss }: { from: TakenFrom | null; onGoLive: () => void; onDismiss: () => void }) {
+  if (!from) return null;
+  return (
+    <div role="alert" className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+      <div className="flex items-center gap-2.5 rounded-full bg-ink py-2 pr-2 pl-3 text-sm text-bg shadow-pop">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-negative text-white">
+          <MonitorOff size={15} />
+        </span>
+        <span>
+          Live is off here: {from === "computer" ? "another computer" : "another console"} put something on the screen.
+        </span>
+        <button type="button" onClick={onGoLive} className="h-8 rounded-full bg-bg px-3 text-xs font-bold text-ink transition hover:bg-bg/90">
+          Go live here
+        </button>
+        <button type="button" aria-label="Dismiss" onClick={onDismiss} className="grid h-8 w-8 place-items-center rounded-full text-bg/70 transition hover:bg-bg/15 hover:text-bg">
+          <X size={15} />
+        </button>
+      </div>
+    </div>
+  );
+}

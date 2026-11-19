@@ -23,6 +23,7 @@ describe("the daily service report", () => {
     const points: PointRow[] = [{ service_id: "s1", at: at(25, 22), kind: "titled", label: "Point 1", title: null, sure: false, why: "AI took too long" }];
     const [r] = scoreServices([service], verses, decisions, points, {}, Date.now());
     expect(r.auto).toBe(5);
+    expect(r.speedMs).toBe(300);
     expect(r.operator).toBe(1);
     expect(r.issues.map((i) => i.what)).toEqual([
       "Matthew 3:16-17 flashed up, then Matthew 3:10-17",
@@ -40,4 +41,11 @@ describe("the daily service report", () => {
     expect(scores.map((s) => s.id)).toEqual(["o"]);
     expect(scores[0].issues[0].what).toBe("Left listening: the service was never ended");
   });
+
+  it("lists a verse Auto was slow to put up", () => {
+    const slow: VerseRow = { service_id: "s1", label: "John 3:16", shown_at: at(10), source: "detected", to_screen_ms: 2300 };
+    const [r] = scoreServices([service], [slow], [], [], {}, Date.now());
+    expect(r.issues.map((i) => i.what)).toEqual(["John 3:16 took 2.3 s from the words to the screen"]);
+  });
 });
+

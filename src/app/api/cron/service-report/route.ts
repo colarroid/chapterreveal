@@ -92,13 +92,13 @@ export async function GET(req: NextRequest) {
     scores
       .map(
         (s) =>
-          `<p style="margin:18px 0 4px"><b>${escape(s.church)}</b>, ${escape(day(s.started_at))} UTC: ${s.minutes} min, ${s.auto} verses by Auto, ${s.operator} by the operator.</p>` +
+          `<p style="margin:18px 0 4px"><b>${escape(s.church)}</b>, ${escape(day(s.started_at))} UTC: ${s.minutes} min, ${s.auto} verses by Auto${s.speedMs !== null ? ` (typically ${(s.speedMs / 1000).toFixed(1)} s from the words to the screen)` : ""}, ${s.operator} by the operator.</p>` +
           (s.issues.length
             ? `<ul style="margin:0">${s.issues.map((i) => `<li>${mmss(i.minute)}: ${escape(i.what)}</li>`).join("")}</ul>`
             : `<p style="margin:0;color:#0a7a2f">Nothing went wrong.</p>`),
       )
       .join("");
-  const text = `${subject}\n\n${scores.map((s) => `${s.church}, ${day(s.started_at)} UTC: ${s.minutes} min, ${s.auto} by Auto, ${s.operator} by the operator.\n${s.issues.map((i) => `  ${mmss(i.minute)}: ${i.what}`).join("\n") || "  Nothing went wrong."}`).join("\n\n")}`;
+  const text = `${subject}\n\n${scores.map((s) => `${s.church}, ${day(s.started_at)} UTC: ${s.minutes} min, ${s.auto} by Auto${s.speedMs !== null ? ` (typically ${(s.speedMs / 1000).toFixed(1)} s to the screen)` : ""}, ${s.operator} by the operator.\n${s.issues.map((i) => `  ${mmss(i.minute)}: ${i.what}`).join("\n") || "  Nothing went wrong."}`).join("\n\n")}`;
 
   // The scheduled run (the database calls it without signing in, like the
   // sign-in check), or an admin asking for it with ?send=1. An admin just

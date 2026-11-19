@@ -81,6 +81,8 @@ const VERSE_KW = new Set(["verse", "verses", "vs", "vss", "v", "vers", "ver", "v
 /** "read twenty three": a verse of the chapter in hand, offered on a card (see READ_CONFIDENCE). */
 const READ_KW = new Set(["read", "reading"]);
 const READ_CONFIDENCE = 0.75;
+/** After a number, words that count things: "read four scriptures", "two times", "five minutes". */
+const COUNTED = new Set(["scriptures", "scripture", "passages", "passage", "times", "minutes", "things", "points", "chapters", "books", "of", "more", "different", "other", "people", "words", "lines", "pages", "verses"]);
 const RANGE_KW = new Set(["to", "till", "until", "through", "thru", "-", "–", "—"]);
 const LIST_KW = new Set(["and", ","]);
 /** "fifteen or so to twenty one": a verse said roughly, the range still goes on. */
@@ -676,7 +678,9 @@ export function detect(
     if (READ_KW.has(w) && mode === "speech" && book !== undefined && chapter !== undefined) {
       const j = tokens[i + 1]?.text === "from" ? i + 2 : i + 1;
       const v = num(tokens[j]);
-      if (v !== undefined && v >= 1 && v <= bible.verses(book, chapter) && !matchBook(tokens, j, mode, bible)) {
+      // "read four scriptures for you" (Hope Nation): a count, not verse four.
+      const counting = COUNTED.has(tokens[j + 1]?.text ?? "");
+      if (v !== undefined && v >= 1 && v <= bible.verses(book, chapter) && !matchBook(tokens, j, mode, bible) && !counting) {
         const seed: NumberParse = {
           chapter, verses: [[v, v]], end: j + 1,
           colon: false, verseKw: true, chapterKw: false, adjacent: false, clamped: false,

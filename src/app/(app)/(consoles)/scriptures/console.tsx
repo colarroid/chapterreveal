@@ -66,6 +66,7 @@ import { HEADER_ACTIONS_ID } from "../../header";
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
 import { SideColumn, useMemberQr } from "../member-card";
+import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
 import { SoundNotice } from "./sound-notice";
@@ -524,6 +525,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // Live went off because another computer took the screen.
   const [elsewhere, setElsewhere] = useState(false);
+  /** Live went off here because something else took the screen: told in a pill. */
+  const [takenFrom, setTakenFrom] = useState<TakenFrom | null>(null);
   // Live stays on while another console is open (Auto keeps following the
   // sermon), until another console puts something on the screen: then this
   // one's Live goes off, so it can't knock that off again.
@@ -531,6 +534,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const onTaken = (e: Event) => {
       const by = (e as CustomEvent).detail;
       if (by === screen.current) return;
+      // Only when it was live here: then say so, plainly (../live-taken.tsx).
+      if (liveRef.current) setTakenFrom(by === TAKEN_ELSEWHERE ? "computer" : "console");
       liveRef.current = false;
       setIsLive(false);
       setElsewhere(by === TAKEN_ELSEWHERE);
@@ -1121,6 +1126,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const liveOn = useCallback(async () => {
     if (!(await mayProjectHere(screen.current))) return;
     setElsewhere(false);
+    setTakenFrom(null);
     goLive(true);
   }, [goLive]);
   const toggleLive = useCallback(() => {
@@ -1678,6 +1684,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     <div className="flex flex-col gap-4 px-4 pb-4 lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[660px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
       <div className="flex min-h-0 flex-col gap-4">
         <ControlBar live={live} auto={auto} onToggleAuto={() => setAuto((v) => !v)} />
+        <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
   
         {warnings.length > 0 && (
           <div className="space-y-1">
