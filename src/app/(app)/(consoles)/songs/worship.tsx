@@ -758,8 +758,6 @@ export function Worship({
 
   // ---- Following the singing -----------------------------------------------
   const [auto, setAuto] = useState(true);
-  // The start cover over the song panels, put away to work by hand without listening.
-  const [byHandOnly, setByHandOnly] = useState(false);
   const autoRef = useRef(auto);
   useEffect(() => {
     try {
@@ -1231,20 +1229,6 @@ export function Worship({
                 <WifiOff size={13} /> Reconnecting
               </Chip>
             )}
-            {/* Once the start cover is put away: start from here instead. */}
-            {byHandOnly && (live.phase === "idle" || live.phase === "starting") && (
-              <Button
-                // The same height as the Follow switch beside it.
-                className="h-9! px-5!"
-                onClick={live.start}
-                loading={live.phase === "starting"}
-                disabled={!songs}
-                title="Follow the singing on screen"
-              >
-                {live.phase !== "starting" && <AudioLines size={15} />}
-                {live.phase === "starting" ? "Connecting" : songs ? "Start worship" : "Loading songs"}
-              </Button>
-            )}
             {/* Before worship starts, Design sits on the mic row; once it starts, below the preview. */}
             {canEditDisplay && notStarted && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} drop="down" />}
           </div>
@@ -1254,11 +1238,9 @@ export function Worship({
 
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
-        {/* Always usable by hand: listening only adds following the singing. */}
+        {/* Covered until worship starts: listening is how songs are followed and detection improves. */}
         <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          {!byHandOnly && (live.phase === "idle" || live.phase === "starting") && (
-            <StartOverlay live={live} ready={!!songs} notReadyLabel="Loading songs" title="Ready when worship starts" action="Start worship" onDismiss={() => setByHandOnly(true)} dismissLabel="Work by hand without listening" />
-          )}
+          {notStarted && <StartOverlay live={live} ready={!!songs} notReadyLabel="Loading songs" title="Ready when worship starts" action="Start worship" />}
           {/* The song */}
           <section className="flex min-h-[320px] flex-col overflow-hidden card lg:min-h-0">
             <>

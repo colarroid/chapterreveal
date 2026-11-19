@@ -2344,17 +2344,12 @@ export function StartOverlay({
   notReadyLabel = "Loading Bible",
   title = "Ready when the service starts",
   action = "Start service",
-  onDismiss,
-  dismissLabel,
 }: {
   live: ReturnType<typeof useLiveService>;
   ready: boolean;
   notReadyLabel?: string;
   title?: string;
   action?: string;
-  /** Put away without starting (the panels work by hand too). */
-  onDismiss?: () => void;
-  dismissLabel?: string;
 }) {
   const starting = live.phase === "starting";
   const { locked, show: showUpgrade } = useUpgrade();
@@ -2392,11 +2387,6 @@ export function StartOverlay({
           {!starting && <Play size={15} className="fill-current" />}
           {starting ? "Connecting" : ready ? action : notReadyLabel}
         </Button>
-        {onDismiss && !starting && (
-          <button type="button" onClick={onDismiss} className="mt-3 text-sm font-semibold text-muted transition hover:text-ink">
-            {dismissLabel ?? "Not now"}
-          </button>
-        )}
         {left !== null && (
           <p className="mt-3 text-xs text-faint">
             {formatServiceTime(left)} of free service time left.{" "}
