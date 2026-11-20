@@ -1671,7 +1671,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, clear, step, showRef, cards, typeDigit, putUp, armed, kept, toggleLive]);
-  // Clear screen from the header, or Esc in another console: the words come off here if they're up.
+  // Esc or B in another console: the words come off here if they're up.
   useEffect(() => {
     const off = () => liveRef.current && clear();
     window.addEventListener(CLEAR_SCREEN, off);
@@ -1912,9 +1912,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     type="button"
                     aria-label={cleared ? "Show content" : "Hide content"}
                     onClick={cleared ? showAgain : clear}
-                    className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 px-3 text-sm font-semibold transition hover:bg-surface-3 active:scale-[0.97]"
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 text-xs font-semibold transition hover:bg-surface-3 active:scale-[0.97]"
                   >
-                    {cleared ? <Eye size={15} aria-hidden /> : <EyeOff size={15} aria-hidden />}
+                    {cleared ? <Eye size={13} aria-hidden /> : <EyeOff size={13} aria-hidden />}
                     <span className="hidden @md:inline">{cleared ? "Show content" : "Hide content"}</span>
                     <Kbd>{cleared ? "Enter" : "Esc"}</Kbd>
                   </button>
@@ -1922,11 +1922,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               ) : (
                 <h2 className="font-bold whitespace-nowrap">Preview</h2>
               )}
-              {isLive ? (
-                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold whitespace-nowrap text-negative">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
-                </span>
-              ) : null}
               {/* The screens following the output, and how quickly. */}
               <ScreenReceipts token={token} />
               <div className="ml-auto flex items-center gap-2">

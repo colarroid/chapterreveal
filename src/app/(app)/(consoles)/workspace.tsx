@@ -114,7 +114,7 @@ export function Workspace({
 
   return (
     <MemberCardProvider link={base.memberLink} churchId={base.churchId} screenToken={base.screenToken} theme={base.display.scripture}>
-      {/* The keys list (?) and Clear screen in the header, for every console. */}
+      {/* The keys list (? or the keyboard button in the header), for every console. */}
       <ConsoleShortcuts />
       {/* "console": the consoles' own look (globals.css). */}
       <div className="console contents">

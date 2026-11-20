@@ -4,8 +4,7 @@ import { Keyboard, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Kbd } from "@/components/ui";
-import { CLEAR_SCREEN, clearScreen, contentUp } from "@/lib/live/screen";
-import { useLiveValue } from "@/lib/live/live-value";
+import { CLEAR_SCREEN, clearScreen } from "@/lib/live/screen";
 import { HEADER_ACTIONS_ID } from "../header";
 
 // The keys, the same in Scriptures, Song Lyrics and Slides, so an operator
@@ -41,15 +40,13 @@ const ROWS: { keys: string[]; what: string; where?: string }[] = [
 ];
 
 /**
- * Once in the workspace: the list of keys (opened with ?), and Clear
- * screen in the header while anything from this computer is on the screen,
- * working from whichever console is open.
+ * Once in the workspace: the list of keys, opened with ? or the keyboard
+ * button in the header. (Esc or B clears the screen from any console.)
  */
 export function ConsoleShortcuts() {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const up = useLiveValue(contentUp);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the header's slot exists only once the page is in the browser
   useEffect(() => setSlot(document.getElementById(HEADER_ACTIONS_ID)), []);
   useEffect(() => {
@@ -79,19 +76,6 @@ export function ConsoleShortcuts() {
         createPortal(
           <button type="button" onClick={() => setOpen(true)} aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)" className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink">
             <Keyboard size={16} />
-          </button>,
-          slot,
-        )}
-      {slot &&
-        up &&
-        createPortal(
-          <button
-            type="button"
-            onClick={clearScreen}
-            title="Clear the screen: the words come off, the background stays (Esc)"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-negative/10 hover:text-negative active:scale-[0.97]"
-          >
-            <X size={13} /> Clear screen
           </button>,
           slot,
         )}

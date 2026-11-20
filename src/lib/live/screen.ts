@@ -1,6 +1,5 @@
 "use client";
 
-import { LiveValue } from "./live-value";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { DisplayTheme, DisplaySettings } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
@@ -82,9 +81,7 @@ export const SCREEN_TAKEN = "reedark:screen-taken";
 // listening to one service, only the one on the screen acts by itself.
 let holder: symbol | string | null = null;
 
-/** Words, a slide or a picture are on the screen from a console in this tab (not just the background). */
-export const contentUp = new LiveValue(false);
-/** Fired on window to take everything off the screen, from whichever console put it up (the header's Clear screen, Esc anywhere). */
+/** Fired on window to take everything off the screen, from whichever console put it up (Esc or B in a console that isn't live). */
 export const CLEAR_SCREEN = "reedark:clear-screen";
 export const clearScreen = () => window.dispatchEvent(new Event(CLEAR_SCREEN));
 /** Whether something other than `me` (another console here, or another computer) put the screen's words up last. */
@@ -262,8 +259,6 @@ export class ScreenSender {
     // screen now: this one's Live goes off so the two never fight.
     if (announce && p.from !== DEVICE && typeof window !== "undefined") {
       holder = TAKEN_ELSEWHERE;
-      // What this tab put up isn't on the screen any more.
-      contentUp.set(false);
       window.dispatchEvent(new CustomEvent(SCREEN_TAKEN, { detail: TAKEN_ELSEWHERE }));
     }
   }
@@ -337,7 +332,6 @@ export class ScreenSender {
     const themed = slide && !slide.theme && this.theme ? { ...slide, theme: this.theme } : slide;
     // The other consoles in this tab hear that this one took the screen.
     if (slide) holder = this.key;
-    contentUp.set(!!slide);
     if (slide && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SCREEN_TAKEN, { detail: this }));
     const payload: ScreenPayload = { id: crypto.randomUUID(), at: Date.now(), slide: themed, from: DEVICE, ...(preload?.length ? { preload: preload.slice(0, 12) } : {}) };
     this.seen = payload;
@@ -359,9 +353,7 @@ export class ScreenSender {
    * background too.
    */
   clearWords(kind?: "song"): Promise<ScreenPayload> {
-    const sent = this.show({ label: "", lines: [], translation: "", kind });
-    contentUp.set(false);
-    return sent;
+    return this.show({ label: "", lines: [], translation: "", kind });
   }
 
   close() {

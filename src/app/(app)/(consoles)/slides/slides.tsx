@@ -404,7 +404,7 @@ export function Slides({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, slides, selected, editing, select, goLive, toggleLive, liveOn]);
-  // Clear screen from the header, or Esc in another console: the slide comes off if it's up.
+  // Esc or B in another console: the slide comes off if it's up.
   useEffect(() => {
     const off = () => liveRef.current && goLive(false);
     window.addEventListener(CLEAR_SCREEN, off);
@@ -957,11 +957,6 @@ export function Slides({
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
       <div className="flex min-h-0 flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
-          {isLive ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-negative">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-negative" /> Live
-            </span>
-          ) : null}
           <ScreenReceipts token={token} />
           <button
             type="button"
