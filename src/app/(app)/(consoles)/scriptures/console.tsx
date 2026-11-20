@@ -546,8 +546,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const onTaken = (e: Event) => {
       const by = (e as CustomEvent).detail;
       if (by === screen.current) return;
-      // Only when it was live here: then say so, plainly (../live-taken.tsx).
-      if (liveRef.current) setTakenFrom(by === TAKEN_ELSEWHERE ? "computer" : "console");
+      // Only when it was live here and another computer took it: then say so,
+      // plainly (../live-taken.tsx). Another console on this computer was the
+      // operator's own move: nothing to tell them.
+      if (liveRef.current && by === TAKEN_ELSEWHERE) setTakenFrom("computer");
       liveRef.current = false;
       setIsLive(false);
       setElsewhere(by === TAKEN_ELSEWHERE);
