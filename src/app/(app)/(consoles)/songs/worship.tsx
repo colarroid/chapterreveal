@@ -36,7 +36,7 @@ import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/t
 import { ListeningOrb } from "@/components/listening-orb";
 import { Button, Chip, Dots, IconButton, Kbd, Notice } from "@/components/ui";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
-import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
+import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, screenHeldByOther, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import type { Slide } from "@/lib/scripture/bible";
 import { songKeyterms } from "@/lib/songs/keyterms";
 import { outbox } from "@/lib/live/outbox";
@@ -797,14 +797,18 @@ export function Worship({
       setHeard(recent.split(/\s+/).slice(-14).join(" "));
       const cur = currentRef.current;
       const now = Date.now();
-      const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current, now });
+      // Both consoles hear the service; only the one on the screen acts by
+      // itself. Not live here while Scriptures or Slides (or another
+      // computer) has the screen: songs are only suggested, nothing moves.
+      const alone = liveRef.current || !screenHeldByOther(screen.current);
+      const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current && alone, now });
         // How this song is heard, for learning (while it's on the screen), and
       // whether this line was clearly the song itself (see lib/songs/sounds.ts).
       if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 400) path.current.lines.push({ text, slide: cur.slide, at: now, sung: o.sung });
       setSuggestions(o.suggestions);
       if (o.show) putUp(o.show.id, o.show.slide, o.show.how);
       // Lines that match no song, repeating like singing: a song nobody has added.
-      if (final) {
+      if (final && alone) {
         const matched = o.sung || o.decision === "auto" || o.decision === "early" || o.decision === "stay" || (o.candidates[0]?.score ?? 0) >= WEAK_SCORE;
         unknown.current.hear(text, matched, now);
         const likely = unknown.current.likely(now);
@@ -812,8 +816,8 @@ export function Worship({
         const verse = prayer.current.hear(text, matched || likely, now);
         if (verse) setPrayerVerse(verse);
       }
-      // One log line per finished line of singing.
-      if (final) {
+      // One log line per finished line of singing (not the sermon heard while Scriptures has the screen).
+      if (final && alone) {
         logDetection.current?.({
           kind: "heard",
           heard: recent.slice(-600),

@@ -76,6 +76,13 @@ export async function publishToConsoles(supabase: SupabaseClient, churchId: stri
 /** Fired on window when a console puts something on the screen; detail is its ScreenSender. */
 export const SCREEN_TAKEN = "reedark:screen-taken";
 
+// Who put the screen's words up last, as this tab knows it: a console here
+// (its sender), or another computer. With Scriptures and Song Lyrics both
+// listening to one service, only the one on the screen acts by itself.
+let holder: symbol | string | null = null;
+/** Whether something other than `me` (another console here, or another computer) put the screen's words up last. */
+export const screenHeldByOther = (me: { readonly key: symbol } | null) => holder !== null && holder !== me?.key;
+
 // Receipts: each output page says what it showed, so the console can tell
 // the media desk how quickly its screens are following, and warn when one is
 // only catching up from the saved copy or has stopped answering. Outputs
@@ -173,6 +180,8 @@ function leaveChannel(supabase: SupabaseClient, token: string, user: ScreenSende
 }
 
 export class ScreenSender {
+  /** This sender, as screenHeldByOther knows it. */
+  readonly key = Symbol("screen sender");
   private shared: SharedChannel;
   private get channel(): RealtimeChannel {
     return this.shared.channel;
@@ -245,6 +254,7 @@ export class ScreenSender {
     // Anything another computer sends, blanking included, means it has the
     // screen now: this one's Live goes off so the two never fight.
     if (announce && p.from !== DEVICE && typeof window !== "undefined") {
+      holder = TAKEN_ELSEWHERE;
       window.dispatchEvent(new CustomEvent(SCREEN_TAKEN, { detail: TAKEN_ELSEWHERE }));
     }
   }
@@ -317,6 +327,7 @@ export class ScreenSender {
   async show(slide: Slide | null, preload?: string[]): Promise<ScreenPayload> {
     const themed = slide && !slide.theme && this.theme ? { ...slide, theme: this.theme } : slide;
     // The other consoles in this tab hear that this one took the screen.
+    if (slide) holder = this.key;
     if (slide && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SCREEN_TAKEN, { detail: this }));
     const payload: ScreenPayload = { id: crypto.randomUUID(), at: Date.now(), slide: themed, from: DEVICE, ...(preload?.length ? { preload: preload.slice(0, 12) } : {}) };
     this.seen = payload;

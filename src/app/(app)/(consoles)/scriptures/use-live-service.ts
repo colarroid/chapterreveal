@@ -126,6 +126,37 @@ let listening: { suspend: () => void } | null = null;
 /** Whether a console in this tab is listening to a service now (the update notice waits for it to end). */
 export const isListening = () => listening !== null;
 
+// Both consoles hear one service. The one Start was pressed in listens (its
+// microphone, its transcriber, its record of the service), and every word it
+// hears is passed to the other consoles in this tab, which follow along:
+// each makes its own cards and suggestions from the same words, and only the
+// one on the screen puts anything up by itself (lib/live/screen.ts,
+// screenHeldByOther). One Start, one End, one transcript, one History entry.
+interface Lead {
+  serviceId: string;
+  startedAt: number;
+  levelRef: { current: { rms: number; peak: number } };
+  deviceId: string;
+  end: (reason: "operator" | "silence") => Promise<void>;
+  setDevice: (id: string) => void;
+  updateSession: () => void;
+}
+interface Follower {
+  join: (lead: Lead) => void;
+  heard: (text: string, final: boolean, lagMs: number, seq: number) => void;
+  device: (id: string) => void;
+  leave: () => void;
+  /** Its hints for the transcriber, added to the listening console's. */
+  session: () => SessionRequest | undefined;
+}
+const followers = new Set<Follower>();
+let lead: { by: Follower; lead: Lead } | null = null;
+function stopLeading(by: Follower) {
+  if (lead?.by !== by) return;
+  lead = null;
+  for (const f of followers) if (f !== by) f.leave();
+}
+
 /**
  * Asks for the sermon summary of a service that has ended. The server waits
  * a moment for the end to be saved, skips what isn't a sermon, and never
@@ -217,6 +248,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [offline, setOffline] = useState(false);
   const [inputs, setInputs] = useState<AudioInput[]>([]);
   const [deviceId, setDeviceIdState] = useState<string>("");
+  /** Following the service another console here is listening to (see Lead). */
+  const [following, setFollowing] = useState<Lead | null>(null);
+  const followingRef = useRef<Lead | null>(null);
 
   // Input level, written at ~10 Hz by the audio thread. Kept out of React
   // state on purpose: the meter reads it each animation frame, so the rest
@@ -264,6 +298,24 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // This console, as the other one sees it when taking over listening (see Handoff).
   const suspendFn = useRef<() => void>(() => {});
   const self = useRef({ suspend: () => suspendFn.current() });
+  // This console as the one listening sees it, when following (see Lead).
+  const followerImpl = useRef<Follower | null>(null);
+  const me = useRef<Follower>({
+    join: (l) => followerImpl.current?.join(l),
+    heard: (text, final, lagMs, seq) => followerImpl.current?.heard(text, final, lagMs, seq),
+    device: (id) => followerImpl.current?.device(id),
+    leave: () => followerImpl.current?.leave(),
+    session: () => followerImpl.current?.session(),
+  });
+  const phaseRef = useRef<Phase>("idle");
+  const setDeviceRef = useRef<(id: string) => void>(() => {});
+  const updateSessionRef = useRef<() => void>(() => {});
+  /** The transcriber's hints: this console's, then those of the consoles following it. */
+  const sessionNow = (): SessionRequest => {
+    const own = sessionRef.current?.() ?? {};
+    const more = [...followers].filter((f) => f !== me.current).flatMap((f) => f.session()?.keyterms ?? []);
+    return more.length ? { ...own, keyterms: [...new Set([...(own.keyterms ?? []), ...more])] } : own;
+  };
 
   const onHeardRef = useRef(onHeard);
   const onCommandRef = useRef(onCommand);
@@ -519,10 +571,21 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const setDeviceId = (id: string) => {
     // A test runs on one input; switching inputs ends it.
     stopTest();
+    // Following: the console listening switches.
+    if (followingRef.current) {
+      rememberInput(id);
+      followingRef.current.setDevice(id);
+      return;
+    }
     const before = deviceId;
     rememberInput(id);
     if (phase === "live") void switchInput(id, before);
+    if (lead?.by === me.current) for (const f of followers) if (f !== me.current) f.device(id);
   };
+  useEffect(() => {
+    setDeviceRef.current = setDeviceId;
+    phaseRef.current = phase;
+  });
 
   const unlock = async () => {
     try {
@@ -633,9 +696,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   }, [quoteDetection]);
 
   const onFinal = useCallback(
-    (text: string, lagMs: number) => {
+    (text: string, lagMs: number, heardAs?: number) => {
       const b = bibleRef.current;
-      const seq = ++seqRef.current;
+      // Following: the line's number in the service, from the console listening.
+      const seq = heardAs ?? ++seqRef.current;
       const now = Date.now();
       lastSpeech.current = now;
       soundCheck.current.words(text);
@@ -755,6 +819,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   const start = useCallback(async () => {
     if (phase !== "idle") return;
+    // Another console here is listening to the service: follow it.
+    if (lead && lead.by !== me.current) {
+      me.current.join(lead.lead);
+      return;
+    }
     // Listening in another tab: two consoles would transcribe it twice.
     if (!(await holdListening(churchId))) {
       setError("This service is running in another ReedArk tab. Go back to that tab, or close it and press Start here.");
@@ -876,7 +945,22 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setPartial({ text: "", detections: [] });
 
     downAt.current = null;
-    const t = new Transcriber({ onPartial, onFinal, onStatus: onStatusChange }, sessionRef.current?.() ?? {});
+    // Every word heard here goes to the consoles following too.
+    const t = new Transcriber(
+      {
+        onPartial: (text, lagMs) => {
+          onPartial(text, lagMs);
+          for (const f of followers) if (f !== me.current) f.heard(text, false, lagMs, 0);
+        },
+        onFinal: (text, lagMs) => {
+          onFinal(text, lagMs);
+          const seq = seqRef.current;
+          for (const f of followers) if (f !== me.current) f.heard(text, true, lagMs, seq);
+        },
+        onStatus: onStatusChange,
+      },
+      sessionNow(),
+    );
     transcriber.current = t;
     try {
       await t.start();
@@ -886,6 +970,20 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       });
       capture.current = cap;
       setPhase("live");
+      // The other consoles here follow this service.
+      lead = {
+        by: me.current,
+        lead: {
+          serviceId: svc.id,
+          startedAt: startRef.current,
+          levelRef,
+          deviceId,
+          end: (reason) => endRef.current(reason),
+          setDevice: (id) => setDeviceRef.current(id),
+          updateSession: () => updateSessionRef.current(),
+        },
+      };
+      for (const f of followers) if (f !== me.current) f.join(lead.lead);
     } catch (e) {
       t.stop();
       capture.current?.stop();
@@ -935,8 +1033,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   const end = useCallback(
     async (reason: "operator" | "silence") => {
+      // Following: End ends the service for every console.
+      if (followingRef.current) return followingRef.current.end(reason);
       const service = serviceRef.current;
       if (!service) return;
+      stopLeading(me.current);
       // Ended while the connection was down: that stretch wasn't heard either.
       if (downAt.current !== null) {
         logGap(service, downAt.current, Date.now(), "connection");
@@ -977,8 +1078,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   /** Sends the transcriber fresh hints (from `session`) while listening: a playlist chosen after Start. */
   const updateSession = useCallback(() => {
+    if (followingRef.current) return followingRef.current.updateSession();
     const t = transcriber.current;
-    if (t && serviceRef.current) void t.update(sessionRef.current?.() ?? {});
+    if (t && serviceRef.current) void t.update(sessionNow());
   }, []);
 
   // Hidden mid-service: stop listening here and leave the service for the
@@ -986,6 +1088,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const suspend = useCallback(() => {
     const service = serviceRef.current;
     if (!service) return;
+    stopLeading(me.current);
     capture.current?.stop();
     capture.current = null;
     const t = transcriber.current;
@@ -1014,13 +1117,70 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   useEffect(() => {
     suspendFn.current = suspend;
+    updateSessionRef.current = updateSession;
   });
+
+  // ---- Following another console's service ---------------------------------
+
+  useEffect(() => {
+    followerImpl.current = {
+      join: (l) => {
+        // Listening here already, or starting: nothing to follow.
+        if (serviceRef.current || followingRef.current || phaseRef.current !== "idle") return;
+        stopTest();
+        followingRef.current = l;
+        setFollowing(l);
+        ctxRef.current = {};
+        carryRef.current = null;
+        lastFinal.current = "";
+        lastSpeech.current = Date.now();
+        startRef.current = l.startedAt;
+        setServiceId(l.serviceId);
+        setStartedAt(l.startedAt);
+        setSegments([]);
+        setSuggestions([]);
+        setNotFound([]);
+        setPartial({ text: "", detections: [] });
+        setDeviceIdState(l.deviceId);
+        setStatus("live");
+        setError("");
+        setPhase("live");
+      },
+      heard: (text, final, lagMs, seq) => {
+        if (!followingRef.current) return;
+        if (final) onFinal(text, lagMs, seq);
+        else onPartial(text, lagMs);
+      },
+      device: (id) => setDeviceIdState(id),
+      leave: () => {
+        if (!followingRef.current) return;
+        followingRef.current = null;
+        setFollowing(null);
+        setServiceId(null);
+        setStartedAt(null);
+        setPartial({ text: "", detections: [] });
+        setStatus("closed");
+        setPhase("idle");
+      },
+      session: () => sessionRef.current?.(),
+    };
+  });
+  // Here from the start, and following a service already being listened to.
+  useEffect(() => {
+    const mine = me.current;
+    followers.add(mine);
+    if (lead && lead.by !== mine) mine.join(lead.lead);
+    return () => {
+      followers.delete(mine);
+    };
+  }, []);
 
   // This computer's service was ended by another computer starting one:
   // stop here without touching the service (it's ended already).
   const stopReplacedRef = useRef<() => void>(() => {});
   useEffect(() => {
     stopReplacedRef.current = () => {
+      stopLeading(me.current);
       capture.current?.stop();
       capture.current = null;
       transcriber.current?.stop();
@@ -1040,13 +1200,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   });
   // Registered while listening, for the other console's Start.
   useEffect(() => {
-    if (phase !== "live") return;
-    const me = self.current;
-    listening = me;
+    if (phase !== "live" || following) return;
+    const mine = self.current;
+    listening = mine;
     return () => {
-      if (listening === me) listening = null;
+      if (listening === mine) listening = null;
     };
-  }, [phase]);
+  }, [phase, following]);
 
   // ---- While live: save, track usage, end after long silence ---------------
 
@@ -1095,6 +1255,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }
     }, 5_000);
     const silence = setInterval(() => {
+      // The listening console ends it; one following only hears.
+      if (followingRef.current) return;
       if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) void endRef.current("silence");
     }, 30_000);
     // Someone using Settings in another tab counts as the service going on.
@@ -1123,6 +1285,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // stays "Live now" until the History page tidies it up.
   useEffect(
     () => () => {
+      stopLeading(me.current);
       if (handoff || serviceRef.current) letGoListening();
       closeHandoff("abandoned");
       capture.current?.stop();
@@ -1158,8 +1321,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     quoteBible,
     notFound,
     dismissNotFound,
-    levelRef,
+    levelRef: following ? following.levelRef : levelRef,
     warnings: { silent, clipping, offline, poorSound },
+    /** Following the service another console here listens to: its End and level are that one's. */
+    following: !!following,
     /** Records stored in this browser, waiting for the connection. */
     unsaved,
     inputs,

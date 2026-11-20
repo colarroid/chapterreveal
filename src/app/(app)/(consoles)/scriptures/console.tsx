@@ -39,7 +39,7 @@ import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, Dots, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
-import { AutoShow, eligible, HAND_HOLD_MS } from "@/lib/live/auto-show";
+import { AUTO_MIN_CONFIDENCE, AutoShow, eligible, HAND_HOLD_MS } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
@@ -48,7 +48,7 @@ import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scrip
 import { useLoaded } from "../load-steps";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
-import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
+import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, screenHeldByOther, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import { planKeyterms, readPlan } from "@/lib/scripture/plan";
 import type { SessionRequest } from "@/lib/live/transcriber";
 import { MAX_PLAN, useScripturePlan } from "./use-scripture-plan";
@@ -224,6 +224,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
   const screen = useRef<ScreenSender | null>(null);
+  // Both consoles hear the service; only the one on the screen acts by
+  // itself. Not live here while Song Lyrics or Slides (or another computer)
+  // has the screen: verses heard are cards, nothing moves in the preview.
+  // (Not live with nothing else up: Auto still fills the preview, and says so.)
+  const actsAlone = () => liveRef.current || !screenHeldByOther(screen.current);
   // What auto mode last put up, by key, as the screen has it now.
   const shownRef = useRef<{ key: string; ref: VerseRef } | null>(null);
   // The member card's QR code, when it's on screen from this console (member-card.tsx).
@@ -1260,7 +1265,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [step]);
   useEffect(() => {
     commandRef.current = (cmd) => {
-      if (!autoRef.current) return;
+      if (!autoRef.current || !actsAlone()) return;
       if (cmd === "next" || cmd === "prev") return stepRef.current(cmd === "next" ? 1 : -1);
       // A verse named on its own ("Twenty six."): only within the passage being read.
       const sel = selectionRef.current;
@@ -1377,6 +1382,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     };
     heardRef.current = (dets, text, final, lagMs) => {
       heardLine.current = text;
+      if (!actsAlone()) {
+        // A reference named in full while worship is on the screen: the
+        // sermon may have started with Live still off here. Said plainly;
+        // the verse waits as a card.
+        const named = final && autoRef.current ? dets.find((d) => d.kind === "explicit" && d.ref.verseStart !== undefined && d.confidence >= AUTO_MIN_CONFIDENCE) : undefined;
+        if (named) setHeardOff(formatRef(named.ref));
+        return;
+      }
       if (!autoRef.current) {
         // A reference that would have gone up: heard with Auto off.
         if (final) for (const d of dets) if (eligible(d)) logDecision(formatRef(d.ref), "auto_off", { kind: d.kind, confidence: d.confidence });
@@ -1524,7 +1537,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     alongRef.current = (text) => {
       const sel = selectionRef.current;
-      if (!autoRef.current || !sel?.oneByOne || clearedRef.current) return;
+      if (!autoRef.current || !actsAlone() || !sel?.oneByOne || clearedRef.current) return;
       // The operator is driving: leave it to them for a moment.
       if (Date.now() - handAt.current < HAND_HOLD_MS) return;
       const slide = sel.slides[sel.index];
@@ -1546,7 +1559,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     backRef.current = (text) => {
       const t = takenDown.current;
-      if (!t?.sel || !autoRef.current || !clearedRef.current || Date.now() - t.at > BRING_BACK_MS) return;
+      if (!t?.sel || !autoRef.current || !actsAlone() || !clearedRef.current || Date.now() - t.at > BRING_BACK_MS) return;
       // Only the verse that came off, if nothing else was picked since.
       if (selectionRef.current !== t.sel || !asksForScreen(text)) return;
       takenDown.current = null;
@@ -1709,7 +1722,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         {heardOff && !isLive && live.phase === "live" && (
           <div role="alert" className="flex flex-wrap items-center gap-2.5 rounded-lg bg-negative/10 px-4 py-2.5 text-sm font-semibold text-negative">
             <TriangleAlert size={17} className="shrink-0" />
-            <span className="min-w-0 flex-1">Live is off: {heardOff} was heard and is in the preview, not on the screen.</span>
+            <span className="min-w-0 flex-1">Live is off: {heardOff} was heard but isn&apos;t on the screen.</span>
             <Button size="sm" onClick={() => void liveOn()}>
               Go live
             </Button>
@@ -2419,9 +2432,10 @@ export function EndServiceButton({
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the header's slot exists only once the page is in the browser
   useEffect(() => setSlot(document.getElementById(HEADER_ACTIONS_ID)), []);
-  // Only one console listens at a time, so this is the only one: shown even
-  // while another tab is open, to end the service from anywhere.
-  if (!slot || (live.phase !== "live" && live.phase !== "ending")) return null;
+  // One service, listened to by one console (the others follow it): its
+  // button only, shown even while another tab is open, to end the service
+  // from anywhere.
+  if (!slot || live.following || (live.phase !== "live" && live.phase !== "ending")) return null;
   return createPortal(
     // Red, like stopping a recording: End service and End worship.
     <Button
