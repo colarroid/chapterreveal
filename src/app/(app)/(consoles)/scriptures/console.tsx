@@ -31,7 +31,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { confirmDialog } from "@/components/confirm";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
@@ -57,7 +57,7 @@ import { MAX_PLAN, useScripturePlan } from "./use-scripture-plan";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { bookLabel, completeOnSpace, exactRef, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
-import { findByWords } from "@/lib/scripture/word-search";
+import { findByWords, warmWords } from "@/lib/scripture/word-search";
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
@@ -2931,18 +2931,24 @@ function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[
   const before = text.slice(0, text.search(/[^,;]*$/));
   const typing = text.slice(before.length).replace(/^\s+/, "");
   const shape = bible ? shapeOf(bible) : null;
+  // The verses' words got ready in the background, so the first search doesn't freeze the console.
+  useEffect(() => {
+    if (bible) void warmWords(bible);
+  }, [bible]);
+  // The search runs behind the typing: each key shows at once, the list follows (a few milliseconds).
+  const searching = useDeferredValue(typing);
   // Worked out when the words change, not each time the console redraws (a search of the whole Bible).
   const { books, rows, note } = useMemo((): { books: number[]; rows: ({ book: number } | { ref: VerseRef; text: string })[]; note?: string } => {
     const none = { books: [], rows: [] };
-    if (!bible || !typing.trim()) return none;
+    if (!bible || !searching.trim()) return none;
     const sh = shapeOf(bible);
-    const books = typingBook(typing) && !/\s$/.test(typing) ? suggestBooks(typing, sh) : [];
+    const books = typingBook(searching) && !/\s$/.test(searching) ? suggestBooks(searching, sh) : [];
     if (books.length) return { books, rows: books.map((book) => ({ book })) };
-    const read = exactRef(typing, sh);
+    const read = exactRef(searching, sh);
     if (read && "note" in read) return { books, rows: [], note: read.note };
     if (read) return { books, rows: [{ ref: read.ref, text: versesFor(bible, read.ref.verseStart ? read.ref : { ...read.ref, verseStart: 1 })[0]?.text ?? "" }] };
-    return { books, rows: findByWords(typing, bible) };
-  }, [bible, typing]);
+    return { books, rows: findByWords(searching, bible) };
+  }, [bible, searching]);
   const at = Math.min(pick, Math.max(0, rows.length - 1));
   const choose = (i: number) => {
     const row = rows[i];
@@ -2987,7 +2993,8 @@ function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[
         onSubmit={(e) => {
           e.preventDefault();
           // Enter takes what's highlighted: a book, the verse named, or a verse found by its words.
-          if (rows.length) choose(at);
+          // (The list a key behind the box: what's typed, read exactly, never an older match.)
+          if (rows.length && searching === typing) choose(at);
           else add();
         }}
       >
