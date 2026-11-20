@@ -17,6 +17,7 @@ import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
 import { runningConsole } from "./scriptures/use-live-service";
 import { Worship } from "./songs/worship";
+import { ConsoleShortcuts } from "./shortcuts";
 
 // Scriptures, Song Lyrics and Slides as one workspace. The console opened
 // mounts first; once it's ready the others mount behind it, hidden, and all
@@ -113,6 +114,8 @@ export function Workspace({
 
   return (
     <MemberCardProvider link={base.memberLink} churchId={base.churchId} screenToken={base.screenToken} theme={base.display.scripture}>
+      {/* The keys list (?) and Clear screen in the header, for every console. */}
+      <ConsoleShortcuts />
       {/* "console": the consoles' own look (globals.css). */}
       <div className="console contents">
         {panel("/scriptures", <ScripturePanel base={base} data={scripture} />)}

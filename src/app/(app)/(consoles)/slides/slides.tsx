@@ -31,6 +31,7 @@ import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
+import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 
 /** A named set of slides ("Sunday announcements"), migration 0033. */
@@ -377,11 +378,12 @@ export function Slides({
       const t = e.target as HTMLElement;
       if (editing || e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, [contenteditable], [role=dialog], dialog, button[role=switch]")) return;
       const i = slides.findIndex((s) => s.id === selected);
-      if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
+      // The same keys in every console (../shortcuts.tsx).
+      if (isNextKey(e.key)) {
         e.preventDefault();
         const next = slides[Math.min(slides.length - 1, i + 1)];
         if (next) select(next);
-      } else if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "PageUp") {
+      } else if (isPrevKey(e.key)) {
         e.preventDefault();
         const prev = slides[Math.max(0, i - 1)];
         if (prev) select(prev);
@@ -393,13 +395,21 @@ export function Slides({
       } else if (e.key === "l" || e.key === "L") {
         e.preventDefault();
         toggleLive();
-      } else if (e.key === "Escape" || e.key === "b" || e.key === "B") {
-        goLive(false);
+      } else if (isClearKey(e.key)) {
+        // Not live here: whatever another console put up comes off.
+        if (liveRef.current) goLive(false);
+        else clearScreen();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, slides, selected, editing, select, goLive, toggleLive, liveOn]);
+  // Clear screen from the header, or Esc in another console: the slide comes off if it's up.
+  useEffect(() => {
+    const off = () => liveRef.current && goLive(false);
+    window.addEventListener(CLEAR_SCREEN, off);
+    return () => window.removeEventListener(CLEAR_SCREEN, off);
+  }, [goLive]);
 
   // ---- Playing a presentation on its own -----------------------------------------
   // Announcements before the service: the slides go round, each up for a

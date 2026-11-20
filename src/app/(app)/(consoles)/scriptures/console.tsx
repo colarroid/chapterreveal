@@ -67,6 +67,7 @@ import { readTo } from "@/lib/live/read-to";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HEADER_ACTIONS_ID } from "../../header";
+import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
 import { SideColumn, useMemberQr } from "../member-card";
@@ -1621,7 +1622,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
       if (e.key === "Escape") {
         if (typing) (e.target as HTMLElement).blur();
-        clear();
+        // Not live here: whatever another console put up comes off (../shortcuts.tsx).
+        if (liveRef.current) clear();
+        else clearScreen();
         return;
       }
       // Alt + 1 to 9 shows the matching suggestion card.
@@ -1644,12 +1647,18 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         // Back to the verse before this one (and Backspace again returns).
         e.preventDefault();
         putUp(previousRef.current, "step");
-      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      } else if (e.key === " " && (e.target as HTMLElement).closest("button, a, [role=button], [role=switch]")) {
+        // Space on a focused button presses it, as it always does.
+      } else if (isNextKey(e.key)) {
+        // The same keys in every console, a presenter remote's included (../shortcuts.tsx).
         e.preventDefault();
         step(1);
-      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      } else if (isPrevKey(e.key)) {
         e.preventDefault();
         step(-1);
+      } else if (isClearKey(e.key)) {
+        if (liveRef.current) clear();
+        else clearScreen();
       } else if ((e.key === "k" || e.key === "K") && (armed || kept)) {
         setKept((v) => !v);
       } else if (e.key === "a" || e.key === "A") {
@@ -1662,6 +1671,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, clear, step, showRef, cards, typeDigit, putUp, armed, kept, toggleLive]);
+  // Clear screen from the header, or Esc in another console: the words come off here if they're up.
+  useEffect(() => {
+    const off = () => liveRef.current && clear();
+    window.addEventListener(CLEAR_SCREEN, off);
+    return () => window.removeEventListener(CLEAR_SCREEN, off);
+  }, [clear]);
 
   // ---- Render -------------------------------------------------------------
 

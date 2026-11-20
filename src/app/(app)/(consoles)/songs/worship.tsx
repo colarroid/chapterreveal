@@ -57,6 +57,7 @@ import { EndServiceButton, LevelMeter, PreServiceChecks, StartOverlay } from "..
 import { SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
+import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { InfoTip, SwitchTrack } from "@/components/motion";
@@ -951,14 +952,21 @@ export function Worship({
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
+      // Space on a focused button presses it, as it always does.
+      if (e.key === " " && t.closest("button, a, [role=button], [role=switch]")) return;
+      // The same keys in every console, a presenter remote's included (../shortcuts.tsx).
+      if (isNextKey(e.key)) {
         e.preventDefault();
         step(1);
-      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+      } else if (isPrevKey(e.key)) {
         e.preventDefault();
         step(-1);
       } else if (e.key === "l" || e.key === "L") toggleLive();
-      else if (e.key === "Escape") clear();
+      // Not live here: whatever another console put up comes off.
+      else if (isClearKey(e.key)) {
+        if (liveRef.current) clear();
+        else clearScreen();
+      }
       else if (e.key === "Enter" && clearedRef.current && currentRef.current) {
         e.preventDefault();
         putUp(currentRef.current.id, currentRef.current.slide);
@@ -969,6 +977,12 @@ export function Worship({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, step, clear, putUp, toggleLive, clearSong]);
+  // Clear screen from the header, or Esc in another console: the words come off here if they're up.
+  useEffect(() => {
+    const off = () => liveRef.current && clear();
+    window.addEventListener(CLEAR_SCREEN, off);
+    return () => window.removeEventListener(CLEAR_SCREEN, off);
+  }, [clear]);
 
   // ---- Library and editing --------------------------------------------------
   const [query, setQuery] = useState("");
