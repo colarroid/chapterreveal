@@ -6,17 +6,17 @@
 import type { VerseRef } from "@/lib/scripture/parser";
 
 export const OPEN_VERSE_EVENT = "reedark:open-verse";
-let pending: VerseRef | null = null;
+let pending: { ref: VerseRef; live: boolean } | null = null;
 
-/** Switch to Scriptures with this verse. */
-export function openVerse(ref: VerseRef) {
-  pending = ref;
+/** Switch to Scriptures with this verse; `live`: and put it on the screen (the sermon has started). */
+export function openVerse(ref: VerseRef, live = false) {
+  pending = { ref, live };
   window.dispatchEvent(new Event(OPEN_VERSE_EVENT));
   if (window.location.pathname !== "/scriptures") window.history.pushState(null, "", "/scriptures");
 }
 
 /** The verse waiting to be opened, once: for the Scriptures console. */
-export function takeOpenVerse(): VerseRef | null {
+export function takeOpenVerse(): { ref: VerseRef; live: boolean } | null {
   const r = pending;
   pending = null;
   return r;

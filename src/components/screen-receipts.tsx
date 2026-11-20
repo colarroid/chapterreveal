@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Tooltip } from "@/components/motion";
 import { Chip } from "@/components/ui";
 import { localReceiptChannel, RECEIPT_EVENT, receiptTopic, SCREEN_SENT, type ScreenReceipt } from "@/lib/live/screen";
+import { LiveValue } from "@/lib/live/live-value";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Beside Live in each console: the screens following this church's output
@@ -29,6 +30,9 @@ interface Seen {
   ms: number | null;
   at: number;
 }
+
+/** The screens following now, by name: for the start card's checks (scriptures/console.tsx). */
+export const screensFollowing = new LiveValue<string[]>([]);
 
 export function ScreenReceipts({ token }: { token: string }) {
   const [screens, setScreens] = useState<Record<string, Seen>>({});
@@ -78,6 +82,10 @@ export function ScreenReceipts({ token }: { token: string }) {
   }, [token]);
 
   const list = Object.values(screens).filter((s) => now - s.at < GONE_MS);
+  const names = list.map((s) => s.label);
+  useEffect(() => {
+    if (names.join("\n") !== screensFollowing.get().join("\n")) screensFollowing.set(names);
+  });
   if (list.length === 0) return null;
 
   // Behind: confirmed something earlier, but not the latest update after a few seconds.

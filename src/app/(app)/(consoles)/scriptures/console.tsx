@@ -2,13 +2,15 @@
 
 import { BibleArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
-import { ScreenReceipts } from "@/components/screen-receipts";
+import { ScreenReceipts, screensFollowing } from "@/components/screen-receipts";
 import {
   ArrowUp,
   AudioLines,
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  CircleCheck,
   CircleOff,
   ExternalLink,
   Eye,
@@ -682,7 +684,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   /** A card clicked: the operator's choice, though it goes up as "detected". */
   const byOperator = useRef(false);
   /** A verse Auto put in the preview while Live was off: the operator is told. */
-  const [heardOff, setHeardOff] = useState<string | null>(null);
+  /** A verse heard with Live off here; `ref` when it isn't in the preview (another console had the screen). */
+  const [heardOff, setHeardOff] = useState<{ label: string; ref: VerseRef | null } | null>(null);
 
   const putUp = useCallback(
     (sel: Selection, source: ShowSource, s?: Suggestion) => {
@@ -1214,12 +1217,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (!bible) return;
     const take = () => {
       const r = takeOpenVerse();
-      if (r) showRef(r, "search");
+      if (!r) return;
+      // Into the preview, then (asked for) onto the screen with it.
+      showRef(r.ref, "search");
+      if (r.live) void liveOn();
     };
     take();
     window.addEventListener(OPEN_VERSE_EVENT, take);
     return () => window.removeEventListener(OPEN_VERSE_EVENT, take);
-  }, [bible, showRef]);
+  }, [bible, showRef, liveOn]);
 
   // Typing a number (not in a text box) jumps to that verse in the chapter.
   // It waits briefly for a second digit, unless no longer number can exist.
@@ -1326,7 +1332,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         if (!liveRef.current) {
           // In the preview only: say so, plainly, where it can't be missed.
           logDecision(label, "preview", { ...more, reason: "Live was off" });
-          setHeardOff(label);
+          setHeardOff({ label, ref: null });
           return;
         }
         logDecision(label, "shown", more);
@@ -1388,7 +1394,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         // sermon may have started with Live still off here. Said plainly;
         // the verse waits as a card.
         const named = final && autoRef.current ? dets.find((d) => d.kind === "explicit" && d.ref.verseStart !== undefined && d.confidence >= AUTO_MIN_CONFIDENCE) : undefined;
-        if (named) setHeardOff(formatRef(named.ref));
+        if (named) setHeardOff({ label: formatRef(named.ref), ref: named.ref });
         return;
       }
       if (!autoRef.current) {
@@ -1723,9 +1729,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         {heardOff && !isLive && live.phase === "live" && (
           <div role="alert" className="flex flex-wrap items-center gap-2.5 rounded-lg bg-negative/10 px-4 py-2.5 text-sm font-semibold text-negative">
             <TriangleAlert size={17} className="shrink-0" />
-            <span className="min-w-0 flex-1">Live is off: {heardOff} was heard but isn&apos;t on the screen.</span>
-            <Button size="sm" onClick={() => void liveOn()}>
-              Go live
+            <span className="min-w-0 flex-1">Live is off: {heardOff.label} was heard but isn&apos;t on the screen.</span>
+            {/* Heard while worship had the screen: one click puts the verse up and takes the screen. */}
+            <Button
+              size="sm"
+              onClick={() => {
+                if (heardOff.ref) showRef(heardOff.ref, "search");
+                void liveOn();
+              }}
+            >
+              {heardOff.ref ? `Show ${heardOff.label}` : "Go live"}
             </Button>
             <IconButton label="Dismiss" onClick={() => setHeardOff(null)} className="h-8 w-8">
               <X size={15} />
@@ -1736,7 +1749,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The panels and the transcript under them, covered together until the service starts. */}
         <div className="relative flex min-h-0 flex-1 flex-col gap-4">
-        {notStarted && <StartOverlay live={live} ready={!!bible} />}
+        {notStarted && (
+          <StartOverlay
+            live={live}
+            ready={!!bible}
+            checks={<PreServiceChecks live={live} projectorOpen={projectorOpen} projectorFull={projectorFull} presenting={presenting} onPresent={() => void present()} onFill={fillProjectorScreen} />}
+          />
+        )}
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           {/* Suggestions */}
           <section className="flex min-h-0 flex-col card">
@@ -2361,12 +2380,15 @@ export function StartOverlay({
   notReadyLabel = "Loading Bible",
   title = "Ready when the service starts",
   action = "Start service",
+  checks,
 }: {
   live: ReturnType<typeof useLiveService>;
   ready: boolean;
   notReadyLabel?: string;
   title?: string;
   action?: string;
+  /** What to check before starting (PreServiceChecks). */
+  checks?: ReactNode;
 }) {
   const starting = live.phase === "starting";
   const { locked, show: showUpgrade } = useUpgrade();
@@ -2400,6 +2422,7 @@ export function StartOverlay({
         </span>
         <h2 id="start-title" className="mt-3 text-lg font-bold">{title}</h2>
         <p className="mt-0.5 text-sm leading-snug text-muted">Choose your sound input above, then start.</p>
+        {checks}
         <Button className="mt-5 w-full" onClick={live.start} loading={starting} disabled={!ready}>
           {!starting && <Play size={15} className="fill-current" />}
           {starting ? "Connecting" : ready ? action : notReadyLabel}
@@ -2414,6 +2437,79 @@ export function StartOverlay({
         )}
       </div>
     </div>
+  );
+}
+
+/** A level this loud, heard while testing: sound is coming in from the desk. */
+const SOUND_PEAK = 0.05;
+
+/**
+ * On the start card: the two things that go wrong most on a Sunday morning,
+ * checked before the service. Sound coming in (from Test mic), and a screen
+ * showing ReedArk (the projector window, vMix, OBS: the screens that answer
+ * the console, components/screen-receipts.tsx). Each with the one click
+ * that fixes it. Start never waits for them.
+ */
+export function PreServiceChecks({
+  live,
+  projectorOpen,
+  projectorFull,
+  presenting,
+  onPresent,
+  onFill,
+}: {
+  live: ReturnType<typeof useLiveService>;
+  projectorOpen: boolean;
+  projectorFull: boolean;
+  presenting: boolean;
+  onPresent: () => void;
+  onFill: () => void;
+}) {
+  const screens = useLiveValue(screensFollowing);
+  const [sound, setSound] = useState(false);
+  const { testing, levelRef } = live;
+  useEffect(() => {
+    if (!testing) return;
+    const t = setInterval(() => {
+      if (levelRef.current.peak >= SOUND_PEAK) setSound(true);
+    }, 200);
+    return () => clearInterval(t);
+  }, [testing, levelRef]);
+  const row = (ok: boolean, text: string, fix?: ReactNode) => (
+    <li className="flex min-h-9 items-center gap-2.5">
+      {ok ? <CircleCheck size={17} className="shrink-0 text-accent" /> : <Circle size={17} className="shrink-0 text-faint" />}
+      <span className={`min-w-0 flex-1 ${ok ? "text-ink" : "text-muted"}`}>{text}</span>
+      {!ok && fix}
+    </li>
+  );
+  const notFull = projectorOpen && !projectorFull;
+  return (
+    <ul className="mt-4 space-y-1 rounded-lg bg-surface-2 px-3 py-2 text-left text-sm">
+      {row(
+        sound,
+        sound ? "Sound is coming in" : testing ? "Listening… play or speak into the mic" : "Check the sound",
+        !testing && (
+          <Button size="sm" variant="outline" className="h-8!" onClick={() => void live.toggleTest()}>
+            <Mic size={13} /> Test mic
+          </Button>
+        ),
+      )}
+      {notFull
+        ? row(
+            false,
+            "The projector window isn't full screen",
+            <Button size="sm" variant="outline" className="h-8!" onClick={onFill}>
+              <Maximize size={13} /> Fill
+            </Button>,
+          )
+        : row(
+            screens.length > 0,
+            screens.length ? `Showing on ${screens.length === 1 ? screens[0] : `${screens.length} screens`}` : "No screen connected yet",
+            <Button size="sm" variant="outline" className="h-8!" loading={presenting} onClick={onPresent}>
+              Present
+            </Button>,
+          )}
+    </ul>
   );
 }
 

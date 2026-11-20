@@ -53,7 +53,7 @@ import { PrayerVerse } from "@/lib/songs/prayer-verse";
 import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { EndServiceButton, LevelMeter, StartOverlay } from "../scriptures/console";
+import { EndServiceButton, LevelMeter, PreServiceChecks, StartOverlay } from "../scriptures/console";
 import { SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
@@ -1248,7 +1248,16 @@ export function Worship({
         <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
         {/* Covered until worship starts: listening is how songs are followed and detection improves. */}
         <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          {notStarted && <StartOverlay live={live} ready={!!songs} notReadyLabel="Loading songs" title="Ready when worship starts" action="Start worship" />}
+          {notStarted && (
+            <StartOverlay
+              live={live}
+              ready={!!songs}
+              notReadyLabel="Loading songs"
+              title="Ready when worship starts"
+              action="Start worship"
+              checks={<PreServiceChecks live={live} projectorOpen={projectorOpen} projectorFull={projectorFull} presenting={presenting} onPresent={() => void present()} onFill={fillProjectorScreen} />}
+            />
+          )}
           {/* The song */}
           <section className="flex min-h-[320px] flex-col overflow-hidden card lg:min-h-0">
             <>
@@ -1300,6 +1309,16 @@ export function Worship({
                     <span className="min-w-0 flex-1">
                       Heard <span className="font-semibold">{formatRef(prayerVerse)}</span>
                     </span>
+                    {/* The sermon has started: the verse up, and Scriptures on the screen, in one click. */}
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        openVerse(prayerVerse, true);
+                        setPrayerVerse(null);
+                      }}
+                    >
+                      Show on screen
+                    </Button>
                     <Button
                       size="sm"
                       variant="secondary"
