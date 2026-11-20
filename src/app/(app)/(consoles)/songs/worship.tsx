@@ -17,7 +17,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Square,
   Trash2,
   Undo2,
   WifiOff,
@@ -1223,12 +1222,7 @@ export function Worship({
             />
           </label>
           <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} />
-          {live.phase === "idle" && (
-            <Button variant={live.testing ? "secondary" : "outline"} size="sm" onClick={() => void live.toggleTest()}>
-              {live.testing ? <Square size={11} className="fill-current" /> : <Mic size={13} />}
-              {live.testing ? "Stop test" : "Test mic"}
-            </Button>
-          )}
+          {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
           <div className="ml-auto flex items-center gap-3">
             {/* Only once worship has started: before that there's no singing to follow. */}
             {live.phase === "live" && (
