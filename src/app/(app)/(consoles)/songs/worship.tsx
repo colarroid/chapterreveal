@@ -539,6 +539,8 @@ export function Worship({
   const [elsewhere, setElsewhere] = useState(false);
   /** Live went off here because something else took the screen: told in a pill. */
   const [takenFrom, setTakenFrom] = useState<TakenFrom | null>(null);
+  /** A verse said in prayer, between songs, offered to show in Scriptures (see onText). */
+  const [prayerVerse, setPrayerVerse] = useState<VerseRef | null>(null);
   // Live stays on while another console is open (Auto keeps following the
   // sermon), until another console puts something on the screen: then this
   // one's Live goes off, so it can't knock that off again.
@@ -795,7 +797,6 @@ export function Worship({
   const unknownQuietUntil = useRef(0);
   // A verse said in prayer, between songs (lib/songs/prayer-verse.ts): offered to open in Scriptures.
   const prayer = useRef(new PrayerVerse());
-  const [prayerVerse, setPrayerVerse] = useState<VerseRef | null>(null);
 
   const onText = useCallback(
     (text: string, final: boolean) => {
