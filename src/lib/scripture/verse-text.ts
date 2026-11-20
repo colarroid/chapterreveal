@@ -167,6 +167,28 @@ export class VerseTextIndex {
     return new VerseTextIndex(entries, Uint32Array.from(refs));
   }
 
+  /**
+   * The index as bytes, to keep in the browser (lib/scripture/index-store.ts):
+   * the two lengths, then the entries, then the verse references.
+   */
+  toBytes(): ArrayBuffer {
+    const buf = new ArrayBuffer(8 + this.entries.byteLength + this.refs.byteLength);
+    const head = new Uint32Array(buf, 0, 2);
+    head[0] = this.entries.length;
+    head[1] = this.refs.length;
+    new Float64Array(buf, 8, this.entries.length).set(this.entries);
+    new Uint32Array(buf, 8 + this.entries.byteLength, this.refs.length).set(this.refs);
+    return buf;
+  }
+
+  /** An index kept by toBytes, or null when the bytes aren't one (cut short, say). */
+  static fromBytes(buf: ArrayBuffer): VerseTextIndex | null {
+    if (buf.byteLength < 8) return null;
+    const [n, m] = new Uint32Array(buf, 0, 2);
+    if (buf.byteLength !== 8 + n * 8 + m * 4 || !n || !m) return null;
+    return new VerseTextIndex(new Float64Array(buf.slice(8, 8 + n * 8)), new Uint32Array(buf.slice(8 + n * 8)));
+  }
+
   /** Index of the first entry at or after `x`. */
   private lowerBound(x: number): number {
     let lo = 0;

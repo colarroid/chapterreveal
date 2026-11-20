@@ -12,6 +12,7 @@ import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
+import { verseIndexFor } from "@/lib/scripture/index-store";
 import { withPlan } from "@/lib/scripture/plan";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
@@ -361,7 +362,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     if (!bible) return;
     let live = true;
     const build = async () => {
-      const own = await VerseTextIndex.build(bible);
+      // Kept from an earlier visit where it can be (lib/scripture/index-store.ts): built, it takes seconds.
+      const own = await verseIndexFor(bible);
       if (!live) return;
       verseIndexes.current = [{ index: own, bible }];
       const others = (quoteIn ?? []).filter((t, i, all) => t.id !== bible.id && all.findIndex((x) => x.id === t.id) === i).slice(0, QUOTE_TRANSLATIONS - 1);
@@ -369,7 +371,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         const other = await loadTranslation(info).catch(() => null);
         if (!live) return;
         if (!other) continue;
-        const index = await VerseTextIndex.build(other);
+        const index = await verseIndexFor(other);
         if (!live) return;
         verseIndexes.current = [...verseIndexes.current, { index, bible: other }];
       }
