@@ -17,6 +17,8 @@ import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
+import { LiveValue } from "@/lib/live/live-value";
+import { watchStalls } from "@/lib/live/stalls";
 
 export interface Segment {
   seq: number;
@@ -230,6 +232,11 @@ const PARAPHRASE_EVERY_MS = 6000;
 /** How long a verse named wrongly waits for the words that say which was meant. */
 const MISSPOKE_MS = 60_000;
 
+/** The same references, as far as the console's cards go. */
+function sameDetections(a: Detection[], b: Detection[]): boolean {
+  return a.length === b.length && a.every((d, i) => refKey(d.ref) === refKey(b[i].ref) && d.kind === b[i].kind && d.confidence === b[i].confidence && d.translation === b[i].translation);
+}
+
 export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned, quoteIn, name, ready }: Options) {
   // This console, as services.listening_on names the computer listening (migration 0078).
   const [listenerId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random())));
@@ -239,7 +246,18 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [segments, setSegments] = useState<Segment[]>([]);
-  const [partial, setPartial] = useState<{ text: string; detections: Detection[] }>({ text: "", detections: [] });
+  // The words being heard now change several times a second: kept out of
+  // React state (lib/live/live-value.ts), so only the transcript redraws.
+  // The references in them are state, set only when they change.
+  const [partialText] = useState(() => new LiveValue(""));
+  const [partialDetections, setPartialDetections] = useState<Detection[]>([]);
+  const setPartial = useCallback(
+    (p: { text: string; detections: Detection[] }) => {
+      partialText.set(p.text);
+      setPartialDetections((was) => (sameDetections(was, p.detections) ? was : p.detections));
+    },
+    [partialText],
+  );
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [notFound, setNotFound] = useState<NotFound[]>([]);
   const [silent, setSilent] = useState(false);
@@ -308,6 +326,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     session: () => followerImpl.current?.session(),
   });
   const phaseRef = useRef<Phase>("idle");
+  /** How smoothly this page ran while listening here (lib/live/stalls.ts). */
+  const stallsRef = useRef<ReturnType<typeof watchStalls> | null>(null);
   const setDeviceRef = useRef<(id: string) => void>(() => {});
   const updateSessionRef = useRef<() => void>(() => {});
   /** The transcriber's hints: this console's, then those of the consoles following it. */
@@ -693,7 +713,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // Auto mode acts before React renders anything.
     if (dets.length) onHeardRef.current?.(dets, text, false, lagMs);
     setPartial({ text, detections: dets });
-  }, [quoteDetection]);
+  }, [quoteDetection, setPartial]);
 
   const onFinal = useCallback(
     (text: string, lagMs: number, heardAs?: number) => {
@@ -997,7 +1017,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setError((e as Error).message || "Could not start listening.");
       setPhase("idle");
     }
-  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, hearLevel, stopTest, logGap, onStatusChange, name, listenerId]);
+  }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, hearLevel, stopTest, logGap, onStatusChange, name, listenerId, setPartial]);
 
   // Reloaded mid-service: pick the running service back up without waiting
   // for Start, in the console that had it. Not if another tab has it, it has
@@ -1054,6 +1074,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         ended_at: new Date().toISOString(),
         end_reason: reason,
         audio_seconds: Math.round(audioBaseRef.current + (transcriber.current?.audioSeconds ?? 0)),
+        ...(stallsRef.current && { ui_stalls: stallsRef.current.read() }),
       });
       rememberRunning(churchId, null);
       letGoListening();
@@ -1069,7 +1090,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setPartial({ text: "", detections: [] });
       setPhase("idle");
     },
-    [churchId, logGap],
+    [churchId, logGap, setPartial],
   );
 
   useEffect(() => {
@@ -1113,7 +1134,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setClipping(false);
     setPartial({ text: "", detections: [] });
     setPhase("idle");
-  }, [silenceEndMinutes]);
+  }, [silenceEndMinutes, setPartial]);
 
   useEffect(() => {
     suspendFn.current = suspend;
@@ -1212,13 +1233,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   useEffect(() => {
     if (phase !== "live") return;
+    // Watched by the console listening (one per tab: the consoles share it).
+    const stalls = followingRef.current ? null : watchStalls();
+    stallsRef.current = stalls;
     const usage = setInterval(() => {
       const service = serviceRef.current;
       if (!service || !transcriber.current) return;
       // .then() sends it: a Supabase query does nothing until it's awaited.
       void supabaseBrowser()
         .from("services")
-        .update({ audio_seconds: Math.round(audioBaseRef.current + transcriber.current.audioSeconds) })
+        .update({ audio_seconds: Math.round(audioBaseRef.current + transcriber.current.audioSeconds), ...(stalls && { ui_stalls: stalls.read() }) })
         .eq("id", service)
         .then(() => {});
     }, 30_000);
@@ -1267,6 +1291,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       };
     }
     return () => {
+      stalls?.stop();
       clearInterval(usage);
       clearInterval(takenOver);
       clearInterval(silence);
@@ -1315,7 +1340,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     serviceId,
     startedAt,
     segments,
-    partial,
+    /** The references in the words being heard now. */
+    partial: { detections: partialDetections },
+    /** The words being heard now: read with useLiveValue, where they're shown. */
+    partialText,
     suggestions,
     dismiss,
     quoteBible,

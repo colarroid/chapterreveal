@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
   // The services of the last two days not reported yet.
   const { data: rows } = await db
     .from("services")
-    .select("id, started_at, ended_at, audio_seconds, churches(name)")
+    .select("id, started_at, ended_at, audio_seconds, ui_stalls, churches(name)")
     .gte("started_at", new Date(now - LOOK_BACK_MS).toISOString())
     .order("started_at");
   const candidates = (rows ?? []).filter((r) => !reported.has(r.id));
@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
   }
   // Still going: next time.
   const done = candidates.filter((r) => r.ended_at || !lastLineAt[r.id] || now - new Date(lastLineAt[r.id]!).getTime() > STILL_ON_MS);
-  const services: ServiceRow[] = done.map((r) => ({ id: r.id, church: (r.churches as unknown as { name: string } | null)?.name ?? "?", started_at: r.started_at, ended_at: r.ended_at, audio_seconds: r.audio_seconds }));
+  const services: ServiceRow[] = done.map((r) => ({ id: r.id, church: (r.churches as unknown as { name: string } | null)?.name ?? "?", started_at: r.started_at, ended_at: r.ended_at, audio_seconds: r.audio_seconds, ui_stalls: r.ui_stalls }));
 
   const [verses, decisions, points] = ids.length
     ? await Promise.all([

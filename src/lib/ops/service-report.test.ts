@@ -47,5 +47,11 @@ describe("the daily service report", () => {
     const [r] = scoreServices([service], [slow], [], [], {}, Date.now());
     expect(r.issues.map((i) => i.what)).toEqual(["John 3:16 took 2.3 s from the words to the screen"]);
   });
-});
 
+  it("lists a console that kept freezing, not one that ran smoothly", () => {
+    const smooth = scoreServices([{ ...service, ui_stalls: { over100: 40, over250: 3, over1000: 0, worst_ms: 400 } }], [], [], [], {}, Date.now());
+    expect(smooth[0].issues).toEqual([]);
+    const [r] = scoreServices([{ ...service, ui_stalls: { over100: 60, over250: 12, over1000: 1, worst_ms: 1400 } }], [], [], [], {}, Date.now());
+    expect(r.issues.map((i) => i.what)).toEqual(["The console froze 12 times for a quarter second or more (1 over a second, the longest 1.4 s): a slow laptop or too much open on it"]);
+  });
+});

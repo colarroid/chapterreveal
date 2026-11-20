@@ -10,6 +10,8 @@ export interface ServiceRow {
   started_at: string;
   ended_at: string | null;
   audio_seconds: number | null;
+  /** How smoothly the console ran (lib/live/stalls.ts, migration 0084). */
+  ui_stalls?: { over100?: number; over250?: number; over1000?: number; worst_ms?: number; busy_ms?: number } | null;
 }
 export interface VerseRow {
   service_id: string;
@@ -64,6 +66,9 @@ const MIN_AUDIO_S = 10 * 60;
 /** Still listening this long after its last line: left open. */
 const LEFT_OPEN_MS = 2 * 60 * 60_000;
 
+/** Freezes of the console a person would feel (a quarter second or more): this many in a service is listed. */
+const STALLS_LISTED = 10;
+
 /** Auto put it up (not the operator, nor a card clicked). */
 const byAuto = (v: VerseRow) => v.source === "detected" && v.to_screen_ms !== null;
 
@@ -111,6 +116,11 @@ export function scoreServices(
     for (const p of ps) {
       if (p.kind === "titled" && !p.title && p.why && p.why !== "AI said it isn't a point") issues.push({ minute: minute(p.at), what: `${p.label}: no title (${p.why})` });
     }
+
+    // The media laptop struggling: freezes long enough to feel, or any over a second.
+    const st = s.ui_stalls;
+    if (st && ((st.over250 ?? 0) >= STALLS_LISTED || (st.over1000 ?? 0) > 0))
+      issues.push({ minute: 0, what: `The console froze ${st.over250 ?? 0} times for a quarter second or more (${st.over1000 ?? 0} over a second, the longest ${((st.worst_ms ?? 0) / 1000).toFixed(1)} s): a slow laptop or too much open on it` });
 
     const last = lastLineAt[s.id];
     if (!s.ended_at && last && now - new Date(last).getTime() > LEFT_OPEN_MS) issues.push({ minute: minute(last), what: "Left listening: the service was never ended" });

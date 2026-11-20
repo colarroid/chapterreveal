@@ -59,6 +59,7 @@ import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy }
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
 import { FollowReading } from "@/lib/live/read-along";
+import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { readTo } from "@/lib/live/read-to";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -2074,7 +2075,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           </section>
         </div>
 
-        <TranscriptStrip segments={live.segments} partial={live.partial} phase={live.phase} />
+        <TranscriptStrip segments={live.segments} partialText={live.partialText} partialDetections={live.partial.detections} phase={live.phase} />
         </div>
       </div>
 
@@ -2729,35 +2730,51 @@ function EmptyState({ phase, levelRef }: { phase: string; levelRef: React.RefObj
   );
 }
 
-function TranscriptStrip({
+// Memoised, and the words being heard drawn by PartialLine alone: they change
+// several times a second, and nothing else here needs to redraw for them.
+const TranscriptStrip = memo(function TranscriptStrip({
   segments,
-  partial,
+  partialText,
+  partialDetections,
   phase,
 }: {
   segments: { seq: number; text: string; detections: Detection[] }[];
-  partial: { text: string; detections: Detection[] };
+  partialText: LiveValue<string>;
+  partialDetections: Detection[];
   phase: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const hearing = useLiveValue(partialText) !== "";
   useEffect(() => {
-    const el = box.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [segments, partial]);
+    const scroll = () => {
+      const el = box.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    };
+    scroll();
+    return partialText.subscribe(scroll);
+  }, [segments, partialText]);
 
   return (
     <section className="shrink-0 card">
       <PanelTitle title="Live transcript" />
       <div ref={box} className="h-24 overflow-y-auto px-4 pb-3 text-[15px] leading-relaxed">
-        {segments.length === 0 && !partial.text && (
+        {segments.length === 0 && !hearing && (
           <p className="text-faint">{phase === "live" ? "Waiting for speech." : "The sermon transcript scrolls here during a service."}</p>
         )}
         {segments.map((s) => (
           <Highlighted key={s.seq} text={s.text} detections={s.detections} />
         ))}
-        {partial.text && <Highlighted text={partial.text} detections={partial.detections} dim />}
+        <PartialLine text={partialText} detections={partialDetections} />
       </div>
     </section>
   );
+});
+
+function PartialLine({ text, detections }: { text: LiveValue<string>; detections: Detection[] }) {
+  const now = useLiveValue(text);
+  // The references were found in these words; once the words move on, they may not fit.
+  const fit = detections.filter((d) => d.end <= now.length);
+  return now ? <Highlighted text={now} detections={fit} dim /> : null;
 }
 
 // Memoised so finished segments are not re-rendered for each partial.

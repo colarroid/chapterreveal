@@ -56,6 +56,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelMeter, StartOverlay } from "../scriptures/console";
 import { SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
+import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { InfoTip, SwitchTrack } from "@/components/motion";
@@ -779,7 +780,9 @@ export function Worship({
     engine.current.own = ownIndex;
   }, [index, setIndex, ownIndex]);
   const sung = useRef(""); // the last finished lines, kept short
-  const [heard, setHeard] = useState("");
+  // The last words heard, shown under the song: they change with every word,
+  // so only that line redraws (lib/live/live-value.ts), not the console.
+  const [heard] = useState(() => new LiveValue(""));
   const picksRef = useRef<Suggested[]>([]);
   // A song being sung that isn't in ReedArk (lib/songs/unknown.ts): offered
   // to add, with the words heard. Dismissed, it stays quiet for a while.
@@ -794,7 +797,7 @@ export function Worship({
     (text: string, final: boolean) => {
       const recent = `${sung.current} ${text}`.trim();
       if (final) sung.current = recent.split(/\s+/).slice(-24).join(" ");
-      setHeard(recent.split(/\s+/).slice(-14).join(" "));
+      heard.set(recent.split(/\s+/).slice(-14).join(" "));
       const cur = currentRef.current;
       const now = Date.now();
       // Both consoles hear the service; only the one on the screen acts by
@@ -805,7 +808,8 @@ export function Worship({
         // How this song is heard, for learning (while it's on the screen), and
       // whether this line was clearly the song itself (see lib/songs/sounds.ts).
       if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 400) path.current.lines.push({ text, slide: cur.slide, at: now, sung: o.sung });
-      setSuggestions(o.suggestions);
+      // Only when the songs or slides offered change: the scores move with every word.
+      setSuggestions((was) => (was.length === o.suggestions.length && was.every((x, i) => x.id === o.suggestions[i].id && x.slide === o.suggestions[i].slide) ? was : o.suggestions));
       if (o.show) putUp(o.show.id, o.show.slide, o.show.how);
       // Lines that match no song, repeating like singing: a song nobody has added.
       if (final && alone) {
@@ -832,7 +836,7 @@ export function Worship({
         });
       }
     },
-    [putUp, nextOf],
+    [putUp, nextOf, heard],
   );
 
   // Hints for the transcriber: the setlist's songs, or with no setlist the
@@ -1423,7 +1427,7 @@ export function Worship({
                     )}
                   </div>
                 )}
-                {live.phase === "live" && heard && <p className="shrink-0 truncate border-t border-line px-4 py-2 text-xs text-faint">Hearing: {heard}</p>}
+                {live.phase === "live" && <HearingLine heard={heard} />}
             </>
           </section>
 
@@ -1882,3 +1886,9 @@ const SlideGrid = memo(function SlideGrid({
     </ol>
   );
 });
+
+/** The last words heard, under the song: redrawn on its own as they change. */
+function HearingLine({ heard }: { heard: LiveValue<string> }) {
+  const words = useLiveValue(heard);
+  return words ? <p className="shrink-0 truncate border-t border-line px-4 py-2 text-xs text-faint">Hearing: {words}</p> : null;
+}
