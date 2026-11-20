@@ -36,6 +36,7 @@ export function Dropdown({
   align = "left",
   starred,
   onStar,
+  backdrop,
 }: {
   value: string;
   options: Option[];
@@ -55,6 +56,8 @@ export function Dropdown({
   /** With onStar: a star on each row; starred rows show it filled. */
   starred?: ReadonlySet<string>;
   onStar?: (value: string) => void;
+  /** Drawn behind the button's text, filling it (the microphone's level, in the consoles). */
+  backdrop?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -170,8 +173,13 @@ export function Dropdown({
         aria-controls={`${id}-list`}
         aria-label={ariaLabel}
         onClick={() => (open ? close() : openMenu())}
-        className="peer flex h-full w-full min-w-0 items-center gap-2 rounded-full bg-surface-2 pr-4 pl-4 text-left outline-none transition hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ink/80 disabled:pointer-events-none disabled:opacity-60"
+        className={`peer flex h-full w-full min-w-0 items-center gap-2 rounded-full bg-surface-2 pr-4 pl-4 text-left outline-none transition hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ink/80 disabled:pointer-events-none disabled:opacity-60 ${backdrop ? "relative isolate overflow-hidden" : ""}`}
       >
+        {backdrop && (
+          <span aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+            {backdrop}
+          </span>
+        )}
         {icon}
         <span className={`min-w-0 flex-1 truncate ${selected ? "" : "text-faint"}`}>{selected?.label ?? placeholder}</span>
         <ChevronDown size={16} className={`shrink-0 text-muted transition ${open ? "rotate-180" : ""}`} />

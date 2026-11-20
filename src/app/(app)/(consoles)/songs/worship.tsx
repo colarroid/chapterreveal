@@ -52,7 +52,7 @@ import { PrayerVerse } from "@/lib/songs/prayer-verse";
 import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { EndServiceButton, LevelMeter, PreServiceChecks, StartOverlay } from "../scriptures/console";
+import { EndServiceButton, LevelFill, PreServiceChecks, StartOverlay } from "../scriptures/console";
 import { SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
@@ -1223,10 +1223,11 @@ export function Worship({
               disabled={live.phase === "starting" || live.phase === "ending"}
               placeholder="No inputs found"
               options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
+              // The level fills the picker behind the microphone's name (no bar beside it).
+              backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
               className="h-9 w-36 max-w-full text-sm font-semibold @[50rem]:w-44 @[64rem]:w-64"
             />
           </label>
-          <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} />
           {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
           <div className="ml-auto flex items-center gap-3">
             {/* Only once worship has started: before that there's no singing to follow. */}

@@ -2340,10 +2340,11 @@ function ControlBar({
           disabled={live.phase === "starting" || live.phase === "ending"}
           placeholder="No inputs found"
           options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
+          // The level fills the picker behind the microphone's name (no bar beside it).
+          backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
           className="h-9 w-36 max-w-full text-sm font-semibold @[50rem]:w-44 @[64rem]:w-64"
         />
       </label>
-      <LevelMeter levelRef={live.levelRef} active={live.phase === "live" || live.testing} />
       {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
 
       <div className="ml-auto flex items-center gap-3">
@@ -2561,7 +2562,13 @@ export function EndServiceButton({
  */
 const BUTTON_LABEL = "hidden @[34rem]:inline";
 
-export function LevelMeter({
+/**
+ * The microphone's level, filling the input picker behind its name (the
+ * Dropdown's backdrop): a tint that moves with the sound, red when it's too
+ * loud, and a thin line at the peaks. Drawn straight to the page each frame
+ * (transform only, so nothing is laid out again), never through React.
+ */
+export function LevelFill({
   levelRef,
   active,
 }: {
@@ -2572,11 +2579,11 @@ export function LevelMeter({
   const tick = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Speech sits around -30 to -12 dBFS; map -60..0 dB onto the bar.
-    const pct = (v: number) => (v > 0 ? Math.max(0, Math.min(100, ((20 * Math.log10(v) + 60) / 60) * 100)) : 0);
+    // Speech sits around -30 to -12 dBFS; map -60..0 dB onto the width.
+    const part = (v: number) => (v > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(v) + 60) / 60)) : 0);
     if (!active) {
-      if (bar.current) bar.current.style.width = "0%";
-      if (tick.current) tick.current.style.left = "0%";
+      if (bar.current) bar.current.style.transform = "scaleX(0)";
+      if (tick.current) tick.current.style.opacity = "0";
       return;
     }
     let raf = 0;
@@ -2584,12 +2591,19 @@ export function LevelMeter({
     const draw = () => {
       const { rms, peak } = levelRef.current;
       const hot = peak >= 0.98;
-      if (bar.current) bar.current.style.width = `${pct(rms)}%`;
-      if (tick.current) tick.current.style.left = `${pct(peak)}%`;
+      if (bar.current) bar.current.style.transform = `scaleX(${part(rms)})`;
+      if (tick.current) {
+        tick.current.style.opacity = peak > 0 ? "1" : "0";
+        // Kept inside the rounded end.
+        const width = tick.current.parentElement?.clientWidth ?? 0;
+        tick.current.style.transform = `translateX(${Math.min(part(peak) * width, width - 14).toFixed(1)}px)`;
+      }
       if (hot !== wasHot) {
         wasHot = hot;
-        bar.current?.classList.toggle("bg-negative", hot);
-        bar.current?.classList.toggle("bg-accent-fill", !hot);
+        bar.current?.classList.toggle("bg-negative/25", hot);
+        bar.current?.classList.toggle("bg-accent-fill/25", !hot);
+        tick.current?.classList.toggle("bg-negative", hot);
+        tick.current?.classList.toggle("bg-accent-fill", !hot);
       }
       raf = requestAnimationFrame(draw);
     };
@@ -2598,12 +2612,10 @@ export function LevelMeter({
   }, [active, levelRef]);
 
   return (
-    <div className="flex items-center" title="Input level (red: too loud)">
-      <div className="relative h-1.5 w-32 overflow-hidden rounded-full bg-surface-3">
-        <div ref={bar} className="absolute inset-y-0 left-0 w-0 rounded-full bg-accent-fill" />
-        <div ref={tick} className="absolute inset-y-0 w-0.5 bg-ink/60" />
-      </div>
-    </div>
+    <span className="absolute inset-0 block" title="Input level (red: too loud)">
+      <div ref={bar} className="absolute inset-0 origin-left bg-accent-fill/25 will-change-transform" style={{ transform: "scaleX(0)" }} />
+      <div ref={tick} className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent-fill opacity-0 will-change-transform" />
+    </span>
   );
 }
 
