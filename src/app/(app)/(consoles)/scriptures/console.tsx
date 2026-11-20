@@ -1746,7 +1746,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           <div role="alert" className="flex flex-wrap items-center gap-2.5 rounded-lg bg-negative/10 px-4 py-2.5 text-sm font-semibold text-negative">
             <TriangleAlert size={17} className="shrink-0" />
             <span className="min-w-0 flex-1">Live is off: {heardOff.label} was heard but isn&apos;t on the screen.</span>
-            {/* Heard while worship had the screen: one click puts the verse up and takes the screen. */}
+            {/* Heard while worship had the screen: one click puts the verse up and takes the screen, as Go live. */}
             <Button
               size="sm"
               onClick={() => {
@@ -1754,7 +1754,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 void liveOn();
               }}
             >
-              {heardOff.ref ? `Show ${heardOff.label}` : "Go live"}
+              {/* The verse is named in the note: the button stays short ("1 Thessalonians 5:16" would crowd it). */}
+              Go live
             </Button>
             <IconButton label="Dismiss" onClick={() => setHeardOff(null)} className="h-8 w-8">
               <X size={15} />
