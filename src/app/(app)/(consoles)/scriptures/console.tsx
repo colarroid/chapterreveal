@@ -56,7 +56,8 @@ import type { SessionRequest } from "@/lib/live/transcriber";
 import { MAX_PLAN, useScripturePlan } from "./use-scripture-plan";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
-import { bookLabel, completeOnSpace, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
+import { bookLabel, completeOnSpace, exactRef, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
+import { findByWords } from "@/lib/scripture/word-search";
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
@@ -2900,19 +2901,77 @@ const Highlighted = memo(function Highlighted({ text, detections, dim }: { text:
 function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[]; bible: Translation | null; error: string; onSave: (next: string[]) => void; onShow: (ref: VerseRef) => void }) {
   const [text, setText] = useState("");
   const [bad, setBad] = useState("");
-  const add = () => {
+  const [pick, setPick] = useState(0);
+  const box = useRef<HTMLInputElement>(null);
+  const add = (all = text) => {
     if (!bible) return;
     const shape = shapeOf(bible);
     const next = [...refs];
     const wrong: string[] = [];
-    for (const part of text.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)) {
-      const ref = parseSearch(part, shape);
-      if (!ref) wrong.push(part);
-      else if (!next.includes(formatRef(ref))) next.push(formatRef(ref));
+    const notes: string[] = [];
+    for (const part of all.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+      // Exactly as typed: a verse that doesn't exist isn't swapped for one that does.
+      const read = exactRef(part, shape);
+      if (!read || "note" in read) {
+        wrong.push(part);
+        if (read) notes.push(read.note);
+      } else if (!next.includes(formatRef(read.ref))) next.push(formatRef(read.ref));
     }
-    setBad(wrong.length ? `Not a reference: ${wrong.join(", ")}` : "");
+    setBad(wrong.length ? notes.join(" ") || `Not a reference: ${wrong.join(", ")}` : "");
     if (next.length !== refs.length) onSave(next.slice(0, MAX_PLAN));
     setText(wrong.join(", "));
+    setPick(0);
+  };
+
+  // Assisted, as the search is: the reference being typed (after the last
+  // comma) gets the books it could be, then the verse it names with its
+  // words, so a wrong number shows before it's added; a few of a verse's
+  // words find it too ("lord is my shepherd").
+  const before = text.slice(0, text.search(/[^,;]*$/));
+  const typing = text.slice(before.length).replace(/^\s+/, "");
+  const shape = bible ? shapeOf(bible) : null;
+  // Worked out when the words change, not each time the console redraws (a search of the whole Bible).
+  const { books, rows, note } = useMemo((): { books: number[]; rows: ({ book: number } | { ref: VerseRef; text: string })[]; note?: string } => {
+    const none = { books: [], rows: [] };
+    if (!bible || !typing.trim()) return none;
+    const sh = shapeOf(bible);
+    const books = typingBook(typing) && !/\s$/.test(typing) ? suggestBooks(typing, sh) : [];
+    if (books.length) return { books, rows: books.map((book) => ({ book })) };
+    const read = exactRef(typing, sh);
+    if (read && "note" in read) return { books, rows: [], note: read.note };
+    if (read) return { books, rows: [{ ref: read.ref, text: versesFor(bible, read.ref.verseStart ? read.ref : { ...read.ref, verseStart: 1 })[0]?.text ?? "" }] };
+    return { books, rows: findByWords(typing, bible) };
+  }, [bible, typing]);
+  const at = Math.min(pick, Math.max(0, rows.length - 1));
+  const choose = (i: number) => {
+    const row = rows[i];
+    if (!row || !shape) return;
+    if ("book" in row) {
+      const done = completeOnSpace(typing, shape, i);
+      if (done.text) setText(`${before}${before ? " " : ""}${done.text}`);
+      setPick(0);
+    } else add(`${before}${formatRef(row.ref)}`);
+    box.current?.focus();
+  };
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && rows.length > 1) {
+      e.preventDefault();
+      setPick((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length);
+    } else if (e.key === "Tab" && books.length && shape) {
+      // Tab takes the highlighted book. (Not Space here: words of a verse are typed too.)
+      e.preventDefault();
+      choose(at);
+    } else if (e.key === " " && shape && /\d$/.test(typing)) {
+      // "Psalm 23" then Space: "Psalm 23:".
+      const done = completeOnSpace(typing, shape);
+      if (done.text) {
+        e.preventDefault();
+        setText(`${before}${before ? " " : ""}${done.text}`);
+      }
+    } else if (e.key === "Escape") {
+      setText("");
+    }
   };
   return (
     <section className="card p-3">
@@ -2926,20 +2985,67 @@ function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[
         className="mt-2 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          add();
+          // Enter takes what's highlighted: a book, the verse named, or a verse found by its words.
+          if (rows.length) choose(at);
+          else add();
         }}
       >
         <input
+          ref={box}
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Romans 8:28, Psalm 23"
+          onChange={(e) => {
+            setText(e.target.value);
+            setPick(0);
+            setBad("");
+          }}
+          onKeyDown={onKey}
+          placeholder="Romans 8:28, or words of a verse"
           aria-label="Add today's scriptures"
+          aria-autocomplete="list"
+          aria-controls={rows.length ? "today-choices" : undefined}
+          autoComplete="off"
+          spellCheck={false}
           className="h-9 min-w-0 flex-1 rounded-lg bg-surface-2 px-3 text-sm ring-1 ring-line outline-none focus:ring-accent"
         />
         <Button size="sm" type="submit" className="h-9!" disabled={!text.trim() || !bible}>
           Add
         </Button>
       </form>
+      {typing.trim() && bible && (
+        <div className="mt-1.5 text-sm">
+          {rows.length ? (
+            <ul id="today-choices" role="listbox" aria-label={books.length ? "Books" : "Verses"}>
+              {rows.map((row, i) => (
+                <li key={"book" in row ? `b${row.book}` : formatRef(row.ref)} role="option" aria-selected={i === at}>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setPick(i)}
+                    onClick={() => choose(i)}
+                    className={`flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left transition ${i === at ? "bg-ink/5" : ""}`}
+                  >
+                    {"book" in row ? (
+                      <>
+                        <span className={`min-w-0 flex-1 font-semibold ${i === at ? "text-accent" : ""}`}>{bookLabel(row.book) === "Psalm" ? "Psalms" : bookLabel(row.book)}</span>
+                        <span className="text-xs text-faint">
+                          {shape!.chapters(row.book)} chapter{shape!.chapters(row.book) === 1 ? "" : "s"}
+                        </span>
+                      </>
+                    ) : (
+                      <p className="line-clamp-2 min-w-0 flex-1">
+                        <span className="font-bold text-accent">{formatRef(row.ref)}</span> <span className="font-serif text-muted">{row.text}</span>
+                      </p>
+                    )}
+                    {i === at && <Kbd>{"book" in row ? "Tab" : "Enter"}</Kbd>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={`px-2.5 py-2 ${note ? "font-semibold text-warning" : "text-faint"}`}>{note ?? (/\d/.test(typing) ? "Not a reference yet: check the chapter and verse." : "Type a book, or a few words of the verse.")}</p>
+          )}
+        </div>
+      )}
       {(bad || error) && <p className="mt-1.5 px-1 text-xs font-semibold text-warning">{bad || error}</p>}
       {refs.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5">

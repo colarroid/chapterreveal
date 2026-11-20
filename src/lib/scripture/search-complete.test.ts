@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BOOKS } from "./books";
-import { parseSearch, type BibleShape } from "./parser";
-import { completeOnSpace, suggestBooks, typingBook } from "./search-complete";
+import { formatRef, parseSearch, type BibleShape } from "./parser";
+import { KJV_SHAPE } from "./kjv-shape";
+import { completeOnSpace, exactRef, suggestBooks, typingBook } from "./search-complete";
 
 // A 66-book Bible: Psalms has 150 chapters, Jude 1, everything else 10 with 20 verses.
 const shape: BibleShape = {
@@ -84,5 +85,27 @@ describe("verse search type-ahead", () => {
     expect(parseSearch("Psalm 23:1-", shape)).toMatchObject({ book: 18, chapter: 23, verseStart: 1 });
     expect(parseSearch("Psalm 23:1-4", shape)).toMatchObject({ book: 18, chapter: 23, verseStart: 1, verseEnd: 4 });
     expect(parseSearch("Jude 1:", shape)).toMatchObject({ chapter: 1 });
+  });
+});
+
+describe("exactRef", () => {
+  const read = (t: string) => {
+    const r = exactRef(t, KJV_SHAPE);
+    return r === null ? null : "note" in r ? r.note : formatRef(r.ref);
+  };
+  it("reads a reference exactly as typed", () => {
+    expect(read("Romans 8:28")).toBe("Romans 8:28");
+    expect(read("rom 8 28")).toBe("Romans 8:28");
+    expect(read("Psalm 23")).toBe("Psalm 23");
+    expect(read("1 Cor 13:4-7")).toBe("1 Corinthians 13:4-7");
+    expect(read("Jude 3")).toBe("Jude 1:3");
+  });
+  it("says why a reference doesn't exist, rather than guessing one", () => {
+    expect(read("Romans 17:2")).toBe("Romans has 16 chapters.");
+    expect(read("Romans 8:40")).toBe("Romans 8 has 39 verses.");
+  });
+  it("leaves words of a verse alone", () => {
+    expect(read("the lord is my shep")).toBeNull();
+    expect(read("Revelation lord is my shep")).toBeNull();
   });
 });

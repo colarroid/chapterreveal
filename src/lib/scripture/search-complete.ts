@@ -9,7 +9,7 @@
 // others. A standard abbreviation typed in full always wins ("jb" is Job).
 
 import { BOOKS } from "./books";
-import type { BibleShape } from "./parser";
+import type { BibleShape, VerseRef } from "./parser";
 
 /** Most preached from first, roughly; the rest follow in Bible order. */
 const POPULAR = [
@@ -123,3 +123,31 @@ const formatChapter = (book: number, chapter: number) => `${bookLabel(book)} ${c
 
 /** Whether the box is still on the book (so the suggestions list applies). */
 export const typingBook = (query: string) => /^\s*([1-3]\s*)?[a-z][a-z .']*$/i.test(query) && query.trim().length > 0;
+
+/**
+ * A reference typed for keeps (Today's scriptures), read strictly: a book
+ * and the numbers exactly as typed, or why it isn't one. parseSearch is
+ * forgiving for finding a verse fast ("Romans 17:2" shows Romans 1); a list
+ * the sermon follows mustn't hold a verse nobody typed. Null when it isn't
+ * a reference at all (words of a verse, say).
+ */
+export function exactRef(typed: string, shape: BibleShape): { ref: VerseRef } | { note: string } | null {
+  const m = typed.trim().match(/^((?:[1-3]\s*)?[a-z][a-z .']*?)\.?\s*(\d[\d\s:.\-–,]*)?$/i);
+  if (!m) return null;
+  const book = bookNamed(m[1], shape);
+  if (book === undefined) return null;
+  const nums = (m[2] ?? "").match(/\d+/g)?.map(Number) ?? [];
+  const name = bookLabel(book) === "Psalm" ? "Psalms" : bookLabel(book);
+  const chapters = shape.chapters(book);
+  // One chapter only (Jude): "Jude 3" is verse 3.
+  if (chapters === 1 && nums.length === 1) nums.unshift(1);
+  // A book alone is still being typed.
+  if (!nums.length) return null;
+  const [chapter, from, to] = nums;
+  if (chapter < 1 || chapter > chapters) return { note: `${name} has ${chapters} chapter${chapters === 1 ? "" : "s"}.` };
+  if (from === undefined) return { ref: { book, chapter } };
+  const verses = shape.verses(book, chapter);
+  const label = `${bookLabel(book)} ${chapter}`;
+  if (from < 1 || from > verses || (to !== undefined && (to < from || to > verses))) return { note: `${label} has ${verses} verses.` };
+  return { ref: { book, chapter, verseStart: from, verseEnd: to ?? from } };
+}
