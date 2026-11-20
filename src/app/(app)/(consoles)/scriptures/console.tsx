@@ -1720,8 +1720,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         )}
         <EndServiceButton live={live} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
-        <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          {(live.phase === "idle" || live.phase === "starting") && <StartOverlay live={live} ready={!!bible} />}
+        {/* The panels and the transcript under them, covered together until the service starts. */}
+        <div className="relative flex min-h-0 flex-1 flex-col gap-4">
+        {notStarted && <StartOverlay live={live} ready={!!bible} />}
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           {/* Suggestions */}
           <section className="flex min-h-0 flex-col card">
             <PanelTitle title="Heard references" right={<span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>} />
@@ -2060,6 +2062,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         </div>
 
         <TranscriptStrip segments={live.segments} partial={live.partial} phase={live.phase} />
+        </div>
       </div>
 
       {/* Bible sidebar: find a verse, then browse its chapter. */}
