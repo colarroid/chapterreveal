@@ -142,7 +142,7 @@ export function CanvasView({
         style={{ width: `min(100cqw, calc(100cqh * ${CANVAS_W} / ${CANVAS_H}))`, aspectRatio: `${CANVAS_W} / ${CANVAS_H}` }}
       >
         {/* The page's own edge clips its layers; what draws over them (the editor's handles) may reach past it. */}
-        <div className="absolute inset-0 overflow-clip">
+        <div className="absolute inset-0 overflow-clip rounded-[inherit]">
           <Background doc={doc} />
           {doc.layers.map((l) =>
             l.hidden ? null : (

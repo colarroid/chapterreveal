@@ -97,12 +97,31 @@ export interface CountdownLayer extends Omit<TextLayer, "type" | "text"> {
 
 export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer;
 
+/** How a page comes onto the screen: the effect, and how quickly. */
+export const TRANSITIONS = ["none", "fade", "push", "zoom", "wipe"] as const;
+export type TransitionEffect = (typeof TRANSITIONS)[number];
+export const SPEEDS = { fast: 300, medium: 600, slow: 1000 } as const;
+export type TransitionSpeed = keyof typeof SPEEDS;
+export interface Transition {
+  effect: TransitionEffect;
+  speed: TransitionSpeed;
+}
+/** A page with no transition of its own fades in, at medium speed. */
+export const DEFAULT_TRANSITION: Transition = { effect: "fade", speed: "medium" };
+
 export interface CanvasDoc {
   v: 1;
   background: { color: string; image?: string; public_id?: string; dim: number };
   /** Bottom to top: the last is drawn over the rest. */
   layers: Layer[];
+  /** How it comes onto the screen (DEFAULT_TRANSITION when not set). */
+  transition?: Transition;
+  /** For whoever presents it: shown in the console, never on a screen. */
+  notes?: string;
 }
+
+/** The most a slide's speaker notes hold. */
+export const MAX_NOTES = 5000;
 
 // ── Reading safely ───────────────────────────────────────────────────────
 
@@ -224,6 +243,8 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
     .slice(0, MAX_LAYERS)
     .map((l) => layer(l, media))
     .filter((l): l is Layer => !!l);
+  const t = o.transition && typeof o.transition === "object" ? (o.transition as Record<string, unknown>) : null;
+  const transition: Transition | null = t ? { effect: pick(t.effect, TRANSITIONS, DEFAULT_TRANSITION.effect), speed: pick(t.speed, Object.keys(SPEEDS) as TransitionSpeed[], DEFAULT_TRANSITION.speed) } : null;
   // Ids are how the editor finds a layer: no two alike.
   const seen = new Set<string>();
   for (const l of layers) {
@@ -239,18 +260,33 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
       dim: num(bg.dim, 0, 0.9, 0),
     },
     layers,
+    ...(transition ? { transition } : {}),
+    ...(typeof o.notes === "string" && o.notes.trim() ? { notes: o.notes.slice(0, MAX_NOTES) } : {}),
   };
+}
+
+/** The page as screens get it: the speaker notes stay in the console. */
+export function forScreens(doc: CanvasDoc): CanvasDoc {
+  if (doc.notes === undefined) return doc;
+  const rest = { ...doc };
+  delete rest.notes;
+  return rest;
 }
 
 // ── Making ───────────────────────────────────────────────────────────────
 
-/** A new page: black and empty (the editor offers what to add). */
+/** A new page's colour: light, with dark words (any colour can be chosen). */
+export const PAGE_COLOUR = "#ffffff";
+/** Words on a new page. */
+export const INK = "#111111";
+
+/** A new page: white and empty (the editor offers what to add). */
 export function emptyCanvas(): CanvasDoc {
-  return { v: 1, background: { color: "#000000", dim: 0 }, layers: [] };
+  return { v: 1, background: { color: PAGE_COLOUR, dim: 0 }, layers: [] };
 }
 
-/** Whether a page has anything on it: a layer, a picture, or a colour of its own. */
-export const hasContent = (doc: CanvasDoc) => doc.layers.length > 0 || !!doc.background.image || doc.background.color !== "#000000";
+/** Whether a page has anything on it: a layer, a picture, a colour of its own, or notes. */
+export const hasContent = (doc: CanvasDoc) => doc.layers.length > 0 || !!doc.background.image || doc.background.color !== PAGE_COLOUR || !!doc.notes?.trim();
 
 /**
  * The words a page starts with, in the look of a text slide: a small line in
@@ -259,7 +295,7 @@ export const hasContent = (doc: CanvasDoc) => doc.layers.length > 0 || !!doc.bac
  */
 export function titleAndText(): [TextLayer, TextLayer] {
   return [
-    newText({ text: "Title", font: "sans", size: 30, weight: 700, color: "#b8bec8", uppercase: true, letterSpacing: 0.3, x: 260, y: 448, w: 1400, h: 56 }),
+    newText({ text: "Title", font: "sans", size: 30, weight: 700, color: "#6b7280", uppercase: true, letterSpacing: 0.3, x: 260, y: 448, w: 1400, h: 56 }),
     newText({ text: "This is a text", font: "inter", size: 120, weight: 800, x: 160, y: 504, w: 1600, h: 160 }),
   ];
 }
@@ -278,7 +314,7 @@ export function newText(over: Partial<TextLayer> = {}): TextLayer {
     font: "inter",
     size: 80,
     weight: 700,
-    color: "#ffffff",
+    color: INK,
     align: "center",
     valign: "middle",
     lineHeight: 1.2,

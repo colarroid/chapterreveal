@@ -9,6 +9,7 @@ import {
   ArrowUp,
   ArrowUpToLine,
   Check,
+  ChevronDown,
   Circle,
   Copy,
   Eye,
@@ -33,6 +34,11 @@ import {
   arrange,
   hasContent,
   titleAndText,
+  DEFAULT_TRANSITION,
+  MAX_NOTES,
+  SPEEDS,
+  TRANSITIONS,
+  type TransitionEffect,
   newCountdown,
   countdownWithWords,
   CANVAS_FONTS,
@@ -103,7 +109,7 @@ export function CanvasEditor({
   /** Saves the page (made the first time); the name it's saved under (a new page's "Untitled 01"), or why not. */
   save: (doc: CanvasDoc, title: string) => Promise<{ title: string } | { error: string }>;
   /** Puts a picture in the church's storage; its address, or why not. */
-  upload: (file: File) => Promise<Uploaded | { error: string }>;
+  upload: (file: File, onProgress: (done: number) => void) => Promise<Uploaded | { error: string }>;
   /**
    * Pictures this slide no longer shows, once it's saved (taken off it) or
    * closed unsaved (uploaded meanwhile): for deleting from storage. Never
@@ -126,6 +132,11 @@ export function CanvasEditor({
   const [typing, setTyping] = useState<string | null>(null);
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
   const [busy, setBusy] = useState<"uploading" | null>(null);
+  /** How far a picture's upload has got, 0 to 1, shown on the page. */
+  const [progress, setProgress] = useState(0);
+  const [notesOpen, setNotesOpen] = useState(true);
+  /** Bumped to play the page's transition in the editor. */
+  const [replay, setReplay] = useState(0);
   const [status, setStatus] = useState<"saved" | "saving" | "failed" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -340,7 +351,8 @@ export function CanvasEditor({
     if (!file) return;
     setError(null);
     setBusy("uploading");
-    const got = await upload(file);
+    setProgress(0);
+    const got = await upload(file, setProgress);
     setBusy(null);
     if ("error" in got) {
       setError(got.error);
@@ -358,7 +370,10 @@ export function CanvasEditor({
       img.onerror = () => done({ w: 16, h: 9 });
       img.src = got.url;
     });
-    add(newImage(got.url, size.w, size.h, got.public_id));
+    // On an empty page a picture fills it (a picture shown on its own); with
+    // something already there, it comes in at half the page, to arrange.
+    const pic = newImage(got.url, size.w, size.h, got.public_id);
+    add(docRef.current.layers.length === 0 ? { ...pic, x: 0, y: 0, w: CANVAS_W, h: CANVAS_H, fit: "cover" } : pic);
   }
 
   // ── Keys ──
@@ -557,10 +572,26 @@ export function CanvasEditor({
               setTyping(l.id);
             }
           }}>
-            <CanvasView doc={shown} pageRef={page} letterbox={false} pageClassName="shadow-card ring-1 ring-line">
+            <div
+              key={replay}
+              className="absolute inset-0"
+              style={replay && (doc.transition ?? DEFAULT_TRANSITION).effect !== "none" ? { animation: `canvas-in-${(doc.transition ?? DEFAULT_TRANSITION).effect} ${SPEEDS[(doc.transition ?? DEFAULT_TRANSITION).speed]}ms ease-out both` } : undefined}
+            >
+            <CanvasView doc={shown} pageRef={page} letterbox={false} pageClassName="rounded-[8px] shadow-card ring-1 ring-line">
               {/* An empty page: what to put on it */}
-              {doc.layers.length === 0 && !doc.background.image && (
-                <div className="absolute inset-0 grid place-items-center">
+              {/* A picture on its way: how far its upload has got */}
+              {busy === "uploading" && (
+                <div className="absolute inset-0 z-10 grid place-items-center rounded-[inherit] bg-black/45 backdrop-blur-[2px]">
+                  <div className="w-56 rounded-xl bg-bg p-4 text-center shadow-pop">
+                    <p className="text-sm font-bold">Uploading picture… {Math.round(progress * 100)}%</p>
+                    <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                      <div className="h-full rounded-full bg-accent-fill transition-[width] duration-200" style={{ width: `${Math.max(4, Math.round(progress * 100))}%` }} />
+                    </div>
+                  </div>
+                </div>
+              )}
+              {doc.layers.length === 0 && !doc.background.image && busy !== "uploading" && (
+                <div className="absolute inset-0 grid place-items-center" data-light={isLight(doc.background.color) || undefined}>
                   <div className="flex flex-wrap justify-center gap-3 p-4">
                     <EmptyAction label="Add text" onClick={addText}>
                       <Type size={22} />
@@ -613,6 +644,7 @@ export function CanvasEditor({
                 </div>
               )}
             </CanvasView>
+            </div>
           </div>
         </div>
 
@@ -684,12 +716,66 @@ export function CanvasEditor({
                   <Slider value={doc.background.dim} min={0} max={0.9} step={0.05} onChange={(dim) => commit({ ...doc, background: { ...doc.background, dim } }, "bg-dim")} />
                 </Row>
               )}
+              <p className="mt-5 mb-1 text-xs font-bold tracking-wide text-muted uppercase">Transition</p>
+              <Row label="Effect">
+                <select
+                  value={(doc.transition ?? DEFAULT_TRANSITION).effect}
+                  onChange={(e) => commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), effect: e.target.value as TransitionEffect } })}
+                  className="h-8 w-full rounded-lg bg-surface-2 px-2 text-sm"
+                >
+                  {TRANSITIONS.map((t) => (
+                    <option key={t} value={t}>
+                      {{ none: "None", fade: "Fade", push: "Push", zoom: "Zoom", wipe: "Wipe" }[t]}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+              {(doc.transition ?? DEFAULT_TRANSITION).effect !== "none" && (
+                <Row label="Speed">
+                  <Segmented
+                    value={(doc.transition ?? DEFAULT_TRANSITION).speed}
+                    options={[
+                      ["fast", "Fast"],
+                      ["medium", "Medium"],
+                      ["slow", "Slow"],
+                    ]}
+                    onChange={(speed) => commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), speed } })}
+                  />
+                </Row>
+              )}
+              <button type="button" onClick={() => setReplay((n) => n + 1)} className="mt-2 h-8 rounded-full bg-surface-2 px-3 text-xs font-bold hover:bg-surface-3">
+                ▶ Preview transition
+              </button>
               <p className="mt-3 text-xs leading-relaxed text-muted">Select a layer to change it. Drag to move, the handles to resize and rotate, double-click words to change them, and right-click for more. It saves as you go.</p>
             </Section>
           )}
           </div>
         </aside>
       </div>
+
+      {/* Speaker notes: for whoever presents it, here in the console, never on a screen. */}
+      <section aria-label="Speaker notes" className="shrink-0 rounded-lg bg-surface-2 px-3 py-2">
+        <button type="button" onClick={() => setNotesOpen((v) => !v)} aria-expanded={notesOpen} className="flex w-full items-center gap-2 text-left text-sm">
+          <span className="font-bold">Speaker notes</span>
+          <span className="text-xs text-muted">{doc.notes?.trim() ? "" : "only you see these"}</span>
+          <ChevronDown size={15} className={`ml-auto text-muted transition ${notesOpen ? "rotate-180" : ""}`} />
+        </button>
+        {notesOpen && (
+          <textarea
+            value={doc.notes ?? ""}
+            onChange={(e) => {
+              const notes = e.target.value.slice(0, MAX_NOTES);
+              const next: CanvasDoc = { ...docRef.current, notes };
+              if (!notes) delete next.notes;
+              commit(next, "notes");
+            }}
+            rows={3}
+            placeholder="Add speaker notes…"
+            aria-label="Speaker notes"
+            className="mt-2 block w-full resize-y rounded-lg bg-bg px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
+          />
+        )}
+      </section>
 
       {footer}
 
@@ -1044,9 +1130,22 @@ function LayerIcon({ layer: l }: { layer: Layer }) {
   return <Icon size={14} className="shrink-0 opacity-70" />;
 }
 
+/** Whether a colour is light (dark words and buttons go on it). */
+function isLight(hex: string): boolean {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return false;
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+}
+
 function EmptyAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="flex h-24 w-28 flex-col items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold text-white ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.97]">
+    <button
+      type="button"
+      onClick={onClick}
+      // Dark on a light page, light on a dark one (the page's colour decides: data-light above).
+      className="flex h-24 w-28 flex-col items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold text-white ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.97] in-data-light:bg-black/[0.04] in-data-light:text-ink in-data-light:ring-black/10 in-data-light:hover:bg-black/[0.08]"
+    >
       {children}
       {label}
     </button>

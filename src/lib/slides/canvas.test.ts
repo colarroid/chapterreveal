@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CanvasDoc, addLayer, canvasFileIds, countdownWithWords, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
+import { type CanvasDoc, addLayer, canvasFileIds, countdownWithWords, DEFAULT_TRANSITION, forScreens, hasContent, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
 
 const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/p.jpg";
 const media = (u: unknown) => u === OWN;
@@ -133,5 +133,26 @@ describe("a countdown on the page", () => {
     expect(words).toMatchObject({ type: "text", text: "Service starts in", color: "#1ed760" });
     expect(timer).toMatchObject({ type: "countdown", mode: "at", time: "09:00", size: 300 });
     expect(timer).not.toHaveProperty("text");
+  });
+});
+
+describe("speaker notes and transitions", () => {
+  it("keeps notes for the console and never sends them to a screen", () => {
+    const doc = parseCanvas({ notes: "Mention the youth camp sign-up", layers: [] }, () => false);
+    expect(doc.notes).toBe("Mention the youth camp sign-up");
+    expect(forScreens(doc)).not.toHaveProperty("notes");
+    expect(doc.notes).toBe("Mention the youth camp sign-up");
+    expect(parseCanvas({ notes: "   " }, () => false)).not.toHaveProperty("notes");
+  });
+  it("reads a transition, putting anything unknown back to a medium fade", () => {
+    expect(parseCanvas({ transition: { effect: "wipe", speed: "slow" } }, () => false).transition).toEqual({ effect: "wipe", speed: "slow" });
+    expect(parseCanvas({ transition: { effect: "explode", speed: 9 } }, () => false).transition).toEqual(DEFAULT_TRANSITION);
+    expect(parseCanvas({}, () => false)).not.toHaveProperty("transition");
+  });
+  it("starts a new page light, with dark words", () => {
+    expect(emptyCanvas().background.color).toBe("#ffffff");
+    expect(newText().color).toBe("#111111");
+    expect(hasContent(emptyCanvas())).toBe(false);
+    expect(hasContent({ ...emptyCanvas(), notes: "x" })).toBe(true);
   });
 });

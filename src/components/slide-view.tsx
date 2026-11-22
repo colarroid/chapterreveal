@@ -7,7 +7,7 @@ import { wordKey } from "@/lib/scripture/words";
 import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
 import { leadAndBig, neonLines } from "@/lib/display/neon";
 import { CanvasView } from "./canvas-view";
-import type { CanvasDoc } from "@/lib/slides/canvas";
+import { DEFAULT_TRANSITION, SPEEDS, type CanvasDoc } from "@/lib/slides/canvas";
 
 /**
  * "full": the whole screen, in the church's look. "lower": a lower third on
@@ -56,8 +56,12 @@ export function lowerRows(lines: string[]): string[] {
   return [lines.slice(0, half).join(" "), lines.slice(half).join(" ")];
 }
 
-/** Changes when the page does, so a new page fades in (and the same one, sent again, doesn't). */
-const canvasKey = (doc: CanvasDoc) => JSON.stringify(doc).length + ":" + doc.layers.map((l) => l.id + (l.type === "text" ? l.text.length : "")).join(",");
+/**
+ * Which page it is: another slide comes in with its transition, while the
+ * same one sent again (changed as it's edited, a countdown's moment set
+ * afresh) just updates in place.
+ */
+const canvasKey = (label: string, doc: CanvasDoc) => `${label}|${doc.layers.map((l) => l.id).join(",")}`;
 
 /** The theme a slide is drawn with: the one passed in, the one it carries, or the default for its kind. */
 export function themeFor(slide: Slide | null, theme?: DisplayTheme): DisplayTheme {
@@ -235,6 +239,11 @@ export const SlideView = memo(function SlideView({
   const pictureKey = picture ? `${picture.image}|${picture.images?.join(",") ?? ""}|${picture.fit ?? ""}` : "";
   const [pictures, setPictures] = useState<{ key: string; current: Slide | null; previous: Slide | null }>({ key: pictureKey, current: picture, previous: null });
   if (pictures.key !== pictureKey) setPictures({ key: pictureKey, current: picture, previous: pictures.current });
+  // Designed pages the same way: the last one stays under the next while it comes in.
+  const page = slide?.kind === "canvas" && slide.canvas ? slide.canvas : null;
+  const pagesKey = page ? canvasKey(slide!.label, page) : "";
+  const [pages, setPages] = useState<{ key: string; current: CanvasDoc | null; previous: CanvasDoc | null }>({ key: pagesKey, current: page, previous: null });
+  if (pages.key !== pagesKey) setPages({ key: pagesKey, current: page, previous: pages.current });
 
   // The lower third keeps its own look: white words on a dark band (or, on
   // green, on nothing).
@@ -609,11 +618,25 @@ export const SlideView = memo(function SlideView({
 
   if (slide?.kind === "canvas" && slide.canvas) {
     // A page the church designed (lib/slides/canvas.ts): drawn as it is, in
-    // every layout, no theme. A new page fades in over the screen.
+    // every layout, no theme. A new page comes in over the last as it was
+    // set to (its transition); the last stays underneath until it has.
+    const t = slide.canvas.transition ?? DEFAULT_TRANSITION;
+    const ms = SPEEDS[t.speed];
+    const moving = t.effect !== "none" && !!pages.previous;
     return (
       <div className="relative h-full w-full overflow-hidden bg-black" style={chroma ? { background: chroma } : undefined}>
         <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
-          <div key={canvasKey(slide.canvas)} className="animate-slide-fade absolute inset-0">
+          {moving && pages.previous && (
+            <div className="absolute inset-0" style={t.effect === "push" ? { animation: `canvas-out-push ${ms}ms ease-in-out both` } : undefined}>
+              <CanvasView doc={pages.previous} />
+            </div>
+          )}
+          <div
+            key={pagesKey}
+            className="absolute inset-0 motion-reduce:animate-none"
+            style={t.effect === "none" ? undefined : { animation: `canvas-in-${t.effect} ${ms}ms ${t.effect === "push" ? "ease-in-out" : "ease-out"} both` }}
+            onAnimationEnd={(e) => e.target === e.currentTarget && setPages((p) => (p.previous ? { ...p, previous: null } : p))}
+          >
             <CanvasView doc={slide.canvas} />
           </div>
         </div>

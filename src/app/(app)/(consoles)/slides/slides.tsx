@@ -25,7 +25,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useMemberQr } from "../member-card";
 import { CanvasEditor, type Uploaded } from "./canvas-editor";
 import { CanvasView } from "@/components/canvas-view";
-import { canvasPictures, canvasWords, emptyCanvas, parseCanvas, resolveCountdowns, type CanvasDoc } from "@/lib/slides/canvas";
+import { canvasPictures, canvasWords, emptyCanvas, forScreens, parseCanvas, resolveCountdowns, type CanvasDoc } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel } from "./local-video";
@@ -126,10 +126,10 @@ async function uploadFile(file: File, video: boolean, adding: boolean, onProgres
 }
 
 /** A picture for a designed slide: into the church's storage, as the projector loads it. */
-async function uploadCanvasPicture(file: File): Promise<Uploaded | { error: string }> {
+async function uploadCanvasPicture(file: File, onProgress: (done: number) => void): Promise<Uploaded | { error: string }> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "Use a JPG, PNG or WebP picture." };
   if (file.size > IMAGE_MAX) return { error: "That picture is over 8 MB. Save a smaller copy (1920 pixels wide is plenty)." };
-  return uploadFile(file, false, true, () => {}).then(
+  return uploadFile(file, false, true, onProgress).then(
     (id) => ({ url: `https://res.cloudinary.com/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/image/upload/f_auto,q_auto,w_1920,c_limit/${id}`, public_id: id }),
     (e: unknown) => ({ error: e instanceof Error ? e.message : "Upload failed." }),
   );
@@ -146,7 +146,7 @@ const canvasOf = (s: SavedSlide): CanvasDoc => parseCanvas(s.canvas, isOwnMedia)
 /** What goes to the screen for a saved slide. A countdown counts to an instant worked out now. */
 function toSlide(s: SavedSlide): Slide {
   // Each countdown on the page counts to a moment worked out now, like a countdown slide.
-  if (s.kind === "canvas") return { kind: "canvas", canvas: resolveCountdowns(canvasOf(s), Date.now(), (l, now) => timerUntil({ mode: l.mode, time: l.time, minutes: l.minutes, message: "", after: "" }, now)), label: s.title, translation: "", lines: [] };
+  if (s.kind === "canvas") return { kind: "canvas", canvas: resolveCountdowns(forScreens(canvasOf(s)), Date.now(), (l, now) => timerUntil({ mode: l.mode, time: l.time, minutes: l.minutes, message: "", after: "" }, now)), label: s.title, translation: "", lines: [] };
   if (isLocal(s)) {
     const v = parseLocalVideo(s.body);
     return { kind: "video", local: s.id, muted: v.muted, end: v.end, label: s.title, translation: "", lines: [] };
@@ -2051,33 +2051,52 @@ function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => P
   );
 }
 
-/** A presentation's ⋯ menu: rename, import into it, delete. */
+/**
+ * A presentation's ⋯ menu: rename, import into it, delete. Drawn on the page
+ * itself, under the button (or above it near the bottom), so a card's edge
+ * never cuts it off.
+ */
 function DeckMenu({ onRename, onImport, onDelete }: { onRename: (() => void) | null; onImport?: () => void; onDelete: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+  const open = at !== null;
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const toggle = () => {
+    if (open) return setAt(null);
+    const r = button.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom > 180;
+    setAt({ right: window.innerWidth - r.right, ...(below ? { top: r.bottom + 4 } : { bottom: window.innerHeight - r.top + 4 }) });
+  };
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const away = (e: PointerEvent) => !menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node) && setAt(null);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setAt(null);
+    const close = () => setAt(null);
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", key);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
     return () => {
       window.removeEventListener("pointerdown", away, true);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
     };
   }, [open]);
   const item = "flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-ink/10";
   const run = (f: () => void) => () => {
-    setOpen(false);
+    setAt(null);
     f();
   };
   return (
-    <div ref={ref} className="relative">
-      <button type="button" aria-label="More" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
+    <>
+      <button ref={button} type="button" aria-label="More" aria-expanded={open} onClick={toggle} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
         <MoreHorizontal size={17} />
       </button>
-      {open && (
-        <div role="menu" className="absolute top-[calc(100%+4px)] right-0 z-30 w-52 rounded-xl bg-menu p-1.5 shadow-pop ring-1 ring-line">
+      {at &&
+        createPortal(
+        <div ref={menu} role="menu" className="console fixed z-50 w-52 rounded-xl bg-menu p-1.5 text-ink shadow-pop ring-1 ring-line" style={at}>
           {onRename && (
             <button type="button" role="menuitem" className={item} onClick={run(onRename)}>
               <Pencil size={15} className="text-muted" /> Rename
@@ -2091,8 +2110,9 @@ function DeckMenu({ onRename, onImport, onDelete }: { onRename: (() => void) | n
           <button type="button" role="menuitem" className={`${item} text-negative`} onClick={run(onDelete)}>
             <Trash2 size={15} /> Delete presentation
           </button>
-        </div>
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   );
 }
