@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { LEGAL } from "@/lib/brand";
-import { scoreServices, type DecisionRow, type PointRow, type ServiceRow, type VerseRow } from "@/lib/ops/service-report";
+import { scoreServices, type DecisionRow, type GapRow, type LineRow, type PointRow, type ServiceRow, type VerseRow } from "@/lib/ops/service-report";
 import { supabaseServer } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/summary/send";
 
@@ -82,7 +82,16 @@ export async function GET(req: NextRequest) {
         db.from("sermon_point_events").select("service_id, at, kind, label, title, sure, why").in("service_id", ids).limit(10_000),
       ])
     : [{ data: [] }, { data: [] }, { data: [] }];
-  const scores = scoreServices(services, (verses.data ?? []) as VerseRow[], (decisions.data ?? []) as DecisionRow[], (points.data ?? []) as PointRow[], lastLineAt, now);
+  // What was heard and when it wasn't, for the listening checks (lib/ops/service-report.ts listeningIssues).
+  const doneIds = services.map((x) => x.id);
+  const { data: gaps } = doneIds.length ? await db.from("listening_gaps").select("service_id, started_at, ended_at, reason").in("service_id", doneIds).limit(5000) : { data: [] };
+  const lines: LineRow[] = [];
+  for (let from = 0; doneIds.length && from < 50_000; from += 1000) {
+    const { data } = await db.from("transcript_segments").select("service_id, seq, text, created_at").in("service_id", doneIds).order("service_id").order("seq").range(from, from + 999);
+    lines.push(...((data ?? []) as LineRow[]));
+    if (!data || data.length < 1000) break;
+  }
+  const scores = scoreServices(services, (verses.data ?? []) as VerseRow[], (decisions.data ?? []) as DecisionRow[], (points.data ?? []) as PointRow[], lastLineAt, now, { gaps: (gaps ?? []) as GapRow[], lines });
 
   const problems = scores.reduce((n, s) => n + s.issues.length, 0);
   const subject = `ReedArk services: ${scores.length} service${scores.length === 1 ? "" : "s"}, ${problems ? `${problems} thing${problems === 1 ? "" : "s"} to look at` : "nothing went wrong"}`;
