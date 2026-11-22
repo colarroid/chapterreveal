@@ -246,7 +246,7 @@ export function Announcements({
                   <Segmented value={current.look.position} options={[["top", "Top"], ["bottom", "Bottom"]]} onChange={(position) => change({ look: { position } })} />
                 </Field>
                 <Field label="Livestream lower third" className="mt-2">
-                  <Segmented value={current.look.lower ? "yes" : "no"} options={[["yes", "Show there too"], ["no", "Projector only"]]} onChange={(v) => change({ look: { lower: v === "yes" } })} />
+                  <Segmented value={current.look.lower ? "yes" : "no"} options={[["yes", "Show instead"], ["no", "Projector only"]]} onChange={(v) => change({ look: { lower: v === "yes" } })} />
                 </Field>
               </Group>
               <Group title="Movement">
@@ -277,7 +277,7 @@ export function Announcements({
                   </div>
                 </Field>
               </Group>
-              <p className="pt-3.5 text-[11px] leading-relaxed text-muted">It scrolls across the screens over whatever is showing, and stays up while slides, verses and lyrics come and go. It saves as you type.</p>
+              <p className="pt-3.5 text-[11px] leading-relaxed text-muted">It scrolls across the screens over whatever is showing, and stays up while slides, verses and lyrics come and go. On the livestream it takes the lower third's place while it's up. It saves as you type.</p>
             </div>
             <input
               ref={picture}
@@ -326,7 +326,7 @@ export function Announcements({
                   <button type="button" onClick={() => setOpen(a.id)} className="min-w-0 flex-1 text-left">
                     <span className={`block truncate text-sm font-bold ${words ? "" : "text-faint"}`}>{words ? shortTitle(words) : "New announcement"}</span>
                     <span className="block truncate text-xs text-muted">
-                      {a.look.position === "top" ? "Top" : "Bottom"} of the screen{a.look.lower ? " · livestream too" : ""}
+                      {a.look.position === "top" ? "Top" : "Bottom"} of the screen{a.look.lower ? " · and the livestream" : ""}
                       {a.updated_at ? ` · Edited ${timeAgo(Date.parse(a.updated_at))}` : ""}
                     </span>
                   </button>

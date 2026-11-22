@@ -379,7 +379,9 @@ export function OutputScreen({
       <SlideView
         slide={slide}
         layout={online ? (slide?.kind === "song" ? "lower" : "full") : layout}
-        visible={visible}
+        // An announcement on the livestream takes the lower third's place: the
+        // lyrics or verse drawn there make way while it crosses the bottom.
+        visible={visible && !(ticker?.lower && (layout === "lower" || (online && slide?.kind === "song")))}
         showWords={words}
         chroma={online ? CHROMA_GREEN : chroma}
         look={look}

@@ -1077,8 +1077,6 @@ export function Slides({
                 </button>
               ))}
             </nav>
-            <span aria-hidden className="mx-1 h-6 w-px bg-line" />
-            {liveControls}
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <label className="relative">
                 <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />

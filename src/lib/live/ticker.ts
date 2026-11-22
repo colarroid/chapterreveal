@@ -10,7 +10,7 @@
 export interface TickerLook {
   /** Where the band sits on the projector. */
   position: "top" | "bottom";
-  /** Also on the livestream lower-third outputs (at their bottom). */
+  /** Also on the livestream outputs, along the bottom in place of the lower third while it's up. */
   lower: boolean;
   speed: "slow" | "medium" | "fast";
   size: "small" | "medium" | "large";
