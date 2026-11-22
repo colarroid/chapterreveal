@@ -23,13 +23,16 @@ export const SIDE_SHORTCUTS_ID = "side-shortcuts";
  * What a sidebar button shows on hover (and keyboard focus): itself opened
  * out over the page into a black pill, its icon and its name in large type.
  * Sits inside the button (SIDE_BUTTON is its group); revealed from the
- * button's own circle outwards.
+ * button's own circle outwards. It takes the mouse: moving onto the name
+ * keeps it open, and a click on it is a click on the button. Closed, its
+ * clip keeps it to the button's circle, so it never catches a click meant
+ * for the page beside it.
  */
 export function SideLabel({ icon, label, danger = false }: { icon: ReactNode; label: string; danger?: boolean }) {
   return (
     <span
       aria-hidden
-      className={`pointer-events-none absolute top-0 left-0 z-10 flex h-11 items-center gap-3 rounded-full pr-6 pl-[13px] text-base font-semibold whitespace-nowrap text-white opacity-0 shadow-pop transition-[clip-path,opacity] duration-200 ease-out [clip-path:inset(0_calc(100%-44px)_0_0_round_22px)] group-hover:opacity-100 group-hover:[clip-path:inset(0_0_0_0_round_22px)] group-focus-visible:opacity-100 group-focus-visible:[clip-path:inset(0_0_0_0_round_22px)] motion-reduce:transition-none ${
+      className={`absolute top-0 left-0 z-10 flex h-11 cursor-pointer items-center gap-3 rounded-full pr-6 pl-[13px] text-base font-semibold whitespace-nowrap text-white opacity-0 shadow-pop transition-[clip-path,opacity] duration-200 ease-out [clip-path:inset(0_calc(100%-44px)_0_0_round_22px)] group-hover:opacity-100 group-hover:[clip-path:inset(0_0_0_0_round_22px)] group-focus-visible:opacity-100 group-focus-visible:[clip-path:inset(0_0_0_0_round_22px)] motion-reduce:transition-none ${
         danger ? "bg-negative" : "bg-ink"
       }`}
     >
