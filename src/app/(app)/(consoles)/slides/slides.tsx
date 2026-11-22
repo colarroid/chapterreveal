@@ -1337,9 +1337,9 @@ export function Slides({
               onVideo={pickVideo}
               footer={
                 designSlide && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {onAir === designSlide.id ? <Chip tone="live">On screen: changes show as they save</Chip> : <span className="text-xs text-muted">Double-click a slide on the left to put it on the screen</span>}
-                    <div role="toolbar" aria-label="This slide" className="ml-auto inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {onAir === designSlide.id && <Chip tone="live">On screen: changes show as they save</Chip>}
+                    <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-bg p-1 shadow-card ring-1 ring-line">
                       <ToolbarButton label={deckFull ? "This presentation is full" : "Duplicate (a copy at the end)"} onClick={() => void duplicate(designSlide)} disabled={deckFull}>
                         <Copy size={15} />
                       </ToolbarButton>

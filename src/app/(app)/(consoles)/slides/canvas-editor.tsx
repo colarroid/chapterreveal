@@ -2,8 +2,13 @@
 
 import {
   AlignCenter,
+  AlignHorizontalJustifyCenter,
   AlignLeft,
   AlignRight,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
+  CaseUpper,
   ArrowDown,
   ArrowDownToLine,
   ArrowUp,
@@ -16,7 +21,10 @@ import {
   EyeOff,
   Film,
   ImagePlus,
+  Italic,
   Lock,
+  Maximize2,
+  Play,
   Redo2,
   Square,
   TimerIcon,
@@ -39,6 +47,7 @@ import {
   SPEEDS,
   TRANSITIONS,
   type TransitionEffect,
+  type TransitionSpeed,
   newCountdown,
   countdownWithWords,
   CANVAS_FONTS,
@@ -134,7 +143,8 @@ export function CanvasEditor({
   const [busy, setBusy] = useState<"uploading" | null>(null);
   /** How far a picture's upload has got, 0 to 1, shown on the page. */
   const [progress, setProgress] = useState(0);
-  const [notesOpen, setNotesOpen] = useState(true);
+  // Speaker notes take one slim line until they're wanted (open on a slide that has some).
+  const [notesOpen, setNotesOpen] = useState(!!initial.notes?.trim());
   /** Bumped to play the page's transition in the editor. */
   const [replay, setReplay] = useState(0);
   const [status, setStatus] = useState<"saved" | "saving" | "failed" | null>(null);
@@ -547,7 +557,8 @@ export function CanvasEditor({
 
       <div className="flex min-h-0 flex-1 gap-3">
         {/* The page */}
-        <div className="relative min-w-0 flex-1 rounded-lg bg-surface-2 p-5" onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="relative min-h-0 flex-1 rounded-lg bg-surface-2 p-5" onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}>
           <div
             className="relative h-full w-full touch-none select-none"
             onPointerDown={onPagePointerDown}
@@ -640,6 +651,10 @@ export function CanvasEditor({
           </div>
         </div>
 
+        {/* The slide's own actions, centred right under it */}
+        {footer && <div className="flex shrink-0 justify-center">{footer}</div>}
+        </div>
+
         {/* Settings (the selected layer's, or the page's), or the layers */}
         <aside className="flex w-64 shrink-0 flex-col overflow-hidden">
           <div className="mb-3 flex rounded-full bg-surface-2 p-0.5">
@@ -687,70 +702,79 @@ export function CanvasEditor({
               }}
             />
           ) : (
-            <Section title="Page">
-              <Row label="Colour">
-                <ColourField value={doc.background.color} onChange={(color) => commit({ ...doc, background: { ...doc.background, color } }, "bg-colour")} />
-              </Row>
-              <Row label="Picture">
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => backgroundInput.current?.click()} className="h-8 rounded-full bg-surface-2 px-3 text-xs font-bold hover:bg-surface-3">
-                    {doc.background.image ? "Change" : "Add"}
-                  </button>
-                  {doc.background.image && (
-                    <button type="button" onClick={() => commit({ ...doc, background: { color: doc.background.color, dim: doc.background.dim } })} className="h-8 rounded-full px-3 text-xs font-bold text-muted hover:bg-surface-2">
-                      Remove
+            <div className="divide-y divide-line">
+              <Group title="Background">
+                <Field label="Colour">
+                  <ColourField value={doc.background.color} onChange={(color) => commit({ ...doc, background: { ...doc.background, color } }, "bg-colour")} />
+                </Field>
+                <Field label="Picture" className="mt-2">
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => backgroundInput.current?.click()} className="h-8 flex-1 rounded-md bg-surface-2 px-3 text-xs font-semibold hover:bg-surface-3">
+                      {doc.background.image ? "Change picture" : "Add picture"}
                     </button>
-                  )}
+                    {doc.background.image && (
+                      <button type="button" onClick={() => commit({ ...doc, background: { color: doc.background.color, dim: doc.background.dim } })} className="h-8 rounded-md px-3 text-xs font-semibold text-muted hover:bg-surface-2">
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </Field>
+                {doc.background.image && (
+                  <Field label="Darken" aside={`${Math.round(doc.background.dim * 100)}%`} className="mt-2.5">
+                    <Slider value={doc.background.dim} min={0} max={0.9} step={0.05} onChange={(dim) => commit({ ...doc, background: { ...doc.background, dim } }, "bg-dim")} />
+                  </Field>
+                )}
+              </Group>
+              <Group title="Transition">
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="Effect">
+                    <select
+                      value={(doc.transition ?? DEFAULT_TRANSITION).effect}
+                      onChange={(e) => commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), effect: e.target.value as TransitionEffect } })}
+                      className={INPUT}
+                    >
+                      {TRANSITIONS.map((t) => (
+                        <option key={t} value={t}>
+                          {{ none: "None", fade: "Fade", push: "Push", zoom: "Zoom", wipe: "Wipe" }[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Speed">
+                    <select
+                      value={(doc.transition ?? DEFAULT_TRANSITION).speed}
+                      disabled={(doc.transition ?? DEFAULT_TRANSITION).effect === "none"}
+                      onChange={(e) => commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), speed: e.target.value as TransitionSpeed } })}
+                      className={`${INPUT} disabled:opacity-50`}
+                    >
+                      <option value="fast">Fast</option>
+                      <option value="medium">Medium</option>
+                      <option value="slow">Slow</option>
+                    </select>
+                  </Field>
                 </div>
-              </Row>
-              {doc.background.image && (
-                <Row label="Darken">
-                  <Slider value={doc.background.dim} min={0} max={0.9} step={0.05} onChange={(dim) => commit({ ...doc, background: { ...doc.background, dim } }, "bg-dim")} />
-                </Row>
-              )}
-              <p className="mt-5 mb-1 text-xs font-bold tracking-wide text-muted uppercase">Transition</p>
-              <Row label="Effect">
-                <select
-                  value={(doc.transition ?? DEFAULT_TRANSITION).effect}
-                  onChange={(e) => commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), effect: e.target.value as TransitionEffect } })}
-                  className="h-8 w-full rounded-lg bg-surface-2 px-2 text-sm"
+                <button
+                  type="button"
+                  onClick={() => setReplay((n) => n + 1)}
+                  disabled={(doc.transition ?? DEFAULT_TRANSITION).effect === "none"}
+                  className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-surface-2 text-xs font-semibold hover:bg-surface-3 disabled:opacity-50"
                 >
-                  {TRANSITIONS.map((t) => (
-                    <option key={t} value={t}>
-                      {{ none: "None", fade: "Fade", push: "Push", zoom: "Zoom", wipe: "Wipe" }[t]}
-                    </option>
-                  ))}
-                </select>
-              </Row>
-              {(doc.transition ?? DEFAULT_TRANSITION).effect !== "none" && (
-                <Row label="Speed">
-                  <Segmented
-                    value={(doc.transition ?? DEFAULT_TRANSITION).speed}
-                    options={[
-                      ["fast", "Fast"],
-                      ["medium", "Medium"],
-                      ["slow", "Slow"],
-                    ]}
-                    onChange={(speed) => commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), speed } })}
-                  />
-                </Row>
-              )}
-              <button type="button" onClick={() => setReplay((n) => n + 1)} className="mt-2 h-8 rounded-full bg-surface-2 px-3 text-xs font-bold hover:bg-surface-3">
-                ▶ Preview transition
-              </button>
-              <p className="mt-3 text-xs leading-relaxed text-muted">Select a layer to change it. Drag to move, the handles to resize and rotate, double-click words to change them, and right-click for more. It saves as you go.</p>
-            </Section>
+                  <Play size={12} className="fill-current" /> Preview
+                </button>
+              </Group>
+              <p className="pt-3.5 text-[11px] leading-relaxed text-muted">Select something on the page to change it. Drag to move, use the handles to resize and rotate, double-click words to change them, right-click for more. It saves as you go.</p>
+            </div>
           )}
           </div>
         </aside>
       </div>
 
       {/* Speaker notes: for whoever presents it, here in the console, never on a screen. */}
-      <section aria-label="Speaker notes" className="shrink-0 rounded-lg bg-surface-2 px-3 py-2">
-        <button type="button" onClick={() => setNotesOpen((v) => !v)} aria-expanded={notesOpen} className="flex w-full items-center gap-2 text-left text-sm">
-          <span className="font-bold">Speaker notes</span>
-          <span className="text-xs text-muted">{doc.notes?.trim() ? "" : "only you see these"}</span>
-          <ChevronDown size={15} className={`ml-auto text-muted transition ${notesOpen ? "rotate-180" : ""}`} />
+      <section aria-label="Speaker notes" className="shrink-0 rounded-lg bg-surface-2 px-3 py-1.5">
+        <button type="button" onClick={() => setNotesOpen((v) => !v)} aria-expanded={notesOpen} className="flex h-7 w-full items-center gap-2 text-left text-[13px]">
+          <span className="font-semibold">Speaker notes</span>
+          <span className="min-w-0 truncate text-xs text-muted">{notesOpen ? "only you see these" : doc.notes?.trim() ? oneLineNote(doc.notes) : "only you see these"}</span>
+          <ChevronDown size={15} className={`ml-auto shrink-0 text-muted transition ${notesOpen ? "rotate-180" : ""}`} />
         </button>
         {notesOpen && (
           <textarea
@@ -761,15 +785,14 @@ export function CanvasEditor({
               if (!notes) delete next.notes;
               commit(next, "notes");
             }}
-            rows={3}
+            rows={2}
+            autoFocus={!doc.notes}
             placeholder="Add speaker notes…"
             aria-label="Speaker notes"
             className="mt-2 block w-full resize-y rounded-lg bg-bg px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
           />
         )}
       </section>
-
-      {footer}
 
       {menu && (
         <LayerMenu
@@ -903,208 +926,283 @@ function LayerSettings({
   duplicate: () => void;
   remove: () => void;
 }) {
+  const set = (c: Record<string, unknown>, key?: string) => change(c as Partial<Layer>, key);
   return (
-    <>
+    <div className="divide-y divide-line">
+      {/* What it is, and its own quick actions */}
+      <div className="flex items-center gap-2 pb-3">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-surface-2">
+          <LayerIcon layer={l} />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{layerName(l)}</span>
+        <IconAction label="Duplicate (Ctrl+D)" onClick={duplicate}>
+          <Copy size={15} />
+        </IconAction>
+        <IconAction label="Delete (Delete)" onClick={remove} danger>
+          <Trash2 size={15} />
+        </IconAction>
+      </div>
+
+      {l.type === "text" && (
+        <Group title="Content">
+          <textarea
+            value={l.text}
+            onChange={(e) => set({ text: e.target.value.slice(0, 2000) }, "text")}
+            rows={2}
+            aria-label="Words"
+            className="block w-full resize-y rounded-md bg-surface-2 px-2.5 py-2 text-[13px] leading-snug outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+          />
+        </Group>
+      )}
+
       {l.type === "countdown" && (
-        <Section title="Countdown">
+        <Group title="Countdown">
           <Segmented
             value={l.mode}
             options={[
               ["at", "To a time"],
               ["in", "For minutes"],
             ]}
-            onChange={(mode) => change({ mode } as Partial<Layer>)}
+            onChange={(mode) => set({ mode })}
           />
-          {l.mode === "at" ? (
-            <Row label="Counts to">
-              <input
-                type="time"
-                value={l.time}
-                onChange={(e) => /^\d{2}:\d{2}$/.test(e.target.value) && change({ time: e.target.value } as Partial<Layer>, "time")}
-                className="h-8 w-full rounded-lg bg-surface-2 px-2 text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
-              />
-            </Row>
-          ) : (
-            <Row label="Minutes">
-              <NumberField value={l.minutes} min={1} max={600} onChange={(minutes) => change({ minutes: Math.round(minutes) } as Partial<Layer>, "minutes")} />
-            </Row>
-          )}
-          <Row label="At zero">
-            <input
-              value={l.after}
-              placeholder="0:00"
-              onChange={(e) => change({ after: e.target.value.slice(0, 120) } as Partial<Layer>, "after")}
-              className="h-8 w-full rounded-lg bg-surface-2 px-2.5 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
-            />
-          </Row>
-          <p className="mt-2 text-xs leading-relaxed text-muted">
-            {l.mode === "at" ? `Counts down to ${l.time} as it goes up (to tomorrow's once today's is long past).` : `Counts down ${l.minutes} minute${l.minutes === 1 ? "" : "s"} from when it goes up.`}
-          </p>
-        </Section>
-      )}
-      {(l.type === "text" || l.type === "countdown") && (
-        <Section title={l.type === "countdown" ? "Look" : "Text"}>
-          {l.type === "text" && (
-            <textarea
-              value={l.text}
-              onChange={(e) => change({ text: e.target.value.slice(0, 2000) } as Partial<Layer>, "text")}
-              rows={3}
-              aria-label="Words"
-              className="mb-3 block w-full resize-y rounded-lg bg-surface-2 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
-            />
-          )}
-          <Row label="Font">
-            <select value={l.font} onChange={(e) => change({ font: e.target.value as CanvasFont } as Partial<Layer>)} className="h-8 w-full rounded-lg bg-surface-2 px-2 text-sm">
-              {CANVAS_FONTS.map((k) => (
-                <option key={k} value={k}>
-                  {FONTS.find((f) => f.key === k)?.label ?? k}
-                </option>
-              ))}
-            </select>
-          </Row>
-          <Row label="Size">
-            <NumberField value={l.size} min={8} max={600} onChange={(size) => change({ size } as Partial<Layer>, "size")} />
-          </Row>
-          <Row label="Weight">
-            <select value={l.weight} onChange={(e) => change({ weight: Number(e.target.value) as Weight } as Partial<Layer>)} className="h-8 w-full rounded-lg bg-surface-2 px-2 text-sm">
-              {WEIGHTS.map((w) => (
-                <option key={w} value={w}>
-                  {{ 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Extra bold" }[w]}
-                </option>
-              ))}
-            </select>
-          </Row>
-          <Row label="Colour">
-            <ColourField value={l.color} onChange={(color) => change({ color } as Partial<Layer>, "color")} />
-          </Row>
-          <Row label="Align">
-            <Segmented
-              value={l.align}
-              options={[
-                ["left", <AlignLeft key="l" size={15} />],
-                ["center", <AlignCenter key="c" size={15} />],
-                ["right", <AlignRight key="r" size={15} />],
-              ]}
-              onChange={(align) => change({ align } as Partial<Layer>)}
-            />
-          </Row>
-          <Row label="Place">
-            <Segmented
-              value={l.valign}
-              options={[
-                ["top", "Top"],
-                ["middle", "Middle"],
-                ["bottom", "Bottom"],
-              ]}
-              onChange={(valign) => change({ valign } as Partial<Layer>)}
-            />
-          </Row>
-          <Row label="Line height">
-            <Slider value={l.lineHeight} min={0.8} max={2.4} step={0.05} onChange={(lineHeight) => change({ lineHeight } as Partial<Layer>, "lineHeight")} />
-          </Row>
-          <Row label="Spacing">
-            <Slider value={l.letterSpacing} min={-0.05} max={0.6} step={0.01} onChange={(letterSpacing) => change({ letterSpacing } as Partial<Layer>, "letterSpacing")} />
-          </Row>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Toggle on={l.italic} onClick={() => change({ italic: !l.italic } as Partial<Layer>)}>
-              Italic
-            </Toggle>
-            <Toggle on={l.uppercase} onClick={() => change({ uppercase: !l.uppercase } as Partial<Layer>)}>
-              Capitals
-            </Toggle>
-            <Toggle on={l.shadow} onClick={() => change({ shadow: !l.shadow } as Partial<Layer>)}>
-              Shadow
-            </Toggle>
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            {l.mode === "at" ? (
+              <Field label="Counts to">
+                <input
+                  type="time"
+                  value={l.time}
+                  onChange={(e) => /^\d{2}:\d{2}$/.test(e.target.value) && set({ time: e.target.value }, "time")}
+                  className={INPUT}
+                />
+              </Field>
+            ) : (
+              <Field label="Minutes">
+                <NumberField value={l.minutes} min={1} max={600} onChange={(minutes) => set({ minutes: Math.round(minutes) }, "minutes")} />
+              </Field>
+            )}
+            <Field label="At zero">
+              <input value={l.after} placeholder="0:00" onChange={(e) => set({ after: e.target.value.slice(0, 120) }, "after")} className={INPUT} />
+            </Field>
           </div>
-        </Section>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">
+            {l.mode === "at" ? `Counts to ${l.time} as it goes up (tomorrow's, once today's is long past).` : `Counts ${l.minutes} minute${l.minutes === 1 ? "" : "s"} from when it goes up.`}
+          </p>
+        </Group>
       )}
+
+      {(l.type === "text" || l.type === "countdown") && (
+        <Group title="Typography">
+          <select value={l.font} onChange={(e) => set({ font: e.target.value as CanvasFont })} aria-label="Font" className={INPUT}>
+            {CANVAS_FONTS.map((k) => (
+              <option key={k} value={k}>
+                {FONTS.find((f) => f.key === k)?.label ?? k}
+              </option>
+            ))}
+          </select>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Field label="Size">
+              <NumberField value={l.size} min={8} max={600} suffix="px" onChange={(size) => set({ size }, "size")} />
+            </Field>
+            <Field label="Weight">
+              <select value={l.weight} onChange={(e) => set({ weight: Number(e.target.value) as Weight })} className={INPUT}>
+                {WEIGHTS.map((w) => (
+                  <option key={w} value={w}>
+                    {{ 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Extra bold" }[w]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field label="Colour" className="mt-2">
+            <ColourField value={l.color} onChange={(color) => set({ color }, "color")} />
+          </Field>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Field label="Align">
+              <Segmented
+                value={l.align}
+                options={[
+                  ["left", <AlignLeft key="l" size={14} aria-label="Left" />],
+                  ["center", <AlignCenter key="c" size={14} aria-label="Centre" />],
+                  ["right", <AlignRight key="r" size={14} aria-label="Right" />],
+                ]}
+                onChange={(align) => set({ align })}
+              />
+            </Field>
+            <Field label="Place">
+              <Segmented
+                value={l.valign}
+                options={[
+                  ["top", <AlignVerticalJustifyStart key="t" size={14} aria-label="Top" />],
+                  ["middle", <AlignVerticalJustifyCenter key="m" size={14} aria-label="Middle" />],
+                  ["bottom", <AlignVerticalJustifyEnd key="b" size={14} aria-label="Bottom" />],
+                ]}
+                onChange={(valign) => set({ valign })}
+              />
+            </Field>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Field label="Line height">
+              <NumberField value={l.lineHeight} min={0.8} max={2.4} step={0.05} decimals={2} onChange={(lineHeight) => set({ lineHeight }, "lineHeight")} />
+            </Field>
+            <Field label="Letter spacing">
+              <NumberField value={l.letterSpacing} min={-0.05} max={0.6} step={0.01} decimals={2} onChange={(letterSpacing) => set({ letterSpacing }, "letterSpacing")} />
+            </Field>
+          </div>
+          <Field label="Style" className="mt-2">
+            <div className="flex gap-1.5">
+              <IconToggle label="Italic" on={l.italic} onClick={() => set({ italic: !l.italic })}>
+                <Italic size={15} />
+              </IconToggle>
+              <IconToggle label="Capitals" on={l.uppercase} onClick={() => set({ uppercase: !l.uppercase })}>
+                <CaseUpper size={16} />
+              </IconToggle>
+              <IconToggle label="Shadow" on={l.shadow} onClick={() => set({ shadow: !l.shadow })}>
+                <span className="text-[13px] font-bold [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]">S</span>
+              </IconToggle>
+            </div>
+          </Field>
+        </Group>
+      )}
+
       {l.type === "image" && (
-        <Section title="Picture">
-          <Row label="Fit">
-            <Segmented
-              value={l.fit}
-              options={[
-                ["cover", "Fill"],
-                ["contain", "Fit"],
-              ]}
-              onChange={(fit) => change({ fit } as Partial<Layer>)}
-            />
-          </Row>
-          <Row label="Corners">
-            <NumberField value={l.radius} min={0} max={1000} onChange={(radius) => change({ radius } as Partial<Layer>, "radius")} />
-          </Row>
-        </Section>
+        <Group title="Picture">
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Fit">
+              <Segmented
+                value={l.fit}
+                options={[
+                  ["cover", "Fill"],
+                  ["contain", "Fit"],
+                ]}
+                onChange={(fit) => set({ fit })}
+              />
+            </Field>
+            <Field label="Corners">
+              <NumberField value={l.radius} min={0} max={1000} suffix="px" onChange={(radius) => set({ radius }, "radius")} />
+            </Field>
+          </div>
+        </Group>
       )}
+
       {l.type === "shape" && (
-        <Section title={l.shape === "ellipse" ? "Circle" : "Rectangle"}>
-          <Row label="Fill">
-            <ColourField value={l.fill} allowNone onChange={(fill) => change({ fill } as Partial<Layer>, "fill")} />
-          </Row>
-          <Row label="Border">
-            <ColourField value={l.stroke} allowNone onChange={(stroke) => change({ stroke, strokeWidth: stroke !== "transparent" && l.strokeWidth === 0 ? 8 : l.strokeWidth } as Partial<Layer>, "stroke")} />
-          </Row>
-          {l.stroke !== "transparent" && (
-            <Row label="Border width">
-              <NumberField value={l.strokeWidth} min={0} max={200} onChange={(strokeWidth) => change({ strokeWidth } as Partial<Layer>, "strokeWidth")} />
-            </Row>
+        <Group title={l.shape === "ellipse" ? "Circle" : "Rectangle"}>
+          <Field label="Fill">
+            <ColourField value={l.fill} allowNone onChange={(fill) => set({ fill }, "fill")} />
+          </Field>
+          <Field label="Border" className="mt-2">
+            <ColourField value={l.stroke} allowNone onChange={(stroke) => set({ stroke, strokeWidth: stroke !== "transparent" && l.strokeWidth === 0 ? 8 : l.strokeWidth }, "stroke")} />
+          </Field>
+          {(l.stroke !== "transparent" || l.shape === "rect") && (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {l.stroke !== "transparent" && (
+                <Field label="Border width">
+                  <NumberField value={l.strokeWidth} min={0} max={200} suffix="px" onChange={(strokeWidth) => set({ strokeWidth }, "strokeWidth")} />
+                </Field>
+              )}
+              {l.shape === "rect" && (
+                <Field label="Corners">
+                  <NumberField value={l.radius} min={0} max={1000} suffix="px" onChange={(radius) => set({ radius }, "radius")} />
+                </Field>
+              )}
+            </div>
           )}
-          {l.shape === "rect" && (
-            <Row label="Corners">
-              <NumberField value={l.radius} min={0} max={1000} onChange={(radius) => change({ radius } as Partial<Layer>, "radius")} />
-            </Row>
-          )}
-        </Section>
+        </Group>
       )}
 
-      <Section title="Position">
+      <Group title="Layout">
         <div className="grid grid-cols-2 gap-2">
-          <NumberField label="X" value={l.x} min={-CANVAS_W} max={CANVAS_W * 2} onChange={(x) => change({ x }, "x")} />
-          <NumberField label="Y" value={l.y} min={-CANVAS_H} max={CANVAS_H * 2} onChange={(y) => change({ y }, "y")} />
-          <NumberField label="W" value={l.w} min={MIN} max={CANVAS_W * 3} onChange={(w) => change({ w }, "w")} />
-          <NumberField label="H" value={l.h} min={MIN} max={CANVAS_H * 3} onChange={(h) => change({ h }, "h")} />
-          <NumberField label="°" value={l.rotation} min={-360} max={360} onChange={(rotation) => change({ rotation }, "rotation")} />
+          <NumberField label="X" value={l.x} min={-CANVAS_W} max={CANVAS_W * 2} onChange={(x) => set({ x }, "x")} />
+          <NumberField label="Y" value={l.y} min={-CANVAS_H} max={CANVAS_H * 2} onChange={(y) => set({ y }, "y")} />
+          <NumberField label="W" value={l.w} min={MIN} max={CANVAS_W * 3} onChange={(w) => set({ w }, "w")} />
+          <NumberField label="H" value={l.h} min={MIN} max={CANVAS_H * 3} onChange={(h) => set({ h }, "h")} />
+          <NumberField label="↻" value={l.rotation} min={-360} max={360} suffix="°" onChange={(rotation) => set({ rotation }, "rotation")} />
+          <div className="flex gap-1">
+            <IconAction label="Centre across the page" onClick={() => set({ x: Math.round((CANVAS_W - l.w) / 2) })} boxed>
+              <AlignHorizontalJustifyCenter size={15} />
+            </IconAction>
+            <IconAction label="Centre down the page" onClick={() => set({ y: Math.round((CANVAS_H - l.h) / 2) })} boxed>
+              <AlignVerticalJustifyCenter size={15} />
+            </IconAction>
+            <IconAction label="Fill the page" onClick={() => set({ x: 0, y: 0, w: CANVAS_W, h: CANVAS_H, rotation: 0 })} boxed>
+              <Maximize2 size={14} />
+            </IconAction>
+          </div>
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <MiniButton label="Centre across" onClick={() => change({ x: Math.round((CANVAS_W - l.w) / 2) })}>
-            ↔ Centre
-          </MiniButton>
-          <MiniButton label="Centre down" onClick={() => change({ y: Math.round((CANVAS_H - l.h) / 2) })}>
-            ↕ Centre
-          </MiniButton>
-          <MiniButton label="Fill the page" onClick={() => change({ x: 0, y: 0, w: CANVAS_W, h: CANVAS_H, rotation: 0 })}>
-            Fill page
-          </MiniButton>
-        </div>
-        <Row label="Opacity">
-          <Slider value={l.opacity} min={0} max={1} step={0.05} onChange={(opacity) => change({ opacity }, "opacity")} />
-        </Row>
-      </Section>
+        <Field label="Opacity" className="mt-2.5" aside={`${Math.round(l.opacity * 100)}%`}>
+          <Slider value={l.opacity} min={0} max={1} step={0.05} onChange={(opacity) => set({ opacity }, "opacity")} />
+        </Field>
+      </Group>
 
-      <Section title="Arrange">
-        <div className="grid grid-cols-4 gap-2">
-          <MiniButton label="Bring to front" onClick={() => arrange("front")}>
+      <Group title="Arrange">
+        <div className="grid grid-cols-4 gap-1.5">
+          <IconAction label="Bring to front" onClick={() => arrange("front")} boxed>
             <ArrowUpToLine size={15} />
-          </MiniButton>
-          <MiniButton label="Bring forward" onClick={() => arrange("forward")}>
+          </IconAction>
+          <IconAction label="Bring forward" onClick={() => arrange("forward")} boxed>
             <ArrowUp size={15} />
-          </MiniButton>
-          <MiniButton label="Send backward" onClick={() => arrange("backward")}>
+          </IconAction>
+          <IconAction label="Send backward" onClick={() => arrange("backward")} boxed>
             <ArrowDown size={15} />
-          </MiniButton>
-          <MiniButton label="Send to back" onClick={() => arrange("back")}>
+          </IconAction>
+          <IconAction label="Send to back" onClick={() => arrange("back")} boxed>
             <ArrowDownToLine size={15} />
-          </MiniButton>
+          </IconAction>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <MiniButton label="Duplicate (Ctrl+D)" onClick={duplicate}>
-            <Copy size={14} /> Duplicate
-          </MiniButton>
-          <MiniButton label="Delete (Delete)" onClick={remove} danger>
-            <Trash2 size={14} /> Delete
-          </MiniButton>
-        </div>
-      </Section>
-    </>
+      </Group>
+    </div>
+  );
+}
+
+/** Every small input and select in the panel. */
+const INPUT = "h-8 w-full min-w-0 rounded-md bg-surface-2 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ink/70";
+
+/** Speaker notes in one line, for the closed panel. */
+const oneLineNote = (notes: string) => notes.replace(/\s+/g, " ").trim();
+
+/** A section of the panel: a small title, then its controls (sections are ruled apart). */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="py-3.5">
+      <p className="mb-2.5 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</p>
+      {children}
+    </section>
+  );
+}
+
+/** A control with its name above it (and, on the right, its value). */
+function Field({ label, aside, className = "", children }: { label: string; aside?: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <p className="mb-1 flex items-center justify-between text-[11px] text-muted">
+        <span>{label}</span>
+        {aside && <span className="tabular-nums">{aside}</span>}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+/** A square icon button: a header action, or (boxed) one in a row of tools. */
+function IconAction({ label, onClick, danger = false, boxed = false, children }: { label: string; onClick: () => void; danger?: boolean; boxed?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      className={`grid h-8 place-items-center rounded-md transition ${boxed ? "flex-1 bg-surface-2 hover:bg-surface-3" : "w-8 text-muted hover:bg-surface-2 hover:text-ink"} ${danger ? "hover:text-negative" : ""}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** An on/off style, as a small square: filled when on. */
+function IconToggle({ label, on, onClick, children }: { label: string; on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" title={label} aria-label={label} aria-pressed={on} onClick={onClick} className={`grid h-8 w-10 place-items-center rounded-md transition ${on ? "bg-ink text-bg" : "bg-surface-2 hover:bg-surface-3"}`}>
+      {children}
+    </button>
   );
 }
 
@@ -1152,46 +1250,60 @@ function Tool({ label, onClick, disabled, children }: { label: string; onClick: 
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mb-5">
-      <p className="mb-2 text-xs font-bold tracking-wide text-muted uppercase">{title}</p>
-      {children}
-    </section>
-  );
-}
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="mt-2 grid grid-cols-[88px_1fr] items-center gap-2">
-      <span className="text-sm text-muted">{label}</span>
-      {children}
-    </div>
-  );
-}
 
-function NumberField({ label, value, min, max, onChange }: { label?: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
-  const [text, setText] = useState(String(Math.round(value)));
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  decimals = 0,
+  suffix,
+  onChange,
+}: {
+  label?: string;
+  value: number;
+  min: number;
+  max: number;
+  /** What ↑ and ↓ add or take away. */
+  step?: number;
+  decimals?: number;
+  /** After the number: px, %, °. */
+  suffix?: string;
+  onChange: (v: number) => void;
+}) {
+  const fmt = (v: number) => (decimals ? String(Number(v.toFixed(decimals))) : String(Math.round(v)));
+  const [text, setText] = useState(fmt(value));
   const [focused, setFocused] = useState(false);
-  const shown = focused ? text : String(Math.round(value));
+  const shown = focused ? text : fmt(value);
+  const clamp = (n: number) => Math.min(max, Math.max(min, Number(n.toFixed(Math.max(decimals, 0)))));
   return (
-    <label className="flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-sm focus-within:ring-2 focus-within:ring-ink/70">
-      {label && <span className="w-3 shrink-0 text-xs font-bold text-muted">{label}</span>}
+    <label className="flex h-8 min-w-0 items-center gap-1.5 rounded-md bg-surface-2 px-2.5 text-[13px] focus-within:ring-2 focus-within:ring-ink/70">
+      {label && <span className="w-3 shrink-0 text-[11px] font-semibold text-muted">{label}</span>}
       <input
-        inputMode="numeric"
+        inputMode="decimal"
         value={shown}
         onFocus={() => {
-          setText(String(Math.round(value)));
+          setText(fmt(value));
           setFocused(true);
         }}
         onBlur={() => setFocused(false)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+          e.preventDefault();
+          const next = clamp(value + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1));
+          setText(fmt(next));
+          onChange(next);
+        }}
         onChange={(e) => {
           setText(e.target.value);
           const n = Number(e.target.value);
-          if (e.target.value.trim() !== "" && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
+          if (e.target.value.trim() !== "" && Number.isFinite(n)) onChange(clamp(n));
         }}
         className="w-full min-w-0 bg-transparent tabular-nums outline-none"
       />
+      {suffix && <span className="shrink-0 text-[11px] text-faint">{suffix}</span>}
     </label>
   );
 }
@@ -1204,10 +1316,10 @@ function ColourField({ value, onChange, allowNone = false }: { value: string; on
   const none = value === "transparent";
   return (
     <div className="flex items-center gap-2">
-      <label className="relative h-8 w-10 shrink-0 cursor-pointer overflow-hidden rounded-lg ring-1 ring-line" style={{ background: none ? "repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 10px 10px" : value }}>
+      <label className="relative h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-md ring-1 ring-line" style={{ background: none ? "repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 10px 10px" : value }}>
         <input type="color" value={none ? "#ffffff" : value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Colour" />
       </label>
-      <span className="font-mono text-xs text-muted uppercase">{none ? "None" : value}</span>
+      <span className="font-mono text-[12px] text-muted uppercase">{none ? "None" : value}</span>
       {allowNone && !none && (
         <button type="button" onClick={() => onChange("transparent")} className="ml-auto grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2" aria-label="None" title="None">
           <X size={14} />
@@ -1219,9 +1331,9 @@ function ColourField({ value, onChange, allowNone = false }: { value: string; on
 
 function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void }) {
   return (
-    <div className="flex rounded-lg bg-surface-2 p-0.5">
+    <div className="flex h-8 rounded-md bg-surface-2 p-0.5">
       {options.map(([v, label]) => (
-        <button key={v} type="button" onClick={() => onChange(v)} className={`flex h-7 flex-1 items-center justify-center rounded-md text-xs font-semibold ${value === v ? "bg-bg shadow-card" : "text-muted hover:text-ink"}`}>
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={`flex min-w-0 flex-1 items-center justify-center rounded-[5px] text-xs font-semibold transition ${value === v ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`}>
           {label}
         </button>
       ))}
@@ -1229,18 +1341,4 @@ function Segmented<T extends string>({ value, options, onChange }: { value: T; o
   );
 }
 
-function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" aria-pressed={on} onClick={onClick} className={`h-8 rounded-full px-3 text-xs font-bold transition ${on ? "bg-ink text-bg" : "bg-surface-2 hover:bg-surface-3"}`}>
-      {children}
-    </button>
-  );
-}
 
-function MiniButton({ label, onClick, danger = false, children }: { label: string; onClick: () => void; danger?: boolean; children: ReactNode }) {
-  return (
-    <button type="button" title={label} aria-label={label} onClick={onClick} className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-2 text-xs font-semibold transition hover:bg-surface-3 ${danger ? "text-negative" : ""}`}>
-      {children}
-    </button>
-  );
-}
