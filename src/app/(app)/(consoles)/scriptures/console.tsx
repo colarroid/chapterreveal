@@ -7,6 +7,7 @@ import {
   ArrowUp,
   AudioLines,
   BookOpen,
+  LoaderCircle,
   ChevronLeft,
   ChevronRight,
   Circle,
@@ -66,7 +67,7 @@ import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { readTo } from "@/lib/live/read-to";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { HEADER_ACTIONS_ID } from "../../header";
+import { SIDE_ACTIONS_ID, SIDE_BUTTON } from "../../header";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
@@ -1735,7 +1736,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // Two columns on desktop: the console on the left, the Bible (search and
     // the chapter) in a sidebar on the right, both filling the window under
     // the header. On narrow screens everything stacks and the page scrolls.
-    <div className="flex flex-col gap-4 px-4 pb-4 lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[660px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="flex flex-col gap-4 py-4 pr-4 lg:grid lg:h-dvh lg:min-h-[660px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
       <div className="flex min-h-0 flex-col gap-4">
         <ControlBar
           live={live}
@@ -2541,8 +2542,8 @@ export function PreServiceChecks({
   );
 }
 
-// End service lives in the app header, beside the account menu, while a
-// service is running.
+// End service lives in the sidebar, above the keyboard shortcuts and the
+// account, while a service is running: a round red button, its words on hover.
 export function EndServiceButton({
   live,
   label = "End service",
@@ -2555,25 +2556,27 @@ export function EndServiceButton({
   confirmBody?: string;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the header's slot exists only once the page is in the browser
-  useEffect(() => setSlot(document.getElementById(HEADER_ACTIONS_ID)), []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the sidebar's slot exists only once the page is in the browser
+  useEffect(() => setSlot(document.getElementById(SIDE_ACTIONS_ID)), []);
   // One service, listened to by one console (the others follow it): its
   // button only, shown even while another tab is open, to end the service
   // from anywhere.
   if (!slot || live.following || (live.phase !== "live" && live.phase !== "ending")) return null;
   return createPortal(
     // Red, like stopping a recording: End service and End worship.
-    <Button
-      variant="danger"
-      size="sm"
-      loading={live.phase === "ending"}
-      onClick={async () => {
-        if (await confirmDialog({ title: confirmTitle, body: confirmBody, confirmLabel: label })) void live.end("operator");
-      }}
-    >
-      {live.phase !== "ending" && <Square size={11} className="fill-current" />}
-      {live.phase === "ending" ? "Ending" : label}
-    </Button>,
+    <Tooltip label={live.phase === "ending" ? "Ending…" : label} side="right">
+      <button
+        type="button"
+        aria-label={label}
+        disabled={live.phase === "ending"}
+        onClick={async () => {
+          if (await confirmDialog({ title: confirmTitle, body: confirmBody, confirmLabel: label })) void live.end("operator");
+        }}
+        className={`${SIDE_BUTTON} bg-negative text-white shadow-card hover:brightness-110 disabled:opacity-70`}
+      >
+        {live.phase === "ending" ? <LoaderCircle size={18} className="animate-spin" /> : <Square size={14} className="fill-current" />}
+      </button>
+    </Tooltip>,
     slot,
   );
 }

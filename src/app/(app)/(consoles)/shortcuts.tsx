@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Kbd } from "@/components/ui";
 import { CLEAR_SCREEN, clearScreen } from "@/lib/live/screen";
-import { HEADER_ACTIONS_ID } from "../header";
+import { SIDE_BUTTON, SIDE_IDLE, SIDE_SHORTCUTS_ID } from "../header";
+import { Tooltip } from "@/components/motion";
 
 // The keys, the same in Scriptures, Song Lyrics and Slides, so an operator
 // moving between them never has to think, and a presenter remote (Page
@@ -41,14 +42,14 @@ const ROWS: { keys: string[]; what: string; where?: string }[] = [
 
 /**
  * Once in the workspace: the list of keys, opened with ? or the keyboard
- * button in the header. (Esc or B clears the screen from any console.)
+ * button in the sidebar. (Esc or B clears the screen from any console.)
  */
 export function ConsoleShortcuts() {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the header's slot exists only once the page is in the browser
-  useEffect(() => setSlot(document.getElementById(HEADER_ACTIONS_ID)), []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the sidebar's slot exists only once the page is in the browser
+  useEffect(() => setSlot(document.getElementById(SIDE_SHORTCUTS_ID)), []);
   useEffect(() => {
     const show = () => setOpen(true);
     const onKey = (e: KeyboardEvent) => {
@@ -74,9 +75,11 @@ export function ConsoleShortcuts() {
     <>
       {slot &&
         createPortal(
-          <button type="button" onClick={() => setOpen(true)} aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)" className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink">
-            <Keyboard size={16} />
-          </button>,
+          <Tooltip label="Keyboard shortcuts (?)" side="right">
+            <button type="button" onClick={() => setOpen(true)} aria-label="Keyboard shortcuts (?)" className={`${SIDE_BUTTON} ${SIDE_IDLE}`}>
+              <Keyboard size={18} />
+            </button>
+          </Tooltip>,
           slot,
         )}
       <dialog

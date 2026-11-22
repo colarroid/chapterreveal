@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui";
 // Shown while a console's data loads, in the console's own layout.
 export function ConsoleSkeleton() {
   return (
-    <div className="console flex flex-col gap-4 px-4 pb-4 lg:h-[calc(100dvh-4rem)]" aria-busy aria-label="Loading console">
+    <div className="console flex flex-col gap-4 py-4 pr-4 lg:h-dvh" aria-busy aria-label="Loading console">
       <div className="flex items-center gap-4 card px-4 py-3">
         <Skeleton className="h-9 w-9 rounded-full" />
         <Skeleton className="h-9 w-64 rounded-full" />

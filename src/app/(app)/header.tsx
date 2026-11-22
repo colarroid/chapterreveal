@@ -5,7 +5,8 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { forgetOfflinePages } from "@/components/offline";
-import { Logo } from "@/components/ui";
+import { BrandLogo } from "@/components/brand-logo";
+import { APP_NAME } from "@/lib/brand";
 import { forgetBibleKey } from "@/lib/scripture/bible-crypto";
 import { forgetSongs } from "@/lib/songs/store";
 import { forgetLists } from "./(consoles)/kept-lists";
@@ -14,7 +15,14 @@ import { Tooltip } from "@/components/motion";
 import { portalUrl } from "@/lib/portal";
 import { markSigningOut, supabaseBrowser } from "@/lib/supabase/client";
 
-export const HEADER_ACTIONS_ID = "header-actions";
+/** The sidebar's place for a running service's End button (console.tsx). */
+export const SIDE_ACTIONS_ID = "side-actions";
+/** The sidebar's place for the keyboard shortcuts button, just above the account (shortcuts.tsx). */
+export const SIDE_SHORTCUTS_ID = "side-shortcuts";
+
+/** A round sidebar button: white on the page, the open console filled black. */
+export const SIDE_BUTTON = "grid h-11 w-11 place-items-center rounded-full transition active:scale-[0.95]";
+export const SIDE_IDLE = "bg-bg text-ink shadow-card ring-1 ring-line hover:bg-surface-2";
 
 const NAV = [
   { href: "/scriptures", label: "Scriptures", icon: BookOpen },
@@ -118,7 +126,7 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
         aria-expanded={open}
         aria-label="Account"
         onClick={() => setOpen((o) => !o)}
-        className={`grid h-9 w-9 place-items-center rounded-full bg-surface-3 text-[13px] font-bold transition hover:scale-105 active:scale-95 ${
+        className={`grid h-11 w-11 place-items-center rounded-full bg-surface-3 text-[13px] font-bold transition hover:scale-105 active:scale-95 ${
           open ? "ring-2 ring-ink/70" : "ring-1 ring-line-strong"
         }`}
       >
@@ -126,7 +134,7 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
       </button>
 
       {open && (
-        <div role="menu" className="absolute top-[calc(100%+8px)] right-0 z-50 w-72 rounded-xl bg-menu p-1.5 shadow-pop ring-1 ring-line">
+        <div role="menu" className="absolute bottom-0 left-[calc(100%+10px)] z-50 w-72 rounded-xl bg-menu p-1.5 shadow-pop ring-1 ring-line">
           <div className="flex items-center gap-3 px-3 pt-2.5 pb-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent-fill text-sm font-bold text-on-accent">{initials(person)}</span>
             <span className="min-w-0">
@@ -171,59 +179,52 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
 }
 
 /**
- * Scriptures, Song Lyrics and Slides as icons down the left side; each
- * one's name shows beside it on hover (and on keyboard focus). The open
- * one is a raised card with its icon green.
+ * The app's one bar, down the left side the full height of the window: the
+ * logo mark at the top; Scriptures, Song Lyrics and Slides as round icons,
+ * each one's name beside it on hover (and on keyboard focus), the open one
+ * filled black; and at the bottom a running service's End button, the
+ * keyboard shortcuts and the account.
  */
-export function SideNav() {
+export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: { churchName: string; isAdmin: boolean } & Person) {
   const path = usePathname();
   return (
-    <nav aria-label="Consoles" className="sticky top-16 flex h-[calc(100dvh-4rem)] w-14 shrink-0 flex-col items-center gap-1.5 pt-1">
-      {NAV.map(({ href, label, icon }) => {
-        const active = path === href || path.startsWith(`${href}/`);
-        return (
-          <Tooltip key={href} label={label} side="right">
-            <Link
-              href={href}
-              aria-label={label}
-              aria-current={active ? "page" : undefined}
-              onClick={(e) => {
-                // Between consoles: they're all mounted already (workspace.tsx),
-                // so just change the address; no page load, nothing lost.
-                if (isConsolePath(path) && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
-                  e.preventDefault();
-                  if (path !== href) window.history.pushState(null, "", href);
-                }
-              }}
-              className={`grid h-10 w-10 place-items-center rounded-[10px] transition-colors active:scale-[0.95] ${
-                active ? "bg-bg text-accent shadow-card ring-1 ring-line" : "text-muted hover:bg-surface-2 hover:text-ink"
-              }`}
-            >
-              <NavIcon icon={icon} size={19} />
-            </Link>
-          </Tooltip>
-        );
-      })}
-    </nav>
-  );
-}
+    <aside className="sticky top-0 flex h-dvh w-[76px] shrink-0 flex-col items-center py-4">
+      <Link href="/scriptures" aria-label={`${APP_NAME} home`} className="grid h-12 w-12 place-items-center rounded-full bg-bg shadow-card ring-1 ring-line">
+        <BrandLogo className="h-[22px]" mark />
+      </Link>
 
-export function AppHeader({ churchName, email, firstName, lastName, isAdmin }: { churchName: string; isAdmin: boolean } & Person) {
-  return (
-    <header className="flex h-16 shrink-0 items-center gap-4 px-4">
-      {/* The wide logo; the mark alone where phones are tight on room. */}
-      <span className="sm:hidden">
-        <Logo href="/scriptures" variant="icon" className="h-[27px]" />
-      </span>
-      <span className="hidden sm:inline-flex">
-        <Logo href="/scriptures" variant="header" className="h-[20.4px]" />
-      </span>
+      <nav aria-label="Consoles" className="my-auto flex flex-col items-center gap-2.5 py-6">
+        {NAV.map(({ href, label, icon }) => {
+          const active = path === href || path.startsWith(`${href}/`);
+          return (
+            <Tooltip key={href} label={label} side="right">
+              <Link
+                href={href}
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                onClick={(e) => {
+                  // Between consoles: they're all mounted already (workspace.tsx),
+                  // so just change the address; no page load, nothing lost.
+                  if (isConsolePath(path) && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
+                    e.preventDefault();
+                    if (path !== href) window.history.pushState(null, "", href);
+                  }
+                }}
+                className={`${SIDE_BUTTON} ${active ? "bg-ink text-bg shadow-card" : SIDE_IDLE}`}
+              >
+                <NavIcon icon={icon} size={18} />
+              </Link>
+            </Tooltip>
+          );
+        })}
+      </nav>
 
-      <div className="ml-auto flex items-center gap-3">
-        {/* Page-specific actions (the console's End service) render in here. */}
-        <div id={HEADER_ACTIONS_ID} className="flex items-center gap-3 empty:hidden" />
+      <div className="flex flex-col items-center gap-2.5">
+        {/* A running service's End button (console.tsx), then the keys list (shortcuts.tsx). */}
+        <div id={SIDE_ACTIONS_ID} className="flex flex-col items-center gap-2.5 empty:hidden" />
+        <div id={SIDE_SHORTCUTS_ID} className="flex flex-col items-center empty:hidden" />
         <AccountMenu person={{ email, firstName, lastName }} churchName={churchName} isAdmin={isAdmin} />
       </div>
-    </header>
+    </aside>
   );
 }
