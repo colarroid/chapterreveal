@@ -1312,3 +1312,13 @@ html {
 .portal-title {
   overflow-wrap: anywhere;
 }
+
+/* Announcements (Slides): the line under the bar filling as a slide's time runs out. */
+@keyframes announce-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
