@@ -2,10 +2,10 @@
  "4aca6995-6c13-437c-b053-a9bf6af0cfd8": {
   "checked": 141,
   "sameSong": 125,
-  "sameSlide": 57,
+  "sameSlide": 56,
   "autoShows": 30,
   "wrongShows": 1,
-  "offered": 8,
+  "offered": 9,
   "teamMoves": 67,
   "already": 8,
   "undone": 6
@@ -16,7 +16,7 @@
   "sameSlide": 1,
   "autoShows": 1,
   "wrongShows": 0,
-  "offered": 3,
+  "offered": 1,
   "teamMoves": 19,
   "already": 0,
   "undone": 0
@@ -27,10 +27,21 @@
   "sameSlide": 133,
   "autoShows": 1,
   "wrongShows": 0,
-  "offered": 26,
+  "offered": 28,
   "teamMoves": 69,
   "already": 4,
   "undone": 0
+ },
+ "6ccad591-71b8-45f6-b0ee-82bc524f8dde": {
+  "checked": 673,
+  "sameSong": 422,
+  "sameSlide": 223,
+  "autoShows": 88,
+  "wrongShows": 10,
+  "offered": 101,
+  "teamMoves": 188,
+  "already": 22,
+  "undone": 13
  },
  "792aa1aa-c868-493d-be94-76adcdfa3c6e": {
   "checked": 98,
@@ -56,11 +67,11 @@
  },
  "8d86822d-36ec-4816-87d9-d7a59301aee1": {
   "checked": 374,
-  "sameSong": 70,
-  "sameSlide": 5,
+  "sameSong": 0,
+  "sameSlide": 0,
   "autoShows": 30,
-  "wrongShows": 20,
-  "offered": 217,
+  "wrongShows": 24,
+  "offered": 231,
   "teamMoves": 50,
   "already": 9,
   "undone": 6
@@ -80,9 +91,9 @@
   "checked": 151,
   "sameSong": 90,
   "sameSlide": 7,
-  "autoShows": 10,
+  "autoShows": 9,
   "wrongShows": 0,
-  "offered": 46,
+  "offered": 40,
   "teamMoves": 42,
   "already": 1,
   "undone": 1
@@ -96,6 +107,28 @@
   "offered": 1,
   "teamMoves": 0,
   "already": 0,
+  "undone": 0
+ },
+ "e4919519-3c43-4204-b19f-5c9ebb570321": {
+  "checked": 165,
+  "sameSong": 0,
+  "sameSlide": 0,
+  "autoShows": 1,
+  "wrongShows": 1,
+  "offered": 35,
+  "teamMoves": 36,
+  "already": 2,
+  "undone": 1
+ },
+ "f25c2774-4839-4a50-9562-7802222fc16a": {
+  "checked": 96,
+  "sameSong": 0,
+  "sameSlide": 0,
+  "autoShows": 0,
+  "wrongShows": 0,
+  "offered": 14,
+  "teamMoves": 38,
+  "already": 6,
   "undone": 0
  },
  "ff840235-b249-4564-8aff-a55cc6ca007a": {
