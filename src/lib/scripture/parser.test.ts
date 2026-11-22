@@ -506,3 +506,18 @@ describe("a tens digit glued to a units word", () => {
     expect(tokenize("nine: 4five am").filter((t) => t.num !== undefined).map((t) => t.num)).toEqual([9, 45]);
   });
 });
+
+describe("a number said digit by digit", () => {
+  // "Psalms one one nine… verse one hundred three to one zero five… one one nine verse one zero three" (Hope Nation, 2026-11-22).
+  it("is read as the hundred it was", () => {
+    expect(refs("Let's read Psalms one one nine.")).toEqual(["Psalm 119"]);
+    expect(refs("Psalm one one nine verse one hundred three to one zero five.")).toEqual(["Psalm 119:103-105"]);
+    expect(refs("Psalm one oh one")).toEqual(["Psalm 101"]);
+    expect(refs("Psalm one o six verse one")).toEqual(["Psalm 106:1"]);
+  });
+  it("leaves two digits and ordinary numbers as they were", () => {
+    expect(refs("Genesis one one")).toEqual(["Genesis 1:1"]);
+    expect(refs("John three sixteen")).toEqual(["John 3:16"]);
+    expect(refs("Romans eight twenty eight")).toEqual(["Romans 8:28"]);
+  });
+});

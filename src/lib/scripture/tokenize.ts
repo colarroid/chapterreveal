@@ -91,10 +91,33 @@ const HYPHENATED_TENS = /\b(twenty|thirty|forty|fourty|fifty|sixty|seventy|eight
 const GLUED_TENS = /^([1-9])(one|two|three|four|five|six|seven|eight|nine)$/i;
 const UNIT_VALUE: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
 
+// "One one nine", "one zero five", "one o six": a number said digit by
+// digit. At Hope Nation (2026-11-22) "Psalms one one nine" put up Psalm 1:1
+// and "verse one zero three" verse 1. Only from "one", three digits and no
+// more: Psalm chapters and Psalm 119's verses (to 176) are the only numbers
+// over 99 a Bible reference needs, and "Genesis one one" stays 1:1.
+const DIGIT: Record<string, number> = { zero: 0, o: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+function digitByDigit(raw: Token[], i: number): number | null {
+  const d = (k: number) => (raw[k] && raw[k].num === undefined ? DIGIT[raw[k].text] : undefined);
+  if (raw[i]?.text !== "one") return null;
+  const b = d(i + 1);
+  const c = d(i + 2);
+  if (b === undefined || c === undefined || d(i + 3) !== undefined) return null;
+  // "O" and "oh" are a zero only between digits: "one o one", not "one o" at the end.
+  if (raw[i + 2].text === "o" || raw[i + 2].text === "oh") return null;
+  return 100 + b * 10 + c;
+}
+
 export function tokenize(text: string): Token[] {
   const raw = rawTokens(text.replace(HYPHENATED_TENS, "$1 "));
   const out: Token[] = [];
   for (let i = 0; i < raw.length; ) {
+    const said = digitByDigit(raw, i);
+    if (said !== null) {
+      out.push({ text: String(said), num: said, start: raw[i].start, end: raw[i + 2].end });
+      i += 3;
+      continue;
+    }
     const glued = raw[i].num === undefined ? raw[i].text.match(GLUED_TENS) : null;
     if (glued) {
       const value = Number(glued[1]) * 10 + UNIT_VALUE[glued[2].toLowerCase()];

@@ -25,6 +25,16 @@ describe("auto mode readiness", () => {
     expect(ready("Psalm one hundred and nineteen verse one")).toBe("Psalm 119:1 hold");
   });
 
+  it("holds after \"Psalm one one\": it may be one one nine (Hope Nation, 2026-11-22)", () => {
+    expect(ready("Let's read Psalms one one")).toBe("Psalm 1:1 hold");
+    expect(holdMs("Let's read Psalms one one", detect("Let's read Psalms one one", bible).detections[0])).toBe(HOLD_TEEN_MS);
+    // Finished, it reads as Psalm 119 (a chapter on its own waits for its verse, as any does).
+    expect(ready("Let's read Psalms one one nine.", true)).toBe("Psalm 119 never");
+    // Other books, and Psalm 1 said with something after, as before.
+    expect(ready("Genesis one one")).toBe("Genesis 1:1 now");
+    expect(ready("Psalm one one says")).toBe("Psalm 1:1 now");
+  });
+
   it("holds when a range or list may follow", () => {
     expect(ready("John 3 verse 16 to")).toBe("John 3:16 hold");
     expect(ready("Proverbs 3, 5 and")).toBe("Proverbs 3:5 hold");

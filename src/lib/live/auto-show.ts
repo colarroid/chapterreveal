@@ -85,8 +85,23 @@ const lastWord = (text: string, d: Detection) => (text.slice(d.start, d.end).toL
 export function holdMs(text: string, d: Detection): number {
   if (text.slice(d.end).trim()) return HOLD_MS;
   const last = lastWord(text, d);
-  return TENS.has(last) ? HOLD_NUMBER_MS : TEEN_STEMS.has(last) ? HOLD_TEEN_MS : HOLD_MS;
+  return TENS.has(last) ? HOLD_NUMBER_MS : TEEN_STEMS.has(last) || saidDigitByDigit(text, d) ? HOLD_TEEN_MS : HOLD_MS;
 }
+
+/**
+ * "Psalm one one" may be Psalm 1:1, or "one one nine" (119) still being said,
+ * digit by digit (tokenize.ts): at Hope Nation (2026-11-22) Psalm 1:1 went up
+ * before the "nine". In Psalms, chapter one said as "one" with a units word
+ * after it waits for the next word.
+ */
+function saidDigitByDigit(text: string, d: Detection): boolean {
+  if (d.ref.chapter !== 1 || d.ref.book !== PSALMS) return false;
+  const words = text.slice(d.start, d.end).toLowerCase().match(/[a-z]+|\d+/g) ?? [];
+  const [a, b] = words.slice(-2);
+  return a === "one" && (UNITS.has(b) || b === "zero" || b === "o" || b === "oh");
+}
+/** The book of Psalms (0-based): the only one with chapters over 99. */
+const PSALMS = 18;
 
 // Words after which the number is probably not finished: "twenty" (eight),
 // "one hundred" (and nineteen), "verses 16 to" (18).
@@ -162,6 +177,8 @@ export function readiness(text: string, d: Detection, bible: BibleShape, final: 
   if (UNITS.has(last) && v < 10 && bible.verses(d.ref.book, d.ref.chapter) >= 100) return "hold";
   // "six" might be "sixteen", where the chapter has that verse.
   if (TEEN_STEMS.has(last) && v < 10 && bible.verses(d.ref.book, d.ref.chapter) >= v + 10) return "hold";
+  // "Psalm one one" might be "one one nine".
+  if (saidDigitByDigit(text, d)) return "hold";
 
   // Digits from the transcriber ("3:16") arrive whole.
   return "now";
