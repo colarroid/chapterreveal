@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { planEnded, priceFor, serviceTimeUp } from "@/lib/plans";
 import { ForceLight } from "@/components/theme";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
-import { AppHeader } from "./header";
+import { AppHeader, SideNav } from "./header";
 import { InviteTeam } from "./invite-team";
 import { OfflineNotice } from "./offline-notice";
 import { PlanEnded } from "./plan-ended";
@@ -35,7 +35,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <ForceLight />
       <UpgradeProvider locked={locked} price={priceFor(head.get("x-vercel-ip-country"))}>
         <AppHeader churchName={m.churchName} email={m.email} firstName={m.firstName} lastName={m.lastName} isAdmin={m.role === "admin"} />
-        {children}
+        {/* The consoles down the left side, the page beside them. */}
+        <div className="flex flex-1">
+          <SideNav />
+          <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+        </div>
         <KeepCurrent />
         <OfflineNotice />
         <SessionWatch />

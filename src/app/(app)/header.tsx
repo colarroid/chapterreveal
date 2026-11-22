@@ -10,7 +10,7 @@ import { forgetBibleKey } from "@/lib/scripture/bible-crypto";
 import { forgetSongs } from "@/lib/songs/store";
 import { forgetLists } from "./(consoles)/kept-lists";
 import { isConsolePath } from "./(consoles)/active";
-import { GlidingPill } from "@/components/motion";
+import { Tooltip } from "@/components/motion";
 import { portalUrl } from "@/lib/portal";
 import { markSigningOut, supabaseBrowser } from "@/lib/supabase/client";
 
@@ -30,9 +30,9 @@ const MENU = [
 
 // Swaps the tab's icon for a spinner from the moment it's clicked until the
 // page is ready, so a click never looks ignored. Must sit inside the Link.
-function NavIcon({ icon: Icon }: { icon: LucideIcon }) {
+function NavIcon({ icon: Icon, size = 16 }: { icon: LucideIcon; size?: number }) {
   const { pending } = useLinkStatus();
-  return pending ? <LoaderCircle size={16} className="animate-spin" /> : <Icon size={16} />;
+  return pending ? <LoaderCircle size={size} className="animate-spin" /> : <Icon size={size} />;
 }
 
 interface Person {
@@ -170,12 +170,45 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
   );
 }
 
-export function AppHeader({ churchName, email, firstName, lastName, isAdmin }: { churchName: string; isAdmin: boolean } & Person) {
+/**
+ * Scriptures, Song Lyrics and Slides as icons down the left side; each
+ * one's name shows beside it on hover (and on keyboard focus). The open
+ * one is a raised card with its icon green.
+ */
+export function SideNav() {
   const path = usePathname();
-  const tabs = useRef<HTMLElement>(null);
-  // Until the gliding highlight has measured, the open tab has its own.
-  const [pill, setPill] = useState(false);
+  return (
+    <nav aria-label="Consoles" className="sticky top-16 flex h-[calc(100dvh-4rem)] w-14 shrink-0 flex-col items-center gap-1.5 pt-1">
+      {NAV.map(({ href, label, icon }) => {
+        const active = path === href || path.startsWith(`${href}/`);
+        return (
+          <Tooltip key={href} label={label} side="right">
+            <Link
+              href={href}
+              aria-label={label}
+              aria-current={active ? "page" : undefined}
+              onClick={(e) => {
+                // Between consoles: they're all mounted already (workspace.tsx),
+                // so just change the address; no page load, nothing lost.
+                if (isConsolePath(path) && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
+                  e.preventDefault();
+                  if (path !== href) window.history.pushState(null, "", href);
+                }
+              }}
+              className={`grid h-10 w-10 place-items-center rounded-[10px] transition-colors active:scale-[0.95] ${
+                active ? "bg-bg text-accent shadow-card ring-1 ring-line" : "text-muted hover:bg-surface-2 hover:text-ink"
+              }`}
+            >
+              <NavIcon icon={icon} size={19} />
+            </Link>
+          </Tooltip>
+        );
+      })}
+    </nav>
+  );
+}
 
+export function AppHeader({ churchName, email, firstName, lastName, isAdmin }: { churchName: string; isAdmin: boolean } & Person) {
   return (
     <header className="flex h-16 shrink-0 items-center gap-4 px-4">
       {/* The wide logo; the mark alone where phones are tight on room. */}
@@ -185,38 +218,6 @@ export function AppHeader({ churchName, email, firstName, lastName, isAdmin }: {
       <span className="hidden sm:inline-flex">
         <Logo href="/scriptures" variant="header" className="h-[20.4px]" />
       </span>
-
-      {/* A segmented control, 8 px corners: the open tab a raised card (one
-          highlight gliding between them, after beUI's tabs), its icon green. */}
-      <nav ref={tabs} className="relative flex items-center gap-0.5 rounded-[8px] bg-surface p-1 ring-1 ring-line">
-        <GlidingPill onShown={setPill} activeKey={NAV.find(({ href }) => path === href || path.startsWith(`${href}/`))?.href ?? null} />
-        {NAV.map(({ href, label, icon }) => {
-          const active = path === href || path.startsWith(`${href}/`);
-          return (
-            <Link
-              key={href}
-              href={href}
-              data-pill-key={href}
-              onClick={(e) => {
-                // Between consoles: they're all mounted already (workspace.tsx),
-                // so just change the address; no page load, nothing lost.
-                if (isConsolePath(path) && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
-                  e.preventDefault();
-                  if (path !== href) window.history.pushState(null, "", href);
-                }
-              }}
-              className={`relative inline-flex h-8 items-center gap-2 rounded-[6px] px-3.5 text-sm transition-colors active:scale-[0.97] ${
-                active ? `font-semibold text-ink ${pill ? "" : "bg-bg shadow-card ring-1 ring-line"}` : "text-muted hover:bg-surface-2 hover:text-ink"
-              }`}
-            >
-              <span className={`relative inline-flex items-center gap-2 [&>svg]:transition-colors ${active ? "[&>svg]:text-accent" : ""}`}>
-                <NavIcon icon={icon} />
-                <span className="sr-only sm:not-sr-only">{label}</span>
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
 
       <div className="ml-auto flex items-center gap-3">
         {/* Page-specific actions (the console's End service) render in here. */}

@@ -87,7 +87,7 @@ let warmUntil = 0;
  * only an icon (or become one on a narrow panel). Rendered on the page body,
  * so a panel's edge never clips it. The child keeps its own aria-label.
  */
-export function Tooltip({ label, children, side = "top" }: { label: string; children: ReactElement<Record<string, unknown>>; side?: "top" | "bottom" }) {
+export function Tooltip({ label, children, side = "top" }: { label: string; children: ReactElement<Record<string, unknown>>; side?: "top" | "bottom" | "right" }) {
   const id = useId();
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
@@ -98,7 +98,7 @@ export function Tooltip({ label, children, side = "top" }: { label: string; chil
     if (!el) return;
     const open = () => {
       const r = el.getBoundingClientRect();
-      setAt({ x: r.left + r.width / 2, y: side === "top" ? r.top : r.bottom });
+      setAt(side === "right" ? { x: r.right, y: r.top + r.height / 2 } : { x: r.left + r.width / 2, y: side === "top" ? r.top : r.bottom });
     };
     if (timer.current) clearTimeout(timer.current);
     if (Date.now() < warmUntil) open();
@@ -155,8 +155,8 @@ export function Tooltip({ label, children, side = "top" }: { label: string; chil
             style={{
               left: at.x,
               top: at.y,
-              translate: side === "top" ? "-50% calc(-100% - 8px)" : "-50% 8px",
-              transformOrigin: side === "top" ? "bottom center" : "top center",
+              translate: side === "right" ? "10px -50%" : side === "top" ? "-50% calc(-100% - 8px)" : "-50% 8px",
+              transformOrigin: side === "right" ? "left center" : side === "top" ? "bottom center" : "top center",
             }}
           >
             {label}
