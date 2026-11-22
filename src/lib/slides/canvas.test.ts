@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { type CanvasDoc, addLayer, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
+
+const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/p.jpg";
+const media = (u: unknown) => u === OWN;
+
+describe("a canvas from outside", () => {
+  it("keeps what it knows, in range", () => {
+    const doc = parseCanvas(
+      {
+        background: { color: "#112233", dim: 5 },
+        layers: [
+          { type: "text", id: "a", text: "Welcome", x: 10, y: 20, w: 300, h: 100, size: 9999, weight: 650, color: "red", align: "right", rotation: 45, opacity: 2 },
+          { type: "shape", id: "b", shape: "ellipse", fill: "#AABBCC" },
+          { type: "nonsense" },
+        ],
+      },
+      media,
+    );
+    expect(doc.background).toEqual({ color: "#112233", dim: 0.9 });
+    expect(doc.layers).toHaveLength(2);
+    const t = doc.layers[0];
+    expect(t).toMatchObject({ type: "text", text: "Welcome", size: 600, weight: 700, color: "#ffffff", align: "right", rotation: 45, opacity: 1 });
+    expect(doc.layers[1]).toMatchObject({ type: "shape", shape: "ellipse", fill: "#aabbcc" });
+  });
+
+  it("drops pictures that aren't this app's own", () => {
+    const doc = parseCanvas({ background: { image: "https://evil.example/x.jpg" }, layers: [{ type: "image", src: "https://evil.example/x.jpg" }, { type: "image", src: OWN }] }, media);
+    expect(doc.background.image).toBeUndefined();
+    expect(doc.layers.map((l) => l.type === "image" && l.src)).toEqual([OWN]);
+  });
+
+  it("gives every layer its own id, and stops at the most a page holds", () => {
+    const doc = parseCanvas({ layers: Array.from({ length: MAX_LAYERS + 10 }, () => ({ type: "shape", id: "same" })) }, media);
+    expect(doc.layers).toHaveLength(MAX_LAYERS);
+    expect(new Set(doc.layers.map((l) => l.id)).size).toBe(MAX_LAYERS);
+  });
+
+  it("reads nothing as an empty black page", () => {
+    expect(parseCanvas(null, media)).toEqual({ v: 1, background: { color: "#000000", dim: 0 }, layers: [] });
+  });
+
+  it("reads back what it wrote", () => {
+    const doc = addLayer(addLayer(emptyCanvas(), newShape("rect")), newImage(OWN, 800, 600, "p"));
+    expect(parseCanvas(JSON.parse(JSON.stringify(doc)), media)).toEqual(doc);
+  });
+});
+
+describe("changing a page", () => {
+  const a = newText({ id: "a" });
+  const b = newShape("rect");
+  b.id = "b";
+  const c = newShape("ellipse");
+  c.id = "c";
+  const doc: CanvasDoc = { v: 1, background: { color: "#000000", dim: 0 }, layers: [a, b, c] };
+  const order = (d: CanvasDoc) => d.layers.map((l) => l.id).join("");
+
+  it("arranges layers over and under each other", () => {
+    expect(order(arrange(doc, "a", "front"))).toBe("bca");
+    expect(order(arrange(doc, "c", "back"))).toBe("cab");
+    expect(order(arrange(doc, "a", "forward"))).toBe("bac");
+    expect(order(arrange(doc, "a", "backward"))).toBe("abc");
+    expect(order(arrange(doc, "c", "forward"))).toBe("abc");
+  });
+
+  it("updates, removes and duplicates", () => {
+    expect(updateLayer(doc, "b", { x: 5 }).layers[1].x).toBe(5);
+    expect(order(removeLayer(doc, "b"))).toBe("ac");
+    const d = duplicateLayer(doc, "a");
+    expect(d.doc.layers).toHaveLength(4);
+    expect(d.doc.layers[1]).toMatchObject({ id: d.id, x: a.x + 40, type: "text" });
+  });
+
+  it("names a page by its words, top first", () => {
+    expect(canvasWords({ ...doc, layers: [newText({ text: "Below" }), newText({ text: "Above" })] })).toBe("Above · Below");
+    expect(canvasPictures({ ...doc, background: { color: "#000000", dim: 0, image: OWN } })).toEqual([OWN]);
+  });
+
+  it("makes a picture keep its shape inside the page", () => {
+    const tall = newImage(OWN, 1000, 4000);
+    expect(tall.h).toBeCloseTo(756);
+    expect(tall.w / tall.h).toBeCloseTo(0.25);
+  });
+});
+
+describe("snapping", () => {
+  it("brings a box's centre onto the page's centre line", () => {
+    const s = snapMove({ x: CANVAS_W / 2 - 105, y: 300, w: 200, h: 100 }, []);
+    expect(s.x).toBe(CANVAS_W / 2 - 100);
+    expect(s.guides.v).toEqual([CANVAS_W / 2]);
+  });
+  it("lines a box up with another layer's edge, and leaves a far one alone", () => {
+    expect(snapMove({ x: 507, y: 900, w: 100, h: 50 }, [{ x: 500, y: 0, w: 300, h: 300 }]).x).toBe(500);
+    expect(snapMove({ x: 700.5, y: 333, w: 10, h: 10 }, []).x).toBe(700.5);
+  });
+});

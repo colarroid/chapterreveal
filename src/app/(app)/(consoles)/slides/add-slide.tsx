@@ -1,6 +1,6 @@
 "use client";
 
-import { FileUp, Film, ImagePlus, TimerIcon, Type, X } from "lucide-react";
+import { FileUp, Film, ImagePlus, PenTool, TimerIcon, Type, X } from "lucide-react";
 
 // A new slide, before it's anything: what should it be? Text, a picture
 // (or two side by side), a video (Pro), or a countdown or clock; or a whole
@@ -16,6 +16,7 @@ export function AddSlideChoice({
   mediaFull,
   uploading,
   onText,
+  onDesign,
   onPicture,
   onVideo,
   onTimer,
@@ -34,6 +35,8 @@ export function AddSlideChoice({
   /** Upload progress, 0 to 1, while one is going. */
   uploading: number | null;
   onText: () => void;
+  /** A slide designed freely: words, pictures and shapes placed anywhere (the canvas editor). */
+  onDesign?: () => void;
   onPicture: () => void;
   onVideo: () => void;
   onTimer: () => void;
@@ -63,6 +66,11 @@ export function AddSlideChoice({
           <button type="button" onClick={onText} className={option}>
             <Type size={size} /> Text
           </button>
+          {onDesign && (
+            <button type="button" onClick={onDesign} className={`${option} col-span-4 !h-auto flex-row py-2.5`} title="Words, pictures and shapes, placed anywhere on the slide">
+              <PenTool size={big ? 18 : 15} /> Design your own slide
+            </button>
+          )}
           <button type="button" onClick={onPicture} disabled={mediaFull} className={option} title={mediaFull ? "Your plan's picture slides are all used" : "One picture, or two side by side"}>
             <ImagePlus size={size} /> Picture
           </button>

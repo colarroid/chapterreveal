@@ -1,0 +1,317 @@
+// A canvas slide: a page the church designs itself, with text, pictures and
+// shapes placed freely on it, each a layer. The page is always 1920 × 1080:
+// every position and size is in those units, and each screen scales the page
+// to its own size, so a layer is in the same place on the editor, the
+// preview, the projector, vMix and OBS.
+//
+// Saved in slides.canvas (migration 0088), and sent to the screens with the
+// slide. What arrives from outside (the database, a screen's payload) goes
+// through parseCanvas, which keeps only what it knows: numbers in range,
+// plain colours, and pictures from this app's own storage.
+
+export const CANVAS_W = 1920;
+export const CANVAS_H = 1080;
+/** More than any slide needs; a pasted runaway can't fill the database. */
+export const MAX_LAYERS = 60;
+const MAX_TEXT = 2000;
+
+/** The faces a text layer can use (lib/display/theme.ts FONTS). */
+export const CANVAS_FONTS = ["inter", "serif", "sans", "bold", "elegant", "tall"] as const;
+export type CanvasFont = (typeof CANVAS_FONTS)[number];
+export const WEIGHTS = [400, 500, 600, 700, 800] as const;
+export type Weight = (typeof WEIGHTS)[number];
+
+interface Base {
+  id: string;
+  /** Top-left corner, and size, in page units (1920 × 1080). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Degrees, clockwise, about the layer's centre. */
+  rotation: number;
+  /** 0 to 1. */
+  opacity: number;
+  /** Can't be selected on the page (still in the layer list). */
+  locked?: boolean;
+  /** Not drawn, anywhere. */
+  hidden?: boolean;
+}
+
+export interface TextLayer extends Base {
+  type: "text";
+  text: string;
+  font: CanvasFont;
+  /** Page units: 64 is 64 px on a 1920-wide screen. */
+  size: number;
+  weight: Weight;
+  color: string;
+  align: "left" | "center" | "right";
+  /** Where the words sit in their box, top to bottom. */
+  valign: "top" | "middle" | "bottom";
+  lineHeight: number;
+  italic: boolean;
+  uppercase: boolean;
+  shadow: boolean;
+}
+
+export interface ImageLayer extends Base {
+  type: "image";
+  src: string;
+  /** Cloudinary's name for the file, to delete it with the slide. */
+  public_id?: string;
+  /** Fill the box (cropping) or fit inside it. */
+  fit: "cover" | "contain";
+  /** Corner rounding, page units. */
+  radius: number;
+}
+
+export interface ShapeLayer extends Base {
+  type: "shape";
+  shape: "rect" | "ellipse";
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  radius: number;
+}
+
+export type Layer = TextLayer | ImageLayer | ShapeLayer;
+
+export interface CanvasDoc {
+  v: 1;
+  background: { color: string; image?: string; public_id?: string; dim: number };
+  /** Bottom to top: the last is drawn over the rest. */
+  layers: Layer[];
+}
+
+// ── Reading safely ───────────────────────────────────────────────────────
+
+const HEX = /^#[0-9a-f]{6}$/i;
+/** #rrggbb, or "transparent" (a shape with no fill or no border). */
+const colour = (v: unknown, fallback: string) => (typeof v === "string" && (HEX.test(v) || v === "transparent") ? v.toLowerCase() : fallback);
+const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+const pick = <T extends string | number>(v: unknown, from: readonly T[], fallback: T): T => (from.includes(v as T) ? (v as T) : fallback);
+const ID = /^[\w-]{1,40}$/;
+
+/** A fresh layer id. */
+export const newId = () => Math.random().toString(36).slice(2, 10);
+
+function base(o: Record<string, unknown>): Base {
+  return {
+    id: typeof o.id === "string" && ID.test(o.id) ? o.id : newId(),
+    // A layer may hang off the page's edge, but not be lost far outside it.
+    x: num(o.x, -CANVAS_W, CANVAS_W * 2, 0),
+    y: num(o.y, -CANVAS_H, CANVAS_H * 2, 0),
+    w: num(o.w, 4, CANVAS_W * 3, 400),
+    h: num(o.h, 4, CANVAS_H * 3, 200),
+    rotation: num(o.rotation, -360, 360, 0),
+    opacity: num(o.opacity, 0, 1, 1),
+    ...(o.locked === true && { locked: true }),
+    ...(o.hidden === true && { hidden: true }),
+  };
+}
+
+function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (o.type === "text") {
+    return {
+      ...base(o),
+      type: "text",
+      text: typeof o.text === "string" ? o.text.slice(0, MAX_TEXT) : "",
+      font: pick(o.font, CANVAS_FONTS, "inter"),
+      size: num(o.size, 8, 600, 64),
+      weight: pick(o.weight, WEIGHTS, 700),
+      color: colour(o.color, "#ffffff"),
+      align: pick(o.align, ["left", "center", "right"] as const, "center"),
+      valign: pick(o.valign, ["top", "middle", "bottom"] as const, "middle"),
+      lineHeight: num(o.lineHeight, 0.7, 3, 1.2),
+      italic: o.italic === true,
+      uppercase: o.uppercase === true,
+      shadow: o.shadow === true,
+    };
+  }
+  if (o.type === "image") {
+    // Only this app's own uploads reach a screen.
+    if (!media(o.src)) return null;
+    return {
+      ...base(o),
+      type: "image",
+      src: o.src as string,
+      ...(typeof o.public_id === "string" && o.public_id.length < 300 && { public_id: o.public_id }),
+      fit: pick(o.fit, ["cover", "contain"] as const, "cover"),
+      radius: num(o.radius, 0, 1000, 0),
+    };
+  }
+  if (o.type === "shape") {
+    return {
+      ...base(o),
+      type: "shape",
+      shape: pick(o.shape, ["rect", "ellipse"] as const, "rect"),
+      fill: colour(o.fill, "#1ed760"),
+      stroke: colour(o.stroke, "transparent"),
+      strokeWidth: num(o.strokeWidth, 0, 200, 0),
+      radius: num(o.radius, 0, 1000, 0),
+    };
+  }
+  return null;
+}
+
+/**
+ * A canvas from anywhere (the database, a screen's payload), with only what
+ * it may hold. `media` says which picture addresses may be drawn: the screens
+ * pass lib/display/theme.ts isOwnMedia; a picture that fails is dropped.
+ */
+export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): CanvasDoc {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const bg = o.background && typeof o.background === "object" ? (o.background as Record<string, unknown>) : {};
+  const image = media(bg.image) ? (bg.image as string) : undefined;
+  const layers = (Array.isArray(o.layers) ? o.layers : [])
+    .slice(0, MAX_LAYERS)
+    .map((l) => layer(l, media))
+    .filter((l): l is Layer => !!l);
+  // Ids are how the editor finds a layer: no two alike.
+  const seen = new Set<string>();
+  for (const l of layers) {
+    while (seen.has(l.id)) l.id = newId();
+    seen.add(l.id);
+  }
+  return {
+    v: 1,
+    background: {
+      color: colour(bg.color, "#000000"),
+      ...(image && { image }),
+      ...(image && typeof bg.public_id === "string" && bg.public_id.length < 300 && { public_id: bg.public_id }),
+      dim: num(bg.dim, 0, 0.9, 0),
+    },
+    layers,
+  };
+}
+
+// ── Making ───────────────────────────────────────────────────────────────
+
+/** A new page: black, with a title in the middle to start from. */
+export function emptyCanvas(): CanvasDoc {
+  return { v: 1, background: { color: "#000000", dim: 0 }, layers: [newText({ text: "Your title", size: 120, y: 420, h: 240 })] };
+}
+
+export function newText(over: Partial<TextLayer> = {}): TextLayer {
+  return {
+    id: newId(),
+    type: "text",
+    x: 260,
+    y: 440,
+    w: 1400,
+    h: 200,
+    rotation: 0,
+    opacity: 1,
+    text: "Add your text",
+    font: "inter",
+    size: 80,
+    weight: 700,
+    color: "#ffffff",
+    align: "center",
+    valign: "middle",
+    lineHeight: 1.2,
+    italic: false,
+    uppercase: false,
+    shadow: false,
+    ...over,
+  };
+}
+
+/** A picture, its natural shape kept, fitted to half the page and centred. */
+export function newImage(src: string, naturalW: number, naturalH: number, public_id?: string): ImageLayer {
+  const ratio = naturalW > 0 && naturalH > 0 ? naturalW / naturalH : 16 / 9;
+  let w = CANVAS_W / 2;
+  let h = w / ratio;
+  if (h > CANVAS_H * 0.7) {
+    h = CANVAS_H * 0.7;
+    w = h * ratio;
+  }
+  return { id: newId(), type: "image", x: Math.round((CANVAS_W - w) / 2), y: Math.round((CANVAS_H - h) / 2), w: Math.round(w), h: Math.round(h), rotation: 0, opacity: 1, src, ...(public_id && { public_id }), fit: "cover", radius: 0 };
+}
+
+export function newShape(shape: ShapeLayer["shape"]): ShapeLayer {
+  const size = 360;
+  return { id: newId(), type: "shape", shape, x: (CANVAS_W - size) / 2, y: (CANVAS_H - size) / 2, w: size, h: size, rotation: 0, opacity: 1, fill: "#1ed760", stroke: "transparent", strokeWidth: 0, radius: shape === "rect" ? 24 : 0 };
+}
+
+// ── Changing (each returns a new page; the old one is the undo step) ──────
+
+export function updateLayer(doc: CanvasDoc, id: string, change: Partial<Layer>): CanvasDoc {
+  return { ...doc, layers: doc.layers.map((l) => (l.id === id ? ({ ...l, ...change, id: l.id, type: l.type } as Layer) : l)) };
+}
+
+export function addLayer(doc: CanvasDoc, l: Layer): CanvasDoc {
+  if (doc.layers.length >= MAX_LAYERS) return doc;
+  return { ...doc, layers: [...doc.layers, l] };
+}
+
+export function removeLayer(doc: CanvasDoc, id: string): CanvasDoc {
+  return { ...doc, layers: doc.layers.filter((l) => l.id !== id) };
+}
+
+/** A copy just above the original, nudged down and right so it shows. */
+export function duplicateLayer(doc: CanvasDoc, id: string): { doc: CanvasDoc; id: string | null } {
+  const at = doc.layers.findIndex((l) => l.id === id);
+  if (at < 0 || doc.layers.length >= MAX_LAYERS) return { doc, id: null };
+  const copy = { ...doc.layers[at], id: newId(), x: doc.layers[at].x + 40, y: doc.layers[at].y + 40 } as Layer;
+  delete copy.locked;
+  const layers = [...doc.layers];
+  layers.splice(at + 1, 0, copy);
+  return { doc: { ...doc, layers }, id: copy.id };
+}
+
+export type Arrange = "front" | "forward" | "backward" | "back";
+
+/** Moves a layer in the stack: over or under the others, or one step. */
+export function arrange(doc: CanvasDoc, id: string, how: Arrange): CanvasDoc {
+  const at = doc.layers.findIndex((l) => l.id === id);
+  if (at < 0) return doc;
+  const layers = [...doc.layers];
+  const [l] = layers.splice(at, 1);
+  const to = how === "front" ? layers.length : how === "back" ? 0 : how === "forward" ? Math.min(layers.length, at + 1) : Math.max(0, at - 1);
+  layers.splice(to, 0, l);
+  return { ...doc, layers };
+}
+
+/** The words on a page, top layer first: a slide's name in the list when it has no title. */
+export function canvasWords(doc: CanvasDoc): string {
+  return [...doc.layers]
+    .reverse()
+    .filter((l): l is TextLayer => l.type === "text" && !l.hidden)
+    .map((l) => l.text.trim())
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The pictures on a page, for the projector to fetch ahead. */
+export const canvasPictures = (doc: CanvasDoc): string[] => [...(doc.background.image ? [doc.background.image] : []), ...doc.layers.filter((l): l is ImageLayer => l.type === "image" && !l.hidden).map((l) => l.src)];
+
+// ── Snapping ─────────────────────────────────────────────────────────────
+
+/** How near (page units) an edge or centre must come to a guide to snap to it. */
+export const SNAP = 12;
+
+/**
+ * Where a moving box settles: its left, centre or right onto the page's
+ * edges and centre line, or another layer's, when within SNAP. Returns the
+ * corrected position and the guides it snapped to, for the editor to draw.
+ */
+export function snapMove(box: { x: number; y: number; w: number; h: number }, others: { x: number; y: number; w: number; h: number }[]): { x: number; y: number; guides: { v: number[]; h: number[] } } {
+  const xs = [0, CANVAS_W / 2, CANVAS_W, ...others.flatMap((o) => [o.x, o.x + o.w / 2, o.x + o.w])];
+  const ys = [0, CANVAS_H / 2, CANVAS_H, ...others.flatMap((o) => [o.y, o.y + o.h / 2, o.y + o.h])];
+  const best = (edges: number[], targets: number[]) => {
+    let pick: { shift: number; at: number } | null = null;
+    for (const e of edges)
+      for (const t of targets) {
+        const d = t - e;
+        if (Math.abs(d) <= SNAP && (!pick || Math.abs(d) < Math.abs(pick.shift))) pick = { shift: d, at: t };
+      }
+    return pick;
+  };
+  const sx = best([box.x, box.x + box.w / 2, box.x + box.w], xs);
+  const sy = best([box.y, box.y + box.h / 2, box.y + box.h], ys);
+  return { x: box.x + (sx?.shift ?? 0), y: box.y + (sy?.shift ?? 0), guides: { v: sx ? [sx.at] : [], h: sy ? [sy.at] : [] } };
+}

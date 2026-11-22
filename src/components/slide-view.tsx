@@ -6,6 +6,8 @@ import { QrCode } from "./qr-code";
 import { wordKey } from "@/lib/scripture/words";
 import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
 import { leadAndBig, neonLines } from "@/lib/display/neon";
+import { CanvasView } from "./canvas-view";
+import type { CanvasDoc } from "@/lib/slides/canvas";
 
 /**
  * "full": the whole screen, in the church's look. "lower": a lower third on
@@ -53,6 +55,9 @@ export function lowerRows(lines: string[]): string[] {
   const half = Math.ceil(lines.length / 2);
   return [lines.slice(0, half).join(" "), lines.slice(half).join(" ")];
 }
+
+/** Changes when the page does, so a new page fades in (and the same one, sent again, doesn't). */
+const canvasKey = (doc: CanvasDoc) => JSON.stringify(doc).length + ":" + doc.layers.map((l) => l.id + (l.type === "text" ? l.text.length : "")).join(",");
 
 /** The theme a slide is drawn with: the one passed in, the one it carries, or the default for its kind. */
 export function themeFor(slide: Slide | null, theme?: DisplayTheme): DisplayTheme {
@@ -601,6 +606,20 @@ export const SlideView = memo(function SlideView({
         </>
       )
     );
+
+  if (slide?.kind === "canvas" && slide.canvas) {
+    // A page the church designed (lib/slides/canvas.ts): drawn as it is, in
+    // every layout, no theme. A new page fades in over the screen.
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-black" style={chroma ? { background: chroma } : undefined}>
+        <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
+          <div key={canvasKey(slide.canvas)} className="animate-slide-fade absolute inset-0">
+            <CanvasView doc={slide.canvas} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (slide?.kind === "video" && slide.local && (!lower || frame)) {
     // A video played from the computer: only a window in the browser that

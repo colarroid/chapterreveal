@@ -3,6 +3,7 @@ import { formatRef, type BibleShape, type VerseRef } from "./parser";
 import type { DisplayTheme } from "@/lib/display/theme";
 import type { TranslationInfo } from "./translations";
 import { decryptBible } from "./bible-crypto";
+import type { CanvasDoc } from "@/lib/slides/canvas";
 
 /** A whole translation, indexed [book][chapter - 1][verse - 1]. */
 export interface Translation {
@@ -91,7 +92,9 @@ export interface Slide {
    * member sign-up code (`qr`), with `heading` above it (its lines kept), a
    * small `caption` under the heading, and `message` below the code.
    */
-  kind?: "song" | "text" | "image" | "video" | "countdown" | "clock" | "word" | "qr";
+  kind?: "song" | "text" | "image" | "video" | "countdown" | "clock" | "word" | "qr" | "canvas";
+  /** Canvas slides: the page the church designed, its layers placed freely (lib/slides/canvas.ts). */
+  canvas?: CanvasDoc;
   /** QR slides: the link the code opens. */
   qr?: string;
   /** Word slides: the word as written, how it's said, its Strong's number and language. */
@@ -133,7 +136,7 @@ export interface Slide {
 }
 
 /** Whether a slide has words to draw: lines, or numbers drawn live (a countdown or clock). A slide with none is "words cleared". */
-export const hasWords = (slide: Slide | null | undefined): boolean => !!slide && ((slide.lines?.length ?? 0) > 0 || slide.kind === "countdown" || slide.kind === "clock" || slide.kind === "qr");
+export const hasWords = (slide: Slide | null | undefined): boolean => !!slide && ((slide.lines?.length ?? 0) > 0 || slide.kind === "countdown" || slide.kind === "clock" || slide.kind === "qr" || (slide.kind === "canvas" && !!slide.canvas));
 
 /** Roughly what stays readable at projector size on a 16:9 screen. */
 export const SLIDE_CHARS = 280;

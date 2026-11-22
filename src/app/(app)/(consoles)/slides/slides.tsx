@@ -22,6 +22,10 @@ import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { SideColumn, useMemberQr } from "../member-card";
 import { AddSlideChoice } from "./add-slide";
+import { CanvasEditor, type Uploaded } from "./canvas-editor";
+import { CanvasView } from "@/components/canvas-view";
+import { canvasPictures, canvasWords, emptyCanvas, parseCanvas, type CanvasDoc } from "@/lib/slides/canvas";
+import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
@@ -55,7 +59,7 @@ const isQuick = (d: SlideDeck | null) => d?.id === QUICK.id;
 const UNTITLED = "Untitled presentation";
 
 /** A new slide being made: choosing what it is, writing its words, setting a countdown, a video or an import. */
-type Adding = "choose" | "text" | "timer" | "import";
+type Adding = "choose" | "text" | "timer" | "import" | "design";
 const LOOP_KEY = "reedark.slideLoop";
 /** How long each slide stays up when a presentation plays on its own. */
 const LOOP_SECONDS = [5, 8, 10, 15, 20, 30];
@@ -66,7 +70,7 @@ export interface SavedSlide {
   /** The presentation it's in. */
   deck_id: string | null;
   id: string;
-  kind: "text" | "image" | "video" | "countdown" | "clock" | "local_video";
+  kind: "text" | "image" | "video" | "countdown" | "clock" | "local_video" | "canvas";
   title: string;
   body: string;
   image_url: string | null;
@@ -79,6 +83,8 @@ export interface SavedSlide {
   fit?: "height" | "width";
   /** Text slides: the title shows on screen as a heading above the lines. */
   heading?: boolean;
+  /** Canvas slides: the page as designed (lib/slides/canvas.ts, migration 0088). */
+  canvas?: unknown;
 }
 
 const IMAGE_MAX = 8 * 1024 * 1024;
@@ -96,8 +102,49 @@ const isTimer = (s: SavedSlide): s is SavedSlide & { kind: "countdown" | "clock"
 /** A video played from the computer (migration 0044): no file stored, so not media. */
 const isLocal = (s: SavedSlide) => s.kind === "local_video";
 
+/** Uploads one file to Cloudinary; returns its id there. `adding`: to an existing slide. */
+async function uploadFile(file: File, video: boolean, adding: boolean, onProgress: (f: number) => void): Promise<string> {
+  const signRes = await fetch("/api/slides/sign", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: video ? "video" : "image", adding }),
+  });
+  const signed = await signRes.json().catch(() => ({}));
+  if (!signRes.ok) throw new Error(signed.error ?? "Couldn't start the upload.");
+  const form = new FormData();
+  for (const [k, v] of Object.entries(signed.fields as Record<string, string>)) form.append(k, v);
+  form.append("file", file, file.name);
+  const uploaded = await new Promise<{ public_id: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", signed.url);
+    xhr.upload.onprogress = (e) => e.total && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      const d = JSON.parse(xhr.responseText || "{}");
+      if (xhr.status >= 200 && xhr.status < 300) resolve(d);
+      else reject(new Error(d.error?.message ? `Upload failed: ${d.error.message}` : "Upload failed."));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed. Check the connection and try again."));
+    xhr.send(form);
+  });
+  return uploaded.public_id;
+}
+
+/** A picture for a designed slide: into the church's storage, as the projector loads it. */
+async function uploadCanvasPicture(file: File): Promise<Uploaded | { error: string }> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "Use a JPG, PNG or WebP picture." };
+  if (file.size > IMAGE_MAX) return { error: "That picture is over 8 MB. Save a smaller copy (1920 pixels wide is plenty)." };
+  return uploadFile(file, false, true, () => {}).then(
+    (id) => ({ url: `https://res.cloudinary.com/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/image/upload/f_auto,q_auto,w_1920,c_limit/${id}`, public_id: id }),
+    (e: unknown) => ({ error: e instanceof Error ? e.message : "Upload failed." }),
+  );
+}
+
+/** A canvas slide's page, read safely (only this app's own pictures). */
+const canvasOf = (s: SavedSlide): CanvasDoc => parseCanvas(s.canvas, isOwnMedia);
+
 /** What goes to the screen for a saved slide. A countdown counts to an instant worked out now. */
 function toSlide(s: SavedSlide): Slide {
+  if (s.kind === "canvas") return { kind: "canvas", canvas: canvasOf(s), label: s.title, translation: "", lines: [] };
   if (isLocal(s)) {
     const v = parseLocalVideo(s.body);
     return { kind: "video", local: s.id, muted: v.muted, end: v.end, label: s.title, translation: "", lines: [] };
@@ -113,10 +160,11 @@ function toSlide(s: SavedSlide): Slide {
 }
 
 /** The pictures of a slide, as the projector loads them. */
-const picturesOf = (s: SavedSlide): string[] => (s.kind === "image" ? (s.images?.length ? s.images.map((i) => i.url) : s.image_url ? [s.image_url] : []) : []);
+const picturesOf = (s: SavedSlide): string[] => (s.kind === "canvas" ? canvasPictures(canvasOf(s)) : s.kind === "image" ? (s.images?.length ? s.images.map((i) => i.url) : s.image_url ? [s.image_url] : []) : []);
 
 const nameOf = (s: SavedSlide) =>
-  s.title || (s.kind === "image" ? "Picture" : s.kind === "video" || s.kind === "local_video" ? "Video" : s.kind === "countdown" ? "Countdown" : s.kind === "clock" ? "Clock" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
+  s.title ||
+  (s.kind === "canvas" ? canvasWords(canvasOf(s)) || "Designed slide" : "") || (s.kind === "image" ? "Picture" : s.kind === "video" || s.kind === "local_video" ? "Video" : s.kind === "countdown" ? "Countdown" : s.kind === "clock" ? "Clock" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
 
 export function Slides({
   churchId,
@@ -512,10 +560,34 @@ export function Slides({
     if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
   }
 
+  /** A designed (canvas) slide: its page in slides.canvas. */
+  async function saveCanvas(doc: CanvasDoc, title: string, existing: SavedSlide | null): Promise<string | void> {
+    const supabase = supabaseBrowser();
+    const row = { kind: "canvas", title: title.trim().slice(0, 120), body: "", canvas: doc, updated_at: new Date().toISOString() };
+    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas";
+    const { data, error } = existing
+      ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
+      : await supabase
+          .from("slides")
+          .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: dbDeck, created_by: userId })
+          .select(columns)
+          .single();
+    if (error?.message.includes("canvas") || error?.message.includes("slides_kind_check")) return "Designed slides need migration 0088. Ask your admin to run it.";
+    if (error || !data) return error?.message ?? "Couldn't save the slide.";
+    const saved = data as SavedSlide;
+    setSlides((all) => (existing ? all.map((s) => (s.id === saved.id ? saved : s)) : [...all, saved]));
+    setSelected(saved.id);
+    setEditing(null);
+    setAdding(null);
+    currentRef.current = saved;
+    // Edited while on screen: the screen shows the new page.
+    if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
+  }
+
   /** A copy of a text, countdown or clock slide at the end of the presentation. (Pictures aren't copied: each file is one slide's.) */
   async function duplicate(s: SavedSlide) {
     setError("");
-    const err = isTimer(s) ? await saveTimer(s.kind as TimerKind, s.title, parseTimer(s.body), null) : await saveText(s.title, s.body, !!s.heading, null);
+    const err = s.kind === "canvas" ? await saveCanvas(canvasOf(s), s.title, null) : isTimer(s) ? await saveTimer(s.kind as TimerKind, s.title, parseTimer(s.body), null) : await saveText(s.title, s.body, !!s.heading, null);
     if (err) setError(err);
   }
 
@@ -553,33 +625,6 @@ export function Slides({
       setDecks(previous);
       setError(failed.error!.message);
     }
-  }
-
-  /** Uploads one file to Cloudinary; returns its id there. `adding`: to an existing slide. */
-  async function uploadFile(file: File, video: boolean, adding: boolean, onProgress: (f: number) => void): Promise<string> {
-    const signRes = await fetch("/api/slides/sign", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: video ? "video" : "image", adding }),
-    });
-    const signed = await signRes.json().catch(() => ({}));
-    if (!signRes.ok) throw new Error(signed.error ?? "Couldn't start the upload.");
-    const form = new FormData();
-    for (const [k, v] of Object.entries(signed.fields as Record<string, string>)) form.append(k, v);
-    form.append("file", file, file.name);
-    const uploaded = await new Promise<{ public_id: string }>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", signed.url);
-      xhr.upload.onprogress = (e) => e.total && onProgress(e.loaded / e.total);
-      xhr.onload = () => {
-        const d = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 200 && xhr.status < 300) resolve(d);
-        else reject(new Error(d.error?.message ? `Upload failed: ${d.error.message}` : "Upload failed."));
-      };
-      xhr.onerror = () => reject(new Error("Upload failed. Check the connection and try again."));
-      xhr.send(form);
-    });
-    return uploaded.public_id;
   }
 
   /** Checks picked files: pictures (up to the plan's per-slide number) or one video. */
@@ -827,6 +872,7 @@ export function Slides({
 
   // Choosing what a new slide is.
   const pickText = () => setAdding("text");
+  const pickDesign = () => setAdding("design");
   const pickTimer = () => setAdding("timer");
   const pickPicture = () => fileInput.current?.click();
   // Videos play from this computer, never uploaded: the file never leaves it.
@@ -1046,6 +1092,7 @@ export function Slides({
                 mediaFull={picturesFull}
                 uploading={uploading}
                 onText={pickText}
+                onDesign={pickDesign}
                 onPicture={pickPicture}
                 onVideo={pickVideo}
                 onTimer={pickTimer}
@@ -1173,6 +1220,7 @@ export function Slides({
                 mediaFull={picturesFull}
                 uploading={uploading}
                 onText={pickText}
+                onDesign={pickDesign}
                 onPicture={pickPicture}
                 onVideo={pickVideo}
                 onTimer={pickTimer}
@@ -1399,7 +1447,13 @@ export function Slides({
             {editing && isTimer(editing) && (
               <TimerEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, editing)} />
             )}
-            {editing && !isTimer(editing) && (
+            {editing && editing.kind === "canvas" && (
+              <CanvasEditor key={editing.id} initial={canvasOf(editing)} title={editing.title} upload={uploadCanvasPicture} onCancel={() => setEditing(null)} onSave={(doc, title) => saveCanvas(doc, title, editing)} />
+            )}
+            {adding === "design" && (
+              <CanvasEditor initial={emptyCanvas()} title="" upload={uploadCanvasPicture} onCancel={() => setAdding(null)} onSave={(doc, title) => saveCanvas(doc, title, null)} />
+            )}
+            {editing && !isTimer(editing) && editing.kind !== "canvas" && (
               <TextEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(title, body, heading) => saveText(title, body, heading, editing)} />
             )}
 
@@ -1641,7 +1695,11 @@ function Thumb({ slide }: { slide?: SavedSlide }) {
   if (!slide) return <span className="aspect-video w-20 shrink-0 rounded border-2 border-dashed border-line-strong" />;
   return (
     <span className="grid aspect-video w-20 shrink-0 place-items-center overflow-hidden rounded bg-black">
-      {slide?.kind === "image" && slide.image_url ? (
+      {slide?.kind === "canvas" ? (
+        <span className="relative block h-full w-full">
+          <CanvasView doc={canvasOf(slide)} />
+        </span>
+      ) : slide?.kind === "image" && slide.image_url ? (
         // eslint-disable-next-line @next/next/no-img-element -- a small copy of the church's own picture
         <img src={thumbUrl(slide.image_url)} alt="" loading="lazy" className="h-full w-full object-cover" />
       ) : slide?.kind === "video" && slide.image_url && videoPosterUrl(slide.image_url) ? (
