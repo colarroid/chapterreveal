@@ -42,6 +42,18 @@ function songSize(chars: number, lines: number, layout: SlideLayout): number {
   return 3.5;
 }
 
+/**
+ * A song slide's lines as the lower third shows them: two rows at most, so
+ * the band stays short over the video. Four lines become lines 1 and 2 on
+ * the first row and 3 and 4 on the second; an odd count puts the extra
+ * line on the first row. The slide itself is unchanged.
+ */
+export function lowerRows(lines: string[]): string[] {
+  if (lines.length <= 2) return lines;
+  const half = Math.ceil(lines.length / 2);
+  return [lines.slice(0, half).join(" "), lines.slice(half).join(" ")];
+}
+
 /** The theme a slide is drawn with: the one passed in, the one it carries, or the default for its kind. */
 export function themeFor(slide: Slide | null, theme?: DisplayTheme): DisplayTheme {
   return theme ?? slide?.theme ?? (slide?.kind === "song" ? DEFAULT_DISPLAY.songs : DEFAULT_DISPLAY.scripture);
@@ -376,6 +388,10 @@ export const SlideView = memo(function SlideView({
   // A sermon point or a text slide, full screen, wears the QR slide's type:
   // large tight words under a small line in spaced capitals.
   const pointLook = slide?.kind === "text" && full;
+  // A song in the lower third: two rows at most (lowerRows).
+  // Each row stays on one line, the words shrinking to fit across instead.
+  const paired = slide?.kind === "song" && layout === "lower";
+  const rows = slide ? (paired ? lowerRows(slide.lines.map((l) => l.text)) : slide.lines.map((l) => l.text)) : [];
 
   const body =
     slide?.kind === "qr" && slide.qr && slide.qr.length < 300 ? (
@@ -529,9 +545,11 @@ export const SlideView = memo(function SlideView({
           className={`${pointLook ? "leading-[1.08]" : "leading-[1.25]"} text-balance ${moving ? `${lyricMotion} motion-reduce:animate-none` : ""}`}
           style={{ ...words, ...motionOrigin, fontSize: sized((pointLook ? 4.8 : songSize(chars, slide.lines.length, layout)) * scale) }}
         >
-          {slide.lines.map((l, i) => (
-            <span key={i} className="block">
-              {moving && perWord ? <DroppingWords text={l.text} from={slide.lines.slice(0, i).reduce((n, x) => n + x.text.split(" ").length, 0)} sharp={!!chroma} rise={transition === "rise"} /> : l.text}
+          {rows.map((text, i) => (
+            // A paired row is measured at its own width, with a little room at the
+            // side: it fills the band, and the float grows it a little.
+            <span key={i} className={paired ? `block w-max whitespace-nowrap ${sideways === "center" ? "mx-auto" : sideways === "right" ? "ml-auto" : ""} ${sideways === "left" ? "pr-[0.8em]" : "px-[0.4em]"}` : "block"}>
+              {moving && perWord ? <DroppingWords text={text} from={rows.slice(0, i).reduce((n, x) => n + x.split(" ").length, 0)} sharp={!!chroma} rise={transition === "rise"} /> : text}
             </span>
           ))}
         </p>
