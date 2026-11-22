@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLook, cleanTicker, DEFAULT_LOOK, oneLine } from "./ticker";
+import { cleanLook, cleanTicker, DEFAULT_LOOK, oneLine, shortTitle } from "./ticker";
 
 const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/band.jpg";
 const media = (u: unknown) => u === OWN;
@@ -16,9 +16,16 @@ describe("an announcement on the screens", () => {
   it("is nothing without words, or when taken down", () => {
     expect(cleanTicker({ id: "a", text: "   " }, media)).toBeNull();
     expect(cleanTicker({ off: true, at: 5 }, media)).toBeNull();
-    expect(cleanTicker({ id: "a", text: "Youth camp\\n  Sunday", at: 9 }, media)).toMatchObject({ id: "a", text: "Youth camp\\n Sunday", at: 9 });
+    expect(cleanTicker({ id: "a", text: "  Youth camp\n  Sunday ", at: 9 }, media)).toMatchObject({ id: "a", text: "Youth camp\n  Sunday", at: 9 });
   });
   it("crosses the band as one line, its lines apart", () => {
     expect(oneLine("Youth camp sign-ups close Sunday.\n\nMidweek service Wednesday 6pm")).toBe("Youth camp sign-ups close Sunday. • Midweek service Wednesday 6pm");
+  });
+});
+
+describe("an announcement's name", () => {
+  it("is its first words, cut at a word", () => {
+    expect(shortTitle("Please if your car is camry HYT67LLP RED, come ad repark. you are needed at the car park")).toBe("Please if your car is camry HYT67LLP…");
+    expect(shortTitle("Midweek service Wednesday 6pm")).toBe("Midweek service Wednesday 6pm");
   });
 });

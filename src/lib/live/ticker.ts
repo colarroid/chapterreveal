@@ -67,10 +67,19 @@ export function cleanLook(raw: unknown, media: (url: unknown) => boolean): Ticke
 export function cleanTicker(raw: unknown, media: (url: unknown) => boolean): Ticker | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
-  const text = typeof o.text === "string" ? o.text.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT) : "";
-  if (!text || typeof o.id !== "string" || o.id.length > 64) return null;
+  // Its lines kept: they cross the band apart, as the console's preview shows (oneLine).
+  const text = typeof o.text === "string" ? o.text.trim().slice(0, MAX_TEXT) : "";
+  if (!oneLine(text) || typeof o.id !== "string" || o.id.length > 64) return null;
   return { ...cleanLook(o, media), id: o.id, text, at: typeof o.at === "number" && Number.isFinite(o.at) ? o.at : 0 };
 }
 
 /** The words as one line, the way they cross the band (new lines become a gap). */
 export const oneLine = (text: string) => text.replace(/\s*\n+\s*/g, "   •   ").replace(/\s+/g, " ").trim();
+
+/** The first few words, as a name: cut at a word, with an ellipsis when there's more. */
+export function shortTitle(words: string, max = 40): string {
+  if (words.length <= max) return words;
+  const cut = words.slice(0, max + 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > max * 0.5 ? cut.slice(0, at) : words.slice(0, max)).replace(/[\s,.;:!?-]+$/, "")}…`;
+}

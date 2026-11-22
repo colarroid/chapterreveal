@@ -6,7 +6,7 @@ import { confirmDialog } from "@/components/confirm";
 import { TickerBand } from "@/components/ticker-band";
 import { Button, Chip, Notice } from "@/components/ui";
 import { isOwnMedia } from "@/lib/display/theme";
-import { cleanLook, DEFAULT_LOOK, MAX_TEXT, oneLine, type Ticker, type TickerLook } from "@/lib/live/ticker";
+import { cleanLook, DEFAULT_LOOK, MAX_TEXT, oneLine, shortTitle, type Ticker, type TickerLook } from "@/lib/live/ticker";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ColourField, Field, Group, Segmented } from "./canvas-editor";
 import { CardMenu } from "./card-menu";
@@ -198,7 +198,9 @@ export function Announcements({
           <button type="button" onClick={() => setOpen(null)} className="inline-flex h-9 items-center gap-1 rounded-full pr-3.5 pl-2 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
             <ChevronLeft size={18} /> Back
           </button>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{words || "New announcement"}</span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={words || undefined}>
+            {words ? shortTitle(words) : "New announcement"}
+          </span>
           {isUp && <Chip tone="live">On screen</Chip>}
           {isUp ? (
             <Button size="sm" variant="danger" className="h-9!" loading={busy === "show"} onClick={() => void takeDown()}>
@@ -322,7 +324,7 @@ export function Announcements({
                 </button>
                 <div className="flex items-center gap-1 py-2 pr-1.5 pl-3.5">
                   <button type="button" onClick={() => setOpen(a.id)} className="min-w-0 flex-1 text-left">
-                    <span className={`block truncate text-sm font-bold ${words ? "" : "text-faint"}`}>{words || "New announcement"}</span>
+                    <span className={`block truncate text-sm font-bold ${words ? "" : "text-faint"}`}>{words ? shortTitle(words) : "New announcement"}</span>
                     <span className="block truncate text-xs text-muted">
                       {a.look.position === "top" ? "Top" : "Bottom"} of the screen{a.look.lower ? " · livestream too" : ""}
                       {a.updated_at ? ` · Edited ${timeAgo(Date.parse(a.updated_at))}` : ""}
