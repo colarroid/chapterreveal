@@ -33,6 +33,8 @@ import {
   arrange,
   hasContent,
   titleAndText,
+  newCountdown,
+  countdownWithWords,
   CANVAS_FONTS,
   canvasFileIds,
   CANVAS_H,
@@ -94,7 +96,6 @@ export function CanvasEditor({
   upload,
   discard,
   onVideo,
-  onCountdown,
   footer,
 }: {
   initial: CanvasDoc;
@@ -109,9 +110,8 @@ export function CanvasEditor({
    * while editing, so Undo can always bring a picture back.
    */
   discard?: (publicIds: string[]) => void;
-  /** An empty page offers these too: a video slide, a countdown slide. */
+  /** An empty page offers a video too: a video slide, played from this computer. */
   onVideo?: () => void;
-  onCountdown?: () => void;
   /** Under the editor: the saved slide's own actions (move, duplicate, delete). */
   footer?: ReactNode;
 }) {
@@ -467,6 +467,14 @@ export function CanvasEditor({
     return () => window.removeEventListener("pagehide", leave);
   }, [flush]);
 
+  /** A countdown: with its words above it on a page with no words yet, else on its own. */
+  const addCountdown = () => {
+    if (docRef.current.layers.some((l) => l.type === "text" || l.type === "countdown")) return add(newCountdown({ y: 350, h: 380 }));
+    const [words, timer] = countdownWithWords();
+    commit(addLayer(addLayer(docRef.current, words), timer));
+    setSelected(timer.id);
+  };
+
   /** Words to start from: the title-and-text pair on a page with none yet, else a line of text. */
   const addText = () => {
     if (docRef.current.layers.some((l) => l.type === "text")) return add(newText());
@@ -496,6 +504,9 @@ export function CanvasEditor({
         </Tool>
         <Tool label="Picture" onClick={() => pictureInput.current?.click()} disabled={busy === "uploading"}>
           <ImagePlus size={16} /> {busy === "uploading" ? "Uploading…" : "Picture"}
+        </Tool>
+        <Tool label="Countdown" onClick={addCountdown}>
+          <TimerIcon size={16} />
         </Tool>
         <Tool label="Rectangle" onClick={() => add(newShape("rect"))}>
           <Square size={16} />
@@ -562,11 +573,9 @@ export function CanvasEditor({
                         <Film size={22} />
                       </EmptyAction>
                     )}
-                    {onCountdown && (
-                      <EmptyAction label="Countdown" onClick={onCountdown}>
-                        <TimerIcon size={22} />
-                      </EmptyAction>
-                    )}
+                    <EmptyAction label="Countdown" onClick={addCountdown}>
+                      <TimerIcon size={22} />
+                    </EmptyAction>
                   </div>
                 </div>
               )}
@@ -818,15 +827,54 @@ function LayerSettings({
 }) {
   return (
     <>
-      {l.type === "text" && (
-        <Section title="Text">
-          <textarea
-            value={l.text}
-            onChange={(e) => change({ text: e.target.value.slice(0, 2000) } as Partial<Layer>, "text")}
-            rows={3}
-            aria-label="Words"
-            className="mb-3 block w-full resize-y rounded-lg bg-surface-2 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+      {l.type === "countdown" && (
+        <Section title="Countdown">
+          <Segmented
+            value={l.mode}
+            options={[
+              ["at", "To a time"],
+              ["in", "For minutes"],
+            ]}
+            onChange={(mode) => change({ mode } as Partial<Layer>)}
           />
+          {l.mode === "at" ? (
+            <Row label="Counts to">
+              <input
+                type="time"
+                value={l.time}
+                onChange={(e) => /^\d{2}:\d{2}$/.test(e.target.value) && change({ time: e.target.value } as Partial<Layer>, "time")}
+                className="h-8 w-full rounded-lg bg-surface-2 px-2 text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+              />
+            </Row>
+          ) : (
+            <Row label="Minutes">
+              <NumberField value={l.minutes} min={1} max={600} onChange={(minutes) => change({ minutes: Math.round(minutes) } as Partial<Layer>, "minutes")} />
+            </Row>
+          )}
+          <Row label="At zero">
+            <input
+              value={l.after}
+              placeholder="0:00"
+              onChange={(e) => change({ after: e.target.value.slice(0, 120) } as Partial<Layer>, "after")}
+              className="h-8 w-full rounded-lg bg-surface-2 px-2.5 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
+            />
+          </Row>
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            {l.mode === "at" ? `Counts down to ${l.time} as it goes up (to tomorrow's once today's is long past).` : `Counts down ${l.minutes} minute${l.minutes === 1 ? "" : "s"} from when it goes up.`}
+          </p>
+        </Section>
+      )}
+      {(l.type === "text" || l.type === "countdown") && (
+        <Section title={l.type === "countdown" ? "Look" : "Text"}>
+          {l.type === "text" && (
+            <textarea
+              value={l.text}
+              onChange={(e) => change({ text: e.target.value.slice(0, 2000) } as Partial<Layer>, "text")}
+              rows={3}
+              aria-label="Words"
+              className="mb-3 block w-full resize-y rounded-lg bg-surface-2 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+            />
+          )}
           <Row label="Font">
             <select value={l.font} onChange={(e) => change({ font: e.target.value as CanvasFont } as Partial<Layer>)} className="h-8 w-full rounded-lg bg-surface-2 px-2 text-sm">
               {CANVAS_FONTS.map((k) => (
@@ -986,12 +1034,13 @@ function LayerSettings({
 
 function layerName(l: Layer): string {
   if (l.type === "text") return l.text.trim().split("\n")[0] || "Text";
+  if (l.type === "countdown") return l.mode === "at" ? `Countdown to ${l.time}` : `Countdown, ${l.minutes} min`;
   if (l.type === "image") return "Picture";
   return l.shape === "ellipse" ? "Circle" : "Rectangle";
 }
 
 function LayerIcon({ layer: l }: { layer: Layer }) {
-  const Icon = l.type === "text" ? Type : l.type === "image" ? ImagePlus : l.shape === "ellipse" ? Circle : Square;
+  const Icon = l.type === "text" ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.shape === "ellipse" ? Circle : Square;
   return <Icon size={14} className="shrink-0 opacity-70" />;
 }
 

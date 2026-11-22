@@ -3,7 +3,7 @@
 import { SlidesArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, ChevronRight, Clock, Copy, Megaphone, FileUp, Film, FolderInput, FolderPlus, Maximize, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Copy, Megaphone, MoreHorizontal, Search, FileUp, Film, FolderInput, Maximize, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -22,17 +22,16 @@ import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, TAKEN_ELSEWHERE, type Cons
 import { PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { SideColumn, useMemberQr } from "../member-card";
-import { AddSlideChoice } from "./add-slide";
+import { useMemberQr } from "../member-card";
 import { CanvasEditor, type Uploaded } from "./canvas-editor";
 import { CanvasView } from "@/components/canvas-view";
-import { canvasPictures, canvasWords, emptyCanvas, parseCanvas, type CanvasDoc } from "@/lib/slides/canvas";
+import { canvasPictures, canvasWords, emptyCanvas, parseCanvas, resolveCountdowns, type CanvasDoc } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
-import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
+import { DEFAULT_LOCAL_VIDEO, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
@@ -47,7 +46,6 @@ export interface SlideDeck {
   position: number;
 }
 
-const DECK_KEY = "reedark.slideDeck";
 
 /**
  * Quick slides: always there, no presentation to make first. A text, a picture
@@ -87,16 +85,12 @@ export interface SavedSlide {
   heading?: boolean;
   /** Canvas slides: the page as designed (lib/slides/canvas.ts, migration 0088). */
   canvas?: unknown;
+  /** When it was last changed (the presentations show their latest). */
+  updated_at?: string;
 }
 
 const IMAGE_MAX = 8 * 1024 * 1024;
-const DAY = 86_400_000;
 
-/** "Deletes in 3 days", for Free plan pictures and videos. */
-function expiresIn(iso: string): string {
-  const days = Math.ceil((new Date(iso).getTime() - Date.now()) / DAY);
-  return days <= 1 ? "Deletes within a day" : `Deletes in ${days} days`;
-}
 
 /** Slides with a file: they count against the Free plan and expire on it. */
 const isMedia = (s: SavedSlide): s is SavedSlide & { kind: "image" | "video" } => s.kind === "image" || s.kind === "video";
@@ -151,7 +145,8 @@ const canvasOf = (s: SavedSlide): CanvasDoc => parseCanvas(s.canvas, isOwnMedia)
 
 /** What goes to the screen for a saved slide. A countdown counts to an instant worked out now. */
 function toSlide(s: SavedSlide): Slide {
-  if (s.kind === "canvas") return { kind: "canvas", canvas: canvasOf(s), label: s.title, translation: "", lines: [] };
+  // Each countdown on the page counts to a moment worked out now, like a countdown slide.
+  if (s.kind === "canvas") return { kind: "canvas", canvas: resolveCountdowns(canvasOf(s), Date.now(), (l, now) => timerUntil({ mode: l.mode, time: l.time, minutes: l.minutes, message: "", after: "" }, now)), label: s.title, translation: "", lines: [] };
   if (isLocal(s)) {
     const v = parseLocalVideo(s.body);
     return { kind: "video", local: s.id, muted: v.muted, end: v.end, label: s.title, translation: "", lines: [] };
@@ -199,20 +194,12 @@ export function Slides({
   // The open one's slides are the ones listed, stepped through and shown; the
   // last one opened is opened again next time.
   const [decks, setDecks] = useState(initialDecks);
-  // Quick slides unless this computer had a presentation open (or the list).
-  const [deckId, setDeckId] = useState<string | null>(QUICK.id);
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(DECK_KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
-      if (saved && initialDecks.some((d) => d.id === saved)) setDeckId(saved);
-    } catch {}
-  }, [initialDecks]);
+  // Slides opens on the church's presentations; one opens to edit and show.
+  const [deckId, setDeckId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
   const openDeck = useCallback((id: string | null) => {
     setDeckId(id);
-    try {
-      localStorage.setItem(DECK_KEY, id ?? "list");
-    } catch {}
   }, []);
   const deck = deckId === QUICK.id ? QUICK : (decks.find((d) => d.id === deckId) ?? null);
   /** Where a slide goes in the database: its presentation, or none for Quick slides. */
@@ -233,18 +220,15 @@ export function Slides({
     }, 60_000);
     return () => clearInterval(t);
   }, []);
-  // The Free plan's allowance: picture and video slides kept at a time.
+  // The plan's limits (presentations, slides in one, pictures).
   const limits = PLAN_LIMITS[plan];
-  const limit = limits.slide;
-  const mediaCount = all.filter(isMedia).length;
-  const full = mediaCount >= limit;
   const [chosen, setSelected] = useState<string | null>(null);
   /**
    * The page being designed in the main panel: Slides opens on a new one,
    * and a designed slide opens in it when picked. `key` keeps one editor
    * while a new page gets its id on its first save.
    */
-  const [designing, setDesigning] = useState<{ key: string; slideId: string | null } | null>({ key: "new-0", slideId: null });
+  const [designing, setDesigning] = useState<{ key: string; slideId: string | null } | null>(null);
   /** Each new page's id once it's saved, by editor key (read at once by the next save, before React has re-rendered). */
   const designIds = useRef(new Map<string, string>());
   // The slide chosen while it's in the open presentation, else its first; none while a new page is being designed.
@@ -573,8 +557,6 @@ export function Slides({
   // Pictures in the open presentation, every picture on its slides (Free: 4).
   const deckPictures = slides.reduce((n, x) => n + (x.kind === "image" ? (x.images?.length ?? 1) : 0), 0);
   const deckRoom = limits.deckImages - deckPictures;
-  /** Room for no more pictures: the presentation's, or the plan's picture slides. */
-  const picturesFull = full || deckRoom <= 0;
   /** Too many pictures for the presentation: why, or null. */
   const overDeck = (n: number) =>
     n > deckRoom
@@ -644,7 +626,7 @@ export function Slides({
     const supabase = supabaseBrowser();
     const name = (title.trim() || (id ? "" : untitled())).slice(0, 120);
     const row = { kind: "canvas", title: name, body: "", canvas: doc, updated_at: new Date().toISOString() };
-    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas";
+    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at";
     const { data, error } = id
       ? await supabase.from("slides").update(row).eq("id", id).select(columns).single()
       : await supabase
@@ -672,7 +654,6 @@ export function Slides({
     if (!id) {
       // A new page, just made: it's in the list now, picked (Quick slides opens if no presentation was).
       designIds.current.set(key, got.id);
-      if (!deck) openDeck(QUICK.id);
       currentRef.current = got;
       setSelected(got.id);
       setDesigning((d) => (d && d.key === key ? { key, slideId: got.id } : d));
@@ -707,27 +688,6 @@ export function Slides({
     if (e) return setError(e.message);
     if (liveRef.current && !announcingRef.current && selected === s.id) void screen.current?.show(null);
     setSlides((list) => list.map((x) => (x.id === s.id ? { ...x, deck_id: targetId, position } : x)));
-  }
-
-  /** Puts a presentation before another (or, with null, last), and saves the new places. */
-  async function moveDeck(id: string, before: string | null) {
-    if (id === before) return;
-    const order = decks.filter((d) => d.id !== id);
-    const moved = decks.find((d) => d.id === id);
-    const at = before === null ? order.length : order.findIndex((d) => d.id === before);
-    if (!moved || at < 0) return;
-    order.splice(at, 0, moved);
-    const next = order.map((d, position) => ({ ...d, position }));
-    const previous = decks;
-    setDecks(next);
-    const changed = next.filter((d) => previous.find((o) => o.id === d.id)?.position !== d.position);
-    const supabase = supabaseBrowser();
-    const results = await Promise.all(changed.map((d) => supabase.from("slide_decks").update({ position: d.position }).eq("id", d.id)));
-    const failed = results.find((r) => r.error);
-    if (failed) {
-      setDecks(previous);
-      setError(failed.error!.message);
-    }
   }
 
   /** Checks picked files: pictures (up to the plan's per-slide number) or one video. */
@@ -862,17 +822,9 @@ export function Slides({
   }
 
   // ---- Making, renaming and deleting presentations -----------------------------
-  const [naming, setNaming] = useState<null | "new" | "rename">(null);
-  /**
-   * What a new presentation opens on once it's named: its first slide,
-   * importing one, or the Quick slides moved into it ("Save as presentation").
-   */
-  const [afterNaming, setAfterNaming] = useState<"choose" | "import" | "quick">("choose");
-  const newDeck = (then: "choose" | "import" | "quick") => {
+  const newDeck = (then: "choose" | "import") => {
     if (decksFull) return setDeckUpsell(true);
-    if (then !== "quick") return void startDeck(then);
-    setAfterNaming(then);
-    setNaming("new");
+    void startDeck(then);
   };
   /**
    * A new presentation, untitled, opened on its first slide (or the file to
@@ -886,7 +838,29 @@ export function Slides({
     const made = data as SlideDeck;
     setDecks((list) => [...list, made]);
     openDeck(made.id);
-    setAdding(then, made.id);
+    // Straight to its first page to design, or the file to import.
+    if (then === "import") {
+      setDesigning(null);
+      setAdding("import", made.id);
+    } else newDesign();
+  }
+
+  /** Opens a presentation on its first slide (a new page to design if it has none). */
+  function enterDeck(id: string) {
+    setAdding(null);
+    setEditing(null);
+    setRenaming(null);
+    openDeck(id);
+    const first = all.filter((x) => x.deck_id === id).sort((x, y) => x.position - y.position)[0];
+    if (first) select(first);
+    else newDesign();
+  }
+  /** Back to the presentations (what's being designed saves as it closes). */
+  function leaveDeck() {
+    setAdding(null);
+    setEditing(null);
+    setDesigning(null);
+    openDeck(null);
   }
   /** Names a presentation (the box at the top of an untitled one). */
   async function nameDeck(d: SlideDeck, name: string): Promise<string | void> {
@@ -920,37 +894,6 @@ export function Slides({
   }, [deckId]);
   /** "Delete one or upgrade": shown when + New is pressed at the plan's presentations. */
   const [deckUpsell, setDeckUpsell] = useState(false);
-  async function saveDeck(name: string): Promise<string | void> {
-    const clean = name.trim().slice(0, 80);
-    if (!clean) return "Give the presentation a name.";
-    const supabase = supabaseBrowser();
-    if (naming === "rename" && deck) {
-      const { error: e } = await supabase.from("slide_decks").update({ name: clean, updated_at: new Date().toISOString() }).eq("id", deck.id);
-      if (e) return e.message;
-      setDecks((list) => list.map((d) => (d.id === deck.id ? { ...d, name: clean } : d)));
-    } else {
-      const position = decks.length ? Math.max(...decks.map((d) => d.position)) + 1 : 0;
-      const { data, error: e } = await supabase.from("slide_decks").insert({ church_id: churchId, name: clean, position, created_by: userId }).select("id, name, position").single();
-      if (e || !data) return e?.message ?? "Couldn't make the presentation.";
-      const made = data as SlideDeck;
-      setDecks((list) => [...list, made]);
-      if (afterNaming === "quick") {
-        // Every quick slide, in its order, into the new presentation; Quick slides is empty again.
-        const { error: moveError } = await supabase.from("slides").update({ deck_id: made.id, updated_at: new Date().toISOString() }).eq("church_id", churchId).is("deck_id", null);
-        if (moveError) {
-          setNaming(null);
-          return setError(`"${clean}" was made, but the quick slides couldn't go into it: ${moveError.message}`);
-        }
-        setSlides((list) => list.map((x) => (x.deck_id === null ? { ...x, deck_id: made.id } : x)));
-        openDeck(made.id);
-      } else {
-        openDeck(made.id);
-        // Straight on to its first slide, or to the file to import.
-        setAdding(afterNaming, made.id);
-      }
-    }
-    setNaming(null);
-  }
 
   async function removeDeck(d: SlideDeck) {
     const inIt = all.filter((x) => x.deck_id === d.id);
@@ -973,17 +916,6 @@ export function Slides({
     if (deckId === d.id) openDeck(null);
   }
 
-  // Choosing what a new slide is.
-  const pickText = () => {
-    setDesigning(null);
-    setAdding("text");
-  };
-  const pickDesign = newDesign;
-  const pickTimer = () => {
-    setDesigning(null);
-    setAdding("timer");
-  };
-  const pickPicture = () => fileInput.current?.click();
   // Videos play from this computer, never uploaded: the file never leaves it.
   const pickVideo = () => (limits.videoSlides ? void addLocalVideo() : setUpsell("video"));
 
@@ -1069,11 +1001,9 @@ export function Slides({
     setImported(note);
   };
 
-  // ---- Reordering: drag a slide (or a presentation) onto another to put it there -----------------
+  // ---- Reordering: drag a slide onto another to put it there -----------------
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
-  const [draggingDeck, setDraggingDeck] = useState<string | null>(null);
-  const [dropOnDeck, setDropOnDeck] = useState<string | null>(null);
   /** Puts a slide before another (or, with null, at the end). */
   async function move(id: string, before: string | null) {
     if (id === before) return;
@@ -1118,91 +1048,361 @@ export function Slides({
     currentRef.current = current;
   }, [current]);
 
-  return (
-    <div className="flex flex-col gap-4 py-4 pr-4 lg:grid lg:h-dvh lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
-      {/* Preview and screen controls */}
+  // ---- The screen -----------------------------------------------------------------
+  // Slides opens on the church's presentations; one opens into the editor:
+  // its slides down the left, the one picked in the middle (a designed one
+  // to edit, any other as it shows), with Live, announcements and Present
+  // above. The same Live and screen controls in both.
+  const liveControls = (
+    <>
+      <ScreenReceipts token={token} />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isLive}
+        onClick={toggleLive}
+        className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3"
+      >
+        Live
+        <Kbd>L</Kbd>
+        <SwitchTrack on={isLive} tone="live" />
+      </button>
+      <InfoTip label="What Live does" attention={!isLive && elsewhere}>
+        {isLive
+          ? "Live: the slide you pick is on the screen. L or Esc blanks it."
+          : elsewhere
+            ? "Not live here: another computer is projecting. Turn on Live to project from this one instead (you're asked first)."
+            : "Not live: the screen is blank, and the slides you pick show here only. Turn on Live, or press L, to put them on the screen."}
+      </InfoTip>
+    </>
+  );
+  const screenButtons = (
+    <>
+      {projectorOpen && !projectorFull && (
+        <Button size="sm" variant="outline" className="h-9!" onClick={fillProjectorScreen} title="The projector window isn't full screen yet. Click to fill it.">
+          <Maximize size={14} /> Fill projector screen
+        </Button>
+      )}
+      {projectorOpen ? (
+        <Button size="sm" variant="secondary" className="h-9!" onClick={() => (closeProjector(), syncProjector())}>
+          <CardsThree size={16} weight="fill" /> Stop presenting
+        </Button>
+      ) : (
+        deck && (
+          <Button size="sm" className="h-9!" loading={presenting} disabled={!outputUrl} onClick={() => void present()}>
+            <CardsThree size={16} weight="bold" /> Present
+          </Button>
+        )
+      )}
+      {canEditDisplay && <DisplayQuick churchId={churchId} kind="slides" display={display} onChange={setDisplay} drop="down" />}
+    </>
+  );
+  const notices = (
+    <>
+      {announcing && (
+        <AnnouncementsBar
+          name={announcingDeck?.name ?? "Announcements"}
+          at={announcingAt}
+          count={announcingList.length}
+          slide={announcingList[announcingAt] ?? null}
+          started={announcing.started}
+          seconds={loopSeconds}
+          onSeconds={chooseLoopSeconds}
+          onPrev={() => stepAnnouncing(-1)}
+          onNext={() => stepAnnouncing(1)}
+          onStop={endAnnouncing}
+        />
+      )}
+      {announcing && <AnnouncementsSideButton onStop={endAnnouncing} />}
+      {upsell && (
+        <Notice tone="info">
+          {upsell === "import" ? "Importing PowerPoint, Google Slides and PDF presentations is on the Pro plan." : "Video slides are on the Pro plan."}{" "}
+          {/* A new tab, so a service in progress here isn't left. */}
+          <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
+            See plans
+          </a>
+        </Notice>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+      {imported && <Notice tone="ok">{imported}</Notice>}
+    </>
+  );
+  const fileInputs = (
+    <>
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          if (files.length) void upload(files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={localInput}
+        type="file"
+        accept="video/mp4,video/quicktime,video/webm"
+        className="hidden"
+        onChange={(e) => {
+          localPicked.current?.(e.target.files?.[0] ?? null);
+          localPicked.current = null;
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={addInput}
+        type="file"
+        multiple
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          const sl = slides.find((x) => x.id === selected);
+          if (files.length && sl) void addPictures(sl, files);
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+
+  // ---- The presentations ----
+  if (!deck) {
+    const q = search.trim().toLowerCase();
+    const shown = decks
+      .map((d) => ({ d, inIt: all.filter((x) => x.deck_id === d.id).sort((x, y) => x.position - y.position) }))
+      .filter(({ d, inIt }) => !q || d.name.toLowerCase().includes(q) || inIt.some((x) => nameOf(x).toLowerCase().includes(q)))
+      .sort((x, y) => editedAt(y.inIt) - editedAt(x.inIt) || x.d.position - y.d.position);
+    return (
+      <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
-      <div className="flex min-h-0 flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
-          <ScreenReceipts token={token} />
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isLive}
-            onClick={toggleLive}
-            className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3"
-          >
-            Live
-            <Kbd>L</Kbd>
-            <SwitchTrack on={isLive} tone="live" />
-          </button>
-          <InfoTip label="What Live does" attention={!isLive && elsewhere}>
-            {isLive
-              ? "Live: the slide you pick is on the screen. L or Esc blanks it."
-              : elsewhere
-                ? "Not live here: another computer is projecting. Turn on Live to project from this one instead (you're asked first)."
-                : "Not live: the screen is blank, and the slides you pick show in the preview only. Turn on Live, or press L, to put them on the screen."}
-          </InfoTip>
-          {/* The open presentation as announcements: round and round on the screen, on its own. */}
-          {deck && slides.length > 0 && !announcing && (
-            <Button size="sm" variant="outline" className="h-9!" onClick={() => void startAnnouncing(dbDeck)} title={`Play these slides round on the screen, each up for ${loopSeconds} seconds, until you stop them`}>
-              <Megaphone size={14} /> Play announcements
-            </Button>
-          )}
-          {/* The same height as the Live switch beside them. */}
-          <div className="ml-auto flex flex-wrap items-center gap-1">
-            {projectorOpen && !projectorFull && (
-              <Button size="sm" variant="outline" className="h-9!" onClick={fillProjectorScreen} title="The projector window isn't full screen yet. Click to fill it.">
-                <Maximize size={14} /> Fill projector screen
+        <div className="flex min-h-0 flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
+            {liveControls}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <label className="relative">
+                <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search slides"
+                  aria-label="Search slides"
+                  className="h-9 w-56 rounded-full bg-surface-2 pr-3 pl-9 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
+                />
+              </label>
+              <Button size="sm" variant="secondary" className="h-9!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
+                <FileUp size={14} /> Import
               </Button>
-            )}
-            {projectorOpen ? (
-              <Button size="sm" variant="secondary" className="h-9!" onClick={() => (closeProjector(), syncProjector())}>
-                <CardsThree size={16} weight="fill" /> Stop presenting
+              <Button size="sm" className="h-9!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
+                <Plus size={14} /> New presentation
               </Button>
-            ) : (
-              // Stop presenting stays whatever is open; starting needs a presentation.
-              deck && (
-                <Button size="sm" className="h-9!" loading={presenting} disabled={!outputUrl} onClick={() => void present()}>
-                  <CardsThree size={16} weight="bold" /> Present
-                </Button>
-              )
-            )}
-            {canEditDisplay && <DisplayQuick churchId={churchId} kind="slides" display={display} onChange={setDisplay} drop="down" />}
+              {screenButtons}
+            </div>
           </div>
+          {notices}
+          {deckUpsell && decksFull && (
+            <Notice tone="info">
+              You have {limits.decks} presentations, the most on the {planName(plan)} plan. Delete one you no longer need, or upgrade for unlimited presentations.{" "}
+              <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
+                See plans
+              </a>
+            </Notice>
+          )}
+          <section aria-label="Presentations" className="min-h-0 flex-1 overflow-y-auto card p-5">
+            <h2 className="mb-4 text-sm font-semibold text-muted">{q ? `Matching “${search.trim()}”` : "Recently edited"}</h2>
+            {shown.length ? (
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
+                {shown.map(({ d, inIt }) => (
+                  <li key={d.id} className="group overflow-hidden rounded-xl bg-bg ring-1 ring-line transition hover:shadow-card hover:ring-ink/20">
+                    <button type="button" onClick={() => enterDeck(d.id)} className="relative block aspect-video w-full overflow-hidden bg-black" aria-label={`Open ${d.name}`}>
+                      <Cover slide={inIt[0]} theme={display.slides} />
+                      {announcing?.deck === d.id && (
+                        <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-accent-fill px-2 py-0.5 text-[11px] font-bold text-on-accent">
+                          <Megaphone size={11} /> Playing
+                        </span>
+                      )}
+                    </button>
+                    {renaming === d.id ? (
+                      <div className="p-2">
+                        <DeckName initial={d.name === UNTITLED ? "" : d.name} onCancel={() => setRenaming(null)} onSave={async (name) => (await nameDeck(d, name)) ?? setRenaming(null)} />
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 py-2 pr-1.5 pl-3.5">
+                        <button type="button" onClick={() => enterDeck(d.id)} className="min-w-0 flex-1 text-left">
+                          <span className="block truncate text-sm font-bold">{d.name}</span>
+                          <span className="block truncate text-xs text-muted">
+                            {inIt.length} slide{inIt.length === 1 ? "" : "s"}
+                            {editedAt(inIt) ? ` · Edited ${timeAgo(editedAt(inIt))}` : ""}
+                          </span>
+                        </button>
+                        {inIt.length > 0 && <PlayDeckButton playing={announcing?.deck === d.id} onPlay={() => void startAnnouncing(d.id)} />}
+                        <DeckMenu onRename={() => setRenaming(d.id)} onDelete={() => void removeDeck(d)} />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : q ? (
+              <p className="py-10 text-center text-sm text-muted">No presentation or slide matches “{search.trim()}”.</p>
+            ) : (
+              <div className="flex flex-col items-center py-14 text-center">
+                <SlidesArt size={52} className="mb-4 text-ink" />
+                <p className="font-bold">No presentations yet</p>
+                <p className="mt-1 max-w-xs text-sm text-muted">Make one and design its slides, or bring in a PowerPoint, Google Slides or PDF.</p>
+                <div className="mt-4 flex gap-2">
+                  <Button size="sm" onClick={() => newDeck("choose")}>
+                    <Plus size={14} /> New presentation
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => newDeck("import")}>
+                    <FileUp size={14} /> Import
+                  </Button>
+                </div>
+              </div>
+            )}
+          </section>
         </div>
+        {fileInputs}
+      </div>
+    );
+  }
 
-        {announcing && (
-          <AnnouncementsBar
-            name={announcingDeck?.name ?? "Announcements"}
-            at={announcingAt}
-            count={announcingList.length}
-            slide={announcingList[announcingAt] ?? null}
-            started={announcing.started}
-            seconds={loopSeconds}
-            onSeconds={chooseLoopSeconds}
-            onPrev={() => stepAnnouncing(-1)}
-            onNext={() => stepAnnouncing(1)}
-            onStop={endAnnouncing}
-          />
+  // ---- One presentation: its slides, and the one picked ----
+  return (
+    <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
+      <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
+      <div className="flex flex-wrap items-center gap-2 card px-3 py-3">
+        <IconButton label="All presentations" onClick={leaveDeck} className="h-9 w-9">
+          <ChevronLeft size={18} />
+        </IconButton>
+        <DeckTitle key={deck.id} name={deck.name === UNTITLED ? "" : deck.name} onSave={(name) => nameDeck(deck, name)} />
+        <span aria-hidden className="mx-1 h-6 w-px bg-line" />
+        {liveControls}
+        {slides.length > 0 && !announcing && (
+          <Button size="sm" variant="outline" className="h-9!" onClick={() => void startAnnouncing(dbDeck)} title={`Play these slides round on the screen, each up for ${loopSeconds} seconds, until you stop them`}>
+            <Megaphone size={14} /> Play announcements
+          </Button>
         )}
-        {announcing && <AnnouncementsSideButton onStop={endAnnouncing} />}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {screenButtons}
+          {!isLive && (
+            <DeckMenu onRename={null} onImport={pickImport} onDelete={() => void removeDeck(deck)} />
+          )}
+        </div>
+      </div>
+      {notices}
 
-        {upsell && (
-          <Notice tone="info">
-            {upsell === "import" ? "Importing PowerPoint, Google Slides and PDF presentations is on the Pro plan." : "Video slides are on the Pro plan."}{" "}
-            {/* A new tab, so a service in progress here isn't left. */}
-            <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
-              See plans
-            </a>
-          </Notice>
-        )}
-        {error && <Notice tone="error">{error}</Notice>}
-        {imported && <Notice tone="ok">{imported}</Notice>}
+      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+        {/* The slides, in order: pick one, drag to reorder, drop pictures in. */}
+        <aside className="flex max-h-[50vh] shrink-0 flex-col card p-2 lg:max-h-none lg:w-52">
+          <div className="flex items-center justify-between px-2 pt-1 pb-2">
+            <h2 className="text-sm font-semibold text-muted">Slides</h2>
+            <span className="text-sm text-faint tabular-nums">{slides.length}</span>
+          </div>
+          <ol
+            className={`-mx-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto rounded-lg px-1 transition ${droppingFiles ? "ring-2 ring-accent" : ""}`}
+            onDragOver={(e) => {
+              if (!hasFiles(e)) return;
+              e.preventDefault();
+              setDroppingFiles(true);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDroppingFiles(false);
+            }}
+            onDrop={(e) => {
+              if (!hasFiles(e)) return;
+              e.preventDefault();
+              setDroppingFiles(false);
+              const files = [...e.dataTransfer.files];
+              if (files.length && uploading === null) void upload(files);
+            }}
+          >
+            {slides.map((s, i) => (
+              <li
+                key={s.id}
+                draggable
+                onDragStart={(e) => {
+                  setDragging(s.id);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(e) => {
+                  if (!dragging) return;
+                  e.preventDefault();
+                  setDropOn(s.id);
+                }}
+                onDragLeave={() => setDropOn((cur) => (cur === s.id ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragging) void move(dragging, s.id);
+                  setDragging(null);
+                  setDropOn(null);
+                }}
+                onDragEnd={() => {
+                  setDragging(null);
+                  setDropOn(null);
+                }}
+                className={`rounded-lg ${dropOn === s.id && dragging !== s.id ? "ring-2 ring-accent" : ""} ${dragging === s.id ? "opacity-40" : ""}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => select(s)}
+                  onDoubleClick={() => showNow(s)}
+                  title={`${nameOf(s)} · drag to reorder · double-click to show`}
+                  className="flex w-full cursor-grab items-start gap-1.5 rounded-lg p-1 text-left active:cursor-grabbing"
+                >
+                  <span className={`w-4 shrink-0 pt-0.5 text-right text-xs font-bold tabular-nums ${s.id === selected ? "text-ink" : "text-faint"}`}>{i + 1}</span>
+                  <span
+                    className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-2 transition ${
+                      onAir === s.id || announcing?.slide === s.id ? "ring-negative" : s.id === selected ? "ring-accent" : "ring-transparent hover:ring-line-strong"
+                    }`}
+                  >
+                    <Cover slide={s} theme={display.slides} />
+                  </span>
+                </button>
+              </li>
+            ))}
+            {/* The new page being designed, until its first save puts it in the list. */}
+            {drafting && (
+              <li className="flex items-start gap-1.5 p-1">
+                <span className="w-4 shrink-0 pt-0.5 text-right text-xs font-bold text-ink tabular-nums">{slides.length + 1}</span>
+                <span className="grid aspect-video min-w-0 flex-1 place-items-center rounded-md bg-black text-[10px] font-semibold text-white/60 ring-2 ring-accent">New</span>
+              </li>
+            )}
+            {dragging && (
+              <li
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDropOn("end");
+                }}
+                onDragLeave={() => setDropOn((cur) => (cur === "end" ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragging) void move(dragging, null);
+                  setDragging(null);
+                  setDropOn(null);
+                }}
+                className={`h-8 rounded-lg border-2 border-dashed ${dropOn === "end" ? "border-accent" : "border-line-strong"}`}
+              />
+            )}
+          </ol>
+          <Button size="sm" variant="secondary" className="mt-2 w-full" onClick={newDesign} disabled={deckFull} title={deckFull ? `A presentation on the ${planName(plan)} plan has up to ${limits.deckSlides} slides` : "A new page to design"}>
+            <Plus size={14} /> Add new page
+          </Button>
+        </aside>
 
-        <div className="flex min-h-0 flex-1 flex-col card p-3">
-          {designing && !designGone && (!isLive || announcing) && !qr && adding !== "choose" && uploading === null ? (
-            // The page being designed (Slides opens on a new one): it saves itself as it changes.
+        {/* The slide picked: designed ones open to edit; any other shows as it is */}
+        <div className="flex min-h-[420px] min-w-0 flex-1 flex-col card p-3 lg:min-h-0">
+          {adding === "import" ? (
+            <div className="grid flex-1 place-items-center p-4">
+              <div className="w-full max-w-md">
+                <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
+              </div>
+            </div>
+          ) : uploading !== null ? (
+            <div className="grid flex-1 place-items-center text-sm font-bold">Uploading {Math.round(uploading * 100)}%</div>
+          ) : designing && !designGone && !qr ? (
+            // The page being designed: it saves itself as it changes.
             <CanvasEditor
               key={designing.key}
               initial={designSlide ? canvasOf(designSlide) : emptyCanvas()}
@@ -1210,32 +1410,17 @@ export function Slides({
               save={(doc, title) => saveDesign(designing.key, doc, title)}
               upload={uploadCanvasPicture}
               discard={discardCanvasPictures}
-              onVideo={() => {
-                if (!deck) openDeck(QUICK.id);
-                pickVideo();
-              }}
-              onCountdown={() => {
-                setDesigning(null);
-                if (!deck) openDeck(QUICK.id);
-                setAdding("timer", deck ? deckId : QUICK.id);
-              }}
+              onVideo={pickVideo}
               footer={
                 designSlide && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="min-w-0 flex-1 truncate text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank (click outside the page first)</p>
-                    <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
-                      <ToolbarButton label="New design" onClick={newDesign}>
-                        <Plus size={15} />
-                      </ToolbarButton>
+                    {onAir === designSlide.id || announcing?.slide === designSlide.id ? <Chip tone="live">On screen: changes show as they save</Chip> : <span className="text-xs text-muted">Double-click a slide on the left to put it on the screen</span>}
+                    <div role="toolbar" aria-label="This slide" className="ml-auto inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
                       <ToolbarButton label={deckFull ? "This presentation is full" : "Duplicate (a copy at the end)"} onClick={() => void duplicate(designSlide)} disabled={deckFull}>
                         <Copy size={15} />
                       </ToolbarButton>
-                      {[QUICK, ...decks].filter((d) => d.id !== (designSlide.deck_id ?? QUICK.id)).length > 0 && (
-                        <MoveMenu
-                          label={designSlide.deck_id === null ? "Save to a presentation" : "Move to…"}
-                          options={[QUICK, ...decks].filter((d) => d.id !== (designSlide.deck_id ?? QUICK.id))}
-                          onPick={(id) => void moveToDeck(designSlide, id)}
-                        />
+                      {decks.filter((d) => d.id !== designSlide.deck_id).length > 0 && (
+                        <MoveMenu label="Move to…" options={decks.filter((d) => d.id !== designSlide.deck_id)} onPick={(id) => void moveToDeck(designSlide, id)} />
                       )}
                       <span aria-hidden className="mx-0.5 h-5 w-px bg-line-strong" />
                       <ToolbarButton label="Delete this slide" danger onClick={() => void remove(designSlide)}>
@@ -1246,24 +1431,6 @@ export function Slides({
                 )
               }
             />
-          ) : deck && slides.length > 0 && (adding === "choose" || uploading !== null) ? (
-            // Adding a slide: what is it? Here, large, as for a presentation's first slide.
-            <div className="grid flex-1 place-items-center p-4">
-              <AddSlideChoice
-                big
-                videoAllowed={limits.videoSlides}
-                pro
-                mediaFull={picturesFull}
-                uploading={uploading}
-                onText={pickText}
-                onDesign={pickDesign}
-                onPicture={pickPicture}
-                onVideo={pickVideo}
-                onTimer={pickTimer}
-                onImport={isQuick(deck) ? () => void newDeck("import") : pickImport}
-                onCancel={() => setAdding(null)}
-              />
-            </div>
           ) : qr && !current ? (
             // The members' QR code is up and no slide is chosen: just what's on screen.
             <div className="overflow-hidden rounded-lg ring-2 ring-negative">
@@ -1374,477 +1541,29 @@ export function Slides({
               )}
               <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
-          ) : deck && !slides.length && adding !== "text" && adding !== "import" ? (
-            <div className="grid flex-1 place-items-center p-4">
-              <AddSlideChoice
-                big
-                first
-                videoAllowed={limits.videoSlides}
-                pro
-                mediaFull={picturesFull}
-                uploading={uploading}
-                onText={pickText}
-                onDesign={pickDesign}
-                onPicture={pickPicture}
-                onVideo={pickVideo}
-                onTimer={pickTimer}
-                onImport={isQuick(deck) ? () => void newDeck("import") : pickImport}
-              />
-            </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center text-center text-sm text-muted">
               <SlidesArt size={52} className="mb-4 text-ink" />
-              <p className="max-w-xs">
-                {deck
-                  ? adding === "text"
-                    ? "Write the slide's words on the right."
-                    : adding === "timer"
-                      ? "Set the countdown on the right."
-                      : adding === "import"
-                        ? "Choose the presentation on the right."
-                        : "Pick a slide on the right."
-                  : "Show a slide now, or build a presentation."}
-              </p>
-              {!deck && (
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <Button size="sm" onClick={() => openDeck(QUICK.id)}>
-                    <Zap size={14} /> Show something now
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => newDeck("choose")}>
-                    <Plus size={14} /> Build a presentation
-                  </Button>
-                </div>
-              )}
+              <p className="max-w-xs">This presentation has no slides yet.</p>
+              <Button size="sm" className="mt-4" onClick={newDesign}>
+                <Plus size={14} /> Add new page
+              </Button>
+            </div>
+          )}
+          {/* An older kind of slide being changed: its words, or its countdown. */}
+          {editing && isTimer(editing) && (
+            <div className="mt-3">
+              <TimerEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, editing)} />
+            </div>
+          )}
+          {editing && !isTimer(editing) && editing.kind !== "canvas" && (
+            <div className="mt-3">
+              <TextEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(title, body, heading) => saveText(title, body, heading, editing)} />
             </div>
           )}
         </div>
       </div>
-
-      {/* Presentations, or the open one's slides */}
-      <SideColumn>
-      <aside className="flex min-h-[420px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
-        {!deck ? (
-          <>
-            <div className="flex items-center gap-2 px-1 pt-1">
-              <h2 className="font-bold">Presentations</h2>
-              <span className="text-sm text-faint tabular-nums">{decks.length}</span>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="ml-auto"
-                title="Make a presentation, then add its slides"
-                // At the Free plan's presentations: say how to get another instead.
-                onClick={() => newDeck("choose")}
-              >
-                <Plus size={14} /> New
-              </Button>
-            </div>
-            {naming === "new" && <DeckName onCancel={() => setNaming(null)} onSave={saveDeck} />}
-            {deckUpsell && decksFull && (
-              <Notice tone="info">
-                You have {limits.decks} presentations, the most on the {planName(plan)} plan. To make another, delete one you no longer need, or upgrade to Pro for
-                unlimited presentations.{" "}
-                {/* A new tab, so a service in progress here isn't left. */}
-                <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
-                  See plans
-                </a>
-              </Notice>
-            )}
-            {Number.isFinite(limits.decks) && !(deckUpsell && decksFull) && (
-              <p className={`px-1 text-xs ${decksFull ? "font-semibold text-warning" : "text-faint"}`}>
-                {decks.length} of {limits.decks} presentations on the {planName(plan)} plan, up to {limits.deckImages} pictures each.
-                {decksFull && " Delete one to make another, or upgrade."}
-              </p>
-            )}
-            <ol className="-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto px-1">
-              {/* Always first, and always there: slides shown without a presentation. */}
-              {(() => {
-                const quick = all.filter((x) => x.deck_id === null).sort((x, y) => x.position - y.position);
-                return (
-                  <li className="group flex items-center gap-1 rounded-lg bg-accent-fill/[0.07] transition hover:bg-accent-fill/[0.12]">
-                    {quick.length > 0 && <PlayDeckButton playing={announcing?.deck === null} onPlay={() => void startAnnouncing(null)} />}
-                    <button type="button" onClick={() => openDeck(QUICK.id)} className="order-first flex min-w-0 flex-1 items-center gap-3 p-2 text-left">
-                      {quick[0] ? <Thumb slide={quick[0]} /> : <span className="grid h-9 w-16 shrink-0 place-items-center rounded bg-accent-fill/15 text-accent"><Zap size={16} /></span>}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{QUICK.name}</span>
-                        <span className="block text-xs text-muted">{quick.length ? `${quick.length} slide${quick.length === 1 ? "" : "s"}` : "Show without a presentation"}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })()}
-              {decks.map((d) => {
-                const inIt = all.filter((x) => x.deck_id === d.id).sort((x, y) => x.position - y.position);
-                return (
-                  <li
-                    key={d.id}
-                    draggable
-                    onDragStart={(e) => {
-                      setDraggingDeck(d.id);
-                      e.dataTransfer.effectAllowed = "move";
-                    }}
-                    onDragOver={(e) => {
-                      if (!draggingDeck) return;
-                      e.preventDefault();
-                      setDropOnDeck(d.id);
-                    }}
-                    onDragLeave={() => setDropOnDeck((cur) => (cur === d.id ? null : cur))}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (draggingDeck) void moveDeck(draggingDeck, d.id);
-                      setDraggingDeck(null);
-                      setDropOnDeck(null);
-                    }}
-                    onDragEnd={() => {
-                      setDraggingDeck(null);
-                      setDropOnDeck(null);
-                    }}
-                    className={`group flex cursor-grab items-center gap-1 rounded-lg transition hover:bg-surface-2 active:cursor-grabbing ${dropOnDeck === d.id && draggingDeck !== d.id ? "ring-2 ring-accent" : ""} ${draggingDeck === d.id ? "opacity-40" : ""}`}
-                    title="Drag to reorder"
-                  >
-                    {inIt.length > 0 && (
-                      <PlayDeckButton playing={announcing?.deck === d.id} onPlay={() => void startAnnouncing(d.id)} />
-                    )}
-                    <button type="button" onClick={() => openDeck(d.id)} className="order-first flex min-w-0 flex-1 items-center gap-3 p-2 text-left">
-                      <Thumb slide={inIt[0]} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{d.name}</span>
-                        <span className="block text-xs text-muted">
-                          {inIt.length} slide{inIt.length === 1 ? "" : "s"}
-                        </span>
-                      </span>
-                    </button>
-                    {!isLive && (
-                      <IconButton label="Delete presentation" onClick={() => void removeDeck(d)} className="mr-1 h-8 w-8 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-negative">
-                        <Trash2 size={14} />
-                      </IconButton>
-                    )}
-                  </li>
-                );
-              })}
-              {draggingDeck && (
-                <li
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDropOnDeck("end");
-                  }}
-                  onDragLeave={() => setDropOnDeck((cur) => (cur === "end" ? null : cur))}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (draggingDeck) void moveDeck(draggingDeck, null);
-                    setDraggingDeck(null);
-                    setDropOnDeck(null);
-                  }}
-                  className={`h-8 rounded-lg border-2 border-dashed ${dropOnDeck === "end" ? "border-accent" : "border-line-strong"}`}
-                />
-              )}
-              {!decks.length && naming !== "new" && (
-                <li className="px-4 py-10 text-center">
-                  <p className="text-sm text-muted">No presentations yet.</p>
-                  <Button size="sm" variant="secondary" className="mt-4" onClick={() => newDeck("choose")}>
-                    <Plus size={13} /> New
-                  </Button>
-                </li>
-              )}
-            </ol>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center gap-1 pt-1">
-              {!isQuick(deck) && (
-                <IconButton label="Back to Quick slides and your presentations" onClick={() => openDeck(QUICK.id)} className="h-8 w-8">
-                  <ChevronLeft size={16} />
-                </IconButton>
-              )}
-              {naming === "rename" ? (
-                <div className="min-w-0 flex-1">
-                  <DeckName initial={deck.name} onCancel={() => setNaming(null)} onSave={saveDeck} />
-                </div>
-              ) : (
-                <>
-                  <h2 className="min-w-0 truncate font-bold">{deck.name}</h2>
-                  <span className="text-sm text-faint tabular-nums">
-                    {slides.length}
-                    {Number.isFinite(limits.deckSlides) ? `/${limits.deckSlides}` : ""}
-                  </span>
-                  {/* From Quick slides: a presentation from a file, or a new one. */}
-                  {/* Importing, renaming and deleting presentations wait until Live is off. */}
-                  {isQuick(deck) && !isLive && (
-                    <span className="ml-auto flex gap-1.5">
-                      <Button size="sm" variant="secondary" onClick={() => newDeck("import")} title="Import PowerPoint, Google Slides or PDF as a presentation">
-                        <FileUp size={13} /> Import
-                      </Button>
-                      <Button size="sm" variant="secondary" onClick={() => newDeck("choose")} title="Make a presentation, then add its slides">
-                        <Plus size={13} /> New
-                      </Button>
-                    </span>
-                  )}
-                  {!isQuick(deck) && !isLive && (
-                    <span className="ml-auto flex">
-                      <IconButton label="Rename presentation" onClick={() => setNaming("rename")} className="h-8 w-8">
-                        <Pencil size={14} />
-                      </IconButton>
-                      <IconButton label="Delete presentation" onClick={() => void removeDeck(deck)} className="h-8 w-8 hover:text-negative">
-                        <Trash2 size={14} />
-                      </IconButton>
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Which of the church's looks the presentation's text slides wear. */}
-            {!isQuick(deck) && deck.name === UNTITLED && naming !== "rename" && (
-              <div className="space-y-1.5 rounded-lg bg-accent-fill/10 p-2">
-                <p className="px-1 text-xs font-semibold">{slides.length ? "Name this presentation" : "Add slides, then name it"}</p>
-                {/* After an import, the file's name is offered. */}
-                <DeckName key={slides[0]?.id ?? "empty"} initial={slides[0]?.title && slides.length > 1 ? slides[0].title.replace(/\s*\(\d+\)$/, "") : ""} focus={false} saveLabel="Save" onSave={(name) => nameDeck(deck, name)} />
-              </div>
-            )}
-            {isQuick(deck) && (
-              <div className="space-y-2 px-1">
-                {slides.length > 0 && !(naming === "new" && afterNaming === "quick") && (
-                  <Button size="sm" variant="secondary" onClick={() => newDeck("quick")} title="Keep these slides as a presentation">
-                    <FolderPlus size={13} /> Save as presentation
-                  </Button>
-                )}
-                {naming === "new" && afterNaming === "quick" && <DeckName onCancel={() => setNaming(null)} onSave={saveDeck} />}
-              </div>
-            )}
-
-            {editing && isTimer(editing) && (
-              <TimerEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, editing)} />
-            )}
-            {editing && !isTimer(editing) && editing.kind !== "canvas" && (
-              <TextEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(title, body, heading) => saveText(title, body, heading, editing)} />
-            )}
-
-            {/* The Free plan's allowance: pictures in this presentation; text is unlimited. */}
-            {Number.isFinite(limits.deckImages) && (
-              <p className={`px-1 text-xs ${picturesFull ? "font-semibold text-warning" : "text-faint"}`}>
-                {Math.min(deckPictures, limits.deckImages)} of {limits.deckImages} pictures in this presentation on the {planName(plan)} plan, up to {limits.slideImages} on a slide, kept 7
-                days.
-                {picturesFull ? " Take one off to add another, or upgrade." : " Text slides are unlimited."}
-              </p>
-            )}
-
-            <ol
-              className={`-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto rounded-lg px-1 transition ${droppingFiles ? "ring-2 ring-accent" : ""}`}
-              onDragOver={(e) => {
-                if (!hasFiles(e)) return;
-                e.preventDefault();
-                setDroppingFiles(true);
-              }}
-              onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDroppingFiles(false);
-              }}
-              onDrop={(e) => {
-                if (!hasFiles(e)) return;
-                e.preventDefault();
-                setDroppingFiles(false);
-                const files = [...e.dataTransfer.files];
-                if (files.length && uploading === null) void upload(files);
-              }}
-            >
-              {slides.map((s, i) => (
-                <li
-                  key={s.id}
-                  draggable
-                  onDragStart={(e) => {
-                    setDragging(s.id);
-                    e.dataTransfer.effectAllowed = "move";
-                  }}
-                  onDragOver={(e) => {
-                    if (!dragging) return;
-                    e.preventDefault();
-                    setDropOn(s.id);
-                  }}
-                  onDragLeave={() => setDropOn((cur) => (cur === s.id ? null : cur))}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragging) void move(dragging, s.id);
-                    setDragging(null);
-                    setDropOn(null);
-                  }}
-                  onDragEnd={() => {
-                    setDragging(null);
-                    setDropOn(null);
-                  }}
-                  className={`group relative rounded-lg ${dropOn === s.id && dragging !== s.id ? "ring-2 ring-accent" : ""} ${dragging === s.id ? "opacity-40" : ""}`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => select(s)}
-                    onDoubleClick={() => showNow(s)}
-                    title="Drag to reorder · double-click to show"
-                    className={`flex w-full cursor-grab items-center gap-3 rounded-lg p-2 text-left transition active:cursor-grabbing ${s.id === selected ? "bg-surface-3" : "hover:bg-surface-2"}`}
-                  >
-                    <span className="w-4 shrink-0 text-right text-xs font-bold text-faint tabular-nums">{i + 1}</span>
-                    <Thumb slide={s} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{nameOf(s)}</span>
-                      {s.kind === "text" ? (
-                        <span className="block truncate text-xs text-muted">{s.body.split("\n").filter(Boolean).join(" · ")}</span>
-                      ) : isTimer(s) ? (
-                        <span className="block truncate text-xs text-muted">{timerSummary(s)}</span>
-                      ) : isLocal(s) ? (
-                        <span className="block truncate text-xs text-muted">
-                          From this computer{parseLocalVideo(s.body).duration ? ` · ${formatDuration(parseLocalVideo(s.body).duration)}` : ""}
-                        </span>
-                      ) : (
-                        s.expires_at && <span className="block text-xs text-warning">{expiresIn(s.expires_at)}</span>
-                      )}
-                    </span>
-                    {onAir === s.id && <span className="h-2 w-2 shrink-0 rounded-full bg-negative" title="On screen" />}
-                  </button>
-                </li>
-              ))}
-
-              {/* Dragging a slide past the last one puts it at the end. */}
-              {dragging && (
-                <li
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDropOn("end");
-                  }}
-                  onDragLeave={() => setDropOn((cur) => (cur === "end" ? null : cur))}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragging) void move(dragging, null);
-                    setDragging(null);
-                    setDropOn(null);
-                  }}
-                  className={`h-8 rounded-lg border-2 border-dashed ${dropOn === "end" ? "border-accent" : "border-line-strong"}`}
-                />
-              )}
-              {/* The next slide: what is it? Then its words, or its file. */}
-              {slides.length > 0 && (
-                <li className="pt-1">
-                  {adding === "text" ? (
-                    <TextEditor key="new" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
-
-                  ) : adding === "import" && deck ? (
-                    <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
-                  ) : adding === "timer" ? (
-                    <TimerEditor key="new-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
-                  ) : (
-                    // The choice itself opens on the left, large (above).
-                    <button
-                      type="button"
-                      aria-pressed={adding === "choose"}
-                      onClick={() => setAdding(adding === "choose" ? null : "choose")}
-                      disabled={deckFull}
-                      title={deckFull ? `A presentation on the ${planName(plan)} plan has up to ${limits.deckSlides} slides` : "Add a slide: text, a picture or a video"}
-                      className={`flex h-12 w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed text-sm font-bold transition hover:border-ink/30 hover:text-ink disabled:pointer-events-none disabled:opacity-50 ${adding === "choose" ? "border-accent text-ink" : "border-line-strong text-muted"}`}
-                    >
-                      <Plus size={16} /> {deckFull ? `${limits.deckSlides} slides, the most on ${planName(plan)}` : "Add slide"}
-                    </button>
-                  )}
-                </li>
-              )}
-              {/* The first slide's words (or countdown), when chosen in the preview. */}
-              {!slides.length && adding === "text" && (
-                <li>
-                  <TextEditor key="first" existing={null} onCancel={() => setAdding(null)} onSave={(title, body, heading) => saveText(title, body, heading, null)} />
-                </li>
-              )}
-              {!slides.length && adding === "timer" && (
-                <li>
-                  <TimerEditor key="first-timer" existing={null} onCancel={() => setAdding(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, null)} />
-                </li>
-              )}
-              {!slides.length && adding === "import" && (
-                <li>
-                  <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} />
-                </li>
-              )}
-              {!slides.length && adding !== "text" && adding !== "timer" && adding !== "import" && <li className="px-2 py-6 text-center text-sm text-faint">No slides yet. Choose what the first one is.</li>}
-            </ol>
-
-            {/* Under Quick slides: the presentations, to open one (Import and New are beside the title above). */}
-            {isQuick(deck) && (
-              <section aria-label="Presentations" className="-mx-3 border-t border-line px-3 pt-3">
-                <div className="flex items-center gap-2 px-1">
-                  <h3 className="text-sm font-bold">Presentations</h3>
-                  <span className="text-sm text-faint tabular-nums">{decks.length}</span>
-                </div>
-                {naming === "new" && afterNaming !== "quick" && (
-                  <div className="mt-2">
-                    <DeckName onCancel={() => setNaming(null)} onSave={saveDeck} />
-                  </div>
-                )}
-                {deckUpsell && decksFull && (
-                  <div className="mt-2">
-                    <Notice tone="info">
-                      You have {limits.decks} presentations, the most on the {planName(plan)} plan. Delete one you no longer need, or upgrade to Pro for unlimited presentations.{" "}
-                      <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
-                        See plans
-                      </a>
-                    </Notice>
-                  </div>
-                )}
-                <ol className="-mx-1 mt-2 max-h-60 space-y-1 overflow-y-auto px-1">
-                  {decks.map((d) => {
-                    const inIt = all.filter((x) => x.deck_id === d.id).sort((x, y) => x.position - y.position);
-                    return (
-                      <li key={d.id} className="group flex items-center gap-1 rounded-lg transition hover:bg-surface-2">
-                        <button type="button" onClick={() => openDeck(d.id)} className="flex min-w-0 flex-1 items-center gap-3 p-2 text-left">
-                          <Thumb slide={inIt[0]} />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold">{d.name}</span>
-                            <span className="block text-xs text-muted">
-                              {inIt.length} slide{inIt.length === 1 ? "" : "s"}
-                            </span>
-                          </span>
-                          <ChevronRight size={15} className="shrink-0 text-faint transition group-hover:translate-x-0.5 group-hover:text-ink" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                  {!decks.length && naming !== "new" && <li className="px-2 py-4 text-center text-xs text-muted">No presentations yet.</li>}
-                </ol>
-              </section>
-            )}
-          </>
-        )}
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          accept="image/jpeg,image/png,image/webp"
-          className="hidden"
-          onChange={(e) => {
-            const files = [...(e.target.files ?? [])];
-            if (files.length) void upload(files);
-            e.target.value = "";
-          }}
-        />
-        <input
-          ref={localInput}
-          type="file"
-          accept="video/mp4,video/quicktime,video/webm"
-          className="hidden"
-          onChange={(e) => {
-            localPicked.current?.(e.target.files?.[0] ?? null);
-            localPicked.current = null;
-            e.target.value = "";
-          }}
-        />
-        <input
-          ref={addInput}
-          type="file"
-          multiple
-          accept="image/jpeg,image/png,image/webp"
-          className="hidden"
-          onChange={(e) => {
-            const files = [...(e.target.files ?? [])];
-            const sl = slides.find((x) => x.id === selected);
-            if (files.length && sl) void addPictures(sl, files);
-            e.target.value = "";
-          }}
-        />
-      </aside>
-      </SideColumn>
+      {fileInputs}
     </div>
   );
 }
@@ -1927,14 +1646,6 @@ function DeckName({ initial = "", focus = true, saveLabel, onSave, onCancel }: {
   );
 }
 
-/** "Counts down to 9:00 am", "10 minutes from when it goes up", "The time now". */
-function timerSummary(s: SavedSlide): string {
-  if (s.kind === "clock") return "The time now";
-  const t = parseTimer(s.body);
-  if (t.mode === "in") return `${t.minutes} minutes from when it goes up`;
-  const [h, m] = t.time.split(":").map(Number);
-  return `Counts down to ${new Date(2000, 0, 1, h, m).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit", hour12: true }).toLowerCase()}`;
-}
 
 /** A countdown (to a time, or for so many minutes) or a clock, with its words. */
 function TimerEditor({
@@ -2260,5 +1971,128 @@ function AnnouncementsSideButton({ onStop }: { onStop: () => void }) {
       <SideLabel icon={<Megaphone size={18} />} label="Stop announcements" />
     </button>,
     slot,
+  );
+}
+
+/** When a presentation was last changed: its latest slide's change (0 when none is known). */
+function editedAt(slides: SavedSlide[]): number {
+  return slides.reduce((n, x) => Math.max(n, x.updated_at ? Date.parse(x.updated_at) || 0 : 0), 0);
+}
+
+/** "just now", "5 min ago", "3 hours ago", "2 days ago", then the date. */
+function timeAgo(at: number, now = Date.now()): string {
+  const s = Math.max(0, (now - at) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86_400) {
+    const h = Math.floor(s / 3600);
+    return `${h} hour${h === 1 ? "" : "s"} ago`;
+  }
+  if (s < 7 * 86_400) {
+    const d = Math.floor(s / 86_400);
+    return `${d} day${d === 1 ? "" : "s"} ago`;
+  }
+  return new Date(at).toLocaleDateString("en", { day: "numeric", month: "short" });
+}
+
+/** A slide drawn small, filling its box: a presentation's cover, a page in the list. */
+function Cover({ slide, theme }: { slide?: SavedSlide; theme: DisplaySettings["slides"] }) {
+  if (!slide) return <span className="grid h-full w-full place-items-center text-xs font-semibold text-white/50">No slides yet</span>;
+  if (slide.kind === "local_video")
+    return (
+      <span className="grid h-full w-full place-items-center text-white/60">
+        <Film size={18} />
+      </span>
+    );
+  if (slide.kind === "image" && slide.image_url)
+    // eslint-disable-next-line @next/next/no-img-element -- a small copy of the church's own picture
+    return <img src={thumbUrl(slide.image_url)} alt="" loading="lazy" className="h-full w-full object-cover" />;
+  if (slide.kind === "video" && slide.image_url && videoPosterUrl(slide.image_url))
+    // eslint-disable-next-line @next/next/no-img-element -- the video's first frame, small
+    return <img src={videoPosterUrl(slide.image_url)!} alt="" loading="lazy" className="h-full w-full object-cover" />;
+  if (slide.kind === "canvas") return <CanvasView doc={canvasOf(slide)} />;
+  // Words, countdowns and clocks, in the church's slides look.
+  return (
+    <span className="pointer-events-none absolute inset-0">
+      <SlideView slide={toSlide(slide)} theme={theme} muted />
+    </span>
+  );
+}
+
+/** A presentation's name, changed where it shows (Enter or leaving the box saves it). */
+function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => Promise<string | void> }) {
+  const [value, setValue] = useState(name);
+  const [problem, setProblem] = useState("");
+  const save = async () => {
+    if (value.trim() === name.trim() || !value.trim()) return setValue(name);
+    const p = await onSave(value);
+    setProblem(p ?? "");
+  };
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <input
+        value={value}
+        onChange={(e) => setValue(e.target.value.slice(0, 80))}
+        onBlur={() => void save()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setValue(name);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        placeholder="Name this presentation"
+        aria-label="Presentation name"
+        className="h-9 w-56 min-w-0 rounded-full bg-transparent px-3 text-base font-bold outline-none placeholder:font-semibold placeholder:text-faint hover:bg-surface-2 focus:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/70"
+      />
+      {problem && <span className="text-xs text-negative">{problem}</span>}
+    </span>
+  );
+}
+
+/** A presentation's ⋯ menu: rename, import into it, delete. */
+function DeckMenu({ onRename, onImport, onDelete }: { onRename: (() => void) | null; onImport?: () => void; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const item = "flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-ink/10";
+  const run = (f: () => void) => () => {
+    setOpen(false);
+    f();
+  };
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" aria-label="More" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
+        <MoreHorizontal size={17} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute top-[calc(100%+4px)] right-0 z-30 w-52 rounded-xl bg-menu p-1.5 shadow-pop ring-1 ring-line">
+          {onRename && (
+            <button type="button" role="menuitem" className={item} onClick={run(onRename)}>
+              <Pencil size={15} className="text-muted" /> Rename
+            </button>
+          )}
+          {onImport && (
+            <button type="button" role="menuitem" className={item} onClick={run(onImport)}>
+              <FileUp size={15} className="text-muted" /> Import slides into it
+            </button>
+          )}
+          <button type="button" role="menuitem" className={`${item} text-negative`} onClick={run(onDelete)}>
+            <Trash2 size={15} /> Delete presentation
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

@@ -77,7 +77,25 @@ export interface ShapeLayer extends Base {
   radius: number;
 }
 
-export type Layer = TextLayer | ImageLayer | ShapeLayer;
+/**
+ * A countdown on the page: the time left, counting down live (lib/slides/timer.ts):
+ * to a time of day ("at"), or for some minutes from when it goes up ("in"). It
+ * takes a text layer's look. `until` is the exact instant, set by the console
+ * as the slide goes to the screen, so every screen counts to the same moment.
+ */
+export interface CountdownLayer extends Omit<TextLayer, "type" | "text"> {
+  type: "countdown";
+  mode: "at" | "in";
+  /** "09:00", for "at". */
+  time: string;
+  /** For "in". */
+  minutes: number;
+  /** Shown once it reaches zero ("Welcome!"); empty keeps 0:00. */
+  after: string;
+  until?: number;
+}
+
+export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer;
 
 export interface CanvasDoc {
   v: 1;
@@ -113,9 +131,42 @@ function base(o: Record<string, unknown>): Base {
   };
 }
 
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** A text layer's look (font, size, colour…), shared by countdowns. */
+function textLook(o: Record<string, unknown>) {
+  return {
+    font: pick(o.font, CANVAS_FONTS, "inter"),
+    size: num(o.size, 8, 600, 64),
+    weight: pick(o.weight, WEIGHTS, 700),
+    color: colour(o.color, "#ffffff"),
+    align: pick(o.align, ["left", "center", "right"] as const, "center"),
+    valign: pick(o.valign, ["top", "middle", "bottom"] as const, "middle"),
+    lineHeight: num(o.lineHeight, 0.7, 3, 1.2),
+    letterSpacing: num(o.letterSpacing, -0.1, 1, 0),
+    italic: o.italic === true,
+    uppercase: o.uppercase === true,
+    shadow: o.shadow === true,
+  };
+}
+
 function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
+  if (o.type === "countdown") {
+    const minutes = num(o.minutes, 1, 600, 10);
+    return {
+      ...base(o),
+      type: "countdown",
+      ...textLook(o),
+      mode: o.mode === "in" ? "in" : "at",
+      time: typeof o.time === "string" && TIME.test(o.time) ? o.time : "09:00",
+      minutes: Math.round(minutes),
+      after: typeof o.after === "string" ? o.after.slice(0, 120) : "",
+      // A week either way is plenty; anything else is ignored (and worked out from the settings).
+      ...(typeof o.until === "number" && Number.isFinite(o.until) && Math.abs(o.until - Date.now()) < 7 * 86_400_000 && { until: Math.round(o.until) }),
+    };
+  }
   if (o.type === "text") {
     return {
       ...base(o),
@@ -249,6 +300,25 @@ export function newImage(src: string, naturalW: number, naturalH: number, public
     w = h * ratio;
   }
   return { id: newId(), type: "image", x: Math.round((CANVAS_W - w) / 2), y: Math.round((CANVAS_H - h) / 2), w: Math.round(w), h: Math.round(h), rotation: 0, opacity: 1, src, ...(public_id && { public_id }), fit: "cover", radius: 0 };
+}
+
+/** A countdown to 9:00 (or the minutes chosen), big in the middle. */
+export function newCountdown(over: Partial<CountdownLayer> = {}): CountdownLayer {
+  const look: Omit<TextLayer, "type" | "text"> & { type?: string; text?: string } = newText({ size: 300, weight: 800, x: 160, y: 380, w: 1600, h: 380, lineHeight: 1.1 });
+  delete look.type;
+  delete look.text;
+  return { ...(look as Omit<TextLayer, "type" | "text">), id: newId(), type: "countdown", mode: "at", time: "09:00", minutes: 10, after: "Welcome!", ...over };
+}
+
+/** A countdown as a countdown slide looks: its words above, in the church's green, the time large under them. */
+export function countdownWithWords(): [TextLayer, CountdownLayer] {
+  return [newText({ text: "Service starts in", size: 84, weight: 800, color: "#1ed760", x: 260, y: 250, w: 1400, h: 120 }), newCountdown()];
+}
+
+/** The page as it goes to the screen: each countdown given the exact moment it counts to, from now. */
+export function resolveCountdowns(doc: CanvasDoc, now: number, until: (l: CountdownLayer, now: number) => number): CanvasDoc {
+  if (!doc.layers.some((l) => l.type === "countdown")) return doc;
+  return { ...doc, layers: doc.layers.map((l) => (l.type === "countdown" ? { ...l, until: until(l, now) } : l)) };
 }
 
 export function newShape(shape: ShapeLayer["shape"]): ShapeLayer {

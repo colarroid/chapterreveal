@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CanvasDoc, addLayer, canvasFileIds, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
+import { type CanvasDoc, addLayer, canvasFileIds, countdownWithWords, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
 
 const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/p.jpg";
 const media = (u: unknown) => u === OWN;
@@ -109,5 +109,29 @@ describe("a page's uploaded pictures", () => {
     expect(canvasFileIds(raw)).toEqual(["scriptures/backgrounds/c/bg", "scriptures/backgrounds/c/a"]);
     expect(canvasFileIds(null)).toEqual([]);
     expect(canvasFileIds({ background: { public_id: "x" } })).toEqual([]);
+  });
+});
+
+describe("a countdown on the page", () => {
+  it("is read safely, keeping a moment near now and dropping a far one", () => {
+    const now = Date.now();
+    const doc = parseCanvas({ layers: [{ type: "countdown", mode: "in", minutes: 9999, time: "25:99", after: "Welcome", until: now + 60_000 }, { type: "countdown", until: now + 30 * 86_400_000 }] }, () => false);
+    expect(doc.layers[0]).toMatchObject({ type: "countdown", mode: "in", minutes: 600, time: "09:00", after: "Welcome", until: now + 60_000 });
+    expect(doc.layers[1]).not.toHaveProperty("until");
+  });
+  it("is given the moment it counts to as the page goes up, and nothing else changes", () => {
+    const [words, timer] = countdownWithWords();
+    const doc: CanvasDoc = { v: 1, background: { color: "#000000", dim: 0 }, layers: [words, timer] };
+    const up = resolveCountdowns(doc, 1000, (l, now) => now + l.minutes * 60_000);
+    expect(up.layers[1]).toMatchObject({ type: "countdown", until: 1000 + 10 * 60_000 });
+    expect(up.layers[0]).toBe(words);
+    const plain: CanvasDoc = { ...doc, layers: [words] };
+    expect(resolveCountdowns(plain, 1000, () => 0)).toBe(plain);
+  });
+  it("starts as a countdown slide looks: its words above, the time large", () => {
+    const [words, timer] = countdownWithWords();
+    expect(words).toMatchObject({ type: "text", text: "Service starts in", color: "#1ed760" });
+    expect(timer).toMatchObject({ type: "countdown", mode: "at", time: "09:00", size: 300 });
+    expect(timer).not.toHaveProperty("text");
   });
 });

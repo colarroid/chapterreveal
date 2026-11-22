@@ -1,6 +1,9 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { useEffect, useState, type CSSProperties } from "react";
 import { FONTS } from "@/lib/display/theme";
-import { CANVAS_H, CANVAS_W, type CanvasDoc, type Layer } from "@/lib/slides/canvas";
+import { CANVAS_H, CANVAS_W, type CanvasDoc, type CountdownLayer, type Layer, type TextLayer } from "@/lib/slides/canvas";
+import { formatRemaining, timerUntil } from "@/lib/slides/timer";
 
 // Draws a canvas slide (lib/slides/canvas.ts), the same everywhere: the
 // projector and the vMix and OBS outputs, the console's preview and slide
@@ -27,29 +30,54 @@ export function layerStyle(l: Layer): CSSProperties {
   };
 }
 
+/** How a text layer's words look (a countdown's digits too). */
+export function wordsStyle(l: TextLayer | CountdownLayer): CSSProperties {
+  const font = FONTS.find((f) => f.key === l.font) ?? FONTS[0];
+  return {
+    justifyContent: l.valign === "top" ? "flex-start" : l.valign === "bottom" ? "flex-end" : "center",
+    textAlign: l.align,
+    color: l.color,
+    fontFamily: font.family,
+    fontWeight: l.weight,
+    fontStyle: l.italic ? "italic" : undefined,
+    textTransform: l.uppercase ? "uppercase" : undefined,
+    fontSize: scaled(l.size),
+    lineHeight: l.lineHeight,
+    letterSpacing: l.letterSpacing ? `${l.letterSpacing}em` : undefined,
+    textShadow: l.shadow ? "0 0.04em 0.18em rgba(0,0,0,0.65)" : undefined,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+  };
+}
+
+/** The time left, ticking on the second (so every screen's digits change together). */
+function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      setNow(Date.now());
+      t = setTimeout(tick, 1000 - (Date.now() % 1000));
+    };
+    tick();
+    return () => clearTimeout(t);
+  }, []);
+  // On a screen: the moment the console set. In the editor: from the settings, as of now.
+  const left = (l.until ?? timerUntil({ mode: l.mode, time: l.time, minutes: l.minutes, message: "", after: "" }, now)) - now;
+  const done = left <= 0 && l.until !== undefined;
+  return (
+    <div className="flex h-full w-full flex-col tabular-nums" style={wordsStyle(l)}>
+      {done ? l.after || "0:00" : formatRemaining(left)}
+    </div>
+  );
+}
+
 /** One layer, as it shows. */
 export function LayerBody({ layer: l }: { layer: Layer }) {
+  if (l.type === "countdown") return <CountdownBody layer={l} />;
   if (l.type === "text") {
-    const font = FONTS.find((f) => f.key === l.font) ?? FONTS[0];
     return (
-      <div
-        className="flex h-full w-full flex-col"
-        style={{
-          justifyContent: l.valign === "top" ? "flex-start" : l.valign === "bottom" ? "flex-end" : "center",
-          textAlign: l.align,
-          color: l.color,
-          fontFamily: font.family,
-          fontWeight: l.weight,
-          fontStyle: l.italic ? "italic" : undefined,
-          textTransform: l.uppercase ? "uppercase" : undefined,
-          fontSize: scaled(l.size),
-          lineHeight: l.lineHeight,
-          letterSpacing: l.letterSpacing ? `${l.letterSpacing}em` : undefined,
-          textShadow: l.shadow ? "0 0.04em 0.18em rgba(0,0,0,0.65)" : undefined,
-          whiteSpace: "pre-wrap",
-          overflowWrap: "break-word",
-        }}
-      >
+      <div className="flex h-full w-full flex-col" style={wordsStyle(l)}>
         {l.text}
       </div>
     );

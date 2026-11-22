@@ -60,7 +60,7 @@ export async function querySongs(supabase: SupabaseClient, churchId: string): Pr
 /** The church's slides and presentations, and its plan. Throws when it can't. */
 export async function querySlides(supabase: SupabaseClient, churchId: string): Promise<SlidesList> {
   const [{ data, error }, { data: plan }] = await Promise.all([
-    supabase.from("slides").select("id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, canvas").eq("church_id", churchId).order("position").order("created_at"),
+    supabase.from("slides").select("id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, canvas, updated_at").eq("church_id", churchId).order("position").order("created_at"),
     supabase.rpc("church_plan", { p_church: churchId }),
   ]);
   const { data: decks, error: deckError } = await supabase.from("slide_decks").select("id, name, position, look").eq("church_id", churchId).order("position").order("created_at");
