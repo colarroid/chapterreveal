@@ -3074,32 +3074,34 @@ function TodayScriptures({
           else add();
         }}
       >
-        <input
-          ref={box}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setPick(0);
-            setBad("");
-          }}
-          onKeyDown={onKey}
-          placeholder="Romans 8:28, or words of a verse"
-          aria-label="Add today's scriptures"
-          aria-autocomplete="list"
-          aria-controls={rows.length ? "today-choices" : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          className="h-9 min-w-0 flex-1 rounded-lg bg-surface-2 px-3 text-sm ring-1 ring-line outline-none focus:ring-accent"
-        />
-        {/* The translation the preacher reads from: the verse shows in it. */}
-        <Dropdown
-          ariaLabel="Translation for these verses"
-          value={inTranslation}
-          onChange={setChosen}
-          options={translations.map((t) => ({ value: t.id, label: t.short }))}
-          align="right"
-          className="h-9 w-[6.75rem] shrink-0 text-sm font-semibold"
-        />
+        {/* One field: the verse, and at its end the translation the preacher reads from (the verse shows in it). */}
+        <div className="flex h-9 min-w-0 flex-1 items-center rounded-lg bg-surface-2 ring-1 ring-line focus-within:ring-accent">
+          <input
+            ref={box}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setPick(0);
+              setBad("");
+            }}
+            onKeyDown={onKey}
+            placeholder="Gen 1:1"
+            aria-label="Add today's scriptures"
+            aria-autocomplete="list"
+            aria-controls={rows.length ? "today-choices" : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-faint"
+          />
+          <Dropdown
+            ariaLabel="Translation for these verses"
+            value={inTranslation}
+            onChange={setChosen}
+            options={translations.map((t) => ({ value: t.id, label: t.short }))}
+            align="right"
+            className="mr-1 h-7 shrink-0 text-xs font-bold"
+          />
+        </div>
         <Button size="sm" type="submit" className="h-9!" disabled={!text.trim() || !bible}>
           Add
         </Button>
