@@ -2354,13 +2354,12 @@ function ControlBar({
 
   return (
     <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
-      <label className="flex min-w-0 items-center gap-2.5">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-muted">
-          <Mic size={17} />
-        </span>
+      <label className="flex min-w-0 items-center">
         <span className="sr-only">Audio input</span>
+        {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
         <Dropdown
           ariaLabel="Audio input"
+          icon={<Mic size={16} className="shrink-0 text-muted" />}
           value={live.deviceId}
           onChange={live.setDeviceId}
           disabled={live.phase === "starting" || live.phase === "ending"}
@@ -2368,7 +2367,7 @@ function ControlBar({
           options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
           // The level fills the picker behind the microphone's name (no bar beside it).
           backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
-          className="h-9 w-36 max-w-full text-sm font-semibold @[50rem]:w-44 @[64rem]:w-64"
+          className="h-9 w-48 max-w-full text-sm font-semibold @[50rem]:w-56 @[64rem]:w-80"
         />
       </label>
       {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
