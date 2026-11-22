@@ -277,7 +277,7 @@ export function Announcements({
                   </div>
                 </Field>
               </Group>
-              <p className="pt-3.5 text-[11px] leading-relaxed text-muted">It scrolls across the screens over whatever is showing, and stays up while slides, verses and lyrics come and go. On the livestream it takes the lower third's place while it's up. It saves as you type.</p>
+              <p className="pt-3.5 text-[11px] leading-relaxed text-muted">It scrolls across the screens over whatever is showing, and stays up while slides, verses and lyrics come and go. On the livestream it takes the lower third’s place while it’s up. It saves as you type.</p>
             </div>
             <input
               ref={picture}
