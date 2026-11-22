@@ -13,7 +13,7 @@ import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bibl
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { verseIndexFor } from "@/lib/scripture/index-store";
-import { withPlan } from "@/lib/scripture/plan";
+import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -219,6 +219,8 @@ interface Options {
   recentPassages?: () => { book: number; chapter: number }[];
   /** The day's scriptures (lib/scripture/plan.ts): a Likely reference to them, or their words read, is clear. */
   planned?: () => VerseRef[];
+  /** …and the translation chosen for each: a reference to one shows in it. */
+  plannedTranslations?: () => Planned[];
   /** Which console this is, so a reload picks the service back up in the one that had it. */
   name: ListeningConsole;
   /** Whether it could start now: Scriptures waits for its Bible. */
@@ -238,7 +240,7 @@ function sameDetections(a: Detection[], b: Detection[]): boolean {
   return a.length === b.length && a.every((d, i) => refKey(d.ref) === refKey(b[i].ref) && d.kind === b[i].kind && d.confidence === b[i].confidence && d.translation === b[i].translation);
 }
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned, quoteIn, name, ready }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned, plannedTranslations, quoteIn, name, ready }: Options) {
   // This console, as services.listening_on names the computer listening (migration 0078).
   const [listenerId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random())));
   const [phase, setPhase] = useState<Phase>("idle");
@@ -298,6 +300,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const currentVerseRef = useRef(currentVerse);
   const recentPassagesRef = useRef(recentPassages);
   const plannedRef = useRef(planned);
+  const plannedTranslationsRef = useRef(plannedTranslations);
   // Audio seconds from earlier parts of a reopened service.
   const audioBaseRef = useRef(0);
   const seqRef = useRef(0);
@@ -347,11 +350,12 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     currentVerseRef.current = currentVerse;
     recentPassagesRef.current = recentPassages;
     plannedRef.current = planned;
+    plannedTranslationsRef.current = plannedTranslations;
     onHeardRef.current = onHeard;
     onCommandRef.current = onCommand;
     onTextRef.current = onText;
     sessionRef.current = session;
-  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned]);
+  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned, plannedTranslations]);
 
   // Index the translation's words for recognising verses from what's said,
   // then the other translations a verse is likely quoted in (the KJV first),
@@ -459,7 +463,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         const b = bibleRef.current;
         // A verse this Bible has (a book outside it, or a verse it numbers differently, is left).
         if (!ref || !b || ref.verseStart === undefined || !b.books[ref.book]?.[ref.chapter - 1]?.[ref.verseStart - 1]) return;
-        const d: Detection = { ref, start: 0, end: heard.length, confidence: 0.7, kind: "paraphrase" };
+        // A day's passage put in the preacher's words: in the translation chosen for it.
+        const d = inPlannedTranslation({ ref, start: 0, end: heard.length, confidence: 0.7, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? []);
         addSuggestionsRef.current([d], seq);
         // With Auto on it goes up by itself as well (lib/live/auto-show.ts).
         onHeardRef.current?.([d], heard, true, 0);
@@ -707,7 +712,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     fireCommands(text);
     onTextRef.current?.(text, false, lagMs);
     const plan = plannedRef.current?.() ?? [];
-    let dets = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections.map((d) => withPlan(d, plan)) : [];
+    const inTranslation = plannedTranslationsRef.current?.() ?? [];
+    let dets = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections.map((d) => inPlannedTranslation(withPlan(d, plan), inTranslation)) : [];
     if (b && !dets.length) {
       const quote = quoteDetection(text, false);
       if (quote) dets = [quote];
@@ -733,7 +739,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       commandsFired.current = 0;
       const res = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current) : { detections: [], context: ctxRef.current, missing: [] };
       const plan = plannedRef.current?.() ?? [];
-      res.detections = res.detections.map((d) => withPlan(d, plan));
+      // A day's passage: clear when referred to, and in the translation chosen for it.
+      const inTranslation = plannedTranslationsRef.current?.() ?? [];
+      res.detections = res.detections.map((d) => inPlannedTranslation(withPlan(d, plan), inTranslation));
       // A verse named that doesn't exist: the words quoted next may say which was meant.
       const wrong = res.missing.findLast((m) => m.verse !== undefined);
       if (wrong) misspoke.current = { book: wrong.book, chapter: wrong.chapter, verse: wrong.verse!, at: now };

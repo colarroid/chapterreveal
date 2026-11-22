@@ -51,7 +51,7 @@ import { useLoaded } from "../load-steps";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
 import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, screenHeldByOther, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
-import { planKeyterms, readPlan } from "@/lib/scripture/plan";
+import { joinEntry, planKeyterms, readPlanned, splitEntry, type Planned } from "@/lib/scripture/plan";
 import type { SessionRequest } from "@/lib/live/transcriber";
 import { MAX_PLAN, useScripturePlan } from "./use-scripture-plan";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
@@ -317,22 +317,33 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // The day's scriptures, entered before the service (lib/scripture/plan.ts):
   // expected by the transcriber, clear when referred to or read, and buttons.
   const plan = useScripturePlan(churchId, userId);
-  const planRefs = useMemo(() => (bible ? readPlan(plan.refs, shapeOf(bible)) : []), [bible, plan.refs]);
+  // Each with the translation chosen for it, if one was: a reference to it shows in that one.
+  const plannedList = useMemo(() => (bible ? readPlanned(plan.refs, shapeOf(bible)) : []), [bible, plan.refs]);
+  const planRefs = useMemo(() => plannedList.map((p) => p.ref), [plannedList]);
   const planRef = useRef<VerseRef[]>([]);
+  const plannedListRef = useRef<Planned[]>([]);
   useEffect(() => {
     planRef.current = planRefs;
-  }, [planRefs]);
+    plannedListRef.current = plannedList;
+  }, [planRefs, plannedList]);
   const planned = useCallback(() => planRef.current, []);
+  const plannedTranslations = useCallback(() => plannedListRef.current, []);
   const session = useCallback((): SessionRequest => ({ mode: "sermon", keyterms: bible ? planKeyterms(planRef.current, bible) : [] }), [bible]);
   // The KJV from the church's own list, wherever it's stored, for recognising verses read in another translation.
   const kjvInfo = useMemo(() => translations.find((t) => t.id === "kjv"), [translations]);
   // Translations a verse may be quoted in, listened for as well as the one up:
   // the KJV (most quoted from memory), this person's starred ones, the church's own.
+  // The translations chosen for the day's scriptures come first: loaded, so a
+  // planned verse can be shown in its own, and listened for when it's read.
+  const plannedIds = useMemo(() => [...new Set(plannedList.map((p) => p.translation).filter((t): t is string => !!t))].join(","), [plannedList]);
   const quoteIn = useMemo(
-    () => [kjvInfo, ...initialStars.map((id) => translations.find((t) => t.id === id)), translations.find((t) => t.id === translationId)].filter((t): t is TranslationInfo => !!t),
-    [kjvInfo, initialStars, translations, translationId],
+    () =>
+      [...(plannedIds ? plannedIds.split(",") : []).map((id) => translations.find((t) => t.id === id)), kjvInfo, ...initialStars.map((id) => translations.find((t) => t.id === id)), translations.find((t) => t.id === translationId)].filter(
+        (t): t is TranslationInfo => !!t,
+      ),
+    [plannedIds, kjvInfo, initialStars, translations, translationId],
   );
-  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, planned, session, quoteIn, name: "/scriptures", ready: !!bible });
+  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, planned, plannedTranslations, session, quoteIn, name: "/scriptures", ready: !!bible });
   // Not started yet: the Design button sits on the mic row (below the preview once started).
   const notStarted = live.phase === "idle" || live.phase === "starting";
   const backLive = useLiveAfterReload("/scriptures", isLive, live.reconnected);
@@ -2114,7 +2125,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
       {/* Bible sidebar: find a verse, then browse its chapter. */}
       <SideColumn>
-      <TodayScriptures refs={plan.refs} bible={bible} error={plan.error} onSave={(next) => void plan.save(next)} onShow={(ref) => showRef(ref, "search")} />
+      <TodayScriptures
+        refs={plan.refs}
+        bible={bible}
+        translations={translations}
+        translationId={translation}
+        error={plan.error}
+        onSave={(next) => void plan.save(next)}
+        // In the translation chosen for it, as a verse quoted in it would be.
+        onShow={(ref, inTranslation) => showRef(ref, "search", inTranslation ? { key: refKey(ref), ref, confidence: 1, kind: "explicit", at: Date.now(), translation: inTranslation } : undefined)}
+      />
       <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
         <div className="flex items-center gap-2 px-1 pt-1">
           <h2 className="font-bold">Bible</h2>
@@ -2911,27 +2931,65 @@ const Highlighted = memo(function Highlighted({ text, detections, dim }: { text:
  * (several at once, separated by commas). Each is a button that puts it up;
  * while listening, a reference to one, or its words read, goes up as clear.
  */
-function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[]; bible: Translation | null; error: string; onSave: (next: string[]) => void; onShow: (ref: VerseRef) => void }) {
+function TodayScriptures({
+  refs,
+  bible,
+  translations,
+  translationId,
+  error,
+  onSave,
+  onShow,
+}: {
+  refs: string[];
+  bible: Translation | null;
+  translations: TranslationInfo[];
+  /** The translation on screen: each verse added is in it unless another is chosen. */
+  translationId: string;
+  error: string;
+  onSave: (next: string[]) => void;
+  onShow: (ref: VerseRef, translation?: string) => void;
+}) {
   const [text, setText] = useState("");
   const [bad, setBad] = useState("");
   const [pick, setPick] = useState(0);
+  // The translation the preacher reads from, chosen here (else the one on screen).
+  const [chosen, setChosen] = useState<string | null>(null);
+  const inTranslation = chosen && translations.some((t) => t.id === chosen) ? chosen : translationId;
   const box = useRef<HTMLInputElement>(null);
+  const shortOf = (id?: string) => (id ? (translations.find((t) => t.id === id)?.short ?? id.toUpperCase()) : "");
+  // A translation typed after the verse ("Romans 8:28 NLT"): taken off, and chosen for it.
+  const typedTranslation = useCallback(
+    (part: string): { text: string; translation?: string } => {
+      const m = part.match(/^(.*\d)\s+([a-z][a-z0-9-]{1,9})$/i);
+      const t = m && translations.find((x) => x.id.toLowerCase() === m[2].toLowerCase() || x.short.toLowerCase() === m[2].toLowerCase());
+      return t ? { text: m![1], translation: t.id } : { text: part };
+    },
+    [translations],
+  );
   const add = (all = text) => {
     if (!bible) return;
     const shape = shapeOf(bible);
     const next = [...refs];
     const wrong: string[] = [];
     const notes: string[] = [];
-    for (const part of all.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+    for (const raw of all.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+      const { text: part, translation: typed } = typedTranslation(raw);
       // Exactly as typed: a verse that doesn't exist isn't swapped for one that does.
       const read = exactRef(part, shape);
       if (!read || "note" in read) {
-        wrong.push(part);
+        wrong.push(raw);
         if (read) notes.push(read.note);
-      } else if (!next.includes(formatRef(read.ref))) next.push(formatRef(read.ref));
+        continue;
+      }
+      const label = formatRef(read.ref);
+      const entry = joinEntry(label, typed ?? inTranslation);
+      // Added again in another translation: that one now.
+      const at = next.findIndex((e) => splitEntry(e).text === label);
+      if (at === -1) next.push(entry);
+      else next[at] = entry;
     }
     setBad(wrong.length ? notes.join(" ") || `Not a reference: ${wrong.join(", ")}` : "");
-    if (next.length !== refs.length) onSave(next.slice(0, MAX_PLAN));
+    if (next.join("\n") !== refs.join("\n")) onSave(next.slice(0, MAX_PLAN));
     setText(wrong.join(", "));
     setPick(0);
   };
@@ -2956,11 +3014,12 @@ function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[
     const sh = shapeOf(bible);
     const books = typingBook(searching) && !/\s$/.test(searching) ? suggestBooks(searching, sh) : [];
     if (books.length) return { books, rows: books.map((book) => ({ book })) };
-    const read = exactRef(searching, sh);
+    // ("Romans 8:28 NLT": the verse, the translation chosen with it.)
+    const read = exactRef(typedTranslation(searching).text, sh);
     if (read && "note" in read) return { books, rows: [], note: read.note };
     if (read) return { books, rows: [{ ref: read.ref, text: versesFor(bible, read.ref.verseStart ? read.ref : { ...read.ref, verseStart: 1 })[0]?.text ?? "" }] };
     return { books, rows: findByWords(searching, bible) };
-  }, [bible, searching]);
+  }, [bible, searching, typedTranslation]);
   const at = Math.min(pick, Math.max(0, rows.length - 1));
   const choose = (i: number) => {
     const row = rows[i];
@@ -2969,7 +3028,11 @@ function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[
       const done = completeOnSpace(typing, shape, i);
       if (done.text) setText(`${before}${before ? " " : ""}${done.text}`);
       setPick(0);
-    } else add(`${before}${formatRef(row.ref)}`);
+    } else {
+      // A translation typed after it goes with it.
+      const typed = typedTranslation(typing).translation;
+      add(`${before}${formatRef(row.ref)}${typed ? ` ${typed}` : ""}`);
+    }
     box.current?.focus();
   };
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -2982,9 +3045,10 @@ function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[
       e.preventDefault();
       choose(at);
     } else if (e.key === " " && shape && /\d$/.test(typing)) {
-      // "Psalm 23" then Space: "Psalm 23:".
+      // "Psalm 23" then Space: "Psalm 23:". After a verse, Space is a space:
+      // a translation can follow ("John 3:16 NLT").
       const done = completeOnSpace(typing, shape);
-      if (done.text) {
+      if (done.text?.endsWith(":")) {
         e.preventDefault();
         setText(`${before}${before ? " " : ""}${done.text}`);
       }
@@ -3026,6 +3090,15 @@ function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[
           autoComplete="off"
           spellCheck={false}
           className="h-9 min-w-0 flex-1 rounded-lg bg-surface-2 px-3 text-sm ring-1 ring-line outline-none focus:ring-accent"
+        />
+        {/* The translation the preacher reads from: the verse shows in it. */}
+        <Dropdown
+          ariaLabel="Translation for these verses"
+          value={inTranslation}
+          onChange={setChosen}
+          options={translations.map((t) => ({ value: t.id, label: t.short }))}
+          align="right"
+          className="h-9 w-[6.75rem] shrink-0 text-sm font-semibold"
         />
         <Button size="sm" type="submit" className="h-9!" disabled={!text.trim() || !bible}>
           Add
@@ -3070,13 +3143,15 @@ function TodayScriptures({ refs, bible, error, onSave, onShow }: { refs: string[
       {refs.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {refs.map((r) => {
-            const ref = bible ? parseSearch(r, shapeOf(bible)) : null;
+            const { text: label, translation: tr } = splitEntry(r);
+            const ref = bible ? parseSearch(label, shapeOf(bible)) : null;
             return (
               <li key={r} className="inline-flex items-center rounded-full bg-surface-2 ring-1 ring-line">
-                <button type="button" disabled={!ref} onClick={() => ref && onShow(ref)} title={`Show ${r}`} className="h-8 pr-1 pl-3 text-xs font-bold hover:text-accent">
-                  {r}
+                <button type="button" disabled={!ref} onClick={() => ref && onShow(ref, tr)} title={`Show ${label}${tr ? ` in the ${shortOf(tr)}` : ""}`} className="h-8 pr-1 pl-3 text-xs font-bold hover:text-accent">
+                  {label}
+                  {tr && <span className="ml-1 font-semibold text-faint">· {shortOf(tr)}</span>}
                 </button>
-                <button type="button" aria-label={`Remove ${r}`} onClick={() => onSave(refs.filter((x) => x !== r))} className="grid h-8 w-7 place-items-center rounded-full text-muted hover:text-negative">
+                <button type="button" aria-label={`Remove ${label}`} onClick={() => onSave(refs.filter((x) => x !== r))} className="grid h-8 w-7 place-items-center rounded-full text-muted hover:text-negative">
                   <X size={12} />
                 </button>
               </li>

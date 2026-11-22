@@ -5,21 +5,60 @@
 // - takes a reference to one of them, or its words read aloud, as clear
 //   (a "Likely" one goes up by itself), since the preacher was always going
 //   to read it;
-// - offers each as a button.
+// - offers each as a button;
+// - shows each in the translation chosen for it, when one was (the one the
+//   preacher reads from), unless the words read aloud were another's.
 // Most wrong verses in the midweek services of 2026-11-18/19 came from
 // guessing among the whole Bible.
 
 import { versesFor, type Translation } from "./bible";
 import { formatRef, parseSearch, type BibleShape, type Detection, type VerseRef } from "./parser";
 
-/** The day's passages as written, read as references (the ones that read as one). */
-export function readPlan(refs: string[], bible: BibleShape): VerseRef[] {
-  const out: VerseRef[] = [];
-  for (const r of refs) {
-    const ref = parseSearch(r, bible);
-    if (ref && !out.some((x) => formatRef(x) === formatRef(ref))) out.push(ref);
+/** A passage of the day, and the translation it's to be shown in, when one was chosen. */
+export interface Planned {
+  ref: VerseRef;
+  /** A translation's id ("nkjv"). */
+  translation?: string;
+}
+
+// Stored as written, the translation after an @: "Romans 8:28 @nkjv". A list
+// saved before translations could be chosen has none, and reads as before.
+const TRANSLATION_AT = /\s+@([a-z0-9][a-z0-9_-]*)\s*$/i;
+
+/** One stored entry: the reference as written, and its translation's id if it has one. */
+export function splitEntry(entry: string): { text: string; translation?: string } {
+  const m = entry.match(TRANSLATION_AT);
+  return m ? { text: entry.slice(0, m.index).trim(), translation: m[1].toLowerCase() } : { text: entry.trim() };
+}
+
+/** An entry to store: "Romans 8:28", or "Romans 8:28 @nkjv" with a translation. */
+export const joinEntry = (label: string, translation?: string) => (translation ? `${label} @${translation}` : label);
+
+/** The day's passages as stored, read as references (the ones that read as one), each with its translation. */
+export function readPlanned(entries: string[], bible: BibleShape): Planned[] {
+  const out: Planned[] = [];
+  for (const e of entries) {
+    const { text, translation } = splitEntry(e);
+    const ref = parseSearch(text, bible);
+    if (ref && !out.some((x) => formatRef(x.ref) === formatRef(ref))) out.push(translation ? { ref, translation } : { ref });
   }
   return out;
+}
+
+/** The day's passages as written, read as references (the ones that read as one). */
+export function readPlan(refs: string[], bible: BibleShape): VerseRef[] {
+  return readPlanned(refs, bible).map((p) => p.ref);
+}
+
+/**
+ * A reference to one of the day's passages, in the translation chosen for
+ * it. Not a verse recognised from words read aloud: what the room hears is
+ * what it reads, so a quote stays in the wording it was read in.
+ */
+export function inPlannedTranslation(d: Detection, planned: Planned[]): Detection {
+  if (d.translation || d.kind === "quote" || !planned.length) return d;
+  const p = planned.find((x) => x.translation && inPlan(d.ref, [x.ref]));
+  return p ? { ...d, translation: p.translation } : d;
 }
 
 /** Whether a reference is (in) one of the day's passages: a chapter planned takes any verse of it. */
