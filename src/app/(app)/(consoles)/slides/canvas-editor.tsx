@@ -8,14 +8,17 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
+  Check,
   Circle,
   Copy,
   Eye,
   EyeOff,
+  Film,
   ImagePlus,
   Lock,
   Redo2,
   Square,
+  TimerIcon,
   Trash2,
   Type,
   Undo2,
@@ -24,11 +27,12 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CanvasView, layerStyle } from "@/components/canvas-view";
-import { Button } from "@/components/ui";
 import { FONTS } from "@/lib/display/theme";
 import {
   addLayer,
   arrange,
+  hasContent,
+  titleAndText,
   CANVAS_FONTS,
   canvasFileIds,
   CANVAS_H,
@@ -59,7 +63,13 @@ import {
 // always do) and the one above rotates (Shift in 15° steps); double-click
 // words to change them. Keys: arrows nudge (Shift: 10), Delete removes,
 // Ctrl/⌘+D duplicates, Ctrl/⌘+Z undoes, Ctrl/⌘+Shift+Z or Ctrl+Y redoes,
-// Esc lets go. It's a dialog: none of these reach the console behind it.
+// Esc lets go. While the editor has focus its keys are its own: none reach
+// the console (where an arrow steps the slides on screen).
+//
+// It sits in the Slides console's main panel and saves itself: a moment
+// after each change, and once more as it closes (another slide picked, the
+// console left). A new page is saved the first time it has something on it,
+// named "Untitled 01" (and so on) until it's given a name.
 
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -74,18 +84,23 @@ type Drag =
 
 export type Uploaded = { url: string; public_id: string };
 
+/** How long after the last change the page saves itself. */
+const AUTOSAVE_MS = 1000;
+
 export function CanvasEditor({
-  initial,
-  title: initialTitle,
-  onSave,
-  onCancel,
+  initial: opened,
+  title: openedTitle,
+  save,
   upload,
   discard,
+  onVideo,
+  onCountdown,
+  footer,
 }: {
   initial: CanvasDoc;
   title: string;
-  onSave: (doc: CanvasDoc, title: string) => Promise<string | void>;
-  onCancel: () => void;
+  /** Saves the page (made the first time); the name it's saved under (a new page's "Untitled 01"), or why not. */
+  save: (doc: CanvasDoc, title: string) => Promise<{ title: string } | { error: string }>;
   /** Puts a picture in the church's storage; its address, or why not. */
   upload: (file: File) => Promise<Uploaded | { error: string }>;
   /**
@@ -94,7 +109,15 @@ export function CanvasEditor({
    * while editing, so Undo can always bring a picture back.
    */
   discard?: (publicIds: string[]) => void;
+  /** An empty page offers these too: a video slide, a countdown slide. */
+  onVideo?: () => void;
+  onCountdown?: () => void;
+  /** Under the editor: the saved slide's own actions (move, duplicate, delete). */
+  footer?: ReactNode;
 }) {
+  // The page as it was when the editor opened: later saves change the slide, not this.
+  const [initial] = useState(opened);
+  const [initialTitle] = useState(openedTitle);
   const [doc, setDoc] = useState(initial);
   const [title, setTitle] = useState(initialTitle);
   const [past, setPast] = useState<CanvasDoc[]>([]);
@@ -102,7 +125,8 @@ export function CanvasEditor({
   const [selected, setSelected] = useState<string | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
-  const [busy, setBusy] = useState<"saving" | "uploading" | null>(null);
+  const [busy, setBusy] = useState<"uploading" | null>(null);
+  const [status, setStatus] = useState<"saved" | "saving" | "failed" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -114,7 +138,11 @@ export function CanvasEditor({
     docRef.current = next;
     setDoc(next);
   }, []);
-  const dirty = past.length > 0 || title !== initialTitle;
+  const titleRef = useRef(initialTitle);
+  const rename = (t: string) => {
+    titleRef.current = t;
+    setTitle(t);
+  };
 
   const layer = doc.layers.find((l) => l.id === selected) ?? null;
 
@@ -151,8 +179,6 @@ export function CanvasEditor({
     last.current = null;
   };
 
-  // Focus on the editor, so its keys are its own from the start.
-  useEffect(() => root.current?.focus(), []);
 
 
   // Pictures uploaded while this editor is open (see `discard`).
@@ -164,6 +190,7 @@ export function CanvasEditor({
 
   // Right-click on a layer: its own menu (arrange, duplicate, delete), not the browser's.
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [panel, setPanel] = useState<"settings" | "layers">("settings");
   function openMenu(e: React.MouseEvent, id: string | undefined) {
     e.preventDefault();
     const l = doc.layers.find((x) => x.id === id);
@@ -182,6 +209,9 @@ export function CanvasEditor({
   function onPagePointerDown(e: React.PointerEvent) {
     if (e.button !== 0 || !page.current) return;
     const t = e.target as HTMLElement;
+    // Keys go to the editor once the page is touched (pointerdown is held back below, so focus wouldn't move).
+    if (!root.current?.contains(document.activeElement)) root.current?.focus({ preventScroll: true });
+    if (t.closest("button")) return;
     const handle = t.closest<HTMLElement>("[data-handle]")?.dataset.handle;
     const { r, scale } = toPage();
     if (handle && layer) {
@@ -332,7 +362,7 @@ export function CanvasEditor({
   }
 
   // ── Keys ──
-  function onKeyDown(e: React.KeyboardEvent | KeyboardEvent) {
+  function onKeyDown(e: React.KeyboardEvent) {
     // Nothing here reaches the console behind (its keys put things on screen).
     e.stopPropagation();
     const t = e.target as HTMLElement;
@@ -377,70 +407,91 @@ export function CanvasEditor({
     }
   }
 
-  // While the editor is open, every key is its own. Focus can fall out of it
-  // (a menu closing, a button that goes away): a key then lands on the page
-  // itself, where the console behind would take it (an arrow steps the slides
-  // on screen). Caught first, handled here, and the editor takes focus back.
-  const keyRef = useRef(onKeyDown);
+  // ── Saving itself ──
+  // What's saved (the slide as it is in the database), and saves one at a time, in order.
+  const saved = useRef({ doc: initial, title: initialTitle });
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const saveRef = useRef(save);
   useEffect(() => {
-    keyRef.current = onKeyDown;
+    saveRef.current = save;
   });
+  /** Saves what's on the page now, if it changed: after whatever save is already going. */
+  const flush = useCallback(() => {
+    queue.current = queue.current.then(async () => {
+      const doc = docRef.current;
+      const name = titleRef.current;
+      if (doc === saved.current.doc && name === saved.current.title) return;
+      // A new page saves once there's something on it (a blank one is never kept).
+      if (saved.current.doc === initial && !initialTitle && !name.trim() && !hasContent(doc)) return;
+      setStatus("saving");
+      const got = await saveRef.current(doc, name.trim());
+      if ("error" in got) {
+        setStatus("failed");
+        setError(got.error);
+        return;
+      }
+      setError(null);
+      saved.current = { doc, title: name.trim() ? name : got.title };
+      // A new page's name, given it as it was first saved.
+      if (!name.trim() && titleRef.current === name) rename(got.title);
+      setStatus("saved");
+    });
+    return queue.current;
+  }, [initial, initialTitle]);
+  // A moment after each change.
   useEffect(() => {
-    const stray = (e: KeyboardEvent) => {
-      const el = root.current;
-      if (!el || el.contains(e.target as Node) || (e.target as HTMLElement).closest?.("[role=menu], dialog")) return;
-      keyRef.current(e);
-      el.focus();
-    };
-    window.addEventListener("keydown", stray, true);
-    return () => window.removeEventListener("keydown", stray, true);
-  }, []);
+    const t = setTimeout(() => void flush(), AUTOSAVE_MS);
+    return () => clearTimeout(t);
+  }, [doc, title, flush]);
+  // Closing (another slide picked, the console left): saved now, then the
+  // pictures it no longer shows go from storage (never before: Undo can
+  // bring one back while it's open).
+  const discardRef = useRef(discard);
+  useEffect(() => {
+    discardRef.current = discard;
+  });
+  useEffect(
+    () => () => {
+      void flush().then(() => {
+        const gone = unused(saved.current.doc, canvasFileIds(initial));
+        if (gone.length) discardRef.current?.(gone);
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the editor closes
+    [],
+  );
+  // Leaving the page with a change not yet saved: one last try.
+  useEffect(() => {
+    const leave = () => void flush();
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, [flush]);
 
-  async function save() {
-    setError(null);
-    setBusy("saving");
-    const saved = doc;
-    const problem = await onSave(saved, title.trim());
-    setBusy(null);
-    if (problem) return setError(problem);
-    // Saved: what was on the slide before, or uploaded since, and isn't on it now.
-    const gone = unused(saved, canvasFileIds(initial));
-    if (gone.length) discard?.(gone);
-  }
-
-  async function cancel() {
-    if (dirty && !window.confirm("Leave without saving? Your changes to this slide will be lost.")) return;
-    // Unsaved: the slide stays as it was; only the pictures uploaded meanwhile go.
-    const gone = unused(initial, []);
-    if (gone.length) discard?.(gone);
-    onCancel();
-  }
+  /** Words to start from: the title-and-text pair on a page with none yet, else a line of text. */
+  const addText = () => {
+    if (docRef.current.layers.some((l) => l.type === "text")) return add(newText());
+    const [heading, words] = titleAndText();
+    commit(addLayer(addLayer(docRef.current, heading), words));
+    setSelected(words.id);
+  };
 
   // While words are being typed, the page draws them in the box being typed in, not under it.
   const shown = typing ? { ...doc, layers: doc.layers.map((l) => (l.id === typing ? { ...l, hidden: true } : l)) } : doc;
   const typed = typing ? (doc.layers.find((l) => l.id === typing) as TextLayer | undefined) : undefined;
 
   return (
-    <div
-      ref={root}
-      role="dialog"
-      aria-modal
-      aria-label="Design slide"
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-      className="console fixed inset-0 z-[60] flex flex-col bg-[#f7f7f6] text-ink outline-none"
-    >
+    <div ref={root} role="region" aria-label="Design slide" tabIndex={-1} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-3 outline-none">
       {/* The toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-bg px-4 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
         <input
           value={title}
-          onChange={(e) => setTitle(e.target.value.slice(0, 120))}
-          placeholder="Slide name"
+          onChange={(e) => rename(e.target.value.slice(0, 120))}
+          placeholder="Untitled"
           aria-label="Slide name"
           className="h-9 w-56 rounded-full bg-surface-2 px-4 text-sm font-semibold outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
         />
         <span className="mx-1 h-6 w-px bg-line" />
-        <Tool label="Text" onClick={() => add(newText())}>
+        <Tool label="Text" onClick={addText}>
           <Type size={16} /> Text
         </Tool>
         <Tool label="Picture" onClick={() => pictureInput.current?.click()} disabled={busy === "uploading"}>
@@ -459,45 +510,26 @@ export function CanvasEditor({
         <Tool label="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!future.length}>
           <Redo2 size={16} />
         </Tool>
-        <div className="ml-auto flex items-center gap-2">
-          {error && <span className="max-w-xs truncate text-sm text-negative" title={error}>{error}</span>}
-          <Button variant="ghost" size="sm" onClick={cancel}>
-            Cancel
-          </Button>
-          <Button size="sm" onClick={save} loading={busy === "saving"} disabled={busy === "uploading"}>
-            Save
-          </Button>
+        <div className="ml-auto flex min-w-0 items-center gap-2 pl-2 text-xs">
+          {error ? (
+            <span className="truncate font-semibold text-negative" title={error}>
+              {error}
+            </span>
+          ) : status === "saving" ? (
+            <span className="text-muted">Saving…</span>
+          ) : status === "saved" ? (
+            <span className="inline-flex items-center gap-1 text-muted">
+              <Check size={13} /> Saved
+            </span>
+          ) : null}
         </div>
         <input ref={pictureInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "layer").finally(() => (e.target.value = ""))} />
         <input ref={backgroundInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "background").finally(() => (e.target.value = ""))} />
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        {/* Layers, top first */}
-        <aside className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-bg p-3">
-          <p className="px-1 pb-1 text-xs font-bold tracking-wide text-muted uppercase">Layers</p>
-          {doc.layers.length === 0 && <p className="px-1 text-sm text-faint">Add text, a picture or a shape.</p>}
-          {[...doc.layers].reverse().map((l) => (
-            <div
-              key={l.id}
-              className={`group flex h-9 items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm ${l.id === selected ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
-            >
-              <button type="button" onClick={() => setSelected(l.id)} onContextMenu={(e) => openMenu(e, l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                <LayerIcon layer={l} />
-                <span className={`truncate ${l.hidden ? "opacity-50" : ""}`}>{layerName(l)}</span>
-              </button>
-              <button type="button" aria-label={l.hidden ? "Show" : "Hide"} title={l.hidden ? "Show" : "Hide"} onClick={() => change(l.id, { hidden: !l.hidden })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
-                {l.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-              <button type="button" aria-label={l.locked ? "Unlock" : "Lock"} title={l.locked ? "Unlock" : "Lock in place"} onClick={() => change(l.id, { locked: !l.locked })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
-                {l.locked ? <Lock size={14} /> : <Unlock size={14} />}
-              </button>
-            </div>
-          ))}
-        </aside>
-
+      <div className="flex min-h-0 flex-1 gap-3">
         {/* The page */}
-        <div className="relative min-w-0 flex-1 p-8" onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}>
+        <div className="relative min-w-0 flex-1 rounded-lg bg-surface-2 p-5" onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}>
           <div
             className="relative h-full w-full touch-none select-none"
             onPointerDown={onPagePointerDown}
@@ -515,6 +547,29 @@ export function CanvasEditor({
             }
           }}>
             <CanvasView doc={shown} pageRef={page} letterbox={false} pageClassName="shadow-card ring-1 ring-line">
+              {/* An empty page: what to put on it */}
+              {doc.layers.length === 0 && !doc.background.image && (
+                <div className="absolute inset-0 grid place-items-center">
+                  <div className="flex flex-wrap justify-center gap-3 p-4">
+                    <EmptyAction label="Add text" onClick={addText}>
+                      <Type size={22} />
+                    </EmptyAction>
+                    <EmptyAction label="Image" onClick={() => pictureInput.current?.click()}>
+                      <ImagePlus size={22} />
+                    </EmptyAction>
+                    {onVideo && (
+                      <EmptyAction label="Video" onClick={onVideo}>
+                        <Film size={22} />
+                      </EmptyAction>
+                    )}
+                    {onCountdown && (
+                      <EmptyAction label="Countdown" onClick={onCountdown}>
+                        <TimerIcon size={22} />
+                      </EmptyAction>
+                    )}
+                  </div>
+                </div>
+              )}
               {/* Snapping guides */}
               {guides.v.map((x) => (
                 <div key={`v${x}`} className="pointer-events-none absolute inset-y-0 w-px bg-[#ff2d87]" style={{ left: `${(x / CANVAS_W) * 100}%` }} />
@@ -552,9 +607,38 @@ export function CanvasEditor({
           </div>
         </div>
 
-        {/* Settings: the selected layer's, or the page's */}
-        <aside className="w-72 shrink-0 overflow-y-auto border-l border-line bg-bg p-4">
-          {layer ? (
+        {/* Settings (the selected layer's, or the page's), or the layers */}
+        <aside className="flex w-64 shrink-0 flex-col overflow-hidden">
+          <div className="mb-3 flex rounded-full bg-surface-2 p-0.5">
+            {(["settings", "layers"] as const).map((t) => (
+              <button key={t} type="button" onClick={() => setPanel(t)} className={`h-8 flex-1 rounded-full text-xs font-bold ${panel === t ? "bg-bg shadow-card" : "text-muted hover:text-ink"}`}>
+                {t === "settings" ? (layer ? "Selected" : "Page") : `Layers${doc.layers.length ? ` · ${doc.layers.length}` : ""}`}
+              </button>
+            ))}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          {panel === "layers" ? (
+            <div className="flex flex-col gap-1">
+          {doc.layers.length === 0 && <p className="px-1 text-sm text-faint">Nothing on the page yet.</p>}
+          {[...doc.layers].reverse().map((l) => (
+            <div
+              key={l.id}
+              className={`group flex h-9 items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm ${l.id === selected ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
+            >
+              <button type="button" onClick={() => setSelected(l.id)} onContextMenu={(e) => openMenu(e, l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                <LayerIcon layer={l} />
+                <span className={`truncate ${l.hidden ? "opacity-50" : ""}`}>{layerName(l)}</span>
+              </button>
+              <button type="button" aria-label={l.hidden ? "Show" : "Hide"} title={l.hidden ? "Show" : "Hide"} onClick={() => change(l.id, { hidden: !l.hidden })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
+                {l.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+              <button type="button" aria-label={l.locked ? "Unlock" : "Lock"} title={l.locked ? "Unlock" : "Lock in place"} onClick={() => change(l.id, { locked: !l.locked })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
+                {l.locked ? <Lock size={14} /> : <Unlock size={14} />}
+              </button>
+            </div>
+          ))}
+            </div>
+          ) : layer ? (
             <LayerSettings
               layer={layer}
               change={(c, key) => change(layer.id, c, key)}
@@ -591,11 +675,14 @@ export function CanvasEditor({
                   <Slider value={doc.background.dim} min={0} max={0.9} step={0.05} onChange={(dim) => commit({ ...doc, background: { ...doc.background, dim } }, "bg-dim")} />
                 </Row>
               )}
-              <p className="mt-3 text-xs leading-relaxed text-muted">Select a layer to change it. Drag to move, the handles to resize and rotate, and double-click words to change them.</p>
+              <p className="mt-3 text-xs leading-relaxed text-muted">Select a layer to change it. Drag to move, the handles to resize and rotate, double-click words to change them, and right-click for more. It saves as you go.</p>
             </Section>
           )}
+          </div>
         </aside>
       </div>
+
+      {footer}
 
       {menu && (
         <LayerMenu
@@ -708,6 +795,7 @@ function TypingBox({ layer: l, onChange, onDone }: { layer: TextLayer; onChange:
           textTransform: l.uppercase ? "uppercase" : undefined,
           fontSize: `${((l.size / CANVAS_W) * 100).toFixed(4)}cqw`,
           lineHeight: l.lineHeight,
+          letterSpacing: l.letterSpacing ? `${l.letterSpacing}em` : undefined,
           caretColor: l.color,
         }}
       />
@@ -787,6 +875,9 @@ function LayerSettings({
           </Row>
           <Row label="Line height">
             <Slider value={l.lineHeight} min={0.8} max={2.4} step={0.05} onChange={(lineHeight) => change({ lineHeight } as Partial<Layer>, "lineHeight")} />
+          </Row>
+          <Row label="Spacing">
+            <Slider value={l.letterSpacing} min={-0.05} max={0.6} step={0.01} onChange={(letterSpacing) => change({ letterSpacing } as Partial<Layer>, "letterSpacing")} />
           </Row>
           <div className="mt-2 flex flex-wrap gap-2">
             <Toggle on={l.italic} onClick={() => change({ italic: !l.italic } as Partial<Layer>)}>
@@ -902,6 +993,15 @@ function layerName(l: Layer): string {
 function LayerIcon({ layer: l }: { layer: Layer }) {
   const Icon = l.type === "text" ? Type : l.type === "image" ? ImagePlus : l.shape === "ellipse" ? Circle : Square;
   return <Icon size={14} className="shrink-0 opacity-70" />;
+}
+
+function EmptyAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="flex h-24 w-28 flex-col items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold text-white ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.97]">
+      {children}
+      {label}
+    </button>
+  );
 }
 
 function Tool({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {

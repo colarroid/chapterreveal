@@ -44,6 +44,7 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
           textTransform: l.uppercase ? "uppercase" : undefined,
           fontSize: scaled(l.size),
           lineHeight: l.lineHeight,
+          letterSpacing: l.letterSpacing ? `${l.letterSpacing}em` : undefined,
           textShadow: l.shadow ? "0 0.04em 0.18em rgba(0,0,0,0.65)" : undefined,
           whiteSpace: "pre-wrap",
           overflowWrap: "break-word",

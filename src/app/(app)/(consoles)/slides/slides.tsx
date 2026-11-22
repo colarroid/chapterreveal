@@ -59,7 +59,7 @@ const isQuick = (d: SlideDeck | null) => d?.id === QUICK.id;
 const UNTITLED = "Untitled presentation";
 
 /** A new slide being made: choosing what it is, writing its words, setting a countdown, a video or an import. */
-type Adding = "choose" | "text" | "timer" | "import" | "design";
+type Adding = "choose" | "text" | "timer" | "import";
 const LOOP_KEY = "reedark.slideLoop";
 /** How long each slide stays up when a presentation plays on its own. */
 const LOOP_SECONDS = [5, 8, 10, 15, 20, 30];
@@ -240,8 +240,17 @@ export function Slides({
   const mediaCount = all.filter(isMedia).length;
   const full = mediaCount >= limit;
   const [chosen, setSelected] = useState<string | null>(null);
-  // The slide chosen while it's in the open presentation, else its first.
-  const selected = chosen && slides.some((x) => x.id === chosen) ? chosen : (slides[0]?.id ?? null);
+  /**
+   * The page being designed in the main panel: Slides opens on a new one,
+   * and a designed slide opens in it when picked. `key` keeps one editor
+   * while a new page gets its id on its first save.
+   */
+  const [designing, setDesigning] = useState<{ key: string; slideId: string | null } | null>({ key: "new-0", slideId: null });
+  /** Each new page's id once it's saved, by editor key (read at once by the next save, before React has re-rendered). */
+  const designIds = useRef(new Map<string, string>());
+  // The slide chosen while it's in the open presentation, else its first; none while a new page is being designed.
+  const drafting = designing !== null && designing.slideId === null;
+  const selected = drafting ? null : chosen && slides.some((x) => x.id === chosen) ? chosen : (slides[0]?.id ?? null);
   // Live, as in the other consoles: while on, the selected slide is on
   // screen; off, slides only preview here and the screen is blank. Starts
   // off; L toggles it, Esc turns it off.
@@ -359,6 +368,8 @@ export function Slides({
     dropQrRef.current(); // a slide going up replaces the members' QR code
     currentRef.current = s; // at once, so Live switched on right after uses it
     setSelected(s.id);
+    // A designed slide opens in the editor; anything else shows as it is.
+    setDesigning(s.kind === "canvas" ? { key: s.id, slideId: s.id } : null);
     if (liveRef.current) void screen.current?.show(toSlide(s), nextPictures(s));
   }, []);
   // The selected slide, read when Live is switched on.
@@ -565,13 +576,24 @@ export function Slides({
     if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
   }
 
-  /** A designed (canvas) slide: its page in slides.canvas. */
-  async function saveCanvas(doc: CanvasDoc, title: string, existing: SavedSlide | null): Promise<string | void> {
+  /** "Untitled 01", "Untitled 02"…: the next free name for a new page saved before it's named. */
+  const untitled = () => {
+    const taken = all.map((x) => /^Untitled (\d+)$/.exec(x.title)?.[1]).filter(Boolean).map(Number);
+    return `Untitled ${String((taken.length ? Math.max(...taken) : 0) + 1).padStart(2, "0")}`;
+  };
+
+  /**
+   * Saves a designed (canvas) slide: makes it the first time (in the open
+   * presentation, or Quick slides), updates it after. Its page goes in
+   * slides.canvas (migration 0088).
+   */
+  async function storeDesign(doc: CanvasDoc, title: string, id: string | null): Promise<SavedSlide | string> {
     const supabase = supabaseBrowser();
-    const row = { kind: "canvas", title: title.trim().slice(0, 120), body: "", canvas: doc, updated_at: new Date().toISOString() };
+    const name = (title.trim() || (id ? "" : untitled())).slice(0, 120);
+    const row = { kind: "canvas", title: name, body: "", canvas: doc, updated_at: new Date().toISOString() };
     const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas";
-    const { data, error } = existing
-      ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
+    const { data, error } = id
+      ? await supabase.from("slides").update(row).eq("id", id).select(columns).single()
       : await supabase
           .from("slides")
           .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: dbDeck, created_by: userId })
@@ -580,19 +602,42 @@ export function Slides({
     if (error?.message.includes("canvas") || error?.message.includes("slides_kind_check")) return "Designed slides need migration 0088. Ask your admin to run it.";
     if (error || !data) return error?.message ?? "Couldn't save the slide.";
     const saved = data as SavedSlide;
-    setSlides((all) => (existing ? all.map((s) => (s.id === saved.id ? saved : s)) : [...all, saved]));
-    setSelected(saved.id);
-    setEditing(null);
-    setAdding(null);
-    currentRef.current = saved;
-    // Edited while on screen: the screen shows the new page.
-    if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
+    setSlides((all) => (all.some((s) => s.id === saved.id) ? all.map((s) => (s.id === saved.id ? saved : s)) : [...all, saved]));
+    // On screen while it's changed: the screen shows the new page.
+    if (liveRef.current && currentRef.current?.id === saved.id) {
+      currentRef.current = saved;
+      void screen.current?.show(toSlide(saved));
+    }
+    return saved;
   }
+
+  /** The page in the editor, saved (the editor calls this a moment after each change). */
+  async function saveDesign(key: string, doc: CanvasDoc, title: string): Promise<{ title: string } | { error: string }> {
+    const id = designIds.current.get(key) ?? (key.startsWith("new-") ? null : key);
+    const got = await storeDesign(doc, title, id);
+    if (typeof got === "string") return { error: got };
+    if (!id) {
+      // A new page, just made: it's in the list now, picked (Quick slides opens if no presentation was).
+      designIds.current.set(key, got.id);
+      if (!deck) openDeck(QUICK.id);
+      currentRef.current = got;
+      setSelected(got.id);
+      setDesigning((d) => (d && d.key === key ? { key, slideId: got.id } : d));
+    }
+    return { title: got.title };
+  }
+
+  /** A new page in the editor. */
+  const newDesign = () => {
+    setAdding(null);
+    setDesigning({ key: `new-${Date.now()}`, slideId: null });
+  };
 
   /** A copy of a text, countdown or clock slide at the end of the presentation. (Pictures aren't copied: each file is one slide's.) */
   async function duplicate(s: SavedSlide) {
     setError("");
-    const err = s.kind === "canvas" ? await saveCanvas(canvasOf(s), s.title, null) : isTimer(s) ? await saveTimer(s.kind as TimerKind, s.title, parseTimer(s.body), null) : await saveText(s.title, s.body, !!s.heading, null);
+    const copy = s.kind === "canvas" ? await storeDesign(canvasOf(s), `${s.title || "Designed slide"} copy`.slice(0, 120), null) : null;
+    const err = typeof copy === "string" ? copy : copy ? undefined : isTimer(s) ? await saveTimer(s.kind as TimerKind, s.title, parseTimer(s.body), null) : await saveText(s.title, s.body, !!s.heading, null);
     if (err) setError(err);
   }
 
@@ -876,9 +921,15 @@ export function Slides({
   }
 
   // Choosing what a new slide is.
-  const pickText = () => setAdding("text");
-  const pickDesign = () => setAdding("design");
-  const pickTimer = () => setAdding("timer");
+  const pickText = () => {
+    setDesigning(null);
+    setAdding("text");
+  };
+  const pickDesign = newDesign;
+  const pickTimer = () => {
+    setDesigning(null);
+    setAdding("timer");
+  };
   const pickPicture = () => fileInput.current?.click();
   // Videos play from this computer, never uploaded: the file never leaves it.
   const pickVideo = () => (limits.videoSlides ? void addLocalVideo() : setUpsell("video"));
@@ -953,7 +1004,10 @@ export function Slides({
     if (e) setError(e.message);
   }
   // Every plan imports presentations (plans differ only in service time).
-  const pickImport = () => setAdding("import");
+  const pickImport = () => {
+    setDesigning(null);
+    setAdding("import");
+  };
   /** An imported presentation's slides, at the end of the open one. */
   const addImported = (added: SavedSlide[], note: string) => {
     setSlides((all) => [...all, ...added]);
@@ -991,6 +1045,13 @@ export function Slides({
   }
 
   const current = slides.find((s) => s.id === selected) ?? null;
+  // The designed slide open in the editor (gone if it was deleted).
+  const designSlide = designing?.slideId ? (all.find((s) => s.id === designing.slideId) ?? null) : null;
+  const designGone = !!designing?.slideId && !designSlide;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the slide it was editing was deleted
+    if (designGone) setDesigning(null);
+  }, [designGone]);
   // Worked out once per selection, so a countdown "for 10 minutes" doesn't restart on every render.
   const previewSlide = useMemo(() => (current ? toSlide(current) : null), [current]);
   // The open presentation's slides, for the callbacks.
@@ -1087,7 +1148,52 @@ export function Slides({
         {imported && <Notice tone="ok">{imported}</Notice>}
 
         <div className="flex min-h-0 flex-1 flex-col card p-3">
-          {deck && slides.length > 0 && (adding === "choose" || uploading !== null) ? (
+          {designing && !designGone && !isLive && !qr && adding !== "choose" && uploading === null ? (
+            // The page being designed (Slides opens on a new one): it saves itself as it changes.
+            <CanvasEditor
+              key={designing.key}
+              initial={designSlide ? canvasOf(designSlide) : emptyCanvas()}
+              title={designSlide?.title ?? ""}
+              save={(doc, title) => saveDesign(designing.key, doc, title)}
+              upload={uploadCanvasPicture}
+              discard={discardCanvasPictures}
+              onVideo={() => {
+                if (!deck) openDeck(QUICK.id);
+                pickVideo();
+              }}
+              onCountdown={() => {
+                setDesigning(null);
+                if (!deck) openDeck(QUICK.id);
+                setAdding("timer", deck ? deckId : QUICK.id);
+              }}
+              footer={
+                designSlide && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="min-w-0 flex-1 truncate text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank (click outside the page first)</p>
+                    <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
+                      <ToolbarButton label="New design" onClick={newDesign}>
+                        <Plus size={15} />
+                      </ToolbarButton>
+                      <ToolbarButton label={deckFull ? "This presentation is full" : "Duplicate (a copy at the end)"} onClick={() => void duplicate(designSlide)} disabled={deckFull}>
+                        <Copy size={15} />
+                      </ToolbarButton>
+                      {[QUICK, ...decks].filter((d) => d.id !== (designSlide.deck_id ?? QUICK.id)).length > 0 && (
+                        <MoveMenu
+                          label={designSlide.deck_id === null ? "Save to a presentation" : "Move to…"}
+                          options={[QUICK, ...decks].filter((d) => d.id !== (designSlide.deck_id ?? QUICK.id))}
+                          onPick={(id) => void moveToDeck(designSlide, id)}
+                        />
+                      )}
+                      <span aria-hidden className="mx-0.5 h-5 w-px bg-line-strong" />
+                      <ToolbarButton label="Delete this slide" danger onClick={() => void remove(designSlide)}>
+                        <Trash2 size={15} />
+                      </ToolbarButton>
+                    </div>
+                  </div>
+                )
+              }
+            />
+          ) : deck && slides.length > 0 && (adding === "choose" || uploading !== null) ? (
             // Adding a slide: what is it? Here, large, as for a presentation's first slide.
             <div className="grid flex-1 place-items-center p-4">
               <AddSlideChoice
@@ -1140,7 +1246,7 @@ export function Slides({
                     nothing is edited, moved or deleted by a misclick while it's on the screen. */}
                 {!isLive && (
                 <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
-                  {!isMedia(current) && !isLocal(current) && (
+                  {!isMedia(current) && !isLocal(current) && current.kind !== "canvas" && (
                     <>
                       <ToolbarButton label="Edit" onClick={() => setEditing(current)}>
                         <Pencil size={15} />
@@ -1451,12 +1557,6 @@ export function Slides({
 
             {editing && isTimer(editing) && (
               <TimerEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, editing)} />
-            )}
-            {editing && editing.kind === "canvas" && (
-              <CanvasEditor key={editing.id} initial={canvasOf(editing)} title={editing.title} upload={uploadCanvasPicture} discard={discardCanvasPictures} onCancel={() => setEditing(null)} onSave={(doc, title) => saveCanvas(doc, title, editing)} />
-            )}
-            {adding === "design" && (
-              <CanvasEditor initial={emptyCanvas()} title="" upload={uploadCanvasPicture} discard={discardCanvasPictures} onCancel={() => setAdding(null)} onSave={(doc, title) => saveCanvas(doc, title, null)} />
             )}
             {editing && !isTimer(editing) && editing.kind !== "canvas" && (
               <TextEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(title, body, heading) => saveText(title, body, heading, editing)} />

@@ -63,14 +63,14 @@ export function AddSlideChoice({
         <div className={`grid place-items-center rounded-lg bg-surface-2 text-sm font-bold ${big ? "h-32" : "h-20"}`}>Uploading {Math.round(uploading * 100)}%</div>
       ) : (
         <div className="grid grid-cols-4 gap-2">
-          <button type="button" onClick={onText} className={option}>
-            <Type size={size} /> Text
-          </button>
           {onDesign && (
-            <button type="button" onClick={onDesign} className={`${option} col-span-4 !h-auto flex-row py-2.5`} title="Words, pictures and shapes, placed anywhere on the slide">
+            <button type="button" onClick={onDesign} className={`${option} col-span-4 !h-auto flex-row py-3`} title="Words, pictures and shapes, placed anywhere on the slide">
               <PenTool size={big ? 18 : 15} /> Design your own slide
             </button>
           )}
+          <button type="button" onClick={onText} className={option}>
+            <Type size={size} /> Text
+          </button>
           <button type="button" onClick={onPicture} disabled={mediaFull} className={option} title={mediaFull ? "Your plan's picture slides are all used" : "One picture, or two side by side"}>
             <ImagePlus size={size} /> Picture
           </button>

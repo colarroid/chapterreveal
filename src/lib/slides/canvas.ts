@@ -50,6 +50,8 @@ export interface TextLayer extends Base {
   /** Where the words sit in their box, top to bottom. */
   valign: "top" | "middle" | "bottom";
   lineHeight: number;
+  /** Space between letters, as a share of the size (0.3 for spaced capitals). */
+  letterSpacing: number;
   italic: boolean;
   uppercase: boolean;
   shadow: boolean;
@@ -126,6 +128,7 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       align: pick(o.align, ["left", "center", "right"] as const, "center"),
       valign: pick(o.valign, ["top", "middle", "bottom"] as const, "middle"),
       lineHeight: num(o.lineHeight, 0.7, 3, 1.2),
+      letterSpacing: num(o.letterSpacing, -0.1, 1, 0),
       italic: o.italic === true,
       uppercase: o.uppercase === true,
       shadow: o.shadow === true,
@@ -190,9 +193,24 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
 
 // ── Making ───────────────────────────────────────────────────────────────
 
-/** A new page: black, with a title in the middle to start from. */
+/** A new page: black and empty (the editor offers what to add). */
 export function emptyCanvas(): CanvasDoc {
-  return { v: 1, background: { color: "#000000", dim: 0 }, layers: [newText({ text: "Your title", size: 120, y: 420, h: 240 })] };
+  return { v: 1, background: { color: "#000000", dim: 0 }, layers: [] };
+}
+
+/** Whether a page has anything on it: a layer, a picture, or a colour of its own. */
+export const hasContent = (doc: CanvasDoc) => doc.layers.length > 0 || !!doc.background.image || doc.background.color !== "#000000";
+
+/**
+ * The words a page starts with, in the look of a text slide: a small line in
+ * spaced capitals ("TITLE") over large bold words, in the middle. Two
+ * layers, each moved and changed on its own.
+ */
+export function titleAndText(): [TextLayer, TextLayer] {
+  return [
+    newText({ text: "Title", font: "sans", size: 30, weight: 700, color: "#b8bec8", uppercase: true, letterSpacing: 0.3, x: 260, y: 448, w: 1400, h: 56 }),
+    newText({ text: "This is a text", font: "inter", size: 120, weight: 800, x: 160, y: 504, w: 1600, h: 160 }),
+  ];
 }
 
 export function newText(over: Partial<TextLayer> = {}): TextLayer {
@@ -213,6 +231,7 @@ export function newText(over: Partial<TextLayer> = {}): TextLayer {
     align: "center",
     valign: "middle",
     lineHeight: 1.2,
+    letterSpacing: 0,
     italic: false,
     uppercase: false,
     shadow: false,
