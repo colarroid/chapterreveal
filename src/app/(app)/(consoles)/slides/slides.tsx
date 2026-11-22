@@ -3,14 +3,13 @@
 import { SlidesArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, ChevronRight, Clock, Copy, Megaphone, MoreHorizontal, Search, FileUp, Film, FolderInput, Maximize, Pencil, Play, Plus, Square, StretchHorizontal, StretchVertical, TimerIcon, Trash2, Type, X, Zap } from "lucide-react";
+import { ChevronLeft, Copy, Megaphone, MoreHorizontal, Search, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { confirmDialog } from "@/components/confirm";
 import { SlideView } from "@/components/slide-view";
 import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
-import { Dropdown } from "@/components/dropdown";
 import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
 import { shrinkPicture } from "@/lib/slides/pictures";
 import { DEFAULT_TIMER, parseTimer, serializeTimer, timerUntil, type TimerKind, type TimerSettings } from "@/lib/slides/timer";
@@ -24,6 +23,8 @@ import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useMemberQr } from "../member-card";
 import { CanvasEditor, type Uploaded } from "./canvas-editor";
+import { Announcements } from "./announcements";
+import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { CanvasView } from "@/components/canvas-view";
 import { canvasPictures, canvasWords, emptyCanvas, forScreens, parseCanvas, resolveCountdowns, type CanvasDoc } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
@@ -60,9 +61,6 @@ const UNTITLED = "Untitled presentation";
 
 /** A new slide being made: choosing what it is, writing its words, setting a countdown, a video or an import. */
 type Adding = "choose" | "text" | "timer" | "import";
-const LOOP_KEY = "reedark.slideLoop";
-/** How long each slide stays up when a presentation plays on its own. */
-const LOOP_SECONDS = [5, 8, 10, 15, 20, 30];
 /** How many of the following slides' pictures the projector fetches ahead. */
 const PRELOAD_AHEAD = 3;
 
@@ -197,6 +195,8 @@ export function Slides({
   // Slides opens on the church's presentations; one opens to edit and show.
   const [deckId, setDeckId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  /** The presentations, or the announcements (a ticker across the screens). */
+  const [tab, setTab] = useState<"presentations" | "announcements">("presentations");
   const [renaming, setRenaming] = useState<string | null>(null);
   const openDeck = useCallback((id: string | null) => {
     setDeckId(id);
@@ -243,11 +243,7 @@ export function Slides({
   /** Live went off here because something else took the screen: told in a pill. */
   const [takenFrom, setTakenFrom] = useState<TakenFrom | null>(null);
   const liveRef = useRef(false);
-  /** Announcements playing (see below): read by everything that would otherwise put the picked slide on screen. */
-  const announcingRef = useRef<{ deck: string | null; slide: string } | null>(null);
-  /** What's playing: the presentation (null: Quick slides) and the slide on screen now. */
-  const [announcing, setAnnouncing] = useState<{ deck: string | null; slide: string; started: number } | null>(null);
-  const onAir = isLive && !announcing ? selected : null;
+  const onAir = isLive ? selected : null;
   const [editing, setEditing] = useState<SavedSlide | null>(null);
   const [error, setError] = useState("");
   /** "Video slides are Pro": shown when a Free church presses Video. */
@@ -322,7 +318,6 @@ export function Slides({
       if (liveRef.current && by === TAKEN_ELSEWHERE) setTakenFrom("computer");
       liveRef.current = false;
       setIsLive(false);
-      stopAnnouncing();
       setElsewhere(by === TAKEN_ELSEWHERE);
     };
     window.addEventListener(SCREEN_TAKEN, onTaken);
@@ -337,7 +332,7 @@ export function Slides({
     if (shownLook.current === display.slides) return;
     shownLook.current = display.slides;
     const cur = currentRef.current;
-    if (liveRef.current && !announcingRef.current && cur && !isMedia(cur)) void screen.current.show(toSlide(cur));
+    if (liveRef.current && cur && !isMedia(cur)) void screen.current.show(toSlide(cur));
   }, [display, token]);
 
   // The open presentation's slides, for what comes after the selected one.
@@ -357,8 +352,7 @@ export function Slides({
     setSelected(s.id);
     // A designed slide opens in the editor; anything else shows as it is.
     setDesigning(s.kind === "canvas" ? { key: s.id, slideId: s.id } : null);
-    // While announcements play, picking a slide only shows it here.
-    if (liveRef.current && !announcingRef.current) void screen.current?.show(toSlide(s), nextPictures(s));
+    if (liveRef.current) void screen.current?.show(toSlide(s), nextPictures(s));
   }, []);
   // The selected slide, read when Live is switched on.
   const currentRef = useRef<SavedSlide | null>(null);
@@ -366,7 +360,6 @@ export function Slides({
     dropQrRef.current();
     liveRef.current = on;
     setIsLive(on);
-    if (!on) stopAnnouncing();
     const cur = currentRef.current;
     void screen.current?.show(on && cur ? toSlide(cur) : null, on && cur ? nextPictures(cur) : undefined);
   }, []);
@@ -465,90 +458,30 @@ export function Slides({
     return () => window.removeEventListener(CLEAR_SCREEN, off);
   }, [goLive]);
 
-  // ---- Announcements -------------------------------------------------------------
-  // A presentation going round on the screen on its own, like a slideshow,
-  // each slide up for a set time, for as long as it's wanted (before the
-  // service, after it, at a break). It plays whatever is open here: the
-  // console stays free to browse, edit and design meanwhile (picking a slide
-  // only shows it here). It stops with Stop, with Live, or when anything
-  // else goes on the screen (a verse from Scriptures, another computer).
-  const [loopSeconds, setLoopSeconds] = useState(10);
+  // ---- Announcements: one scrolling across the screens, over whatever else is up ----
+  const [ticker, setTicker] = useState<Ticker | null>(null);
+  // What's up now (it may have been put up on another computer, or before a reload).
   useEffect(() => {
-    try {
-      const saved = Number(localStorage.getItem(LOOP_KEY));
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
-      if (LOOP_SECONDS.includes(saved)) setLoopSeconds(saved);
-    } catch {}
+    void supabaseBrowser()
+      .from("screens")
+      .select("ticker")
+      .eq("church_id", churchId)
+      .maybeSingle()
+      .then(({ data }) => setTicker(cleanTicker((data as { ticker?: unknown } | null)?.ticker, isOwnMedia)));
+  }, [churchId]);
+  const showTicker = useCallback(async (t: Ticker | null): Promise<string | null> => {
+    const sender = screen.current;
+    if (!sender) return "The screens aren't connected yet. Try again in a moment.";
+    const problem = await sender.ticker(t);
+    if (!problem) setTicker(t);
+    return problem;
   }, []);
-  const chooseLoopSeconds = (n: number) => {
-    setLoopSeconds(n);
-    try {
-      localStorage.setItem(LOOP_KEY, String(n));
-    } catch {}
-  };
-  const allRef = useRef(all);
-  useEffect(() => {
-    allRef.current = all;
-  }, [all]);
-  /** A presentation's slides in order, as they are now (one deleted meanwhile is skipped). */
-  const deckSlides = (deck: string | null) => allRef.current.filter((x) => x.deck_id === deck).sort((x, y) => x.position - y.position);
-  const putUp = (deck: string | null, s: SavedSlide) => {
-    const list = deckSlides(deck);
-    const i = list.findIndex((x) => x.id === s.id);
-    announcingRef.current = { deck, slide: s.id };
-    setAnnouncing({ deck, slide: s.id, started: Date.now() });
-    void screen.current?.show(toSlide(s), [...list.slice(i + 1), ...list].slice(0, PRELOAD_AHEAD).flatMap(picturesOf));
-  };
-  /** The next (or previous) slide of what's playing, round and round. */
-  const stepAnnouncing = (by: 1 | -1) => {
-    const now = announcingRef.current;
-    if (!now) return;
-    const list = deckSlides(now.deck);
-    if (!list.length) return stopAnnouncing();
-    const i = list.findIndex((x) => x.id === now.slide);
-    putUp(now.deck, list[(Math.max(i, by === 1 ? -1 : 0) + by + list.length) % list.length]);
-  };
-  async function startAnnouncing(deck: string | null) {
-    const first = deckSlides(deck)[0];
-    if (!first) return;
-    dropQrRef.current();
-    if (!liveRef.current) {
-      // Asks first when another computer is projecting, as going live does.
-      if (!(await mayProjectHere(screen.current))) return;
-      setElsewhere(false);
-      setTakenFrom(null);
-      liveRef.current = true;
-      setIsLive(true);
-    }
-    putUp(deck, first);
-  }
-  /** Stops going round; what's up stays until Live goes off or something replaces it. */
-  function stopAnnouncing() {
-    announcingRef.current = null;
-    setAnnouncing(null);
-  }
-  /** Stop, and the screen goes blank. */
-  const endAnnouncing = () => {
-    stopAnnouncing();
-    goLive(false);
-  };
-  // Round it goes. Restarted on each slide, so Next and Previous give the new one its full time.
-  useEffect(() => {
-    if (!announcing) return;
-    const t = setTimeout(() => stepAnnouncing(1), loopSeconds * 1000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new timer for each slide put up
-  }, [announcing, loopSeconds]);
-  /** A slide put on screen now from the list (double-click): announcements make way. */
+
+  /** A slide put on screen now from the list (double-click). */
   const showNow = (s: SavedSlide) => {
-    stopAnnouncing();
     select(s);
     if (!liveRef.current) void liveOn();
-    else void screen.current?.show(toSlide(s), nextPictures(s));
   };
-  const announcingDeck = announcing ? (announcing.deck === null ? QUICK : (decks.find((d) => d.id === announcing.deck) ?? null)) : null;
-  const announcingList = announcing ? all.filter((x) => x.deck_id === announcing.deck).sort((x, y) => x.position - y.position) : [];
-  const announcingAt = announcing ? announcingList.findIndex((x) => x.id === announcing.slide) : -1;
 
   // ---- Saving -----------------------------------------------------------------
   const nextPosition = () => (slides.length ? Math.max(...slides.map((s) => s.position)) + 1 : 0);
@@ -585,7 +518,7 @@ export function Slides({
     setEditing(null);
     setAdding(null);
     // Edited while on screen: the screen shows the new words.
-    if (liveRef.current && !announcingRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
+    if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
   }
 
   /** A countdown or clock slide: its settings in the body. */
@@ -608,7 +541,7 @@ export function Slides({
     setEditing(null);
     setAdding(null);
     currentRef.current = saved;
-    if (liveRef.current && !announcingRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
+    if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
   }
 
   /** "Untitled 01", "Untitled 02"…: the next free name for a new page saved before it's named. */
@@ -639,7 +572,7 @@ export function Slides({
     const saved = data as SavedSlide;
     setSlides((all) => (all.some((s) => s.id === saved.id) ? all.map((s) => (s.id === saved.id ? saved : s)) : [...all, saved]));
     // On screen while it's changed: the screen shows the new page.
-    if (liveRef.current && !announcingRef.current && currentRef.current?.id === saved.id) {
+    if (liveRef.current && currentRef.current?.id === saved.id) {
       currentRef.current = saved;
       void screen.current?.show(toSlide(saved));
     }
@@ -686,7 +619,7 @@ export function Slides({
     const position = inTarget.length ? Math.max(...inTarget.map((x) => x.position)) + 1 : 0;
     const { error: e } = await supabaseBrowser().from("slides").update({ deck_id: targetId, position, updated_at: new Date().toISOString() }).eq("id", s.id);
     if (e) return setError(e.message);
-    if (liveRef.current && !announcingRef.current && selected === s.id) void screen.current?.show(null);
+    if (liveRef.current && selected === s.id) void screen.current?.show(null);
     setSlides((list) => list.map((x) => (x.id === s.id ? { ...x, deck_id: targetId, position } : x)));
   }
 
@@ -764,7 +697,7 @@ export function Slides({
     if (!res.ok) throw new Error(saved.error ?? "Couldn't change the pictures.");
     setSlides((all) => all.map((x) => (x.id === s.id ? (saved as SavedSlide) : x)));
     currentRef.current = saved as SavedSlide;
-    if (liveRef.current && !announcingRef.current && selected === s.id) void screen.current?.show(toSlide(saved as SavedSlide));
+    if (liveRef.current && selected === s.id) void screen.current?.show(toSlide(saved as SavedSlide));
   }
 
   /** A picture slide's fit: full height or full width. On screen at once if it's up. */
@@ -772,7 +705,7 @@ export function Slides({
     const next = { ...s, fit };
     setSlides((list) => list.map((x) => (x.id === s.id ? next : x)));
     currentRef.current = next;
-    if (liveRef.current && !announcingRef.current && selected === s.id) void screen.current?.show(toSlide(next));
+    if (liveRef.current && selected === s.id) void screen.current?.show(toSlide(next));
     const { error: e } = await supabaseBrowser().from("slides").update({ fit }).eq("id", s.id);
     if (e) {
       setSlides((list) => list.map((x) => (x.id === s.id ? s : x)));
@@ -815,7 +748,7 @@ export function Slides({
     if (!ok) return;
     const res = await fetch(`/api/slides/${s.id}`, { method: "DELETE" });
     if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete it.");
-    if (liveRef.current && !announcingRef.current && selected === s.id) void screen.current?.show(null);
+    if (liveRef.current && selected === s.id) void screen.current?.show(null);
     if (isLocal(s)) void forgetFile(s.id);
     setSlides((all) => all.filter((x) => x.id !== s.id));
     setSelected((cur) => (cur === s.id ? null : cur));
@@ -910,7 +843,7 @@ export function Slides({
     const res = await fetch("/api/slides/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck_id: d.id }) });
     if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Couldn't delete "${d.name}". Try again.`);
     for (const x of inIt.filter(isLocal)) void forgetFile(x.id);
-    if (liveRef.current && !announcingRef.current && inIt.some((x) => x.id === selected)) void screen.current?.show(null);
+    if (liveRef.current && inIt.some((x) => x.id === selected)) void screen.current?.show(null);
     setSlides((list) => list.filter((x) => x.deck_id !== d.id));
     setDecks((list) => list.filter((x) => x.id !== d.id));
     if (deckId === d.id) openDeck(null);
@@ -984,7 +917,7 @@ export function Slides({
     const next = { ...s, body: serializeLocalVideo({ ...parseLocalVideo(s.body), ...patch }) };
     setSlides((list) => list.map((x) => (x.id === s.id ? next : x)));
     if (currentRef.current?.id === s.id) currentRef.current = next;
-    if (liveRef.current && !announcingRef.current && selected === s.id) void screen.current?.show(toSlide(next));
+    if (liveRef.current && selected === s.id) void screen.current?.show(toSlide(next));
     const { error: e } = await supabaseBrowser().from("slides").update({ body: next.body, updated_at: new Date().toISOString() }).eq("id", s.id);
     if (e) setError(e.message);
   }
@@ -1099,21 +1032,7 @@ export function Slides({
   );
   const notices = (
     <>
-      {announcing && (
-        <AnnouncementsBar
-          name={announcingDeck?.name ?? "Announcements"}
-          at={announcingAt}
-          count={announcingList.length}
-          slide={announcingList[announcingAt] ?? null}
-          started={announcing.started}
-          seconds={loopSeconds}
-          onSeconds={chooseLoopSeconds}
-          onPrev={() => stepAnnouncing(-1)}
-          onNext={() => stepAnnouncing(1)}
-          onStop={endAnnouncing}
-        />
-      )}
-      {announcing && <AnnouncementsSideButton onStop={endAnnouncing} />}
+      {ticker && <AnnouncementsSideButton onStop={() => void showTicker(null)} />}
       {upsell && (
         <Notice tone="info">
           {upsell === "import" ? "Importing PowerPoint, Google Slides and PDF presentations is on the Pro plan." : "Video slides are on the Pro plan."}{" "}
@@ -1211,18 +1130,29 @@ export function Slides({
             </Notice>
           )}
           <section aria-label="Presentations" className="min-h-0 flex-1 overflow-y-auto card p-5">
-            <h2 className="mb-4 text-sm font-semibold text-muted">{q ? `Matching “${search.trim()}”` : "Recently edited"}</h2>
-            {shown.length ? (
+            <div className="mb-4 flex items-center gap-1">
+              {(["presentations", "announcements"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTab(t)}
+                  aria-pressed={tab === t}
+                  className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm font-bold transition ${tab === t ? "bg-ink text-bg" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
+                >
+                  {t === "presentations" ? "Presentations" : "Announcements"}
+                  {t === "announcements" && ticker && <span className="h-2 w-2 rounded-full bg-accent-fill" title="One is on screen" />}
+                </button>
+              ))}
+              {tab === "presentations" && <span className="ml-3 text-sm font-semibold text-muted">{q ? `Matching “${search.trim()}”` : "Recently edited"}</span>}
+            </div>
+            {tab === "announcements" ? (
+              <Announcements churchId={churchId} userId={userId} onScreen={ticker} show={showTicker} upload={uploadCanvasPicture} discard={discardCanvasPictures} />
+            ) : shown.length ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
                 {shown.map(({ d, inIt }) => (
                   <li key={d.id} className="group overflow-hidden rounded-xl bg-bg ring-1 ring-line transition hover:shadow-card hover:ring-ink/20">
                     <button type="button" onClick={() => enterDeck(d.id)} className="relative block aspect-video w-full overflow-hidden bg-black" aria-label={`Open ${d.name}`}>
                       <Cover slide={inIt[0]} theme={display.slides} />
-                      {announcing?.deck === d.id && (
-                        <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-accent-fill px-2 py-0.5 text-[11px] font-bold text-on-accent">
-                          <Megaphone size={11} /> Playing
-                        </span>
-                      )}
                     </button>
                     {renaming === d.id ? (
                       <div className="p-2">
@@ -1237,7 +1167,6 @@ export function Slides({
                             {editedAt(inIt) ? ` · Edited ${timeAgo(editedAt(inIt))}` : ""}
                           </span>
                         </button>
-                        {inIt.length > 0 && <PlayDeckButton playing={announcing?.deck === d.id} onPlay={() => void startAnnouncing(d.id)} />}
                         <DeckMenu onRename={() => setRenaming(d.id)} onDelete={() => void removeDeck(d)} />
                       </div>
                     )}
@@ -1273,17 +1202,12 @@ export function Slides({
     <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
       <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
       <div className="flex flex-wrap items-center gap-2 card px-3 py-3">
-        <IconButton label="All presentations" onClick={leaveDeck} className="h-9 w-9">
-          <ChevronLeft size={18} />
-        </IconButton>
+        <button type="button" onClick={leaveDeck} title="All presentations" className="inline-flex h-9 items-center gap-1 rounded-full pr-3.5 pl-2 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
+          <ChevronLeft size={18} /> Back
+        </button>
         <DeckTitle key={deck.id} name={deck.name === UNTITLED ? "" : deck.name} onSave={(name) => nameDeck(deck, name)} />
         <span aria-hidden className="mx-1 h-6 w-px bg-line" />
         {liveControls}
-        {slides.length > 0 && !announcing && (
-          <Button size="sm" variant="outline" className="h-9!" onClick={() => void startAnnouncing(dbDeck)} title={`Play these slides round on the screen, each up for ${loopSeconds} seconds, until you stop them`}>
-            <Megaphone size={14} /> Play announcements
-          </Button>
-        )}
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {screenButtons}
           {!isLive && (
@@ -1354,7 +1278,7 @@ export function Slides({
                   <span className={`w-4 shrink-0 pt-0.5 text-right text-xs font-bold tabular-nums ${s.id === selected ? "text-ink" : "text-faint"}`}>{i + 1}</span>
                   <span
                     className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-2 transition ${
-                      onAir === s.id || announcing?.slide === s.id ? "ring-negative" : s.id === selected ? "ring-accent" : "ring-transparent hover:ring-line-strong"
+                      onAir === s.id ? "ring-negative" : s.id === selected ? "ring-accent" : "ring-transparent hover:ring-line-strong"
                     }`}
                   >
                     <Cover slide={s} theme={display.slides} />
@@ -1414,7 +1338,7 @@ export function Slides({
               footer={
                 designSlide && (
                   <div className="flex flex-wrap items-center gap-2">
-                    {onAir === designSlide.id || announcing?.slide === designSlide.id ? <Chip tone="live">On screen: changes show as they save</Chip> : <span className="text-xs text-muted">Double-click a slide on the left to put it on the screen</span>}
+                    {onAir === designSlide.id ? <Chip tone="live">On screen: changes show as they save</Chip> : <span className="text-xs text-muted">Double-click a slide on the left to put it on the screen</span>}
                     <div role="toolbar" aria-label="This slide" className="ml-auto inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
                       <ToolbarButton label={deckFull ? "This presentation is full" : "Duplicate (a copy at the end)"} onClick={() => void duplicate(designSlide)} disabled={deckFull}>
                         <Copy size={15} />
@@ -1569,34 +1493,6 @@ export function Slides({
 }
 
 /** A slide's little picture: its picture, its video, or a T for text. Nothing yet: an empty frame. */
-function Thumb({ slide }: { slide?: SavedSlide }) {
-  if (!slide) return <span className="aspect-video w-20 shrink-0 rounded border-2 border-dashed border-line-strong" />;
-  return (
-    <span className="grid aspect-video w-20 shrink-0 place-items-center overflow-hidden rounded bg-black">
-      {slide?.kind === "canvas" ? (
-        <span className="relative block h-full w-full">
-          <CanvasView doc={canvasOf(slide)} />
-        </span>
-      ) : slide?.kind === "image" && slide.image_url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a small copy of the church's own picture
-        <img src={thumbUrl(slide.image_url)} alt="" loading="lazy" className="h-full w-full object-cover" />
-      ) : slide?.kind === "video" && slide.image_url && videoPosterUrl(slide.image_url) ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the video's first frame, small
-        <img src={videoPosterUrl(slide.image_url)!} alt="" loading="lazy" className="h-full w-full object-cover" />
-      ) : slide?.kind === "video" && slide.image_url ? (
-        <video src={slide.image_url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-      ) : slide?.kind === "local_video" ? (
-        <Film size={16} className="text-white/60" />
-      ) : slide?.kind === "countdown" ? (
-        <TimerIcon size={16} className="text-white/60" />
-      ) : slide?.kind === "clock" ? (
-        <Clock size={16} className="text-white/60" />
-      ) : (
-        <Type size={16} className="text-white/60" />
-      )}
-    </span>
-  );
-}
 
 /** A presentation's name, new or changed. Enter saves, Esc cancels. */
 function DeckName({ initial = "", focus = true, saveLabel, onSave, onCancel }: { initial?: string; /** Off where it sits beside other work (an untitled presentation's name box). */ focus?: boolean; saveLabel?: string; onSave: (name: string) => Promise<string | void>; onCancel?: () => void }) {
@@ -1878,87 +1774,11 @@ function MoveMenu({ label, options, onPick }: { label: string; options: SlideDec
   );
 }
 
-/** A presentation's ▶ in the list: plays it as announcements. Shown on hover, and always while it plays. */
-function PlayDeckButton({ playing, onPlay }: { playing: boolean; onPlay: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onPlay}
-      aria-label={playing ? "Playing as announcements" : "Play as announcements"}
-      title={playing ? "Playing as announcements" : "Play as announcements: round and round on the screen"}
-      className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition ${playing ? "bg-accent-fill text-on-accent" : "text-muted opacity-0 group-hover:opacity-100 hover:bg-surface-3 hover:text-ink focus-visible:opacity-100"}`}
-    >
-      {playing ? <Megaphone size={14} /> : <Play size={14} className="fill-current" />}
-    </button>
-  );
-}
+
 
 /**
- * Announcements playing: which presentation, which slide (with how long it
- * has left), and the controls. Above the console's preview.
- */
-function AnnouncementsBar({
-  name,
-  at,
-  count,
-  slide,
-  started,
-  seconds,
-  onSeconds,
-  onPrev,
-  onNext,
-  onStop,
-}: {
-  name: string;
-  at: number;
-  count: number;
-  slide: SavedSlide | null;
-  started: number;
-  seconds: number;
-  onSeconds: (n: number) => void;
-  onPrev: () => void;
-  onNext: () => void;
-  onStop: () => void;
-}) {
-  return (
-    <div className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-xl bg-accent-fill/[0.09] px-3 py-2.5 ring-1 ring-accent/30">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-fill text-on-accent">
-        <Megaphone size={16} />
-      </span>
-      <Thumb slide={slide ?? undefined} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-bold">Announcements · {name}</span>
-        <span className="block text-xs text-muted tabular-nums">
-          {at >= 0 ? `${at + 1} of ${count}` : `${count} slides`} · on screen, round and round
-        </span>
-      </span>
-      <div className="flex items-center gap-1">
-        <button type="button" onClick={onPrev} aria-label="Previous announcement" title="Previous" className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10">
-          <ChevronLeft size={17} />
-        </button>
-        <button type="button" onClick={onNext} aria-label="Next announcement" title="Next" className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10">
-          <ChevronRight size={17} />
-        </button>
-        <Dropdown
-          ariaLabel="Seconds each slide stays up"
-          value={String(seconds)}
-          onChange={(v) => onSeconds(Number(v))}
-          options={LOOP_SECONDS.map((n) => ({ value: String(n), label: `${n} s each` }))}
-          className="h-9 w-32 text-sm font-semibold"
-        />
-        <Button size="sm" variant="danger" className="h-9!" onClick={onStop} title="Stop the announcements: the screen goes blank">
-          <Square size={11} className="fill-current" /> Stop
-        </Button>
-      </div>
-      {/* How long this slide has left, restarted with each one. */}
-      <span key={`${slide?.id}:${started}`} aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-accent-fill" style={{ animation: `announce-progress ${seconds}s linear forwards` }} />
-    </div>
-  );
-}
-
-/**
- * While announcements play: a round green button in the sidebar, seen from
- * every console, to stop them without coming back to Slides.
+ * While an announcement is scrolling across the screens: a round green button
+ * in the sidebar, seen from every console, to take it down from anywhere.
  */
 function AnnouncementsSideButton({ onStop }: { onStop: () => void }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -1966,9 +1786,9 @@ function AnnouncementsSideButton({ onStop }: { onStop: () => void }) {
   useEffect(() => setSlot(document.getElementById(SIDE_ACTIONS_ID)), []);
   if (!slot) return null;
   return createPortal(
-    <button type="button" aria-label="Stop announcements" onClick={onStop} className={`${SIDE_BUTTON} bg-accent-fill text-on-accent shadow-card hover:brightness-105`}>
+    <button type="button" aria-label="Take the announcement down" onClick={onStop} className={`${SIDE_BUTTON} bg-accent-fill text-on-accent shadow-card hover:brightness-105`}>
       <Megaphone size={17} className="motion-safe:animate-pulse" />
-      <SideLabel icon={<Megaphone size={18} />} label="Stop announcements" />
+      <SideLabel icon={<Megaphone size={18} />} label="Take announcement down" />
     </button>,
     slot,
   );

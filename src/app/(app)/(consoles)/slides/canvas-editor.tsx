@@ -506,14 +506,6 @@ export function CanvasEditor({
     <div ref={root} role="region" aria-label="Design slide" tabIndex={-1} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-3 outline-none">
       {/* The toolbar */}
       <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-        <input
-          value={title}
-          onChange={(e) => rename(e.target.value.slice(0, 120))}
-          placeholder="Untitled"
-          aria-label="Slide name"
-          className="h-9 w-56 rounded-full bg-surface-2 px-4 text-sm font-semibold outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
-        />
-        <span className="mx-1 h-6 w-px bg-line" />
         <Tool label="Text" onClick={addText}>
           <Type size={16} /> Text
         </Tool>

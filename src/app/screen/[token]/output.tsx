@@ -8,7 +8,9 @@ import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { projectorMayReload, watchForUpdate } from "@/lib/release";
-import { CATCH_UP_MS, localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, type ScreenPayload, type ScreenReceipt } from "@/lib/live/screen";
+import { CATCH_UP_MS, isTickerMessage, localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, TICKER_EVENT, type ScreenPayload, type ScreenReceipt, type TickerMessage } from "@/lib/live/screen";
+import { cleanTicker, type Ticker } from "@/lib/live/ticker";
+import { TickerBand } from "@/components/ticker-band";
 import { supabaseScreen } from "@/lib/supabase/client";
 
 // The page vMix loads as a browser input and the projector shows full
@@ -65,6 +67,9 @@ export function OutputScreen({
   // Off when the console cleared the words but kept the background.
   const [words, setWords] = useState(true);
   const [lost, setLost] = useState(false);
+  /** The announcement crossing the screen (over whatever else is up), and when it changed. */
+  const [ticker, setTicker] = useState<Ticker | null>(null);
+  const tickerAt = useRef(0);
   const [replaced, setReplaced] = useState(false);
   const latest = useRef(0);
   // Updates already shown, so a repeat (or the saved copy of one) is ignored.
@@ -216,6 +221,13 @@ export function OutputScreen({
       }
     };
 
+    /** An announcement up or down: only if it's newer than the one heard last. */
+    const hearTicker = (m: TickerMessage) => {
+      if (!(m.at >= tickerAt.current)) return;
+      tickerAt.current = m.at;
+      setTicker(m.ticker ? cleanTicker(m.ticker, isOwnMedia) : null);
+    };
+
     const refresh = async () => {
       const { data, error } = await supabase.rpc("screen_state", { p_token: token });
       if (error) {
@@ -235,6 +247,9 @@ export function OutputScreen({
       replacedRef.current = false;
       setReplaced(false);
       apply((data as { payload: ScreenPayload | null }).payload, "saved");
+      // The announcement as saved: up ({ text, at }) or down ({ off, at }).
+      const saved = (data as { ticker?: unknown }).ticker;
+      if (saved && typeof saved === "object") hearTicker({ type: "ticker", ticker: cleanTicker(saved, isOwnMedia), at: Number((saved as { at?: unknown }).at) || 0 });
     };
 
     // Private channel: anyone may receive (this page isn't signed in), only
@@ -279,6 +294,10 @@ export function OutputScreen({
       ch.on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => {
         heardAt = Date.now();
         apply(payload as ScreenPayload, "live");
+      });
+      ch.on("broadcast", { event: TICKER_EVENT }, ({ payload }) => {
+        heardAt = Date.now();
+        if (isTickerMessage(payload)) hearTicker({ ...payload, at: Number(payload.at) || 0 });
       });
       // The console's "still here": answer it (its warning clears once this
       // screen is back on the live link), and fetch an update it names that
@@ -327,7 +346,7 @@ export function OutputScreen({
     // When this page runs in the operator's own browser (projector on a
     // second monitor), updates arrive here first, in about a millisecond.
     const local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localScreenChannel(token));
-    if (local) local.onmessage = (e: MessageEvent<ScreenPayload>) => apply(e.data, "local");
+    if (local) local.onmessage = (e: MessageEvent<ScreenPayload | TickerMessage>) => (isTickerMessage(e.data) ? hearTicker(e.data) : apply(e.data, "local"));
     // Videos played from the computer come the same way, file and all.
     const stopVideos = listenLocalVideos(token);
 
@@ -365,6 +384,10 @@ export function OutputScreen({
         chroma={online ? CHROMA_GREEN : chroma}
         look={look}
       />
+      {/* An announcement crossing the screen: at its top or bottom on the
+          projector, along the bottom of a livestream lower third if chosen;
+          never in the words-in-a-box frame. */}
+      {ticker && layout !== "frame" && (online || layout === "lower" ? ticker.lower && <TickerBand text={ticker.text} look={ticker} at="bottom" /> : <TickerBand text={ticker.text} look={ticker} />)}
       {/* A dot the operator can see on the projector; invisible to the room from a distance. */}
       {lost && !replaced && <div className="absolute right-3 bottom-3 h-2 w-2 rounded-full bg-warning" title="Reconnecting" />}
       {needsClick && (

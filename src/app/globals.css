@@ -1366,3 +1366,19 @@ html {
     transform: translateX(-100%);
   }
 }
+
+/* Announcements (components/ticker-band.tsx): the words cross the band from
+   just off its right edge until the last has left on the left, round and round. */
+@keyframes ticker-cross {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100cqw - 100%));
+  }
+}
+.ticker-words {
+  animation-name: ticker-cross;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}

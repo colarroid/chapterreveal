@@ -4,6 +4,7 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { DisplayTheme, DisplaySettings } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
 import type { TakeDownMode } from "./take-down";
+import type { Ticker } from "./ticker";
 
 // The output page and the console share one realtime channel per church,
 // named by the secret token in the output URL. The console broadcasts each
@@ -39,6 +40,18 @@ export const screenTopic = (token: string) => `screen:${token}`;
 /** Same-browser channel: a projector tab in the operator's Chrome gets updates in ~1 ms. */
 export const localScreenChannel = (token: string) => `scripture-screen:${token}`;
 export const SCREEN_EVENT = "show";
+/** An announcement going up on the screens, or coming down (lib/live/ticker.ts). */
+export const TICKER_EVENT = "ticker";
+/**
+ * The announcement up on the screens (null: none), and when it changed: the
+ * newest wins, whichever way it arrives (this browser, realtime, the saved copy).
+ */
+export interface TickerMessage {
+  type: "ticker";
+  ticker: Ticker | null;
+  at: number;
+}
+export const isTickerMessage = (m: unknown): m is TickerMessage => !!m && typeof m === "object" && (m as { type?: unknown }).type === "ticker";
 
 /** Tells open consoles in this browser that something changed in Settings. */
 export const CONSOLE_CHANNEL = "scripture-console";
@@ -215,7 +228,8 @@ export class ScreenSender {
     this.shared = joinChannel(supabase, token, this);
     this.connected = this.shared.up;
     this.local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localScreenChannel(token));
-    if (this.local) this.local.onmessage = (e: MessageEvent<ScreenPayload>) => this.observe(e.data, true);
+    // Slides from the other consoles in this browser (announcements travel the same way, for the screens only).
+    if (this.local) this.local.onmessage = (e: MessageEvent<ScreenPayload | TickerMessage>) => !isTickerMessage(e.data) && this.observe(e.data, true);
     window.addEventListener("online", this.onOnline);
     this.ping = setInterval(() => {
       const p = this.last;
@@ -354,6 +368,25 @@ export class ScreenSender {
    */
   clearWords(kind?: "song"): Promise<ScreenPayload> {
     return this.show({ label: "", lines: [], translation: "", kind });
+  }
+
+  /**
+   * Puts an announcement up on every screen, or (null) takes it down. It runs
+   * over whatever slide is up, and stays while slides come and go. Saved
+   * beside the screen's slide (migration 0089) as `{ off, at }` when down, so
+   * a saved copy read late never brings back one already taken down. Resolves
+   * to why it couldn't be saved, or null.
+   */
+  async ticker(t: Ticker | null): Promise<string | null> {
+    const at = Date.now();
+    const message: TickerMessage = { type: "ticker", ticker: t ? { ...t, at } : null, at };
+    this.local?.postMessage(message);
+    void this.channel.send({ type: "broadcast", event: TICKER_EVENT, payload: message });
+    const { error } = await this.supabase
+      .from("screens")
+      .update({ ticker: message.ticker ?? { off: true, at } })
+      .eq("church_id", this.churchId);
+    return error?.message ?? null;
   }
 
   close() {
