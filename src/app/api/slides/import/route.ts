@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // Google can take a while to turn a long deck into a PDF.
 export const maxDuration = 60;
 
-const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading";
+const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, notes";
 /** A presentation longer than this comes in as its first this-many slides. */
 const MAX_PAGES = 200;
 

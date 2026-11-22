@@ -14,7 +14,6 @@ import {
   ArrowUp,
   ArrowUpToLine,
   Check,
-  ChevronDown,
   Circle,
   Copy,
   Eye,
@@ -36,6 +35,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CanvasView, layerStyle } from "@/components/canvas-view";
+import { SpeakerNotes } from "./speaker-notes";
 import { FONTS } from "@/lib/display/theme";
 import {
   addLayer,
@@ -43,7 +43,6 @@ import {
   hasContent,
   titleAndText,
   DEFAULT_TRANSITION,
-  MAX_NOTES,
   SPEEDS,
   TRANSITIONS,
   type TransitionEffect,
@@ -143,8 +142,6 @@ export function CanvasEditor({
   const [busy, setBusy] = useState<"uploading" | null>(null);
   /** How far a picture's upload has got, 0 to 1, shown on the page. */
   const [progress, setProgress] = useState(0);
-  // Speaker notes take one slim line until they're wanted (open on a slide that has some).
-  const [notesOpen, setNotesOpen] = useState(!!initial.notes?.trim());
   /** Bumped to play the page's transition in the editor. */
   const [replay, setReplay] = useState(0);
   const [status, setStatus] = useState<"saved" | "saving" | "failed" | null>(null);
@@ -770,29 +767,14 @@ export function CanvasEditor({
       </div>
 
       {/* Speaker notes: for whoever presents it, here in the console, never on a screen. */}
-      <section aria-label="Speaker notes" className="shrink-0 rounded-lg bg-surface-2 px-3 py-1.5">
-        <button type="button" onClick={() => setNotesOpen((v) => !v)} aria-expanded={notesOpen} className="flex h-7 w-full items-center gap-2 text-left text-[13px]">
-          <span className="font-semibold">Speaker notes</span>
-          <span className="min-w-0 truncate text-xs text-muted">{notesOpen ? "only you see these" : doc.notes?.trim() ? oneLineNote(doc.notes) : "only you see these"}</span>
-          <ChevronDown size={15} className={`ml-auto shrink-0 text-muted transition ${notesOpen ? "rotate-180" : ""}`} />
-        </button>
-        {notesOpen && (
-          <textarea
-            value={doc.notes ?? ""}
-            onChange={(e) => {
-              const notes = e.target.value.slice(0, MAX_NOTES);
-              const next: CanvasDoc = { ...docRef.current, notes };
-              if (!notes) delete next.notes;
-              commit(next, "notes");
-            }}
-            rows={2}
-            autoFocus={!doc.notes}
-            placeholder="Add speaker notes…"
-            aria-label="Speaker notes"
-            className="mt-2 block w-full resize-y rounded-lg bg-bg px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-inset"
-          />
-        )}
-      </section>
+      <SpeakerNotes
+        value={doc.notes ?? ""}
+        onChange={(notes) => {
+          const next: CanvasDoc = { ...docRef.current, notes };
+          if (!notes) delete next.notes;
+          commit(next, "notes");
+        }}
+      />
 
       {menu && (
         <LayerMenu
@@ -1155,9 +1137,6 @@ function LayerSettings({
 
 /** Every small input and select in the panel. */
 export const INPUT = "h-8 w-full min-w-0 rounded-md bg-surface-2 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-inset";
-
-/** Speaker notes in one line, for the closed panel. */
-const oneLineNote = (notes: string) => notes.replace(/\s+/g, " ").trim();
 
 /** A section of the panel: a small title, then its controls (sections are ruled apart). */
 export function Group({ title, children }: { title: string; children: ReactNode }) {

@@ -3,7 +3,7 @@
 import { SlidesArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, Copy, Megaphone, Presentation, Search, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
+import { ChevronLeft, Copy, GripVertical, Megaphone, Presentation, Search, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -24,6 +24,7 @@ import { useMemberQr } from "../member-card";
 import { CanvasEditor, type Uploaded } from "./canvas-editor";
 import { Announcements } from "./announcements";
 import { CardMenu } from "./card-menu";
+import { SpeakerNotes } from "./speaker-notes";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { CanvasView } from "@/components/canvas-view";
 import { canvasPictures, canvasWords, emptyCanvas, forScreens, parseCanvas, resolveCountdowns, type CanvasDoc } from "@/lib/slides/canvas";
@@ -85,6 +86,8 @@ export interface SavedSlide {
   canvas?: unknown;
   /** When it was last changed (the presentations show their latest). */
   updated_at?: string;
+  /** Speaker notes, on any slide but a designed one (that keeps them in its page). Migration 0090. */
+  notes?: string;
 }
 
 const IMAGE_MAX = 8 * 1024 * 1024;
@@ -478,6 +481,21 @@ export function Slides({
     return problem;
   }, []);
 
+  // ---- Speaker notes on an imported, picture, text or countdown slide ----
+  // Saved a moment after typing stops (a designed slide's go with its page).
+  const notesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changeNotes = (s: SavedSlide, notes: string) => {
+    setSlides((all) => all.map((x) => (x.id === s.id ? { ...x, notes } : x)));
+    if (notesTimer.current) clearTimeout(notesTimer.current);
+    notesTimer.current = setTimeout(() => {
+      void supabaseBrowser()
+        .from("slides")
+        .update({ notes })
+        .eq("id", s.id)
+        .then(({ error: e }) => e && setError(e.message.includes("notes") ? "Speaker notes need migration 0090. Ask your admin to run it." : e.message));
+    }, 700);
+  };
+
   /** A slide put on screen now from the list (double-click). */
   const showNow = (s: SavedSlide) => {
     select(s);
@@ -503,7 +521,7 @@ export function Slides({
   async function saveText(title: string, body: string, heading: boolean, existing: SavedSlide | null): Promise<string | void> {
     const supabase = supabaseBrowser();
     const row = { title: title.trim().slice(0, 120), body: body.trim().slice(0, 2000), heading: heading && !!title.trim(), updated_at: new Date().toISOString() };
-    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading";
+    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, notes";
     const { data, error } = existing
       ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
       : await supabase
@@ -526,7 +544,7 @@ export function Slides({
   async function saveTimer(kind: TimerKind, title: string, t: TimerSettings, existing: SavedSlide | null): Promise<string | void> {
     const supabase = supabaseBrowser();
     const row = { kind, title: title.trim().slice(0, 120), body: serializeTimer(t), updated_at: new Date().toISOString() };
-    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading";
+    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, notes";
     const { data, error } = existing
       ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
       : await supabase
@@ -560,7 +578,7 @@ export function Slides({
     const supabase = supabaseBrowser();
     const name = (title.trim() || (id ? "" : untitled())).slice(0, 120);
     const row = { kind: "canvas", title: name, body: "", canvas: doc, updated_at: new Date().toISOString() };
-    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at";
+    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes";
     const { data, error } = id
       ? await supabase.from("slides").update(row).eq("id", id).select(columns).single()
       : await supabase
@@ -855,7 +873,7 @@ export function Slides({
     const { data, error: e } = await supabaseBrowser()
       .from("slides")
       .insert({ church_id: churchId, kind: "local_video", title: picked.file.name.replace(/\.[^.]+$/, "").slice(0, 120), body: serializeLocalVideo(settings), position: nextPosition(), deck_id: dbDeck, created_by: userId })
-      .select("id, kind, title, body, image_url, position, deck_id, fit, heading")
+      .select("id, kind, title, body, image_url, position, deck_id, fit, heading, notes")
       .single();
     if (e || !data) {
       return setError(/local_video|kind_check|media_check/.test(e?.message ?? "") ? "Videos from this computer need migration 0044. Ask your admin to run it." : (e?.message ?? "Couldn't add the video."));
@@ -1264,9 +1282,13 @@ export function Slides({
                   onClick={() => select(s)}
                   onDoubleClick={() => showNow(s)}
                   title={`${nameOf(s)} · drag to reorder · double-click to show`}
-                  className="flex w-full cursor-grab items-start gap-1.5 rounded-lg p-1 text-left active:cursor-grabbing"
+                  className="group/slide flex w-full cursor-grab items-start gap-1.5 rounded-lg p-1 text-left active:cursor-grabbing"
                 >
-                  <span className={`w-4 shrink-0 pt-0.5 text-right text-xs font-bold tabular-nums ${s.id === selected ? "text-ink" : "text-faint"}`}>{i + 1}</span>
+                  {/* Its number, and the dots that say it can be dragged into another place. */}
+                  <span className="flex w-4 shrink-0 flex-col items-center gap-1.5 pt-0.5">
+                    <span className={`text-xs font-bold tabular-nums ${s.id === selected ? "text-ink" : "text-faint"}`}>{i + 1}</span>
+                    <GripVertical size={14} aria-hidden className="text-faint transition group-hover/slide:text-ink" />
+                  </span>
                   <span
                     className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-2 transition ${
                       onAir === s.id ? "ring-negative" : s.id === selected ? "ring-accent" : "ring-transparent hover:ring-line-strong"
@@ -1419,6 +1441,9 @@ export function Slides({
                   onFind={() => void findLocalVideo(current)}
                 />
               )}
+              <div className="mt-3">
+                <SpeakerNotes key={current.id} value={current.notes ?? ""} onChange={(notes) => changeNotes(current, notes)} />
+              </div>
               <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
           ) : (
