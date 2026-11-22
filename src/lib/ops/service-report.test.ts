@@ -58,14 +58,14 @@ describe("the daily service report", () => {
   it("lists what wasn't heard, verses searched by hand, and a verse named but not read (Sunday 2026-11-22)", () => {
     const gaps = [{ service_id: "s1", started_at: at(8), ended_at: at(18), reason: "connection", detail: "the computer was offline (40 tries)" }, { service_id: "s1", started_at: at(30), ended_at: at(30, 20), reason: "connection" }];
     const line = (min: number, text: string, seq: number) => ({ service_id: "s1", seq, text, created_at: at(min) });
-    const lines = [line(1, "Good morning church.", 1), line(20, "Let's read Psalms one one nine.", 2), line(20.5, "John, the fifth and twentieth part of chapter verse", 3), line(21, "Praise God.", 4), line(99, "Amen.", 5)];
+    const lines = [line(1, "Good morning church.", 1), line(20, "Let's read Psalms one one nine.", 2), line(20.5, "John, the fifth and twentieth part of the chapter verse, amen", 3), line(21, "Praise God.", 4), line(99, "Amen.", 5)];
     const verses: VerseRow[] = [{ service_id: "s1", label: "Psalm 119:103", shown_at: at(20, 30), source: "search", to_screen_ms: null }];
     const [r] = scoreServices([service], verses, [], [], {}, Date.now(), { gaps, lines });
     const what = r.issues.map((i) => i.what);
     expect(what).toContain("Not hearing from 17:46 to 17:56 UTC (10 min): the connection dropped (the computer was offline (40 tries))");
     expect(what.some((w) => w.startsWith("Nothing transcribed from 17:39 to 17:58 UTC"))).toBe(true);
-    expect(what).toContain('Operator searched for Psalm 119:103. Just before: "Let\'s read Psalms one one nine. John, the fifth and twentieth part of chapter verse"');
-    expect(what).toContain('Heard, but read as no verse: "John, the fifth and twentieth part of chapter verse"');
+    expect(what).toContain('Operator searched for Psalm 119:103. Just before: "Let\'s read Psalms one one nine. John, the fifth and twentieth part of the chapter verse, amen"');
+    expect(what).toContain('Heard, but read as no verse: "John, the fifth and twentieth part of the chapter verse, amen"');
     // A gap under a minute isn't listed.
     expect(what.some((w) => w.includes("17:68"))).toBe(false);
     expect(what.filter((w) => w.startsWith("Not hearing"))).toHaveLength(1);
