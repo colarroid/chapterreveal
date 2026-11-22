@@ -47,6 +47,8 @@ export interface GapRow {
   started_at: string;
   ended_at: string;
   reason: string;
+  /** Why, when the console could tell (migration 0087): offline, the session refused, the socket. */
+  detail?: string | null;
 }
 /** A line of a service's transcript. */
 export interface LineRow {
@@ -116,7 +118,8 @@ export function listeningIssues(s: ServiceRow, gaps: GapRow[], lines: LineRow[],
   for (const g of gaps.filter((x) => x.service_id === s.id)) {
     const from = new Date(g.started_at).getTime();
     const to = new Date(g.ended_at).getTime();
-    if (to - from >= NOT_HEARING_MS) issues.push({ minute: minute(from), what: `Not hearing from ${clock(from)} to ${clock(to)} UTC (${mmss(to - from)}): ${GAP_WHY[g.reason] ?? g.reason}` });
+    if (to - from >= NOT_HEARING_MS)
+      issues.push({ minute: minute(from), what: `Not hearing from ${clock(from)} to ${clock(to)} UTC (${mmss(to - from)}): ${GAP_WHY[g.reason] ?? g.reason}${g.detail ? ` (${g.detail})` : ""}` });
   }
   const mine = lines.filter((l) => l.service_id === s.id).sort((a, b) => a.seq - b.seq);
   const end = s.ended_at ? new Date(s.ended_at).getTime() : mine.length ? new Date(mine[mine.length - 1].created_at).getTime() : start;

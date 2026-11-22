@@ -830,7 +830,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // a gap from a dropped connection is kept even while it's still offline.
   const downAt = useRef<number | null>(null);
   const logGap = useCallback(
-    (serviceId: string | null, from: number, to: number, reason: "connection" | "restarted" | "poor_sound") => {
+    (serviceId: string | null, from: number, to: number, reason: "connection" | "restarted" | "poor_sound", detail?: string) => {
       if (!serviceId || to - from < GAP_MIN_MS) return;
       outbox(supabaseBrowser()).add("listening_gaps", {
         client_id: crypto.randomUUID(),
@@ -839,21 +839,27 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         started_at: new Date(from).toISOString(),
         ended_at: new Date(to).toISOString(),
         reason,
+        // Why, when it's known (migration 0087; the transcriber's downBecause).
+        ...(detail ? { detail: detail.slice(0, 300) } : {}),
       });
     },
     [churchId],
   );
+  /** Why the connection is down, as the transcriber last said (for the gap it makes). */
+  const downWhy = useRef("");
   const onStatusChange = useCallback(
-    (st: TranscriberStatus) => {
+    (st: TranscriberStatus, detail?: string) => {
       setStatus(st);
+      if (st === "reconnecting" && detail) downWhy.current = detail;
       transcriberUp.current = st === "live";
       const now = Date.now();
       if (st === "reconnecting") {
         downAt.current ??= now;
         setDownSince((d) => d ?? now);
       } else if (st === "live" && downAt.current !== null) {
-        logGap(serviceRef.current, downAt.current, now, "connection");
+        logGap(serviceRef.current, downAt.current, now, "connection", downWhy.current);
         downAt.current = null;
+        downWhy.current = "";
         // The silence that ends a service counts from now: nothing could be heard while it was down.
         lastSpeech.current = now;
       }
@@ -1087,7 +1093,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       stopLeading(me.current);
       // Ended while the connection was down: that stretch wasn't heard either.
       if (downAt.current !== null) {
-        logGap(service, downAt.current, Date.now(), "connection");
+        logGap(service, downAt.current, Date.now(), "connection", downWhy.current);
         downAt.current = null;
       }
       setPhase("ending");

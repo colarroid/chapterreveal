@@ -84,6 +84,14 @@ export class Transcriber {
   /** When the transcriber last answered on the current socket. */
   private lastHeard = 0;
   private openTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * Why the connection is down, as plainly as can be told, for the listening
+   * gap it makes (listening_gaps.detail): the computer offline, the session
+   * refused and what our server said, or the socket failing. The latest
+   * reason, with how many tries so far.
+   */
+  private why = "";
+  private tries = 0;
   /** Bytes of audio sent, for usage tracking. */
   bytesSent = 0;
   /** Bytes sent on the current connection; Deepgram's timestamps restart with each one. */
@@ -113,6 +121,7 @@ export class Transcriber {
         this.ev.onStatus("closed", (e as Error).message);
         throw e;
       }
+      this.failed(typeof navigator !== "undefined" && navigator.onLine === false ? "the computer was offline" : `the transcription session failed: ${(e as Error).message}`);
       this.scheduleRetry();
       return;
     }
@@ -124,11 +133,16 @@ export class Transcriber {
     this.ws = ws;
     if (this.openTimer) clearTimeout(this.openTimer);
     this.openTimer = setTimeout(() => {
-      if (ws.readyState !== WebSocket.OPEN) this.abandon(ws, "didn't open");
+      if (ws.readyState !== WebSocket.OPEN) {
+        this.failed(typeof navigator !== "undefined" && navigator.onLine === false ? "the computer was offline" : "the transcription service didn't answer");
+        this.abandon(ws, "didn't open");
+      }
     }, OPEN_TIMEOUT_MS);
 
     ws.onopen = () => {
       this.attempt = 0;
+      this.why = "";
+      this.tries = 0;
       this.connBytes = 0;
       this.lastHeard = Date.now();
       // What was said while the socket was down goes first, in order.
@@ -143,7 +157,10 @@ export class Transcriber {
         const now = Date.now();
         if (ws.readyState === WebSocket.OPEN && now - this.lastSend > 4000) ws.send(JSON.stringify({ type: "KeepAlive" }));
         // Audio going out and nothing coming back: the socket is dead.
-        else if (now - this.lastSend <= 4000 && now - this.lastHeard > SILENT_SOCKET_MS) this.abandon(ws, "went silent");
+        else if (now - this.lastSend <= 4000 && now - this.lastHeard > SILENT_SOCKET_MS) {
+          this.failed(typeof navigator !== "undefined" && navigator.onLine === false ? "the computer was offline" : "the transcription service stopped answering");
+          this.abandon(ws, "went silent");
+        }
       }, 4000);
       this.ev.onStatus("live");
     };
@@ -178,6 +195,12 @@ export class Transcriber {
         return;
       }
       console.warn("Transcription socket closed", e.code, e.reason);
+      // 1006: closed without a word, most often the network; 1008/1011 and the 4xxx codes come from the service.
+      this.failed(
+        typeof navigator !== "undefined" && navigator.onLine === false
+          ? "the computer was offline"
+          : `the transcription connection closed (${e.code}${e.reason ? ` ${e.reason.slice(0, 80)}` : ""})`,
+      );
       this.scheduleRetry();
     };
     ws.onerror = () => {
@@ -217,9 +240,20 @@ export class Transcriber {
     this.scheduleRetry();
   }
 
+  /** Notes why the latest try failed. */
+  private failed(why: string) {
+    this.why = why;
+    this.tries += 1;
+  }
+
+  /** Why the connection is down now, with how many tries ("" when it isn't). */
+  get downBecause(): string {
+    return this.why ? `${this.why}${this.tries > 1 ? ` (${this.tries} tries)` : ""}` : "";
+  }
+
   private scheduleRetry() {
     if (this.closing) return;
-    this.ev.onStatus("reconnecting");
+    this.ev.onStatus("reconnecting", this.downBecause);
     const delay = Math.min(500 * 2 ** this.attempt, 5000);
     this.attempt += 1;
     this.retryTimer = setTimeout(() => void this.connect(), delay);

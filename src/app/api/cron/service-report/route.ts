@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
     : [{ data: [] }, { data: [] }, { data: [] }];
   // What was heard and when it wasn't, for the listening checks (lib/ops/service-report.ts listeningIssues).
   const doneIds = services.map((x) => x.id);
-  const { data: gaps } = doneIds.length ? await db.from("listening_gaps").select("service_id, started_at, ended_at, reason").in("service_id", doneIds).limit(5000) : { data: [] };
+  const { data: gaps } = doneIds.length ? await db.from("listening_gaps").select("service_id, started_at, ended_at, reason, detail").in("service_id", doneIds).limit(5000) : { data: [] };
   const lines: LineRow[] = [];
   for (let from = 0; doneIds.length && from < 50_000; from += 1000) {
     const { data } = await db.from("transcript_segments").select("service_id, seq, text, created_at").in("service_id", doneIds).order("service_id").order("seq").range(from, from + 999);

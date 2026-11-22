@@ -149,7 +149,9 @@ describe("transcriber on a bad line", () => {
     await t.start();
     await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS + 1000);
     expect(FakeSocket.instances.length).toBe(2);
-    expect(ev.onStatus).toHaveBeenCalledWith("reconnecting");
+    // With why, for the listening gap it makes.
+    expect(ev.onStatus).toHaveBeenCalledWith("reconnecting", "the transcription service didn't answer");
+    expect(t.downBecause).toBe("the transcription service didn't answer");
     t.stop();
   });
 
