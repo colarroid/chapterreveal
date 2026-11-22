@@ -514,6 +514,23 @@ export function detect(
   let bare: { book: number; end: number } | null = null;
   // A book the last text ended on, still waiting for its chapter.
   let pending = ctx.pendingBook;
+  // It's the book in hand now, its chapter not yet said: "First
+  // Thessalonians," then "verse sixteen to eighteen" isn't the chapter
+  // before's verses 16 to 18 (it read as John 3:16-18), and "Five verse
+  // sixteen" next is its chapter 5.
+  // Only when this line carries on with the reference ("verse…", "chapter…",
+  // a number), so a book's name said in passing ("my job was", Job) never
+  // takes over the passage being read.
+  const startsReference = (() => {
+    let k = 0;
+    while (tokens[k] && (tokens[k].punct || ECHO_WORDS.has(tokens[k].text))) k += 1;
+    const t = tokens[k];
+    return !!t && (VERSE_KW.has(t.text) || CHAPTER_KW.has(t.text) || num(t) !== undefined);
+  })();
+  if (mode === "speech" && pending !== undefined && pending !== book && startsReference) {
+    book = pending;
+    chapter = undefined;
+  }
 
   for (let i = 0; i < tokens.length; ) {
     // 1. Book name followed by numbers, maybe with a filler between ("Genesis,
@@ -640,6 +657,20 @@ export function detect(
         if (p) p.end = of.end;
       }
       if (p && p.verses.length > 0 && (chapter !== undefined || of)) {
+        out.push(...toDetections(p, book, tokens, i, score(p, book, mode, true), "followup"));
+        chapter = p.chapter;
+        i = p.end;
+        continue;
+      }
+    }
+
+    // 4e. "Five verse sixteen to eighteen" at the start of a line, with a book
+    // in hand but no chapter said with it: chapter 5, verses 16 to 18 (it read
+    // as nothing after "First Thessalonians," on a line of its own).
+    // (Only with no chapter in hand: one being read stays, "two three verse seven" isn't its chapter 3.)
+    if (mode === "speech" && book !== undefined && chapter === undefined && i < 3 && out.length === 0 && num(tokens[i]) !== undefined && VERSE_KW.has(tokens[i + 1]?.text ?? "") && num(tokens[i + 2]) !== undefined) {
+      const p = parseNumbers(tokens, i, book, mode, bible);
+      if (p && p.verses.length > 0) {
         out.push(...toDetections(p, book, tokens, i, score(p, book, mode, true), "followup"));
         chapter = p.chapter;
         i = p.end;

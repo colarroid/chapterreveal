@@ -559,3 +559,15 @@ describe("\"first\" before a chapter that has its own number", () => {
     expect(refs("In Exodus, I think first chapter twenty seven and then")).toEqual(["Exodus 27"]);
   });
 });
+
+describe("a book named on its own line, its chapter said after", () => {
+  // "First Thessalonians," / "verse sixteen to eighteen." / … / "Five verse sixteen to eighteen" (a midweek service):
+  // read as John 3:16-18 (the chapter before), then as nothing.
+  it("is the book in hand: no verse from the chapter before, and its chapter when said", () => {
+    let ctx = detectWithCarry("First Thessalonians,", bible, { book: 42, chapter: 3 }, null).context;
+    const next = detectWithCarry("verse sixteen to eighteen.", bible, ctx, null);
+    expect(next.detections).toEqual([]);
+    ctx = next.context;
+    expect(detectWithCarry("Five verse sixteen to eighteen, yeah.", bible, ctx, null).detections.map((d) => formatRef(d.ref))).toEqual(["1 Thessalonians 5:16-18"]);
+  });
+});

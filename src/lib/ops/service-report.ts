@@ -144,7 +144,9 @@ export function listeningIssues(s: ServiceRow, gaps: GapRow[], lines: LineRow[],
     const res = detectWithCarry(l.text, KJV_SHAPE, ctx, carry);
     ctx = res.context;
     carry = unfinishedTail(carry ? `${carry} ${l.text}` : l.text);
-    if (!res.detections.length && !res.missing.length && /\b(?:chapter|verses?)\b/i.test(l.text) && NUMBER_WORD.test(l.text.replace(/\b(?:chapter|verses?)\b/gi, "")))
+    // (Not a line that names a book and stops at "chapter": its number comes in the next line.)
+    const carriesOn = res.context.pendingBook !== undefined || /\b(?:chapter|verses?)[\s.,!?]*$/i.test(l.text);
+    if (!res.detections.length && !res.missing.length && !carriesOn && /\b(?:chapter|verses?)\b/i.test(l.text) && NUMBER_WORD.test(l.text.replace(/\b(?:chapter|verses?)\b/gi, "")))
       issues.push({ minute: minute(new Date(l.created_at).getTime()), what: `Heard, but read as no verse: "${clip(l.text)}"` });
   }
   return issues;
