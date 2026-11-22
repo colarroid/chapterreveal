@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -113,6 +113,20 @@ describe("AutoShow", () => {
     expect(shown).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(shown).toEqual(["Luke 9:20"]);
+  });
+
+  it("doesn't put up a verse said a while ago, sent once the connection came back (Hope Nation, 2026-11-22)", () => {
+    const cards: string[] = [];
+    const late = new AutoShow(bible, { current: () => null, show: (d) => void shown.push(formatRef(d.ref)), onDecision: (d, outcome) => void cards.push(`${formatRef(d.ref)} ${outcome}`) });
+    const text = "Romans fifteen verse eighteen.";
+    late.heard(detect(text, bible).detections, text, true, LATE_MS + 1000, 0);
+    vi.advanceTimersByTime(5000);
+    expect(shown).toEqual([]);
+    expect(cards).toEqual(["Romans 15:18 card"]);
+    // Said just now: up as usual.
+    late.heard(detect(text, bible).detections, text, true, 300, 0);
+    vi.advanceTimersByTime(100);
+    expect(shown).toEqual(["Romans 15:18"]);
   });
 
   it("never shows a chapter on its own, or a loose reference", () => {

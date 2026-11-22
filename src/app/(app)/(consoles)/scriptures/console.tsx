@@ -41,7 +41,7 @@ import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, Dots, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
-import { AUTO_MIN_CONFIDENCE, AutoShow, eligible, HAND_HOLD_MS } from "@/lib/live/auto-show";
+import { AUTO_MIN_CONFIDENCE, AutoShow, eligible, HAND_HOLD_MS, LATE_MS } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
@@ -74,7 +74,7 @@ import { SideColumn, useMemberQr } from "../member-card";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
-import { SoundNotice } from "./sound-notice";
+import { NotHearingNotice, SoundNotice } from "./sound-notice";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
 
 /**
@@ -285,9 +285,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const recentWords = useRef<string[]>([]);
   /** The last finished line, for following a reading across lines ("…in the sight" | "of God."). */
   const lastLine = useRef("");
-  const onText = useCallback((text: string, final: boolean) => {
+  const onText = useCallback((text: string, final: boolean, lagMs = 0) => {
+    // Words from a while ago (sent after the connection came back, LATE_MS): the
+    // reading has moved on, so they don't move the screen through it.
+    const late = lagMs > LATE_MS;
     // The reading goes on across the transcriber's lines: a line can start on the verse's second-to-last word.
-    alongRef.current?.(`${lastLine.current} ${text}`);
+    if (!late) alongRef.current?.(`${lastLine.current} ${text}`);
     if (final) lastLine.current = text;
     if (final) {
       recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-200);
@@ -295,7 +298,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     }
     textRef.current?.(text);
     readRef.current?.(text);
-    backRef.current?.(text);
+    if (!late) backRef.current?.(text);
     wordRef.current?.(text);
   }, []);
   // The last verse on screen, so a passage read aloud is followed from it.
@@ -1777,6 +1780,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         )}
         <EndServiceButton live={live} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
+        {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
+        {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
         {/* The panels and the transcript under them, covered together until the service starts. */}
         <div className="relative flex min-h-0 flex-1 flex-col gap-4">
         {notStarted && (

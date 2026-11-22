@@ -1,7 +1,7 @@
 "use client";
 
-import { Mic, X } from "lucide-react";
-import { useState } from "react";
+import { Mic, WifiOff, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 // Told after minutes of low or unclear sound (lib/live/sound-check.ts), never
@@ -21,6 +21,42 @@ export function SoundNotice({ show, serviceId }: { show: boolean; serviceId: str
         <button type="button" aria-label="Close" onClick={() => setClosedFor(serviceId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-bg/15">
           <X size={15} />
         </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** After this long without the transcriber, the operator is told: a blip doesn't need saying. */
+export const NOT_HEARING_AFTER_MS = 20_000;
+
+/**
+ * The connection to the transcriber is down, for more than a moment: nothing
+ * said reaches the console, so no verse or song follows by itself. Said
+ * plainly, with how long, at the bottom of the screen (at Habitat, 2026-11-22,
+ * the console went ten minutes at a time without hearing, three times, with
+ * only a small "Reconnecting" to show for it). It keeps trying; it goes when
+ * the connection is back.
+ */
+export function NotHearingNotice({ since }: { since: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [since]);
+  if (since === null || now - since < NOT_HEARING_AFTER_MS) return null;
+  const secs = Math.floor((now - since) / 1000);
+  const took = secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${String(secs % 60).padStart(2, "0")} s`;
+  return createPortal(
+    <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+      <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-negative py-2 pr-4 pl-3 text-sm font-semibold text-white shadow-pop">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/15">
+          <WifiOff size={15} />
+        </span>
+        <span>
+          Not hearing the service for {took}: the connection dropped. Still trying. Check the internet; verses and slides can be put up by hand meanwhile.
+        </span>
       </div>
     </div>,
     document.body,

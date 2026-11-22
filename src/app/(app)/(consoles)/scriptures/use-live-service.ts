@@ -20,6 +20,7 @@ import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { LiveValue } from "@/lib/live/live-value";
+import { LATE_MS } from "@/lib/live/auto-show";
 import { watchStalls } from "@/lib/live/stalls";
 
 export interface Segment {
@@ -268,6 +269,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [clipping, setClipping] = useState(false);
   const [poorSound, setPoorSound] = useState(false);
   const [offline, setOffline] = useState(false);
+  /** Since when the connection to the transcriber has been down (null: it isn't). */
+  const [downSince, setDownSince] = useState<number | null>(null);
   const [inputs, setInputs] = useState<AudioInput[]>([]);
   const [deviceId, setDeviceIdState] = useState<string>("");
   /** Following the service another console here is listening to (see Lead). */
@@ -712,7 +715,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     if (segStart.current === 0 || !segOpen.current) segStart.current = Date.now();
     segOpen.current = true;
     lastSpeech.current = Date.now();
-    fireCommands(text);
+    // Spoken commands from words said a while ago (sent once the connection came back) aren't acted on.
+    if (lagMs <= LATE_MS) fireCommands(text);
     onTextRef.current?.(text, false, lagMs);
     const plan = plannedRef.current?.() ?? [];
     const inTranslation = plannedTranslationsRef.current?.() ?? [];
@@ -736,9 +740,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const now = Date.now();
       lastSpeech.current = now;
       soundCheck.current.words(text);
-      fireCommands(text);
-      // The short ones ("Next.", "Twenty six.") only from a finished sentence that is nothing else.
-      for (const cue of cuesIn(text)) onCommandRef.current?.(cue);
+      if (lagMs <= LATE_MS) {
+        fireCommands(text);
+        // The short ones ("Next.", "Twenty six.") only from a finished sentence that is nothing else.
+        for (const cue of cuesIn(text)) onCommandRef.current?.(cue);
+      }
       onTextRef.current?.(text, true, lagMs);
       // The next stretch of speech starts counting from zero.
       commandsFired.current = 0;
@@ -842,11 +848,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setStatus(st);
       transcriberUp.current = st === "live";
       const now = Date.now();
-      if (st === "reconnecting") downAt.current ??= now;
-      else if (st === "live" && downAt.current !== null) {
+      if (st === "reconnecting") {
+        downAt.current ??= now;
+        setDownSince((d) => d ?? now);
+      } else if (st === "live" && downAt.current !== null) {
         logGap(serviceRef.current, downAt.current, now, "connection");
         downAt.current = null;
+        // The silence that ends a service counts from now: nothing could be heard while it was down.
+        lastSpeech.current = now;
       }
+      if (st !== "reconnecting") setDownSince(null);
     },
     [logGap],
   );
@@ -1297,6 +1308,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const silence = setInterval(() => {
       // The listening console ends it; one following only hears.
       if (followingRef.current) return;
+      // Not while the connection is down: it's the connection that's quiet, not the church. At
+      // Habitat (2026-11-22) three services ended themselves that way, ten minutes into each drop,
+      // and someone had to notice and press Start again.
+      if (!transcriberUp.current) return;
       if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) void endRef.current("silence");
     }, 30_000);
     // Someone using Settings in another tab counts as the service going on.
@@ -1366,7 +1381,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     notFound,
     dismissNotFound,
     levelRef: following ? following.levelRef : levelRef,
-    warnings: { silent, clipping, offline, poorSound },
+    /** `notHearingSince`: the connection to the transcriber is down, since then (NotHearingNotice). */
+    warnings: { silent, clipping, offline, poorSound, notHearingSince: downSince },
     /** Following the service another console here listens to: its End and level are that one's. */
     following: !!following,
     /** Records stored in this browser, waiting for the connection. */

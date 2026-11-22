@@ -53,10 +53,11 @@ import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelFill, PreServiceChecks, StartOverlay } from "../scriptures/console";
-import { SoundNotice } from "../scriptures/sound-notice";
+import { NotHearingNotice, SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
+import { LATE_MS } from "@/lib/live/auto-show";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { InfoTip, SwitchTrack } from "@/components/motion";
@@ -799,7 +800,7 @@ export function Worship({
   const prayer = useRef(new PrayerVerse());
 
   const onText = useCallback(
-    (text: string, final: boolean) => {
+    (text: string, final: boolean, lagMs = 0) => {
       const recent = `${sung.current} ${text}`.trim();
       if (final) sung.current = recent.split(/\s+/).slice(-24).join(" ");
       heard.set(recent.split(/\s+/).slice(-14).join(" "));
@@ -809,7 +810,9 @@ export function Worship({
       // itself. Not live here while Scriptures or Slides (or another
       // computer) has the screen: songs are only suggested, nothing moves.
       const alone = liveRef.current || !screenHeldByOther(screen.current);
-      const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current && alone, now });
+      // Words sung a while ago (sent once the connection came back): the song has moved on; only suggested.
+      const late = lagMs > LATE_MS;
+      const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current && alone && !late, now });
         // How this song is heard, for learning (while it's on the screen), and
       // whether this line was clearly the song itself (see lib/songs/sounds.ts).
       if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 400) path.current.lines.push({ text, slide: cur.slide, at: now, sung: o.sung });
@@ -1259,6 +1262,8 @@ export function Worship({
         {live.error && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error}</div>}
 
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
+        {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
+        {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
         <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
         {/* Covered until worship starts: listening is how songs are followed and detection improves. */}
         <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">

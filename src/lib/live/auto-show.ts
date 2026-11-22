@@ -143,6 +143,14 @@ export const CONFIRM_MS = 120;
 export const AUTO_PARAPHRASE_CONFIDENCE = 0.7;
 /** From this sure, a reference is offered as a card (the cards' "Likely"). */
 const CARD_CONFIDENCE = 0.6;
+/**
+ * Words said longer ago than this, reaching the console only now: what was
+ * said while the connection was down, sent when it came back. A verse in
+ * them is a card, never put up by itself: the preacher has moved on. At Hope
+ * Nation (2026-11-22) Romans 15:18 went up 62 s after it was said, and
+ * Romans 15:26 28 s after.
+ */
+export const LATE_MS = 8_000;
 
 /** Whether a detection may be shown without the operator. */
 export function eligible(d: Detection): boolean {
@@ -265,6 +273,10 @@ export class AutoShow {
 
   /** The newest detections from one piece of transcript, partial or final. */
   heard(dets: Detection[], text: string, final: boolean, lagMs: number, heardAt: number): void {
+    if (lagMs > LATE_MS) {
+      if (final) for (const x of dets) if (x.ref.verseStart !== undefined && x.confidence >= CARD_CONFIDENCE) this.opts.onDecision?.(x, "card", `said ${Math.round(lagMs / 1000)} s ago`);
+      return;
+    }
     // A verse in the preacher's own words comes from the AI a moment after
     // its line: it leaves a reference still being said alone.
     // (So does a Likely verse the AI has just confirmed, lib/live/verify.ts.)
