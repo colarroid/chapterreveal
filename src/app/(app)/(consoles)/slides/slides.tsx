@@ -259,7 +259,6 @@ export function Slides({
   }, [imported]);
   const [uploading, setUploading] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const addInput = useRef<HTMLInputElement>(null);
   useLeaveWarning(uploading !== null);
 
   // ---- The screen ------------------------------------------------------------
@@ -692,15 +691,7 @@ export function Slides({
     }
   }
 
-  /** Saves a picture slide's new list of pictures (adding or taking some off). */
-  async function setPictures(s: SavedSlide, publicIds: string[]) {
-    const res = await fetch(`/api/slides/${s.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ public_ids: publicIds }) });
-    const saved = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(saved.error ?? "Couldn't change the pictures.");
-    setSlides((all) => all.map((x) => (x.id === s.id ? (saved as SavedSlide) : x)));
-    currentRef.current = saved as SavedSlide;
-    if (liveRef.current && selected === s.id) void screen.current?.show(toSlide(saved as SavedSlide));
-  }
+
 
   /** A picture slide's fit: full height or full width. On screen at once if it's up. */
   async function setFit(s: SavedSlide, fit: "height" | "width") {
@@ -715,35 +706,9 @@ export function Slides({
     }
   }
 
-  async function addPictures(s: SavedSlide, picked: File[]) {
-    setError("");
-    setUploading(0);
-    const files = await prepare(picked);
-    if (!files) return setUploading(null);
-    const have = s.images?.length ?? 1;
-    const problem = checkFiles(files, limits.slideImages - have) ?? overDeck(files.length);
-    if (problem) {
-      setUploading(null);
-      return setError(problem);
-    }
-    try {
-      const ids = await uploadAll(files, true);
-      await setPictures(s, [...(s.images ?? []).map((i) => i.public_id), ...ids]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
-    } finally {
-      setUploading(null);
-    }
-  }
 
-  async function removePicture(s: SavedSlide, publicId: string) {
-    setError("");
-    try {
-      await setPictures(s, (s.images ?? []).map((i) => i.public_id).filter((p) => p !== publicId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't remove the picture.");
-    }
-  }
+
+
 
   async function remove(s: SavedSlide) {
     const ok = await confirmDialog({ title: `Delete "${nameOf(s)}"?`, body: "It's removed from your church's slides.", confirmLabel: "Delete", danger: true });
@@ -1069,19 +1034,6 @@ export function Slides({
         onChange={(e) => {
           localPicked.current?.(e.target.files?.[0] ?? null);
           localPicked.current = null;
-          e.target.value = "";
-        }}
-      />
-      <input
-        ref={addInput}
-        type="file"
-        multiple
-        accept="image/jpeg,image/png,image/webp"
-        className="hidden"
-        onChange={(e) => {
-          const files = [...(e.target.files ?? [])];
-          const sl = slides.find((x) => x.id === selected);
-          if (files.length && sl) void addPictures(sl, files);
           e.target.value = "";
         }}
       />
@@ -1468,41 +1420,6 @@ export function Slides({
                   onChange={(patch) => void saveLocalVideo(current, patch)}
                   onFind={() => void findLocalVideo(current)}
                 />
-              )}
-              {/* A picture slide's pictures: add up to the plan's number, or take one off. */}
-              {current.kind === "image" && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {(current.images ?? []).map((img) => (
-                    <div key={img.public_id} className="group relative h-12 w-20 overflow-hidden rounded bg-black ring-1 ring-line">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- a small copy of the church's own picture */}
-                      <img src={thumbUrl(img.url)} alt="" className="h-full w-full object-cover" />
-                      {(current.images?.length ?? 0) > 1 && (
-                        <button
-                          type="button"
-                          aria-label="Take this picture off the slide"
-                          onClick={() => void removePicture(current, img.public_id)}
-                          className="absolute top-0.5 right-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
-                        >
-                          <X size={11} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {(current.images?.length ?? 1) < limits.slideImages && deckRoom > 0 && (
-                    <button
-                      type="button"
-                      disabled={uploading !== null}
-                      onClick={() => addInput.current?.click()}
-                      className="grid h-12 w-20 place-items-center rounded border-2 border-dashed border-line-strong text-muted transition hover:text-ink disabled:opacity-40"
-                      title={`Add a picture beside it (up to ${limits.slideImages} on the ${planName(plan)} plan)`}
-                    >
-                      <Plus size={16} />
-                    </button>
-                  )}
-                  <span className="text-xs text-faint">
-                    {current.images?.length ?? 1} of {limits.slideImages} pictures on this slide
-                  </span>
-                </div>
               )}
               <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
