@@ -860,6 +860,11 @@ export function Worship({
   const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, name: "/songs", ready: true });
   // Not started yet: the Design button sits on the mic row (below the preview once started).
   const notStarted = live.phase === "idle" || live.phase === "starting";
+  // During worship, a calmer console: the library's editing (edit, delete, the lyrics editor,
+  // Arrange, forgetting a song's sounds) is put away until End, so nothing is changed by a
+  // misclick mid-song. Adding a song not yet in the library, and changing a slide's words for
+  // today (double-click), stay: they're for the service.
+  const inService = live.phase === "live" || live.phase === "ending";
   const backLive = useLiveAfterReload("/songs", isLive, live.reconnected);
   useEffect(() => {
     if (!backLive || screen.current?.otherOnScreen()) return;
@@ -1293,7 +1298,7 @@ export function Worship({
                       <X size={13} /> <span className="hidden sm:inline">Clear song</span>
                     </button>
                   )}
-                  {currentSong && sounds.has(currentSong.id) && (
+                  {currentSong && sounds.has(currentSong.id) && !inService && (
                     <IconButton
                       label={`Learned how this song is heard (${sounds.get(currentSong.id)!.length} lines from your services). Click to forget.`}
                       onClick={() => void forgetSounds(currentSong.id)}
@@ -1414,7 +1419,7 @@ export function Worship({
                   <OrderBar
                     source={currentOrder.source}
                     arranging={arranging}
-                    canArrange={/^[0-9a-f-]{36}$/i.test(currentSong.id)}
+                    canArrange={/^[0-9a-f-]{36}$/i.test(currentSong.id) && !inService}
                     onArrange={() => setArranging(true)}
                   />
                 )}
@@ -1445,7 +1450,7 @@ export function Worship({
                     onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
                     onEdit={(i, text) => editSlide(currentSong.id, i, text)}
                     // The song's own words, not today's changes, open in the editor on the right.
-                    onEditSong={() => original && setEditing(original)}
+                    onEditSong={inService ? undefined : () => original && setEditing(original)}
                   />
                 ) : (
                   <div className="grid flex-1 place-items-center px-6 text-center">
@@ -1646,9 +1651,9 @@ export function Worship({
                 active={s.id === current?.id}
                 inSetlist={!!activeSetlist?.song_ids.includes(s.id)}
                 onAdd={activeSetlist ? addToSetlist : undefined}
-                onEdit={songs ? editRow : undefined}
-                onRemove={songs ? removeRow : undefined}
-                onReset={songs ? resetRow : undefined}
+                onEdit={songs && !inService ? editRow : undefined}
+                onRemove={songs && !inService ? removeRow : undefined}
+                onReset={songs && !inService ? resetRow : undefined}
                 onOpen={() => {
                   setEditing(null);
                   open(s.id);
@@ -1822,7 +1827,8 @@ const SlideGrid = memo(function SlideGrid({
   /** New words for a slide, or null to put the original back. */
   onEdit: (i: number, text: string | null) => void;
   /** Open the whole song in the editor (the right-hand panel). */
-  onEditSong: () => void;
+  /** Absent during worship: the lyrics editor waits until End. */
+  onEditSong?: () => void;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const [editing, setEditing] = useState<{ i: number; pos: number; text: string } | null>(null);
@@ -1909,9 +1915,11 @@ const SlideGrid = memo(function SlideGrid({
                   <Undo2 size={14} />
                 </IconButton>
               )}
-              <IconButton label="Edit the song's lyrics" onClick={onEditSong} className="h-7 w-7 hover:bg-ink/10!">
-                <Pencil size={13} />
-              </IconButton>
+              {onEditSong && (
+                <IconButton label="Edit the song's lyrics" onClick={onEditSong} className="h-7 w-7 hover:bg-ink/10!">
+                  <Pencil size={13} />
+                </IconButton>
+              )}
             </span>
           </li>
         );

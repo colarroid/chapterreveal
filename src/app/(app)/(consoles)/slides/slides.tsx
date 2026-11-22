@@ -1084,7 +1084,9 @@ export function Slides({
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 basis-full truncate font-bold sm:flex-1 sm:basis-auto">{nameOf(current)}</p>
                 {!qr && onAir === current.id && <Chip tone="live">On screen</Chip>}
-                {/* The slide's actions, as one bar of icons, each named on hover. */}
+                {/* The slide's actions, as one bar of icons, each named on hover. Put away while Live is on:
+                    nothing is edited, moved or deleted by a misclick while it's on the screen. */}
+                {!isLive && (
                 <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1 ring-1 ring-line">
                   {!isMedia(current) && !isLocal(current) && (
                     <>
@@ -1109,6 +1111,8 @@ export function Slides({
                     <Trash2 size={15} />
                   </ToolbarButton>
                 </div>
+                )}
+                {isLive && <span className="text-xs text-faint">Turn Live off to edit</span>}
               </div>
               {isLocal(current) && (
                 <LocalVideoPanel
@@ -1294,9 +1298,11 @@ export function Slides({
                         </span>
                       </span>
                     </button>
-                    <IconButton label="Delete presentation" onClick={() => void removeDeck(d)} className="mr-1 h-8 w-8 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-negative">
-                      <Trash2 size={14} />
-                    </IconButton>
+                    {!isLive && (
+                      <IconButton label="Delete presentation" onClick={() => void removeDeck(d)} className="mr-1 h-8 w-8 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-negative">
+                        <Trash2 size={14} />
+                      </IconButton>
+                    )}
                   </li>
                 );
               })}
@@ -1346,7 +1352,8 @@ export function Slides({
                     {Number.isFinite(limits.deckSlides) ? `/${limits.deckSlides}` : ""}
                   </span>
                   {/* From Quick slides: a presentation from a file, or a new one. */}
-                  {isQuick(deck) && (
+                  {/* Importing, renaming and deleting presentations wait until Live is off. */}
+                  {isQuick(deck) && !isLive && (
                     <span className="ml-auto flex gap-1.5">
                       <Button size="sm" variant="secondary" onClick={() => newDeck("import")} title="Import PowerPoint, Google Slides or PDF as a presentation">
                         <FileUp size={13} /> Import
@@ -1356,7 +1363,7 @@ export function Slides({
                       </Button>
                     </span>
                   )}
-                  {!isQuick(deck) && (
+                  {!isQuick(deck) && !isLive && (
                     <span className="ml-auto flex">
                       <IconButton label="Rename presentation" onClick={() => setNaming("rename")} className="h-8 w-8">
                         <Pencil size={14} />
