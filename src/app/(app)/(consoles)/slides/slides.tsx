@@ -13,7 +13,6 @@ import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
 import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
 import { shrinkPicture } from "@/lib/slides/pictures";
 import { DEFAULT_TIMER, parseTimer, serializeTimer, timerUntil, type TimerKind, type TimerSettings } from "@/lib/slides/timer";
-import { DisplayQuick } from "@/components/display-quick";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
@@ -172,7 +171,6 @@ export function Slides({
   userId,
   screenToken,
   display: initialDisplay,
-  canEditDisplay,
   plan,
   initial,
   decks: initialDecks,
@@ -181,7 +179,6 @@ export function Slides({
   userId: string;
   screenToken: string;
   display: DisplaySettings;
-  canEditDisplay: boolean;
   plan: Plan;
   initial: SavedSlide[];
   decks: SlideDeck[];
@@ -1032,7 +1029,6 @@ export function Slides({
           </Button>
         )
       )}
-      {canEditDisplay && <DisplayQuick churchId={churchId} kind="slides" display={display} onChange={setDisplay} drop="down" />}
     </>
   );
   const notices = (

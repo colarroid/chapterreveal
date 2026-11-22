@@ -232,7 +232,7 @@ export function Announcements({
               autoFocus={!current.text}
               placeholder="Youth camp sign-ups close this Sunday. Midweek service is Wednesday at 6pm. Give online at…"
               aria-label="The announcement"
-              className="block w-full resize-y rounded-lg bg-surface-2 px-4 py-3 text-base outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
+              className="block w-full resize-y rounded-lg bg-surface-2 px-4 py-3 text-base outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-inset"
             />
           </div>
 

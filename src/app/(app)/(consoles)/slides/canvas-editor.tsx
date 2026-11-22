@@ -789,7 +789,7 @@ export function CanvasEditor({
             autoFocus={!doc.notes}
             placeholder="Add speaker notes…"
             aria-label="Speaker notes"
-            className="mt-2 block w-full resize-y rounded-lg bg-bg px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
+            className="mt-2 block w-full resize-y rounded-lg bg-bg px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-inset"
           />
         )}
       </section>
@@ -950,7 +950,7 @@ function LayerSettings({
             onChange={(e) => set({ text: e.target.value.slice(0, 2000) }, "text")}
             rows={2}
             aria-label="Words"
-            className="block w-full resize-y rounded-md bg-surface-2 px-2.5 py-2 text-[13px] leading-snug outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+            className="block w-full resize-y rounded-md bg-surface-2 px-2.5 py-2 text-[13px] leading-snug outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-inset"
           />
         </Group>
       )}
@@ -1154,7 +1154,7 @@ function LayerSettings({
 }
 
 /** Every small input and select in the panel. */
-export const INPUT = "h-8 w-full min-w-0 rounded-md bg-surface-2 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ink/70";
+export const INPUT = "h-8 w-full min-w-0 rounded-md bg-surface-2 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-inset";
 
 /** Speaker notes in one line, for the closed panel. */
 const oneLineNote = (notes: string) => notes.replace(/\s+/g, " ").trim();
@@ -1279,7 +1279,7 @@ function NumberField({
   const shown = focused ? text : fmt(value);
   const clamp = (n: number) => Math.min(max, Math.max(min, Number(n.toFixed(Math.max(decimals, 0)))));
   return (
-    <label className="flex h-8 min-w-0 items-center gap-1.5 rounded-md bg-surface-2 px-2.5 text-[13px] focus-within:ring-2 focus-within:ring-ink/70">
+    <label className="flex h-8 min-w-0 items-center gap-1.5 rounded-md bg-surface-2 px-2.5 text-[13px] focus-within:ring-2 focus-within:ring-ink/70 focus-within:ring-inset">
       {label && <span className="w-3 shrink-0 text-[11px] font-semibold text-muted">{label}</span>}
       <input
         inputMode="decimal"

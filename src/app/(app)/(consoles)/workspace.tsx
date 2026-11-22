@@ -145,7 +145,7 @@ function SlidesPanel({ base, data }: { base: ConsoleBase; data: Promise<SlidesDa
   const d = useList("slides", base.churchId, use(data), querySlides);
   useLoaded("/slides", "slides", !!d);
   if (!d) return <ConsoleSkeleton />;
-  return <Slides churchId={base.churchId} userId={base.userId} screenToken={base.screenToken} display={base.display} canEditDisplay={base.canEditDisplay} plan={d.plan} initial={d.initial} decks={d.decks} />;
+  return <Slides churchId={base.churchId} userId={base.userId} screenToken={base.screenToken} display={base.display} plan={d.plan} initial={d.initial} decks={d.decks} />;
 }
 
 /**
