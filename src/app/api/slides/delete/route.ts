@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { cloudinaryConfig, destroy } from "@/lib/cloudinary";
+import { churchFolder, cloudinaryConfig, destroy } from "@/lib/cloudinary";
+import { canvasFileIds } from "@/lib/slides/canvas";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { SlideImage } from "../media";
@@ -37,14 +38,15 @@ export async function POST(req: Request) {
 
   // Every media slide of the church: the ones going, and the ones staying
   // (whose files must stay too).
-  const { data: media, error: readError } = await supabase.from("slides").select("id, kind, public_id, images, deck_id").eq("church_id", member.churchId).in("kind", ["image", "video"]);
+  const { data: media, error: readError } = await supabase.from("slides").select("id, kind, public_id, images, deck_id, canvas").eq("church_id", member.churchId).in("kind", ["image", "video", "canvas"]);
   if (readError) return NextResponse.json({ error: readError.message }, { status: 400 });
   const chosen = new Set(ids);
   const going = (s: { id: string; deck_id: string | null }) => chosen.has(s.id) || (deckId !== null && s.deck_id === deckId);
   const files = new Map<string, "image" | "video">();
   const kept = new Set<string>();
-  for (const s of (media ?? []) as { id: string; kind: string; public_id: string | null; images: SlideImage[] | null; deck_id: string | null }[]) {
-    const own = [...(s.public_id ? [s.public_id] : []), ...(s.images ?? []).map((i) => i.public_id)];
+  for (const s of (media ?? []) as { id: string; kind: string; public_id: string | null; images: SlideImage[] | null; deck_id: string | null; canvas: unknown }[]) {
+    // A designed slide's pictures are its uploads (only this church's own folder is ever deleted).
+    const own = [...(s.public_id ? [s.public_id] : []), ...(s.images ?? []).map((i) => i.public_id), ...canvasFileIds(s.canvas).filter((f) => f.startsWith(`${churchFolder(member.churchId)}/`))];
     for (const f of own) {
       if (going(s)) files.set(f, s.kind === "video" ? "video" : "image");
       else kept.add(f);

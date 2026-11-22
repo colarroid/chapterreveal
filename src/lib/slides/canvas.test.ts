@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CanvasDoc, addLayer, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
+import { type CanvasDoc, addLayer, canvasFileIds, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
 
 const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/p.jpg";
 const media = (u: unknown) => u === OWN;
@@ -92,5 +92,22 @@ describe("snapping", () => {
   it("lines a box up with another layer's edge, and leaves a far one alone", () => {
     expect(snapMove({ x: 507, y: 900, w: 100, h: 50 }, [{ x: 500, y: 0, w: 300, h: 300 }]).x).toBe(500);
     expect(snapMove({ x: 700.5, y: 333, w: 10, h: 10 }, []).x).toBe(700.5);
+  });
+});
+
+describe("a page's uploaded pictures", () => {
+  it("names the background's and each picture layer's file, once each", () => {
+    const raw = {
+      background: { image: OWN, public_id: "scriptures/backgrounds/c/bg" },
+      layers: [
+        { type: "image", src: OWN, public_id: "scriptures/backgrounds/c/a" },
+        { type: "image", src: OWN, public_id: "scriptures/backgrounds/c/a" },
+        { type: "text", public_id: "not-a-picture" },
+        { type: "image", src: OWN },
+      ],
+    };
+    expect(canvasFileIds(raw)).toEqual(["scriptures/backgrounds/c/bg", "scriptures/backgrounds/c/a"]);
+    expect(canvasFileIds(null)).toEqual([]);
+    expect(canvasFileIds({ background: { public_id: "x" } })).toEqual([]);
   });
 });

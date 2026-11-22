@@ -139,6 +139,11 @@ async function uploadCanvasPicture(file: File): Promise<Uploaded | { error: stri
   );
 }
 
+/** Pictures a designed slide no longer shows: deleted from storage unless another slide shows them (api/slides/canvas-files). */
+function discardCanvasPictures(publicIds: string[]) {
+  void fetch("/api/slides/canvas-files", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ public_ids: publicIds }), keepalive: true }).catch(() => {});
+}
+
 /** A canvas slide's page, read safely (only this app's own pictures). */
 const canvasOf = (s: SavedSlide): CanvasDoc => parseCanvas(s.canvas, isOwnMedia);
 
@@ -1448,10 +1453,10 @@ export function Slides({
               <TimerEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(kind, title, t) => saveTimer(kind, title, t, editing)} />
             )}
             {editing && editing.kind === "canvas" && (
-              <CanvasEditor key={editing.id} initial={canvasOf(editing)} title={editing.title} upload={uploadCanvasPicture} onCancel={() => setEditing(null)} onSave={(doc, title) => saveCanvas(doc, title, editing)} />
+              <CanvasEditor key={editing.id} initial={canvasOf(editing)} title={editing.title} upload={uploadCanvasPicture} discard={discardCanvasPictures} onCancel={() => setEditing(null)} onSave={(doc, title) => saveCanvas(doc, title, editing)} />
             )}
             {adding === "design" && (
-              <CanvasEditor initial={emptyCanvas()} title="" upload={uploadCanvasPicture} onCancel={() => setAdding(null)} onSave={(doc, title) => saveCanvas(doc, title, null)} />
+              <CanvasEditor initial={emptyCanvas()} title="" upload={uploadCanvasPicture} discard={discardCanvasPictures} onCancel={() => setAdding(null)} onSave={(doc, title) => saveCanvas(doc, title, null)} />
             )}
             {editing && !isTimer(editing) && editing.kind !== "canvas" && (
               <TextEditor key={editing.id} existing={editing} onCancel={() => setEditing(null)} onSave={(title, body, heading) => saveText(title, body, heading, editing)} />

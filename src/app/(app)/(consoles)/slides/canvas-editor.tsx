@@ -22,7 +22,7 @@ import {
   Unlock,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CanvasView, layerStyle } from "@/components/canvas-view";
 import { Button } from "@/components/ui";
 import { FONTS } from "@/lib/display/theme";
@@ -30,6 +30,7 @@ import {
   addLayer,
   arrange,
   CANVAS_FONTS,
+  canvasFileIds,
   CANVAS_H,
   CANVAS_W,
   duplicateLayer,
@@ -79,6 +80,7 @@ export function CanvasEditor({
   onSave,
   onCancel,
   upload,
+  discard,
 }: {
   initial: CanvasDoc;
   title: string;
@@ -86,6 +88,12 @@ export function CanvasEditor({
   onCancel: () => void;
   /** Puts a picture in the church's storage; its address, or why not. */
   upload: (file: File) => Promise<Uploaded | { error: string }>;
+  /**
+   * Pictures this slide no longer shows, once it's saved (taken off it) or
+   * closed unsaved (uploaded meanwhile): for deleting from storage. Never
+   * while editing, so Undo can always bring a picture back.
+   */
+  discard?: (publicIds: string[]) => void;
 }) {
   const [doc, setDoc] = useState(initial);
   const [title, setTitle] = useState(initialTitle);
@@ -145,6 +153,25 @@ export function CanvasEditor({
 
   // Focus on the editor, so its keys are its own from the start.
   useEffect(() => root.current?.focus(), []);
+
+
+  // Pictures uploaded while this editor is open (see `discard`).
+  const uploaded = useRef(new Set<string>());
+  const unused = (keep: CanvasDoc, also: string[]) => {
+    const kept = new Set(canvasFileIds(keep));
+    return [...new Set([...also, ...uploaded.current])].filter((f) => !kept.has(f));
+  };
+
+  // Right-click on a layer: its own menu (arrange, duplicate, delete), not the browser's.
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  function openMenu(e: React.MouseEvent, id: string | undefined) {
+    e.preventDefault();
+    const l = doc.layers.find((x) => x.id === id);
+    if (!l) return setMenu(null);
+    setSelected(l.id);
+    setTyping(null);
+    setMenu({ x: e.clientX, y: e.clientY, id: l.id });
+  }
 
   // ── The page: select, move, resize, rotate ──
   const toPage = useCallback(() => {
@@ -289,6 +316,7 @@ export function CanvasEditor({
       setError(got.error);
       return;
     }
+    uploaded.current.add(got.public_id);
     if (to === "background") {
       commit({ ...docRef.current, background: { ...docRef.current.background, image: got.url, public_id: got.public_id } });
       return;
@@ -304,7 +332,7 @@ export function CanvasEditor({
   }
 
   // ── Keys ──
-  function onKeyDown(e: React.KeyboardEvent) {
+  function onKeyDown(e: React.KeyboardEvent | KeyboardEvent) {
     // Nothing here reaches the console behind (its keys put things on screen).
     e.stopPropagation();
     const t = e.target as HTMLElement;
@@ -349,16 +377,42 @@ export function CanvasEditor({
     }
   }
 
+  // While the editor is open, every key is its own. Focus can fall out of it
+  // (a menu closing, a button that goes away): a key then lands on the page
+  // itself, where the console behind would take it (an arrow steps the slides
+  // on screen). Caught first, handled here, and the editor takes focus back.
+  const keyRef = useRef(onKeyDown);
+  useEffect(() => {
+    keyRef.current = onKeyDown;
+  });
+  useEffect(() => {
+    const stray = (e: KeyboardEvent) => {
+      const el = root.current;
+      if (!el || el.contains(e.target as Node) || (e.target as HTMLElement).closest?.("[role=menu], dialog")) return;
+      keyRef.current(e);
+      el.focus();
+    };
+    window.addEventListener("keydown", stray, true);
+    return () => window.removeEventListener("keydown", stray, true);
+  }, []);
+
   async function save() {
     setError(null);
     setBusy("saving");
-    const problem = await onSave(doc, title.trim());
+    const saved = doc;
+    const problem = await onSave(saved, title.trim());
     setBusy(null);
-    if (problem) setError(problem);
+    if (problem) return setError(problem);
+    // Saved: what was on the slide before, or uploaded since, and isn't on it now.
+    const gone = unused(saved, canvasFileIds(initial));
+    if (gone.length) discard?.(gone);
   }
 
   async function cancel() {
     if (dirty && !window.confirm("Leave without saving? Your changes to this slide will be lost.")) return;
+    // Unsaved: the slide stays as it was; only the pictures uploaded meanwhile go.
+    const gone = unused(initial, []);
+    if (gone.length) discard?.(gone);
     onCancel();
   }
 
@@ -428,7 +482,7 @@ export function CanvasEditor({
               key={l.id}
               className={`group flex h-9 items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm ${l.id === selected ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
             >
-              <button type="button" onClick={() => setSelected(l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+              <button type="button" onClick={() => setSelected(l.id)} onContextMenu={(e) => openMenu(e, l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 <LayerIcon layer={l} />
                 <span className={`truncate ${l.hidden ? "opacity-50" : ""}`}>{layerName(l)}</span>
               </button>
@@ -444,7 +498,15 @@ export function CanvasEditor({
 
         {/* The page */}
         <div className="relative min-w-0 flex-1 p-8" onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}>
-          <div className="relative h-full w-full touch-none select-none" onPointerDown={onPagePointerDown} onDoubleClick={(e) => {
+          <div
+            className="relative h-full w-full touch-none select-none"
+            onPointerDown={onPagePointerDown}
+            onContextMenu={(e) => {
+              const id = (e.target as HTMLElement).closest<HTMLElement>("[data-layer]")?.dataset.layer;
+              const l = doc.layers.find((x) => x.id === id && !x.locked);
+              openMenu(e, l?.id);
+            }}
+            onDoubleClick={(e) => {
             const id = (e.target as HTMLElement).closest<HTMLElement>("[data-layer]")?.dataset.layer;
             const l = doc.layers.find((x) => x.id === id);
             if (l?.type === "text" && !l.locked) {
@@ -534,6 +596,86 @@ export function CanvasEditor({
           )}
         </aside>
       </div>
+
+      {menu && (
+        <LayerMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => {
+            setMenu(null);
+            root.current?.focus();
+          }}
+          onArrange={(how) => commit(arrange(docRef.current, menu.id, how))}
+          onDuplicate={() => {
+            const d = duplicateLayer(docRef.current, menu.id);
+            commit(d.doc);
+            if (d.id) setSelected(d.id);
+          }}
+          onDelete={() => {
+            commit(removeLayer(docRef.current, menu.id));
+            setSelected(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A layer's right-click menu, where the click was (kept inside the window). */
+function LayerMenu({ x, y, onClose, onArrange, onDuplicate, onDelete }: { x: number; y: number; onClose: () => void; onArrange: (how: Arrange) => void; onDuplicate: () => void; onDelete: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState({ x, y });
+  useLayoutEffect(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setAt({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) });
+  }, [x, y]);
+  useEffect(() => {
+    const away = (e: Event) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("wheel", onClose, { passive: true });
+    window.addEventListener("resize", onClose);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("wheel", onClose);
+      window.removeEventListener("resize", onClose);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [onClose]);
+  const item = "flex h-9 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-ink/10";
+  const run = (f: () => void) => () => {
+    f();
+    onClose();
+  };
+  return (
+    <div ref={ref} role="menu" aria-label="Layer" onContextMenu={(e) => e.preventDefault()} className="fixed z-[70] w-56 rounded-xl bg-menu p-1.5 text-ink shadow-pop ring-1 ring-line" style={{ left: at.x, top: at.y }}>
+      <button type="button" role="menuitem" className={item} onClick={run(() => onArrange("front"))}>
+        <ArrowUpToLine size={15} className="text-muted" /> Bring to front
+      </button>
+      <button type="button" role="menuitem" className={item} onClick={run(() => onArrange("forward"))}>
+        <ArrowUp size={15} className="text-muted" /> Bring forward
+      </button>
+      <button type="button" role="menuitem" className={item} onClick={run(() => onArrange("backward"))}>
+        <ArrowDown size={15} className="text-muted" /> Send backward
+      </button>
+      <button type="button" role="menuitem" className={item} onClick={run(() => onArrange("back"))}>
+        <ArrowDownToLine size={15} className="text-muted" /> Send to back
+      </button>
+      <div className="my-1 h-px bg-line" />
+      <button type="button" role="menuitem" className={item} onClick={run(onDuplicate)}>
+        <Copy size={15} className="text-muted" /> Duplicate <span className="ml-auto text-xs text-faint">Ctrl+D</span>
+      </button>
+      <button type="button" role="menuitem" className={`${item} text-negative`} onClick={run(onDelete)}>
+        <Trash2 size={15} /> Delete <span className="ml-auto text-xs text-faint">Del</span>
+      </button>
     </div>
   );
 }

@@ -289,6 +289,20 @@ export function canvasWords(doc: CanvasDoc): string {
 /** The pictures on a page, for the projector to fetch ahead. */
 export const canvasPictures = (doc: CanvasDoc): string[] => [...(doc.background.image ? [doc.background.image] : []), ...doc.layers.filter((l): l is ImageLayer => l.type === "image" && !l.hidden).map((l) => l.src)];
 
+/**
+ * The Cloudinary ids of a page's uploaded pictures (its background and its
+ * picture layers), read straight from what's stored: for deleting a file
+ * once no slide shows it any more.
+ */
+export function canvasFileIds(raw: unknown): string[] {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const ids: unknown[] = [];
+  const bg = o.background && typeof o.background === "object" ? (o.background as Record<string, unknown>) : {};
+  if (bg.image) ids.push(bg.public_id);
+  for (const l of Array.isArray(o.layers) ? o.layers : []) if (l && typeof l === "object" && (l as Record<string, unknown>).type === "image") ids.push((l as Record<string, unknown>).public_id);
+  return [...new Set(ids.filter((v): v is string => typeof v === "string" && v.length > 0 && v.length < 300))];
+}
+
 // ── Snapping ─────────────────────────────────────────────────────────────
 
 /** How near (page units) an edge or centre must come to a guide to snap to it. */

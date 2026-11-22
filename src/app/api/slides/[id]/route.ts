@@ -3,6 +3,7 @@ import { cloudinaryConfig, destroy } from "@/lib/cloudinary";
 import { supabaseServer } from "@/lib/supabase/server";
 import { filesInUse, imageEntry, ownPublicId, type SlideImage } from "../media";
 import { churchMember } from "../member";
+import { canvasFileIds } from "@/lib/slides/canvas";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +13,9 @@ async function loadSlide(id: string) {
   const member = await churchMember();
   if (member instanceof NextResponse) return member;
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("slides").select("id, kind, public_id, images").eq("id", id).eq("church_id", member.churchId).maybeSingle();
+  const { data } = await supabase.from("slides").select("id, kind, public_id, images, canvas").eq("id", id).eq("church_id", member.churchId).maybeSingle();
   if (!data) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return { member, supabase, slide: data as { id: string; kind: string; public_id: string | null; images: SlideImage[] } };
+  return { member, supabase, slide: data as { id: string; kind: string; public_id: string | null; images: SlideImage[]; canvas: unknown } };
 }
 
 // Changes a picture slide's pictures: the full new list, in order. New ones
@@ -66,7 +67,14 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       if (results.some((ok) => !ok)) return NextResponse.json({ error: "Cloudinary didn't delete everything. Try again." }, { status: 502 });
     }
   }
+  // A designed slide's uploaded pictures: once the slide is gone, unless another slide shows them.
+  const canvasFiles = slide.kind === "canvas" ? canvasFileIds(slide.canvas).filter((f) => ownPublicId(member.churchId, f)) : [];
   const { error } = await supabase.from("slides").delete().eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (canvasFiles.length) {
+    const config = cloudinaryConfig();
+    const used = await filesInUse(supabase, member.churchId, null);
+    if (config) await Promise.allSettled(canvasFiles.filter((f) => !used.has(f)).map((f) => destroy(config, "image", f)));
+  }
   return NextResponse.json({ ok: true });
 }
