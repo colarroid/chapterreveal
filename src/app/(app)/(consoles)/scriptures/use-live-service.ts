@@ -14,6 +14,7 @@ import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, typ
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
+import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -297,6 +298,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const misspoke = useRef<{ book: number; chapter: number; verse: number; at: number } | null>(null);
   /** A chapter just named on its own, for a quote from another chapter of the book (QuotePlaces.misnamed). */
   const misnamed = useRef<{ book: number; chapter: number; at: number } | null>(null);
+  /** Chapters named in passing, with no verse: more than one, and a "verse N" after them is a card (lib/scripture/unsure-followup.ts). */
+  const chaptersHeard = useRef<ChaptersNamed | null>(null);
   const currentVerseRef = useRef(currentVerse);
   const recentPassagesRef = useRef(recentPassages);
   const plannedRef = useRef(planned);
@@ -713,7 +716,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     onTextRef.current?.(text, false, lagMs);
     const plan = plannedRef.current?.() ?? [];
     const inTranslation = plannedTranslationsRef.current?.() ?? [];
-    let dets = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections.map((d) => inPlannedTranslation(withPlan(d, plan), inTranslation)) : [];
+    let dets = b
+      ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections.map((d) => unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()))
+      : [];
     if (b && !dets.length) {
       const quote = quoteDetection(text, false);
       if (quote) dets = [quote];
@@ -741,7 +746,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const plan = plannedRef.current?.() ?? [];
       // A day's passage: clear when referred to, and in the translation chosen for it.
       const inTranslation = plannedTranslationsRef.current?.() ?? [];
-      res.detections = res.detections.map((d) => inPlannedTranslation(withPlan(d, plan), inTranslation));
+      res.detections = res.detections.map((d) => unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, now));
+      chaptersHeard.current = chaptersNamed(chaptersHeard.current, res.detections, now);
       // A verse named that doesn't exist: the words quoted next may say which was meant.
       const wrong = res.missing.findLast((m) => m.verse !== undefined);
       if (wrong) misspoke.current = { book: wrong.book, chapter: wrong.chapter, verse: wrong.verse!, at: now };

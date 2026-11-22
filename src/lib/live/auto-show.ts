@@ -47,9 +47,13 @@ export const HOLD_NUMBER_MS = 1800;
 /**
  * "Six" is how "sixteen" starts, and the transcriber writes it that way for
  * a moment: "John three six" showed John 3:6 before 3:16 (Habitat,
- * 2026-11-05). These wait a little for the rest of the word.
+ * 2026-11-05). These wait for the rest of the word: the next word heard
+ * (then it goes up at once) or the finished line. 600 ms wasn't enough:
+ * "so verse six" showed for a second before "sixteen" (Hope Nation,
+ * 2026-11-22). The full wait only comes when the preacher stops on the
+ * number, and then the finished line usually comes sooner.
  */
-export const HOLD_TEEN_MS = 600;
+export const HOLD_TEEN_MS = 1500;
 const TEEN_STEMS = new Set(["four", "six", "seven", "eight", "nine"]);
 
 /**

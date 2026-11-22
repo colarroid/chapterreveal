@@ -498,3 +498,11 @@ describe("a number after 'read' that counts things", () => {
   });
 });
 
+
+describe("a tens digit glued to a units word", () => {
+  // The transcriber, mid-sentence, wrote "Psalm sixty seven" as "Psalm 6seven" and Psalm 6 went to the preview (Harvesting Faith, 2026-11-22).
+  it("is the number it was said as", () => {
+    expect(refs("Psalm 6seven. Verses six and seven")).toEqual(["Psalm 67:6-7"]);
+    expect(tokenize("nine: 4five am").filter((t) => t.num !== undefined).map((t) => t.num)).toEqual([9, 45]);
+  });
+});

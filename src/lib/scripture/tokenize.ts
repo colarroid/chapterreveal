@@ -24,7 +24,8 @@ const TENS: Record<string, number> = {
   twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 };
 
-const TOKEN_RE = /\d+(?:st|nd|rd|th)?|[a-z]+(?:'[a-z]+)?|[:,.;\-–—]/gi;
+// (A digit glued to a units word, "6seven", is one token: tokenize reads it as 67.)
+const TOKEN_RE = /\b[1-9](?:one|two|three|four|five|six|seven|eight|nine)\b|\d+(?:st|nd|rd|th)?|[a-z]+(?:'[a-z]+)?|[:,.;\-–—]/gi;
 
 function rawTokens(text: string): Token[] {
   const out: Token[] = [];
@@ -83,10 +84,24 @@ function readSpokenNumber(tokens: Token[], i: number): { value: number; used: nu
 // space keeps every character offset where it was.
 const HYPHENATED_TENS = /\b(twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety)-(?=(one|two|three|four|five|six|seven|eight|nine)\b)/gi;
 
+// "6seven": the transcriber, mid-sentence, sometimes writes a tens word as
+// its digit and glues the units word to it ("Psalm sixty seven" came as
+// "Psalm 6seven", and Psalm 6 was found; "nine forty five" as "nine: 4five").
+// Read as the number it was: 67, 45.
+const GLUED_TENS = /^([1-9])(one|two|three|four|five|six|seven|eight|nine)$/i;
+const UNIT_VALUE: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+
 export function tokenize(text: string): Token[] {
   const raw = rawTokens(text.replace(HYPHENATED_TENS, "$1 "));
   const out: Token[] = [];
   for (let i = 0; i < raw.length; ) {
+    const glued = raw[i].num === undefined ? raw[i].text.match(GLUED_TENS) : null;
+    if (glued) {
+      const value = Number(glued[1]) * 10 + UNIT_VALUE[glued[2].toLowerCase()];
+      out.push({ ...raw[i], text: String(value), num: value });
+      i += 1;
+      continue;
+    }
     if (raw[i].num === undefined && isWordNum(raw[i].text)) {
       const n = readSpokenNumber(raw, i);
       if (n) {
