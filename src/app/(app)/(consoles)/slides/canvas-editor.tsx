@@ -1154,13 +1154,13 @@ function LayerSettings({
 }
 
 /** Every small input and select in the panel. */
-const INPUT = "h-8 w-full min-w-0 rounded-md bg-surface-2 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ink/70";
+export const INPUT = "h-8 w-full min-w-0 rounded-md bg-surface-2 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ink/70";
 
 /** Speaker notes in one line, for the closed panel. */
 const oneLineNote = (notes: string) => notes.replace(/\s+/g, " ").trim();
 
 /** A section of the panel: a small title, then its controls (sections are ruled apart). */
-function Group({ title, children }: { title: string; children: ReactNode }) {
+export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="py-3.5">
       <p className="mb-2.5 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</p>
@@ -1170,7 +1170,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** A control with its name above it (and, on the right, its value). */
-function Field({ label, aside, className = "", children }: { label: string; aside?: string; className?: string; children: ReactNode }) {
+export function Field({ label, aside, className = "", children }: { label: string; aside?: string; className?: string; children: ReactNode }) {
   return (
     <div className={`min-w-0 ${className}`}>
       <p className="mb-1 flex items-center justify-between text-[11px] text-muted">
@@ -1308,11 +1308,11 @@ function NumberField({
   );
 }
 
-function Slider({ value, min, max, step, onChange }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
+export function Slider({ value, min, max, step, onChange }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
   return <input type="range" value={value} min={min} max={max} step={step} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-[#111]" />;
 }
 
-function ColourField({ value, onChange, allowNone = false }: { value: string; onChange: (v: string) => void; allowNone?: boolean }) {
+export function ColourField({ value, onChange, allowNone = false }: { value: string; onChange: (v: string) => void; allowNone?: boolean }) {
   const none = value === "transparent";
   return (
     <div className="flex items-center gap-2">
@@ -1329,7 +1329,7 @@ function ColourField({ value, onChange, allowNone = false }: { value: string; on
   );
 }
 
-function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void }) {
   return (
     <div className="flex h-8 rounded-md bg-surface-2 p-0.5">
       {options.map(([v, label]) => (

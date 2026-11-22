@@ -3,7 +3,7 @@
 import { SlidesArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, Copy, Megaphone, MoreHorizontal, Search, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
+import { ChevronLeft, Copy, Megaphone, Presentation, Search, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -24,6 +24,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useMemberQr } from "../member-card";
 import { CanvasEditor, type Uploaded } from "./canvas-editor";
 import { Announcements } from "./announcements";
+import { CardMenu } from "./card-menu";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { CanvasView } from "@/components/canvas-view";
 import { canvasPictures, canvasWords, emptyCanvas, forScreens, parseCanvas, resolveCountdowns, type CanvasDoc } from "@/lib/slides/canvas";
@@ -38,7 +39,7 @@ import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
-import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
+import { GlidingPill, InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 
 /** A named set of slides ("Sunday announcements"), migration 0033. */
 export interface SlideDeck {
@@ -197,6 +198,10 @@ export function Slides({
   const [search, setSearch] = useState("");
   /** The presentations, or the announcements (a ticker across the screens). */
   const [tab, setTab] = useState<"presentations" | "announcements">("presentations");
+  /** Until the gliding highlight has measured, the open tab has its own. */
+  const [pill, setPill] = useState(false);
+  /** Goes up each time New announcement is pressed (Announcements makes one and opens it). */
+  const [newAnnouncement, setNewAnnouncement] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
   const openDeck = useCallback((id: string | null) => {
     setDeckId(id);
@@ -1097,8 +1102,34 @@ export function Slides({
     return (
       <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
-        <div className="flex min-h-0 flex-col gap-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
+            {/* Presentations or announcements: a segmented control, one highlight gliding between them. */}
+            <nav aria-label="Slides" className="relative flex items-center gap-0.5 rounded-[8px] bg-surface p-1 ring-1 ring-line">
+              <GlidingPill activeKey={tab} onShown={setPill} />
+              {(
+                [
+                  ["presentations", "Presentations", Presentation],
+                  ["announcements", "Announcements", Megaphone],
+                ] as const
+              ).map(([t, label, Icon]) => (
+                <button
+                  key={t}
+                  type="button"
+                  data-pill-key={t}
+                  onClick={() => setTab(t)}
+                  aria-pressed={tab === t}
+                  className={`relative inline-flex h-8 items-center gap-2 rounded-[6px] px-3.5 text-sm transition-colors active:scale-[0.97] ${
+                    tab === t ? `font-semibold text-ink ${pill ? "" : "bg-bg shadow-card ring-1 ring-line"}` : "text-muted hover:bg-surface-2 hover:text-ink"
+                  }`}
+                >
+                  <Icon size={16} className={tab === t ? "text-accent" : ""} />
+                  {label}
+                  {t === "announcements" && ticker && <span className="h-2 w-2 rounded-full bg-accent-fill" title="One is on screen" />}
+                </button>
+              ))}
+            </nav>
+            <span aria-hidden className="mx-1 h-6 w-px bg-line" />
             {liveControls}
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <label className="relative">
@@ -1106,17 +1137,25 @@ export function Slides({
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search slides"
-                  aria-label="Search slides"
+                  placeholder={tab === "announcements" ? "Search announcements" : "Search slides"}
+                  aria-label={tab === "announcements" ? "Search announcements" : "Search slides"}
                   className="h-9 w-56 rounded-full bg-surface-2 pr-3 pl-9 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
                 />
               </label>
-              <Button size="sm" variant="secondary" className="h-9!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
-                <FileUp size={14} /> Import
-              </Button>
-              <Button size="sm" className="h-9!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
-                <Plus size={14} /> New presentation
-              </Button>
+              {tab === "announcements" ? (
+                <Button size="sm" className="h-9!" onClick={() => setNewAnnouncement((n) => n + 1)} title="A new announcement, opened to write">
+                  <Plus size={14} /> New announcement
+                </Button>
+              ) : (
+                <>
+                  <Button size="sm" variant="secondary" className="h-9!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
+                    <FileUp size={14} /> Import
+                  </Button>
+                  <Button size="sm" className="h-9!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
+                    <Plus size={14} /> New presentation
+                  </Button>
+                </>
+              )}
               {screenButtons}
             </div>
           </div>
@@ -1129,24 +1168,20 @@ export function Slides({
               </a>
             </Notice>
           )}
-          <section aria-label="Presentations" className="min-h-0 flex-1 overflow-y-auto card p-5">
-            <div className="mb-4 flex items-center gap-1">
-              {(["presentations", "announcements"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTab(t)}
-                  aria-pressed={tab === t}
-                  className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm font-bold transition ${tab === t ? "bg-ink text-bg" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
-                >
-                  {t === "presentations" ? "Presentations" : "Announcements"}
-                  {t === "announcements" && ticker && <span className="h-2 w-2 rounded-full bg-accent-fill" title="One is on screen" />}
-                </button>
-              ))}
-              {tab === "presentations" && <span className="ml-3 text-sm font-semibold text-muted">{q ? `Matching “${search.trim()}”` : "Recently edited"}</span>}
-            </div>
+          <section aria-label={tab === "announcements" ? "Announcements" : "Presentations"} className="flex min-h-0 flex-1 flex-col overflow-y-auto card p-5">
+            {tab === "presentations" && q && <p className="mb-4 text-sm font-semibold text-muted">Matching “{search.trim()}”</p>}
             {tab === "announcements" ? (
-              <Announcements churchId={churchId} userId={userId} onScreen={ticker} show={showTicker} upload={uploadCanvasPicture} discard={discardCanvasPictures} />
+              <Announcements
+                churchId={churchId}
+                userId={userId}
+                onScreen={ticker}
+                show={showTicker}
+                upload={uploadCanvasPicture}
+                discard={discardCanvasPictures}
+                search={search}
+                newSignal={newAnnouncement}
+                timeAgo={timeAgo}
+              />
             ) : shown.length ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
                 {shown.map(({ d, inIt }) => (
@@ -1167,7 +1202,12 @@ export function Slides({
                             {editedAt(inIt) ? ` · Edited ${timeAgo(editedAt(inIt))}` : ""}
                           </span>
                         </button>
-                        <DeckMenu onRename={() => setRenaming(d.id)} onDelete={() => void removeDeck(d)} />
+                        <CardMenu
+                          items={[
+                            { label: "Rename", icon: <Pencil size={15} />, onClick: () => setRenaming(d.id) },
+                            { label: "Delete presentation", icon: <Trash2 size={15} />, onClick: () => void removeDeck(d), danger: true },
+                          ]}
+                        />
                       </div>
                     )}
                   </li>
@@ -1211,7 +1251,12 @@ export function Slides({
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {screenButtons}
           {!isLive && (
-            <DeckMenu onRename={null} onImport={pickImport} onDelete={() => void removeDeck(deck)} />
+            <CardMenu
+              items={[
+                { label: "Import slides into it", icon: <FileUp size={15} />, onClick: pickImport },
+                { label: "Delete presentation", icon: <Trash2 size={15} />, onClick: () => void removeDeck(deck), danger: true },
+              ]}
+            />
           )}
         </div>
       </div>
@@ -1871,68 +1916,3 @@ function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => P
   );
 }
 
-/**
- * A presentation's ⋯ menu: rename, import into it, delete. Drawn on the page
- * itself, under the button (or above it near the bottom), so a card's edge
- * never cuts it off.
- */
-function DeckMenu({ onRename, onImport, onDelete }: { onRename: (() => void) | null; onImport?: () => void; onDelete: () => void }) {
-  const [at, setAt] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
-  const open = at !== null;
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const toggle = () => {
-    if (open) return setAt(null);
-    const r = button.current?.getBoundingClientRect();
-    if (!r) return;
-    const below = window.innerHeight - r.bottom > 180;
-    setAt({ right: window.innerWidth - r.right, ...(below ? { top: r.bottom + 4 } : { bottom: window.innerHeight - r.top + 4 }) });
-  };
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node) && setAt(null);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setAt(null);
-    const close = () => setAt(null);
-    window.addEventListener("pointerdown", away, true);
-    window.addEventListener("keydown", key);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("pointerdown", away, true);
-      window.removeEventListener("keydown", key);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
-  const item = "flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-ink/10";
-  const run = (f: () => void) => () => {
-    setAt(null);
-    f();
-  };
-  return (
-    <>
-      <button ref={button} type="button" aria-label="More" aria-expanded={open} onClick={toggle} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
-        <MoreHorizontal size={17} />
-      </button>
-      {at &&
-        createPortal(
-        <div ref={menu} role="menu" className="console fixed z-50 w-52 rounded-xl bg-menu p-1.5 text-ink shadow-pop ring-1 ring-line" style={at}>
-          {onRename && (
-            <button type="button" role="menuitem" className={item} onClick={run(onRename)}>
-              <Pencil size={15} className="text-muted" /> Rename
-            </button>
-          )}
-          {onImport && (
-            <button type="button" role="menuitem" className={item} onClick={run(onImport)}>
-              <FileUp size={15} className="text-muted" /> Import slides into it
-            </button>
-          )}
-          <button type="button" role="menuitem" className={`${item} text-negative`} onClick={run(onDelete)}>
-            <Trash2 size={15} /> Delete presentation
-          </button>
-        </div>,
-        document.body,
-      )}
-    </>
-  );
-}
