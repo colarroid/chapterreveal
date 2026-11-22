@@ -5,8 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Kbd } from "@/components/ui";
 import { CLEAR_SCREEN, clearScreen } from "@/lib/live/screen";
-import { SIDE_BUTTON, SIDE_IDLE, SIDE_SHORTCUTS_ID } from "../header";
-import { Tooltip } from "@/components/motion";
+import { SIDE_BUTTON, SIDE_IDLE, SIDE_SHORTCUTS_ID, SideLabel } from "../header";
 
 // The keys, the same in Scriptures, Song Lyrics and Slides, so an operator
 // moving between them never has to think, and a presenter remote (Page
@@ -75,11 +74,10 @@ export function ConsoleShortcuts() {
     <>
       {slot &&
         createPortal(
-          <Tooltip label="Keyboard shortcuts (?)" side="right">
-            <button type="button" onClick={() => setOpen(true)} aria-label="Keyboard shortcuts (?)" className={`${SIDE_BUTTON} ${SIDE_IDLE}`}>
-              <Keyboard size={18} />
-            </button>
-          </Tooltip>,
+          <button type="button" onClick={() => setOpen(true)} aria-label="Keyboard shortcuts (?)" className={`${SIDE_BUTTON} ${SIDE_IDLE}`}>
+            <Keyboard size={18} />
+            <SideLabel icon={<Keyboard size={18} />} label="Shortcuts" />
+          </button>,
           slot,
         )}
       <dialog

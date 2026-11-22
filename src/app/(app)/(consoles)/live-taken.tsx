@@ -14,8 +14,9 @@ export type TakenFrom = "computer" | "console";
 export function LiveTakenNotice({ from, onGoLive, onDismiss }: { from: TakenFrom | null; onGoLive: () => void; onDismiss: () => void }) {
   if (!from) return null;
   return (
-    <div role="alert" className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
-      <div className="flex items-center gap-2.5 rounded-full bg-ink py-2 pr-2 pl-3 text-sm text-bg shadow-pop">
+    // The strip lets clicks through (the sidebar's account sits under it); the notice itself takes them.
+    <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+      <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-ink py-2 pr-2 pl-3 text-sm text-bg shadow-pop">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-negative text-white">
           <MonitorOff size={15} />
         </span>

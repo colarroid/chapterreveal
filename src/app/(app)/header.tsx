@@ -3,7 +3,7 @@
 import { BookOpen, Church, History, LoaderCircle, LogOut, Music, Presentation, Settings, type LucideIcon } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { forgetOfflinePages } from "@/components/offline";
 import { BrandLogo } from "@/components/brand-logo";
 import { APP_NAME } from "@/lib/brand";
@@ -11,7 +11,6 @@ import { forgetBibleKey } from "@/lib/scripture/bible-crypto";
 import { forgetSongs } from "@/lib/songs/store";
 import { forgetLists } from "./(consoles)/kept-lists";
 import { isConsolePath } from "./(consoles)/active";
-import { Tooltip } from "@/components/motion";
 import { portalUrl } from "@/lib/portal";
 import { markSigningOut, supabaseBrowser } from "@/lib/supabase/client";
 
@@ -20,8 +19,28 @@ export const SIDE_ACTIONS_ID = "side-actions";
 /** The sidebar's place for the keyboard shortcuts button, just above the account (shortcuts.tsx). */
 export const SIDE_SHORTCUTS_ID = "side-shortcuts";
 
+/**
+ * What a sidebar button shows on hover (and keyboard focus): itself opened
+ * out over the page into a black pill, its icon and its name in large type.
+ * Sits inside the button (SIDE_BUTTON is its group); revealed from the
+ * button's own circle outwards.
+ */
+export function SideLabel({ icon, label, danger = false }: { icon: ReactNode; label: string; danger?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`pointer-events-none absolute top-0 left-0 z-10 flex h-11 items-center gap-3 rounded-full pr-6 pl-[13px] text-base font-semibold whitespace-nowrap text-white opacity-0 shadow-pop transition-[clip-path,opacity] duration-200 ease-out [clip-path:inset(0_calc(100%-44px)_0_0_round_22px)] group-hover:opacity-100 group-hover:[clip-path:inset(0_0_0_0_round_22px)] group-focus-visible:opacity-100 group-focus-visible:[clip-path:inset(0_0_0_0_round_22px)] motion-reduce:transition-none ${
+        danger ? "bg-negative" : "bg-ink"
+      }`}
+    >
+      {icon}
+      {label}
+    </span>
+  );
+}
+
 /** A round sidebar button: white on the page, the open console filled black. */
-export const SIDE_BUTTON = "grid h-11 w-11 place-items-center rounded-full transition active:scale-[0.95]";
+export const SIDE_BUTTON = "group relative grid h-11 w-11 place-items-center rounded-full transition active:scale-[0.95]";
 export const SIDE_IDLE = "bg-bg text-ink shadow-card ring-1 ring-line hover:bg-surface-2";
 
 const NAV = [
@@ -188,33 +207,33 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
 export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: { churchName: string; isAdmin: boolean } & Person) {
   const path = usePathname();
   return (
-    <aside className="sticky top-0 flex h-dvh w-[76px] shrink-0 flex-col items-center py-4">
-      <Link href="/scriptures" aria-label={`${APP_NAME} home`} className="grid h-12 w-12 place-items-center rounded-full bg-bg shadow-card ring-1 ring-line">
-        <BrandLogo className="h-[22px]" mark />
+    <aside className="sticky top-0 z-40 flex h-dvh w-[76px] shrink-0 flex-col items-center py-4">
+      <Link href="/scriptures" aria-label={`${APP_NAME} home`} className="grid h-12 w-12 place-items-center">
+        <BrandLogo className="h-[26px]" mark />
       </Link>
 
       <nav aria-label="Consoles" className="my-auto flex flex-col items-center gap-2.5 py-6">
         {NAV.map(({ href, label, icon }) => {
           const active = path === href || path.startsWith(`${href}/`);
           return (
-            <Tooltip key={href} label={label} side="right">
-              <Link
-                href={href}
-                aria-label={label}
-                aria-current={active ? "page" : undefined}
-                onClick={(e) => {
-                  // Between consoles: they're all mounted already (workspace.tsx),
-                  // so just change the address; no page load, nothing lost.
-                  if (isConsolePath(path) && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
-                    e.preventDefault();
-                    if (path !== href) window.history.pushState(null, "", href);
-                  }
-                }}
-                className={`${SIDE_BUTTON} ${active ? "bg-ink text-bg shadow-card" : SIDE_IDLE}`}
-              >
-                <NavIcon icon={icon} size={18} />
-              </Link>
-            </Tooltip>
+            <Link
+              key={href}
+              href={href}
+              aria-label={label}
+              aria-current={active ? "page" : undefined}
+              onClick={(e) => {
+                // Between consoles: they're all mounted already (workspace.tsx),
+                // so just change the address; no page load, nothing lost.
+                if (isConsolePath(path) && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
+                  e.preventDefault();
+                  if (path !== href) window.history.pushState(null, "", href);
+                }
+              }}
+              className={`${SIDE_BUTTON} ${active ? "bg-ink text-bg shadow-card" : SIDE_IDLE}`}
+            >
+              <NavIcon icon={icon} size={18} />
+              <SideLabel icon={<NavIcon icon={icon} size={18} />} label={label} />
+            </Link>
           );
         })}
       </nav>

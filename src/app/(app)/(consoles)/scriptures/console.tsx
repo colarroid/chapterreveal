@@ -67,7 +67,7 @@ import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { readTo } from "@/lib/live/read-to";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { SIDE_ACTIONS_ID, SIDE_BUTTON } from "../../header";
+import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
@@ -2564,19 +2564,18 @@ export function EndServiceButton({
   if (!slot || live.following || (live.phase !== "live" && live.phase !== "ending")) return null;
   return createPortal(
     // Red, like stopping a recording: End service and End worship.
-    <Tooltip label={live.phase === "ending" ? "Ending…" : label} side="right">
-      <button
-        type="button"
-        aria-label={label}
-        disabled={live.phase === "ending"}
-        onClick={async () => {
-          if (await confirmDialog({ title: confirmTitle, body: confirmBody, confirmLabel: label })) void live.end("operator");
-        }}
-        className={`${SIDE_BUTTON} bg-negative text-white shadow-card hover:brightness-110 disabled:opacity-70`}
-      >
-        {live.phase === "ending" ? <LoaderCircle size={18} className="animate-spin" /> : <Square size={14} className="fill-current" />}
-      </button>
-    </Tooltip>,
+    <button
+      type="button"
+      aria-label={label}
+      disabled={live.phase === "ending"}
+      onClick={async () => {
+        if (await confirmDialog({ title: confirmTitle, body: confirmBody, confirmLabel: label })) void live.end("operator");
+      }}
+      className={`${SIDE_BUTTON} bg-negative text-white shadow-card hover:brightness-110 disabled:opacity-70`}
+    >
+      {live.phase === "ending" ? <LoaderCircle size={18} className="animate-spin" /> : <Square size={14} className="fill-current" />}
+      <SideLabel danger icon={live.phase === "ending" ? <LoaderCircle size={18} className="animate-spin" /> : <Square size={14} className="mx-[2px] fill-current" />} label={live.phase === "ending" ? "Ending…" : label} />
+    </button>,
     slot,
   );
 }
