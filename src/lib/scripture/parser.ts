@@ -708,8 +708,11 @@ export function detect(
       const alone = !next || next.punct || VERSE_KW.has(next.text);
       // "no" only with its pause ("No, eighteen"): "no one" is nobody.
       const before = ((CORRECTING_WORDS.has(prev(1)) && prev(1) !== "no") || (prev(1) === "," && CORRECTING_WORDS.has(prev(2)))) && alone;
+      // "Sorry, three verse sixteen", "sorry, one one nine verse one zero three": the number is the
+      // chapter and the verse follows (it read as verse 3 too, a stray card beside 3:16).
+      const chapterThenVerse = !two && !!next && VERSE_KW.has(next.text) && num(tokens[i + 2]) !== undefined;
       if (after || before) {
-        const p = two
+        const p = two || chapterThenVerse
           ? parseNumbers(tokens, i, book, mode, bible)
           : num(tokens[i])! <= bible.verses(book, chapter)
             ? finishVerses(tokens, { chapter, verses: [[num(tokens[i])!, num(tokens[i])!]], end: i + 1, colon: false, verseKw: true, chapterKw: false, adjacent: false, clamped: false }, mode, bible, book)
@@ -746,9 +749,17 @@ export function detect(
 
   // A book named in the last couple of tokens is probably waiting for its
   // chapter, which will arrive in the next piece of transcript.
-  const pendingBook = bare && bare.end >= tokens.length - 1 ? bare.book : undefined;
+  // Followed only by its own name said again, or an "Amen" ("Second Chronicles. Chronicles.",
+  // Harvesting Faith, 2026-11-22, then "Chapter twenty verse twenty two" in the next line): still waiting.
+  const echo = bare && tokens.slice(bare.end).every((t) => t.punct || ECHO_WORDS.has(t.text) || bookWords(bare!.book).has(t.text));
+  const pendingBook = bare && (bare.end >= tokens.length - 1 || echo) ? bare.book : undefined;
   return { detections: out, context: { book, chapter, pendingBook }, missing };
 }
+
+/** Said after a book's name while the chapter is coming: not the chapter, nor another book. */
+const ECHO_WORDS = new Set(["amen", "yes", "okay", "ok", "please", "the", "book", "of", "and", "oh"]);
+/** The words of a book's name ("chronicles" of 2 Chronicles), for its name said again. */
+const bookWords = (book: number) => new Set(BOOKS[book].name.toLowerCase().split(/\s+/).filter((w) => !/^\d+$/.test(w)));
 
 /**
  * A correction word a few words before a reference ("Okay. Sorry. Hebrews

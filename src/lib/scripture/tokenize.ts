@@ -108,10 +108,43 @@ function digitByDigit(raw: Token[], i: number): number | null {
   return 100 + b * 10 + c;
 }
 
+// "John, the third chapter, the twenty seventh verse" (Sons of God is Zion,
+// 2026-11-22: heard as nothing): an ordinal before "chapter" or "verse" is
+// its number, as if said "chapter three", "verse twenty seven". Only there:
+// "First Kings" and "the third day" stay as they are.
+const ORDINAL_UNITS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9 };
+const ORDINAL_WORDS: Record<string, number> = {
+  ...ORDINAL_UNITS, tenth: 10, eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19,
+  twentieth: 20, thirtieth: 30, fortieth: 40, fiftieth: 50, sixtieth: 60, seventieth: 70, eightieth: 80, ninetieth: 90, hundredth: 100,
+};
+const ORDINAL_TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const PLACE_KW = new Set(["chapter", "chapters", "verse", "verses"]);
+/** An ordinal at i ("third", "twenty seventh", "27th"): its value and how many tokens it takes. */
+function readOrdinal(raw: Token[], i: number): { value: number; used: number } | null {
+  const t = raw[i]?.text ?? "";
+  const digits = t.match(/^(\d+)(?:st|nd|rd|th)$/);
+  if (digits) return { value: Number(digits[1]), used: 1 };
+  if (t in ORDINAL_WORDS) return { value: ORDINAL_WORDS[t], used: 1 };
+  const next = raw[i + 1]?.text ?? "";
+  if (t in ORDINAL_TENS && next in ORDINAL_UNITS) return { value: ORDINAL_TENS[t] + ORDINAL_UNITS[next], used: 2 };
+  return null;
+}
+
 export function tokenize(text: string): Token[] {
   const raw = rawTokens(text.replace(HYPHENATED_TENS, "$1 "));
   const out: Token[] = [];
   for (let i = 0; i < raw.length; ) {
+    const ord = readOrdinal(raw, i);
+    const kw = ord ? raw[i + ord.used] : undefined;
+    // Not when "chapter" has its own number after it: "first, chapter twenty seven" (Hope Nation) is chapter 27.
+    const after = kw ? raw[i + ord!.used + 1] : undefined;
+    const ownNumber = !!after && (after.num !== undefined || isWordNum(after.text));
+    if (ord && kw && PLACE_KW.has(kw.text) && !ownNumber) {
+      // "the third chapter" read as "chapter 3" (each token keeps its place in the text).
+      out.push(kw, { text: String(ord.value), num: ord.value, start: raw[i].start, end: raw[i + ord.used - 1].end });
+      i += ord.used + 1;
+      continue;
+    }
     const said = digitByDigit(raw, i);
     if (said !== null) {
       out.push({ text: String(said), num: said, start: raw[i].start, end: raw[i + 2].end });

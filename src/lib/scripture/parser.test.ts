@@ -521,3 +521,41 @@ describe("a number said digit by digit", () => {
     expect(refs("Romans eight twenty eight")).toEqual(["Romans 8:28"]);
   });
 });
+
+describe("a correction that gives a chapter and its verse", () => {
+  // "Sorry, one one nine verse one zero three" also read as verse 119, a stray card (Hope Nation, 2026-11-22).
+  it("is the chapter and verse, with no stray verse beside it", () => {
+    expect(refs("Sorry, three verse sixteen", { book: 42, chapter: 3 })).toEqual(["John 3:16"]);
+    expect(refs("Sorry, one one nine verse one zero three", { book: 18, chapter: 119 })).toEqual(["Psalm 119:103"]);
+    expect(refs("Sorry, eighteen", { book: 65, chapter: 3 })).toEqual(["Revelation 3:18"]);
+  });
+});
+
+describe("a chapter and verse said as ordinals", () => {
+  // "John, the third chapter, the twenty seventh verse" was heard as nothing (Sons of God is Zion, 2026-11-22).
+  it("is that chapter and verse", () => {
+    expect(refs("Praise the Lord. John, the third chapter, the twenty seventh verse. Amen.")).toEqual(["John 3:27"]);
+    expect(refs("Romans, the eighth chapter, verse twenty eight")).toEqual(["Romans 8:28"]);
+    expect(refs("Romans 8, the 28th verse")).toEqual(["Romans 8:28"]);
+  });
+  it("leaves ordinals that aren't a chapter or verse alone", () => {
+    expect(refs("First Kings nineteen verse four")).toEqual(["1 Kings 19:4"]);
+    expect(refs("on the third day he rose")).toEqual([]);
+  });
+});
+
+describe("a book's name said again before its chapter", () => {
+  // "Amen. Second Chronicles. Chronicles." then "Chapter twenty verse twenty two." (Harvesting Faith, 2026-11-22).
+  it("keeps the book, numbered as first said", () => {
+    const first = detectWithCarry("Amen. Second Chronicles. Chronicles.", bible, { book: 9, chapter: 20 }, null);
+    const next = detectWithCarry("Chapter twenty verse twenty two.", bible, first.context, unfinishedTail("Amen. Second Chronicles. Chronicles."));
+    expect(next.detections.map((d) => formatRef(d.ref))).toEqual(["2 Chronicles 20:22"]);
+  });
+});
+
+describe("\"first\" before a chapter that has its own number", () => {
+  // "In Exodus, I think first chapter twenty seven and then chapter thirty also" (Hope Nation, 2026-11-22).
+  it("is \"first of all\", not chapter one", () => {
+    expect(refs("In Exodus, I think first chapter twenty seven and then")).toEqual(["Exodus 27"]);
+  });
+});
