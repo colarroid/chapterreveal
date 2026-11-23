@@ -195,6 +195,7 @@ export const SlideView = memo(function SlideView({
   muted = false,
   look = false,
   study,
+  still = false,
 }: {
   slide: Slide | null;
   layout?: SlideLayout;
@@ -221,6 +222,8 @@ export const SlideView = memo(function SlideView({
    * looked up become buttons. Never on an output.
    */
   study?: WordLinks;
+  /** A thumbnail: a countdown or clock shows a time without ticking, a designed page stands still. */
+  still?: boolean;
 }) {
   const t = themeFor(slide, theme);
   const font = FONTS.find((f) => f.key === t.font) ?? FONTS[0];
@@ -428,7 +431,7 @@ export const SlideView = memo(function SlideView({
         )}
       </div>
     ) : slide?.kind === "countdown" || slide?.kind === "clock" ? (
-      <TimerBody slide={slide} words={words} accent={accent} size={sized} scale={scale} />
+      <TimerBody slide={slide} words={words} accent={accent} size={sized} scale={scale} still={still} />
     ) : slide?.kind === "word" && slide.word ? (
       // A Hebrew or Greek word: the English word and its verse, the word as
       // written (large), how it's said, then what it means.
@@ -628,7 +631,7 @@ export const SlideView = memo(function SlideView({
         <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
           {moving && pages.previous && (
             <div className="absolute inset-0" style={t.effect === "push" ? { animation: `canvas-out-push ${ms}ms ease-in-out both` } : undefined}>
-              <CanvasView doc={pages.previous} />
+              <CanvasView doc={pages.previous} still={still} />
             </div>
           )}
           <div
@@ -637,7 +640,7 @@ export const SlideView = memo(function SlideView({
             style={t.effect === "none" ? undefined : { animation: `canvas-in-${t.effect} ${ms}ms ${t.effect === "push" ? "ease-in-out" : "ease-out"} both` }}
             onAnimationEnd={(e) => e.target === e.currentTarget && setPages((p) => (p.previous ? { ...p, previous: null } : p))}
           >
-            <CanvasView doc={slide.canvas} />
+            <CanvasView doc={slide.canvas} still={still} />
           </div>
         </div>
       </div>
@@ -812,9 +815,10 @@ function StudyWords({ text, verse, study }: { text: string; verse: number; study
  * A countdown or clock, ticking once a second: the message above, the
  * numbers large, and (a countdown at zero) its closing words instead.
  */
-function TimerBody({ slide, words, accent, size, scale }: { slide: Slide; words: CSSProperties; accent: string; size: (cqw: number) => string; scale: number }) {
+function TimerBody({ slide, words, accent, size, scale, still = false }: { slide: Slide; words: CSSProperties; accent: string; size: (cqw: number) => string; scale: number; still?: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (still) return;
     // On the second, so the digits change together on every screen.
     let t: ReturnType<typeof setTimeout>;
     const tick = () => {
@@ -823,7 +827,7 @@ function TimerBody({ slide, words, accent, size, scale }: { slide: Slide; words:
     };
     tick();
     return () => clearTimeout(t);
-  }, []);
+  }, [still]);
   const countdown = slide.kind === "countdown";
   const left = countdown ? (slide.until ?? now) - now : 0;
   const done = countdown && left <= 0;

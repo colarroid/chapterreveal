@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
+import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
 import { CANVAS_H, CANVAS_W, type CanvasDoc, type CountdownLayer, type Layer, type TextLayer } from "@/lib/slides/canvas";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
@@ -50,10 +51,20 @@ export function wordsStyle(l: TextLayer | CountdownLayer): CSSProperties {
   };
 }
 
+/**
+ * A page drawn small (a thumbnail in a list, a presentation's cover): it
+ * stands still (a countdown shows a time, without ticking: lists of them
+ * mustn't redraw every second, in a console that may be out of sight during
+ * a service) and its pictures load small, and only when they come into view.
+ */
+const Still = createContext(false);
+
 /** The time left, ticking on the second (so every screen's digits change together). */
 function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
+  const still = useContext(Still);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (still) return;
     let t: ReturnType<typeof setTimeout>;
     const tick = () => {
       setNow(Date.now());
@@ -61,7 +72,7 @@ function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
     };
     tick();
     return () => clearTimeout(t);
-  }, []);
+  }, [still]);
   // On a screen: the moment the console set. In the editor: from the settings, as of now.
   const left = (l.until ?? timerUntil({ mode: l.mode, time: l.time, minutes: l.minutes, message: "", after: "" }, now)) - now;
   const done = left <= 0 && l.until !== undefined;
@@ -74,6 +85,7 @@ function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
 
 /** One layer, as it shows. */
 export function LayerBody({ layer: l }: { layer: Layer }) {
+  const still = useContext(Still);
   if (l.type === "countdown") return <CountdownBody layer={l} />;
   if (l.type === "text") {
     return (
@@ -85,7 +97,7 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
   if (l.type === "image") {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- the church's own upload, drawn at whatever size the page is
-      <img src={l.src} alt="" draggable={false} className="block h-full w-full select-none" style={{ objectFit: l.fit, borderRadius: scaled(l.radius) }} />
+      <img src={still ? thumbUrl(l.src) : l.src} loading={still ? "lazy" : undefined} alt="" draggable={false} className="block h-full w-full select-none" style={{ objectFit: l.fit, borderRadius: scaled(l.radius) }} />
     );
   }
   return (
@@ -102,12 +114,13 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
 
 /** The page's background: its colour, a picture filling it, and the picture dimmed. */
 function Background({ doc }: { doc: CanvasDoc }) {
+  const still = useContext(Still);
   const { color, image, dim } = doc.background;
   return (
     <div className="absolute inset-0" style={{ background: color }}>
       {image && (
         // eslint-disable-next-line @next/next/no-img-element -- the church's own upload
-        <img src={image} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover select-none" />
+        <img src={still ? thumbUrl(image) : image} loading={still ? "lazy" : undefined} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover select-none" />
       )}
       {image && dim > 0 && <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${dim})` }} />}
     </div>
@@ -124,6 +137,7 @@ export function CanvasView({
   pageRef,
   pageClassName = "",
   letterbox = true,
+  still = false,
 }: {
   doc: CanvasDoc;
   children?: React.ReactNode;
@@ -132,8 +146,11 @@ export function CanvasView({
   pageClassName?: string;
   /** Fill around the page in its colour (a screen); off, the page sits on whatever is behind (the editor). */
   letterbox?: boolean;
+  /** Drawn small and still: a thumbnail (see Still). */
+  still?: boolean;
 }) {
   return (
+    <Still.Provider value={still}>
     <div className="absolute inset-0 grid place-items-center [container-type:size]" style={letterbox ? { background: doc.background.color, overflow: "hidden" } : undefined}>
       <div
         ref={pageRef}
@@ -155,5 +172,6 @@ export function CanvasView({
         {children}
       </div>
     </div>
+    </Still.Provider>
   );
 }

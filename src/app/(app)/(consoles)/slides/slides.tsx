@@ -4,7 +4,7 @@ import { SlidesArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import { ChevronLeft, Copy, GripVertical, Megaphone, Presentation, Search, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { confirmDialog } from "@/components/confirm";
@@ -1149,7 +1149,7 @@ export function Slides({
             ) : shown.length ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
                 {shown.map(({ d, inIt }) => (
-                  <li key={d.id} className="group overflow-hidden rounded-xl bg-bg ring-1 ring-line transition hover:shadow-card hover:ring-ink/20">
+                  <li key={d.id} className="group overflow-hidden rounded-xl bg-bg ring-1 ring-line transition [contain-intrinsic-size:auto_220px] [content-visibility:auto] hover:shadow-card hover:ring-ink/20">
                     <button type="button" onClick={() => enterDeck(d.id)} className="relative block aspect-video w-full overflow-hidden bg-black" aria-label={`Open ${d.name}`}>
                       <Cover slide={inIt[0]} theme={display.slides} />
                     </button>
@@ -1275,7 +1275,8 @@ export function Slides({
                   setDragging(null);
                   setDropOn(null);
                 }}
-                className={`rounded-lg ${dropOn === s.id && dragging !== s.id ? "ring-2 ring-accent" : ""} ${dragging === s.id ? "opacity-40" : ""}`}
+                // Out of view, a slide's thumbnail isn't drawn until it's scrolled to (a long presentation opens quickly).
+                className={`rounded-lg [contain-intrinsic-size:auto_110px] [content-visibility:auto] ${dropOn === s.id && dragging !== s.id ? "ring-2 ring-accent" : ""} ${dragging === s.id ? "opacity-40" : ""}`}
               >
                 <button
                   type="button"
@@ -1796,8 +1797,15 @@ function timeAgo(at: number, now = Date.now()): string {
   return new Date(at).toLocaleDateString("en", { day: "numeric", month: "short" });
 }
 
-/** A slide drawn small, filling its box: a presentation's cover, a page in the list. */
-function Cover({ slide, theme }: { slide?: SavedSlide; theme: DisplaySettings["slides"] }) {
+/**
+ * A slide drawn small, filling its box: a presentation's cover, a page in the
+ * list. Still (a countdown shows a time without ticking) and only redrawn
+ * when its slide changes: a presentation's whole list doesn't redraw every
+ * second, or with every save, in a console that may be out of sight while
+ * a service runs.
+ */
+const Cover = memo(function Cover({ slide, theme }: { slide?: SavedSlide; theme: DisplaySettings["slides"] }) {
+  const shown = useMemo(() => (slide && (slide.kind === "canvas" || slide.kind === "text" || isTimer(slide)) ? toSlide(slide) : null), [slide]);
   if (!slide) return <span className="grid h-full w-full place-items-center text-xs font-semibold text-white/50">No slides yet</span>;
   if (slide.kind === "local_video")
     return (
@@ -1811,14 +1819,14 @@ function Cover({ slide, theme }: { slide?: SavedSlide; theme: DisplaySettings["s
   if (slide.kind === "video" && slide.image_url && videoPosterUrl(slide.image_url))
     // eslint-disable-next-line @next/next/no-img-element -- the video's first frame, small
     return <img src={videoPosterUrl(slide.image_url)!} alt="" loading="lazy" className="h-full w-full object-cover" />;
-  if (slide.kind === "canvas") return <CanvasView doc={canvasOf(slide)} />;
+  if (shown?.kind === "canvas" && shown.canvas) return <CanvasView doc={shown.canvas} still />;
   // Words, countdowns and clocks, in the church's slides look.
   return (
     <span className="pointer-events-none absolute inset-0">
-      <SlideView slide={toSlide(slide)} theme={theme} muted />
+      <SlideView slide={shown} theme={theme} muted still />
     </span>
   );
-}
+});
 
 /** A presentation's name, changed where it shows (Enter or leaving the box saves it). */
 function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => Promise<string | void> }) {

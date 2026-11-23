@@ -314,7 +314,8 @@ export function Announcements({
             const up = onScreen?.id === a.id;
             return (
               <li key={a.id} className={`overflow-hidden rounded-xl bg-bg ring-1 transition hover:shadow-card ${up ? "ring-accent" : "ring-line hover:ring-ink/20"}`}>
-                <button type="button" onClick={() => setOpen(a.id)} className="relative block aspect-video w-full overflow-hidden bg-[#1d2733]" aria-label={`Open ${words || "announcement"}`}>
+                {/* The band crosses only while the card is hovered: a grid of them doesn't keep the console busy. */}
+                <button type="button" onClick={() => setOpen(a.id)} className="ticker-card relative block aspect-video w-full overflow-hidden bg-[#1d2733]" aria-label={`Open ${words || "announcement"}`}>
                   {words ? <TickerBand text={a.text} look={a.look} /> : <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/50">No words yet</span>}
                   {up && (
                     <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-accent-fill px-2 py-0.5 text-[11px] font-bold text-on-accent">

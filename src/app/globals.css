@@ -1382,3 +1382,12 @@ html {
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
+/* In the announcements grid, a card's band waits (its words in place) until the card is hovered. */
+.ticker-card .ticker-words {
+  animation-play-state: paused;
+  animation-delay: -1.5s;
+}
+.ticker-card:hover .ticker-words,
+.ticker-card:focus-visible .ticker-words {
+  animation-play-state: running;
+}
