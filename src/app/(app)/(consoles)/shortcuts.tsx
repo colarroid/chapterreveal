@@ -31,7 +31,7 @@ const ROWS: { keys: string[]; what: string; where?: string }[] = [
   { keys: ["L"], what: "Live on or off" },
   { keys: ["A"], what: "Auto (Scriptures) or Follow (Song Lyrics) on or off", where: "Scriptures, Song Lyrics" },
   { keys: ["Alt", "1–9"], what: "Show a suggestion card", where: "Scriptures, Song Lyrics" },
-  { keys: ["/"], what: "Find a verse", where: "Scriptures" },
+  { keys: ["/"], what: "Search (a verse, a song, a slide)" },
   { keys: ["0–9"], what: "Jump to that verse in the chapter", where: "Scriptures" },
   { keys: ["Backspace"], what: "Back to the verse before", where: "Scriptures" },
   { keys: ["K"], what: "Keep the verse up", where: "Scriptures" },

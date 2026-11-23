@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchField, focusSearch } from "@/components/search-field";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import {
@@ -16,7 +17,6 @@ import {
   Mic,
   Pencil,
   Plus,
-  Search,
   Trash2,
   Undo2,
   WifiOff,
@@ -985,6 +985,7 @@ export function Worship({
       }
       else if (e.key === "a" || e.key === "A") setAuto((v) => !v);
       else if ((e.key === "w" || e.key === "W") && currentRef.current) clearSong();
+      else focusSearch(e, searchBox.current);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -998,6 +999,7 @@ export function Worship({
 
   // ---- Library and editing --------------------------------------------------
   const [query, setQuery] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<FullSong | "new" | null>(null);
   /** A new song's starting words (heard during worship), for the song form. */
   const [draft, setDraft] = useState<SongFields | null>(null);
@@ -1631,17 +1633,7 @@ export function Worship({
               open(id);
             }}
           />
-          <label className="relative block">
-            <span className="sr-only">Search songs</span>
-            <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search songs"
-              className="inset-field h-10 w-full rounded-full bg-surface-2 pr-4 pl-10 text-sm placeholder:text-faint"
-            />
-          </label>
+          <SearchField label="Search songs" inputRef={searchBox} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())} placeholder="Search songs" />
           <ol className="min-h-0 flex-1 overflow-y-auto">
             {matches.slice(0, SHOWN).map((s) => (
               <LibraryRow

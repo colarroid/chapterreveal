@@ -23,7 +23,6 @@ import {
   Pencil,
   Pin,
   Play,
-  Search,
   Square,
   Timer,
   TriangleAlert,
@@ -56,6 +55,7 @@ import { joinEntry, planKeyterms, readPlanned, splitEntry, type Planned } from "
 import type { SessionRequest } from "@/lib/live/transcriber";
 import { MAX_PLAN, useScripturePlan } from "./use-scripture-plan";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
+import { SearchField, focusSearch } from "@/components/search-field";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { bookLabel, completeOnSpace, exactRef, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
 import { findByWords, warmWords } from "@/lib/scripture/word-search";
@@ -1680,10 +1680,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         setKept((v) => !v);
       } else if (e.key === "a" || e.key === "A") {
         setAuto((v) => !v);
-      } else if (e.key === "/") {
-        e.preventDefault();
-        searchBox.current?.focus();
-      }
+      } else focusSearch(e, searchBox.current);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -2200,36 +2197,30 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               </span>
             </p>
           ))}
-        {/* Search, styled as a prompt bar. Equal 6px insets around the
-            round icon on the left and the round button on the right. */}
+        {/* Search: the same box as every console's (components/search-field), with the button that shows the verse, and what it found under it. */}
         <form onSubmit={submitSearch} className="inset-field shrink-0 rounded-xl bg-surface-2">
-          <label className="flex items-center gap-1.5 p-1.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center text-muted">
-              <Search size={18} />
-            </span>
-            <span className="sr-only">Find a verse</span>
-            <input
-              ref={searchBox}
-              value={query}
-              onChange={(e) => typeQuery(e.target.value)}
-              onKeyDown={onSearchKey}
-              aria-autocomplete="list"
-              aria-controls={bookChoices.length > 0 ? "search-books" : undefined}
-              placeholder="Find a verse, e.g. John 3 16"
-              className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-faint"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <Kbd>/</Kbd>
-            <button
-              type="submit"
-              disabled={!searchRef && bookChoices.length === 0}
-              aria-label="Show this verse"
-              className="ml-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-fill text-on-accent transition hover:scale-105 disabled:bg-surface-3 disabled:text-faint"
-            >
-              <ArrowUp size={18} />
-            </button>
-          </label>
+          <SearchField
+            flush
+            label="Find a verse"
+            inputRef={searchBox}
+            value={query}
+            onChange={(e) => typeQuery(e.target.value)}
+            onKeyDown={onSearchKey}
+            aria-autocomplete="list"
+            aria-controls={bookChoices.length > 0 ? "search-books" : undefined}
+            placeholder="Find a verse, e.g. John 3 16"
+            enterKeyHint="go"
+            end={
+              <button
+                type="submit"
+                disabled={!searchRef && bookChoices.length === 0}
+                aria-label="Show this verse"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-fill text-on-accent transition hover:brightness-110 disabled:bg-surface-3 disabled:text-faint"
+              >
+                <ArrowUp size={16} />
+              </button>
+            }
+          />
           {query.trim() && (
             <div className="border-t border-line p-1.5 text-sm">
               {bookChoices.length > 0 && bible ? (

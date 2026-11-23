@@ -1,9 +1,10 @@
 "use client";
 
+import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, Copy, GripVertical, Megaphone, Presentation, Search, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
+import { ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -198,6 +199,7 @@ export function Slides({
   // Slides opens on the church's presentations; one opens to edit and show.
   const [deckId, setDeckId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
   /** The presentations, or the announcements (a ticker across the screens). */
   const [tab, setTab] = useState<"presentations" | "announcements">("presentations");
   /** Until the gliding highlight has measured, the open tab has its own. */
@@ -506,7 +508,7 @@ export function Slides({
         // Not live here: whatever another console put up comes off.
         if (liveRef.current) goLive(false);
         else clearScreen();
-      }
+      } else if (!editing) focusSearch(e, searchBox.current);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1185,26 +1187,25 @@ export function Slides({
               ))}
             </nav>
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              <label className="relative">
-                <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={tab === "announcements" ? "Search announcements" : "Search slides"}
-                  aria-label={tab === "announcements" ? "Search announcements" : "Search slides"}
-                  className="h-9 w-56 rounded-full bg-surface-2 pr-3 pl-9 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/70"
-                />
-              </label>
+              <SearchField
+                className="w-64"
+                label={tab === "announcements" ? "Search announcements" : "Search slides"}
+                inputRef={searchBox}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && (setSearch(""), e.currentTarget.blur())}
+                placeholder={tab === "announcements" ? "Search announcements" : "Search slides"}
+              />
               {tab === "announcements" ? (
-                <Button size="sm" className="h-9!" onClick={() => setNewAnnouncement((n) => n + 1)} title="A new announcement, opened to write">
+                <Button size="sm" className="h-10!" onClick={() => setNewAnnouncement((n) => n + 1)} title="A new announcement, opened to write">
                   <Plus size={14} /> New announcement
                 </Button>
               ) : (
                 <>
-                  <Button size="sm" variant="secondary" className="h-9!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
+                  <Button size="sm" variant="secondary" className="h-10!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
                     <FileUp size={14} /> Import
                   </Button>
-                  <Button size="sm" className="h-9!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
+                  <Button size="sm" className="h-10!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
                     <Plus size={14} /> New presentation
                   </Button>
                 </>
