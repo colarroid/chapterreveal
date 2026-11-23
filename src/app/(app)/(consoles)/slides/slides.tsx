@@ -59,6 +59,8 @@ const isQuick = (d: SlideDeck | null) => d?.id === QUICK.id;
 
 /** A presentation made before it has a name: the name is asked for last, once its slides are in. */
 const UNTITLED = "Untitled presentation";
+/** The open presentation while it's new and not yet saved (startDeck). */
+const DRAFT_DECK = "draft-presentation";
 
 /** A new slide being made: choosing what it is, writing its words, setting a countdown, a video or an import. */
 type Adding = "choose" | "text" | "timer" | "import";
@@ -203,12 +205,66 @@ export function Slides({
   /** Goes up each time New announcement is pressed (Announcements makes one and opens it). */
   const [newAnnouncement, setNewAnnouncement] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const deckIdRef = useRef<string | null>(null);
   const openDeck = useCallback((id: string | null) => {
+    deckIdRef.current = id;
     setDeckId(id);
   }, []);
-  const deck = deckId === QUICK.id ? QUICK : (decks.find((d) => d.id === deckId) ?? null);
+  /**
+   * A new presentation, here only, until its first slide is saved: then it's
+   * made (once) and that slide goes in it. Left with nothing in it, it was
+   * never saved at all.
+   */
+  const [draftDeck, setDraftDeck] = useState<SlideDeck | null>(null);
+  const draftRef = useRef<SlideDeck | null>(null);
+  const makingDeck = useRef<Promise<string | null> | null>(null);
+  const deck = deckId === DRAFT_DECK ? draftDeck : deckId === QUICK.id ? QUICK : (decks.find((d) => d.id === deckId) ?? null);
   /** Where a slide goes in the database: its presentation, or none for Quick slides. */
-  const dbDeck = isQuick(deck) ? null : (deck?.id ?? null);
+  const dbDeck = isQuick(deck) || deck?.id === DRAFT_DECK ? null : (deck?.id ?? null);
+  /**
+   * The presentation a slide being saved goes in: the one open when the
+   * change was made (this render's, kept by whoever calls it, so a save
+   * that lands after the presentation was left still goes where it
+   * belongs), made now if that was still a draft. Made once, however many
+   * saves arrive while that happens.
+   */
+  /** Saves the draft presentation (once: later calls share the first). */
+  const makeDeck = useCallback(
+    (draft: SlideDeck): Promise<string | null> => {
+      if (makingDeck.current) return makingDeck.current;
+      const made = (async () => {
+        const { data, error: e } = await supabaseBrowser().from("slide_decks").insert({ church_id: churchId, name: draftRef.current?.name ?? draft.name, position: draft.position, created_by: userId }).select("id, name, position").single();
+        if (e || !data) {
+          makingDeck.current = null;
+          setError(e?.message ?? "Couldn't save the presentation.");
+          return null;
+        }
+        const deck = data as SlideDeck;
+        setDecks((list) => [...list, deck]);
+        setDraftDeck(null);
+        draftRef.current = null;
+        // Still open: it's the presentation now, under its saved id.
+        if (deckIdRef.current === DRAFT_DECK) openDeck(deck.id);
+        return deck.id;
+      })();
+      makingDeck.current = made;
+      return made;
+    },
+    [churchId, userId, openDeck],
+  );
+  /**
+   * The presentation a slide being saved goes in: the one open when the
+   * change was made (this render's, kept by whoever calls it, so a save
+   * that lands after the presentation was left still goes where it
+   * belongs), made now if that was still a draft.
+   */
+  const deckForSave = async (target = dbDeck, draft = deck?.id === DRAFT_DECK ? deck : null): Promise<string | null> => {
+    if (!draft) return target;
+    // A slide never goes in without its presentation: if that couldn't be saved, neither is the slide.
+    const made = await makeDeck(draft);
+    if (!made) throw new Error("Couldn't save the presentation. Check the connection and try again.");
+    return made;
+  };
   const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === (isQuick(deck) ? null : deck.id)) : []), [all, deck]);
   /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
   const [addingTo, setAddingTo] = useState<{ deck: string | null; kind: Adding } | null>(null);
@@ -526,7 +582,7 @@ export function Slides({
       ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
       : await supabase
           .from("slides")
-          .insert({ ...row, church_id: churchId, kind: "text", position: nextPosition(), deck_id: dbDeck, created_by: userId })
+          .insert({ ...row, church_id: churchId, kind: "text", position: nextPosition(), deck_id: await deckForSave(), created_by: userId })
           .select(columns)
           .single();
     if (error?.message.includes("heading")) return "Headings on slides need migration 0039. Ask your admin to run it.";
@@ -549,7 +605,7 @@ export function Slides({
       ? await supabase.from("slides").update(row).eq("id", existing.id).select(columns).single()
       : await supabase
           .from("slides")
-          .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: dbDeck, created_by: userId })
+          .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: await deckForSave(), created_by: userId })
           .select(columns)
           .single();
     if (error?.message.includes("slides_kind_check") || error?.message.includes("slides_media_check")) return "Countdown and clock slides need migration 0041. Ask your admin to run it.";
@@ -576,6 +632,14 @@ export function Slides({
    */
   async function storeDesign(doc: CanvasDoc, title: string, id: string | null): Promise<SavedSlide | string> {
     const supabase = supabaseBrowser();
+    let into: string | null = null;
+    if (!id) {
+      try {
+        into = await deckForSave();
+      } catch (e) {
+        return e instanceof Error ? e.message : "Couldn't save the presentation.";
+      }
+    }
     const name = (title.trim() || (id ? "" : untitled())).slice(0, 120);
     const row = { kind: "canvas", title: name, body: "", canvas: doc, updated_at: new Date().toISOString() };
     const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes";
@@ -583,7 +647,7 @@ export function Slides({
       ? await supabase.from("slides").update(row).eq("id", id).select(columns).single()
       : await supabase
           .from("slides")
-          .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: dbDeck, created_by: userId })
+          .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: into, created_by: userId })
           .select(columns)
           .single();
     if (error?.message.includes("canvas") || error?.message.includes("slides_kind_check")) return "Designed slides need migration 0088. Ask your admin to run it.";
@@ -695,7 +759,7 @@ export function Slides({
       const res = await fetch("/api/slides", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: video ? "video" : "image", public_ids: ids, title: files[0].name.replace(/\.[^.]+$/, "").slice(0, 120), position: nextPosition(), deck_id: dbDeck }),
+        body: JSON.stringify({ kind: video ? "video" : "image", public_ids: ids, title: files[0].name.replace(/\.[^.]+$/, "").slice(0, 120), position: nextPosition(), deck_id: await deckForSave() }),
       });
       const saved = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(saved.error ?? "Couldn't save the upload.");
@@ -751,6 +815,16 @@ export function Slides({
   async function startDeck(then: "choose" | "import") {
     setError("");
     const position = decks.length ? Math.max(...decks.map((d) => d.position)) + 1 : 0;
+    if (then === "choose") {
+      // A draft: saved with its first slide, or never.
+      const draft = { id: DRAFT_DECK, name: UNTITLED, position };
+      makingDeck.current = null;
+      draftRef.current = draft;
+      setDraftDeck(draft);
+      openDeck(DRAFT_DECK);
+      newDesign();
+      return;
+    }
     const { data, error: e } = await supabaseBrowser().from("slide_decks").insert({ church_id: churchId, name: UNTITLED, position, created_by: userId }).select("id, name, position").single();
     if (e || !data) return setError(e?.message ?? "Couldn't make the presentation.");
     const made = data as SlideDeck;
@@ -779,11 +853,20 @@ export function Slides({
     setEditing(null);
     setDesigning(null);
     openDeck(null);
+    // A draft left with nothing in it was never saved; one whose first page is saving goes on being made.
+    setDraftDeck(null);
   }
   /** Names a presentation (the box at the top of an untitled one). */
   async function nameDeck(d: SlideDeck, name: string): Promise<string | void> {
     const clean = name.trim().slice(0, 80);
     if (!clean) return "Give the presentation a name.";
+    // Still a draft: its name goes with it when it's saved.
+    if (d.id === DRAFT_DECK) {
+      const named = { ...d, name: clean };
+      draftRef.current = named;
+      setDraftDeck(named);
+      return;
+    }
     const { error: e } = await supabaseBrowser().from("slide_decks").update({ name: clean, updated_at: new Date().toISOString() }).eq("id", d.id);
     if (e) return e.message;
     setDecks((list) => list.map((x) => (x.id === d.id ? { ...x, name: clean } : x)));
@@ -799,7 +882,7 @@ export function Slides({
   useEffect(() => {
     const was = left.current;
     left.current = deckId;
-    if (!was || was === deckId || was === QUICK.id) return;
+    if (!was || was === deckId || was === QUICK.id || was === DRAFT_DECK) return;
     const d = decksNow.current.find((x) => x.id === was);
     if (d?.name !== UNTITLED || slidesNow.current.some((x) => x.deck_id === was)) return;
     void supabaseBrowser()
@@ -870,9 +953,15 @@ export function Slides({
     const picked = await chooseVideoFile();
     if (!picked) return;
     const settings: LocalVideoSettings = { ...DEFAULT_LOCAL_VIDEO, file: picked.file.name, size: picked.file.size, duration: picked.duration };
+    let into: string | null;
+    try {
+      into = await deckForSave();
+    } catch (err) {
+      return setError(err instanceof Error ? err.message : "Couldn't save the presentation.");
+    }
     const { data, error: e } = await supabaseBrowser()
       .from("slides")
-      .insert({ church_id: churchId, kind: "local_video", title: picked.file.name.replace(/\.[^.]+$/, "").slice(0, 120), body: serializeLocalVideo(settings), position: nextPosition(), deck_id: dbDeck, created_by: userId })
+      .insert({ church_id: churchId, kind: "local_video", title: picked.file.name.replace(/\.[^.]+$/, "").slice(0, 120), body: serializeLocalVideo(settings), position: nextPosition(), deck_id: into, created_by: userId })
       .select("id, kind, title, body, image_url, position, deck_id, fit, heading, notes")
       .single();
     if (e || !data) {
@@ -1169,7 +1258,7 @@ export function Slides({
                         <CardMenu
                           items={[
                             { label: "Rename", icon: <Pencil size={15} />, onClick: () => setRenaming(d.id) },
-                            { label: "Delete presentation", icon: <Trash2 size={15} />, onClick: () => void removeDeck(d), danger: true },
+                            { label: "Delete", icon: <Trash2 size={15} />, onClick: () => void removeDeck(d), danger: true },
                           ]}
                         />
                       </div>
@@ -1218,7 +1307,7 @@ export function Slides({
             <CardMenu
               items={[
                 { label: "Import slides into it", icon: <FileUp size={15} />, onClick: pickImport },
-                { label: "Delete presentation", icon: <Trash2 size={15} />, onClick: () => void removeDeck(deck), danger: true },
+                { label: "Delete", icon: <Trash2 size={15} />, onClick: () => void removeDeck(deck), danger: true },
               ]}
             />
           )}

@@ -27,6 +27,9 @@ export interface Announcement {
   updated_at?: string;
 }
 
+/** Made with New announcement and not yet saved (it has no words yet). */
+const isDraft = (a: Announcement) => a.id.startsWith("draft-");
+
 /** A moment after typing stops, the change is saved (and sent to the screens if it's up). */
 const SAVE_MS = 700;
 const MIGRATION = "Announcements need migration 0089. Ask your admin to run it.";
@@ -80,7 +83,11 @@ export function Announcements({
           setList([]);
           return;
         }
-        setList((data ?? []).map((r) => ({ id: r.id as string, text: (r.text as string) ?? "", look: cleanLook(r.look, isOwnMedia), updated_at: r.updated_at as string })));
+        const rows = (data ?? []).map((r) => ({ id: r.id as string, text: (r.text as string) ?? "", look: cleanLook(r.look, isOwnMedia), updated_at: r.updated_at as string }));
+        // Ones never given words (New, then back, before drafts) aren't kept.
+        const empty = rows.filter((a) => !oneLine(a.text));
+        if (empty.length) void supabaseBrowser().from("announcements").delete().in("id", empty.map((a) => a.id));
+        setList(rows.filter((a) => oneLine(a.text)));
       });
     return () => {
       live = false;
@@ -96,6 +103,33 @@ export function Announcements({
   useEffect(() => {
     onScreenRef.current = onScreen;
   });
+  // A new announcement is a draft, here only, until it has words: then it's
+  // saved (once, however many edits arrive while that's happening) and takes
+  // the id it's saved under. One left without words is never saved.
+  const created = useRef(new Map<string, Promise<string | null>>());
+  const savedId = useCallback(
+    (a: Announcement): Promise<string | null> => {
+      if (!isDraft(a)) return Promise.resolve(a.id);
+      let made = created.current.get(a.id);
+      if (!made) {
+        made = (async () => {
+          const { data, error: e } = await supabaseBrowser().from("announcements").insert({ church_id: churchId, text: a.text, look: a.look, created_by: userId }).select("id").single();
+          if (e || !data) {
+            created.current.delete(a.id);
+            setError(e?.message.includes("announcements") ? MIGRATION : (e?.message ?? "Couldn't save the announcement."));
+            return null;
+          }
+          const id = data.id as string;
+          setList((l) => l?.map((x) => (x.id === a.id ? { ...x, id } : x)) ?? l);
+          setOpen((o) => (o === a.id ? id : o));
+          return id;
+        })();
+        created.current.set(a.id, made);
+      }
+      return made;
+    },
+    [churchId, userId],
+  );
   const save = useCallback(
     (a: Announcement) => {
       const t = pending.current.get(a.id);
@@ -104,17 +138,22 @@ export function Announcements({
         a.id,
         setTimeout(() => {
           pending.current.delete(a.id);
-          void supabaseBrowser()
-            .from("announcements")
-            .update({ text: a.text, look: a.look, updated_at: new Date().toISOString() })
-            .eq("id", a.id)
-            .then(({ error: e }) => e && setError(e.message));
-          // Up on the screens: they show the change too.
-          if (onScreenRef.current?.id === a.id && oneLine(a.text)) void show({ ...a.look, id: a.id, text: a.text, at: 0 });
+          // A draft with no words yet stays a draft.
+          if (isDraft(a) && !oneLine(a.text)) return;
+          void savedId(a).then((id) => {
+            if (!id) return;
+            void supabaseBrowser()
+              .from("announcements")
+              .update({ text: a.text, look: a.look, updated_at: new Date().toISOString() })
+              .eq("id", id)
+              .then(({ error: e }) => e && setError(e.message));
+            // Up on the screens: they show the change too.
+            if (onScreenRef.current?.id === id && oneLine(a.text)) void show({ ...a.look, id, text: a.text, at: 0 });
+          });
         }, SAVE_MS),
       );
     },
-    [show],
+    [show, savedId],
   );
   const put = (next: Announcement) => {
     const edited = { ...next, updated_at: new Date().toISOString() };
@@ -125,20 +164,31 @@ export function Announcements({
     if (current) put({ ...current, ...patch, look: { ...current.look, ...patch.look } });
   };
 
-  // New announcement (the button above): made, and opened to write.
+  // New announcement (the button above): a draft, opened to write (saved once it has words).
   const seenSignal = useRef(newSignal);
   useEffect(() => {
     if (newSignal === seenSignal.current) return;
     seenSignal.current = newSignal;
-    void (async () => {
-      setError("");
-      const { data, error: e } = await supabaseBrowser().from("announcements").insert({ church_id: churchId, text: "", look: DEFAULT_LOOK, created_by: userId }).select("id, text, look, updated_at").single();
-      if (e || !data) return setError(e?.message.includes("announcements") ? MIGRATION : (e?.message ?? "Couldn't make the announcement."));
-      const made: Announcement = { id: data.id as string, text: "", look: cleanLook(data.look, isOwnMedia), updated_at: data.updated_at as string };
-      setList((l) => [made, ...(l ?? [])]);
-      setOpen(made.id);
-    })();
-  }, [newSignal, churchId, userId]);
+    const draft: Announcement = { id: `draft-${Date.now()}`, text: "", look: DEFAULT_LOOK };
+    setError("");
+    setList((l) => [draft, ...(l ?? [])]);
+    setOpen(draft.id);
+  }, [newSignal]);
+
+  /** Back to the grid. One left with no words isn't kept: a draft is dropped, a saved one deleted. */
+  function close() {
+    const a = current;
+    setOpen(null);
+    if (!a || oneLine(a.text)) return;
+    const t = pending.current.get(a.id);
+    if (t) clearTimeout(t);
+    pending.current.delete(a.id);
+    setList((l) => l?.filter((x) => x.id !== a.id) ?? l);
+    if (a.look.public_id) discard([a.look.public_id]);
+    if (isDraft(a)) return;
+    if (onScreen?.id === a.id) void show(null);
+    void supabaseBrowser().from("announcements").delete().eq("id", a.id);
+  }
 
   async function remove(a: Announcement) {
     const words = oneLine(a.text);
@@ -155,7 +205,10 @@ export function Announcements({
   async function putUp(a: Announcement) {
     setError("");
     setBusy("show");
-    const problem = await show({ ...a.look, id: a.id, text: a.text, at: 0 });
+    // A draft is saved first, so the screens and this list know it by the same id.
+    const id = await savedId(a);
+    if (!id) return setBusy(null);
+    const problem = await show({ ...a.look, id, text: a.text, at: 0 });
     setBusy(null);
     if (problem) setError(problem);
   }
@@ -195,7 +248,7 @@ export function Announcements({
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setOpen(null)} className="inline-flex h-9 items-center gap-1 rounded-full pr-3.5 pl-2 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
+          <button type="button" onClick={close} className="inline-flex h-9 items-center gap-1 rounded-full pr-3.5 pl-2 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
             <ChevronLeft size={18} /> Back
           </button>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={words || undefined}>
@@ -211,7 +264,7 @@ export function Announcements({
               <Megaphone size={14} /> {onScreen ? "Show this one instead" : "Show on screens"}
             </Button>
           )}
-          <CardMenu items={[{ label: "Delete announcement", icon: <Trash2 size={15} />, onClick: () => void remove(current), danger: true }]} />
+          <CardMenu items={[{ label: "Delete", icon: <Trash2 size={15} />, onClick: () => void remove(current), danger: true }]} />
         </div>
         {error && <Notice tone="error">{error}</Notice>}
 
@@ -338,7 +391,7 @@ export function Announcements({
                         : words
                           ? [{ label: "Show on screens", icon: <Megaphone size={15} />, onClick: () => void putUp(a) }]
                           : []),
-                      { label: "Delete announcement", icon: <Trash2 size={15} />, onClick: () => void remove(a), danger: true },
+                      { label: "Delete", icon: <Trash2 size={15} />, onClick: () => void remove(a), danger: true },
                     ]}
                   />
                 </div>
