@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { studyFrom, wordKey, wordSlide, type WordData } from "./words";
 
-const data: WordData = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/words-1.json"), "utf8"));
+const data: WordData = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/words-1.json"), "utf8"));
 const study = studyFrom(data);
 const DEUTERONOMY = 4;
 const JOHN = 42;

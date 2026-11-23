@@ -49,3 +49,22 @@ describe("encrypted Bible format", () => {
     await expect(webcrypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, other, data.slice(12))).rejects.toThrow();
   });
 });
+
+import { BUILT_IN_TRANSLATIONS } from "./translations";
+import { isPlainBibleCopy } from "./bible";
+
+describe("built-in Bibles", () => {
+  it("all come encrypted through /api/bible", () => {
+    for (const t of BUILT_IN_TRANSLATIONS) {
+      expect(t.encrypted).toBe(true);
+      expect(t.url).toBe(`/api/bible/${t.id}/builtin`);
+    }
+  });
+  it("plain copies kept in browsers are found, the word study and encrypted ones aren't", () => {
+    expect(isPlainBibleCopy("https://reedark.com/bibles/kjv.json")).toBe(true);
+    expect(isPlainBibleCopy("https://x.supabase.co/storage/v1/object/public/bibles/amp/v1.json")).toBe(true);
+    expect(isPlainBibleCopy("https://reedark.com/bibles/words-1.json")).toBe(false);
+    expect(isPlainBibleCopy("https://reedark.com/api/bible/kjv/builtin")).toBe(false);
+    expect(isPlainBibleCopy("https://reedark.com/api/bible/amp/v2")).toBe(false);
+  });
+});

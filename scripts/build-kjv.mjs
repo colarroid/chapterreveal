@@ -1,4 +1,4 @@
-// Builds public/bibles/kjv.json from the public-domain KJV in
+// Builds data/bibles/kjv.json from the public-domain KJV in
 // github.com/thiagobodruk/bible. Run once: npm run bible:kjv
 // Output shape: { id, name, books: string[][][] } indexed [book][chapter][verse],
 // books in canonical order (Genesis = 0). Book names live in src/lib/scripture/books.ts.
@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const SRC = "https://raw.githubusercontent.com/thiagobodruk/bible/master/json/en_kjv.json";
-const OUT = path.join(process.cwd(), "public", "bibles", "kjv.json");
+const OUT = path.join(process.cwd(), "data", "bibles", "kjv.json");
 
 const res = await fetch(SRC);
 if (!res.ok) throw new Error(`Download failed: ${res.status}`);

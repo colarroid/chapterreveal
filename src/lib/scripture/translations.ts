@@ -1,5 +1,8 @@
-// The translations the app can show. The built-in ones are public domain and
-// live at /bibles/<id>.json, built by `npm run bible:all`. More are added
+// The translations the app can show. The built-in ones are public domain,
+// built by `npm run bible:all` into data/bibles and kept in the private
+// "bibles" bucket under built-in/. Every Bible, built in or added, reaches a
+// church only encrypted with its own key (/api/bible), and is kept that way
+// in the browser for offline use. More are added
 // from the admin site (separate repo, Scripture-Admin): their text sits in
 // the "bibles" storage bucket and their details in the translations table.
 
@@ -8,26 +11,32 @@ export interface TranslationInfo {
   /** Shown on screen next to the reference. */
   short: string;
   name: string;
-  /** Where the text is. Built-in translations are served by the app itself. */
+  /** Where the text is: always /api/bible, encrypted for the church. */
   url: string;
-  /** Licensed (added on the admin site): sent encrypted for this church (/api/bible). */
+  /** Sent encrypted for this church (/api/bible): every Bible now, built in or added. */
   encrypted?: boolean;
   /** Credit line shown on the projector, when the licence asks for one. */
   copyright?: string;
 }
 
+/** The version name a built-in Bible is asked for under: /api/bible/<id>/builtin. */
+export const BUILT_IN_VERSION = "builtin";
+/** Where a built-in Bible's file is in the private bucket. */
+export const builtInBiblePath = (id: string) => `built-in/${id}.json`;
+const builtIn = (id: string, short: string, name: string): TranslationInfo => ({ id, short, name, url: `/api/bible/${id}/${BUILT_IN_VERSION}`, encrypted: true });
+
 export const BUILT_IN_TRANSLATIONS: TranslationInfo[] = [
-  { id: "kjv", short: "KJV", name: "King James Version", url: "/bibles/kjv.json" },
-  { id: "bsb", short: "BSB", name: "Berean Standard Bible", url: "/bibles/bsb.json" },
-  { id: "nheb", short: "NHEB", name: "New Heart English Bible", url: "/bibles/nheb.json" },
-  { id: "asv", short: "ASV", name: "American Standard Version", url: "/bibles/asv.json" },
-  { id: "bbe", short: "BBE", name: "Bible in Basic English", url: "/bibles/bbe.json" },
-  { id: "akjv", short: "AKJV", name: "American King James Version", url: "/bibles/akjv.json" },
-  { id: "ukjv", short: "UKJV", name: "Updated King James Version", url: "/bibles/ukjv.json" },
-  { id: "dby", short: "DBY", name: "Darby Translation", url: "/bibles/dby.json" },
-  { id: "ylt", short: "YLT", name: "Young's Literal Translation", url: "/bibles/ylt.json" },
-  { id: "wbt", short: "WBT", name: "Webster's Bible", url: "/bibles/wbt.json" },
-  { id: "acv", short: "ACV", name: "A Conservative Version", url: "/bibles/acv.json" },
+  builtIn("kjv", "KJV", "King James Version"),
+  builtIn("bsb", "BSB", "Berean Standard Bible"),
+  builtIn("nheb", "NHEB", "New Heart English Bible"),
+  builtIn("asv", "ASV", "American Standard Version"),
+  builtIn("bbe", "BBE", "Bible in Basic English"),
+  builtIn("akjv", "AKJV", "American King James Version"),
+  builtIn("ukjv", "UKJV", "Updated King James Version"),
+  builtIn("dby", "DBY", "Darby Translation"),
+  builtIn("ylt", "YLT", "Young's Literal Translation"),
+  builtIn("wbt", "WBT", "Webster's Bible"),
+  builtIn("acv", "ACV", "A Conservative Version"),
 ];
 
 export const DEFAULT_TRANSLATION = "kjv";

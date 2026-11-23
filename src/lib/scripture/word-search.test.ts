@@ -5,7 +5,7 @@ import type { Translation } from "./bible";
 import { formatRef } from "./parser";
 import { findByWords } from "./word-search";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const first = (typed: string) => {
   const [h] = findByWords(typed, kjv);
   return h ? formatRef(h.ref) : null;

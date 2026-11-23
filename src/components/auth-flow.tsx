@@ -210,7 +210,6 @@ export function AuthFlow({
     <AuthShell
       title={heading?.title ?? (invite && mode === "signup" ? "Join your church's media team" : copy.title)}
       subtitle={heading?.subtitle ?? (invite && mode === "signup" ? "Create an account, then we'll add you with your invite code." : copy.subtitle)}
-      head={mode === "signin" ? <link rel="prefetch" href="/bibles/kjv.json" as="fetch" crossOrigin="anonymous" /> : undefined}
       footer={
         <>
           {copy.switchText}{" "}

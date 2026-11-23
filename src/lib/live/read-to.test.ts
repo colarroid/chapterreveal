@@ -5,7 +5,7 @@ import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect } from "@/lib/scripture/parser";
 import { readTo } from "./read-to";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const shape = shapeOf(kjv);
 const FIRST_CORINTHIANS = 45;
 const up = { book: FIRST_CORINTHIANS, chapter: 9, verseStart: 25, verseEnd: 25 };

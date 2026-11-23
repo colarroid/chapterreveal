@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { shapeOf, type Translation } from "./bible";
 import { replayScripture, replayTranscript, type ReplaySegment, type ShownVerse } from "./replay";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
 
 const T0 = Date.parse("2026-10-18T09:00:00Z");

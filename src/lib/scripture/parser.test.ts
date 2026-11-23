@@ -5,7 +5,7 @@ import { buildSlides, shapeOf, stepVerse, type Translation } from "./bible";
 import { detect, detectWithCarry, formatRef, parseSearch, unfinishedTail, type BibleShape, type ParseContext } from "./parser";
 import { tokenize } from "./tokenize";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
 
 /** Formatted references found in text. */

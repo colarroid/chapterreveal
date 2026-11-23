@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+import { readBuiltInBible } from "@/lib/scripture/built-in-server";
 import { NextResponse, type NextRequest } from "next/server";
-import type { Translation } from "@/lib/scripture/bible";
 import { VerseTextIndex } from "@/lib/scripture/verse-text";
 import { verifyVerse } from "@/lib/live/verify";
 import { likelyVerses } from "@/lib/live/verify-replay";
@@ -29,7 +29,9 @@ export async function GET(req: NextRequest) {
   if (!url || !serviceKey) return NextResponse.json({ error: "Not set up" }, { status: 500 });
   const db = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-  const kjv = (await fetch(new URL("/bibles/kjv.json", req.nextUrl.origin)).then((r) => r.json())) as Translation;
+  // The built-in KJV, from the private bucket.
+  const kjv = await readBuiltInBible(db, "kjv");
+  if (!kjv) return NextResponse.json({ error: "Couldn't read the KJV" }, { status: 500 });
   const index = await VerseTextIndex.build(kjv, Infinity);
 
   const one = req.nextUrl.searchParams.get("service");

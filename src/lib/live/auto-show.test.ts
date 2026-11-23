@@ -5,7 +5,7 @@ import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
 import { AUTO_REPEAT_MS, AutoShow, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
 
 /** The readiness of the first detection in a partial transcript. */

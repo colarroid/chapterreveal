@@ -29,7 +29,6 @@ export async function POST(req: Request) {
   const member = await churchMember();
   if (member instanceof NextResponse) return member;
   const body = (await req.json().catch(() => ({}))) as { service_id?: unknown; service_ids?: unknown; wait?: unknown };
-  const origin = new URL(req.url).origin;
   const supabase = await supabaseServer();
 
   if (Array.isArray(body.service_ids)) {
@@ -41,7 +40,7 @@ export async function POST(req: Request) {
       const { data: canApprove } = await supabase.rpc("can_approve_sermons", { p_church: member.churchId });
       if (canApprove !== true) return NextResponse.json({ error: "Only your pastor or a church admin can rewrite this." }, { status: 403 });
     }
-    const source = await draftSermon(supabase, member.churchId, ids, origin);
+    const source = await draftSermon(supabase, member.churchId, ids);
     if ("skip" in source) return NextResponse.json({ error: source.skip }, { status: 422 });
     const { id, error } = await saveDraft(supabase, source, covering);
     if (error) return NextResponse.json({ error }, { status: 500 });
@@ -51,12 +50,12 @@ export async function POST(req: Request) {
   const serviceId = isId(body.service_id) ? body.service_id : null;
   if (!serviceId) return NextResponse.json({ error: "Which service?" }, { status: 400 });
   if (body.wait === true) {
-    const { id, skip } = await draftAround(supabase, member.churchId, serviceId, origin);
+    const { id, skip } = await draftAround(supabase, member.churchId, serviceId);
     return id ? NextResponse.json({ id }) : NextResponse.json({ error: skip }, { status: 422 });
   }
   after(async () => {
     await new Promise((r) => setTimeout(r, LAST_WORDS_MS));
-    await draftAround(supabase, member.churchId, serviceId, origin);
+    await draftAround(supabase, member.churchId, serviceId);
   });
   return NextResponse.json({ queued: true }, { status: 202 });
 }

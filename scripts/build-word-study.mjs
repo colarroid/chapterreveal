@@ -1,4 +1,4 @@
-// Builds public/bibles/words-1.json: the Hebrew and Greek word behind each
+// Builds data/bibles/words-1.json: the Hebrew and Greek word behind each
 // word of the KJV, for word study in the console. Run once: npm run bible:words
 //
 // Sources:
@@ -26,7 +26,7 @@ const KJV = "https://ebible.org/Scriptures/eng-kjv2006_usfm.zip";
 const STEP = "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Lexicons/";
 const TBESH = STEP + encodeURIComponent("TBESH - Translators Brief lexicon of Extended Strongs for Hebrew - STEPBible.org CC BY.txt");
 const TBESG = STEP + encodeURIComponent("TBESG - Translators Brief lexicon of Extended Strongs for Greek - STEPBible.org CC BY.txt");
-const OUT = path.join(process.cwd(), "public", "bibles", "words-1.json");
+const OUT = path.join(process.cwd(), "data", "bibles", "words-1.json");
 const CREDIT = "Hebrew and Greek: STEPBible.org (CC BY)";
 
 // USFM book codes in canonical order (Genesis = 0), as in src/lib/scripture/import.ts.
@@ -53,7 +53,7 @@ try {
   execFileSync("tar", ["-xf", zip, "-C", dir]);
 }
 
-const kjv = JSON.parse(fs.readFileSync(path.join(process.cwd(), "public", "bibles", "kjv.json"), "utf8"));
+const kjv = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "bibles", "kjv.json"), "utf8"));
 const tags = kjv.books.map((b) => b.map((c) => c.map(() => "")));
 
 for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".usfm"))) {

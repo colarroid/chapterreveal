@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Translation } from "./bible";
 import { VerseTextIndex } from "./verse-text";
 
-const kjv: Translation = { ...JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8")), id: "kjv" };
+const kjv: Translation = { ...JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8")), id: "kjv" };
 
 describe("a verse index kept as bytes", () => {
   it("matches exactly what the index it was kept from matches, and reads back fast", async () => {

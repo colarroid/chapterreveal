@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Translation } from "@/lib/scripture/bible";
 import { FollowReading } from "./read-along";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const PSALMS = 18;
 const psalm3 = [1, 2, 3, 4, 5].map((v) => kjv.books[PSALMS][2][v - 1]);
 const wordsOf = (t: string) => t.split(" ");

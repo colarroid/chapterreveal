@@ -217,16 +217,20 @@ export function bookName(b: number): string {
 const cache = new Map<string, Promise<Translation>>();
 
 /**
- * Licensed Bibles used to come straight from a public bucket and were kept
- * here as plain text. Those copies go: the encrypted ones replace them.
+ * Plain copies of Bibles kept here from before every Bible came encrypted:
+ * licensed ones from a public bucket, and the built-in ones from /bibles/
+ * (until 2026-11-23). They go: the encrypted ones replace them. The word
+ * study (/bibles/words-<n>.json, not Bible text) stays.
  */
 let forgotPlain = false;
+/** A plain (unencrypted) Bible kept in the browser's store. Same test as in public/sw.js. */
+export const isPlainBibleCopy = (url: string) => url.includes("/storage/v1/object/public/bibles/") || /\/bibles\/(?!words-)[a-z0-9-]+\.json$/.test(new URL(url, "https://x").pathname);
 async function forgetPlainLicensedCopies() {
   if (forgotPlain || typeof caches === "undefined") return;
   forgotPlain = true;
   try {
     const store = await caches.open(BIBLE_CACHE);
-    for (const req of await store.keys()) if (req.url.includes("/storage/v1/object/public/bibles/")) await store.delete(req);
+    for (const req of await store.keys()) if (isPlainBibleCopy(req.url)) await store.delete(req);
   } catch {}
 }
 

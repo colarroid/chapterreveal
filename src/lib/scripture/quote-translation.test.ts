@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Translation } from "./bible";
 import { bestQuote, VerseTextIndex } from "./verse-text";
 
-const load = (id: string): Translation => JSON.parse(fs.readFileSync(path.join(__dirname, `../../../public/bibles/${id}.json`), "utf8"));
+const load = (id: string): Translation => JSON.parse(fs.readFileSync(path.join(__dirname, `../../../data/bibles/${id}.json`), "utf8"));
 const kjv = load("kjv");
 const bsb = load("bsb");
 const JOHN = 42;

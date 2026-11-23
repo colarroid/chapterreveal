@@ -1,5 +1,5 @@
 // Word study: the Hebrew or Greek word behind a verse's English, and what it
-// means. The data (public/bibles/words-1.json, built by
+// means. The data (data/bibles/words-1.json, built by
 // scripts/build-word-study.mjs) tags the KJV's words with Strong's numbers;
 // a word in another translation is found when the KJV's verse has it too.
 // Kept offline with the Bibles, so it works without the internet.

@@ -1,7 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { SITE_URL } from "@/lib/brand";
 import { portalUrl } from "@/lib/portal";
 import { supabaseServer } from "@/lib/supabase/server";
 import { emailChurch } from "@/lib/summary/member-email";
@@ -73,7 +72,7 @@ export async function GET(req: NextRequest) {
     [...new Set(queue.map(dayOf))].map(async (day) => {
       for (const s of queue.filter((q) => dayOf(q) === day)) {
         if (covered.has(s.id) || Date.now() - started > START_WITHIN_MS) continue;
-        const result = await draftAround(supabase, s.church_id, s.id, SITE_URL).catch((e): Awaited<ReturnType<typeof draftAround>> => ({ skip: `error: ${e}` }));
+        const result = await draftAround(supabase, s.church_id, s.id).catch((e): Awaited<ReturnType<typeof draftAround>> => ({ skip: `error: ${e}` }));
         for (const part of result.parts ?? []) covered.add(part);
         covered.add(s.id);
         if (result.settled) await supabase.from("services").update({ summary_skip: result.skip }).eq("id", s.id);

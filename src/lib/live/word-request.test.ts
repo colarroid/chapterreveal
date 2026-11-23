@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { studyFrom, type WordData } from "@/lib/scripture/words";
 import { findLexiconRequest, findWordRequest } from "./word-request";
 
-const data: WordData = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/words-1.json"), "utf8"));
+const data: WordData = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/words-1.json"), "utf8"));
 const study = studyFrom(data);
 const entry = (s: string) => study.entry(s);
 const DEUTERONOMY = 4;

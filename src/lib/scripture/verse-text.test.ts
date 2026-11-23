@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Translation } from "./bible";
 import { quoteConfidence, quotePlaces, VerseTextIndex, type VerseHit } from "./verse-text";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const PSALMS = 18;
 let index: VerseTextIndex;
 const ref = (h: { book: number; chapter: number; verse: number } | null) => (h ? `${h.book}:${h.chapter}:${h.verse}` : null);

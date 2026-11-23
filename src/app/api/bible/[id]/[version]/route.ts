@@ -2,6 +2,7 @@ import { createCipheriv, randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { NextResponse } from "next/server";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
+import { BUILT_IN_TRANSLATIONS, BUILT_IN_VERSION, builtInBiblePath } from "@/lib/scripture/translations";
 
 export const dynamic = "force-dynamic";
 
@@ -16,21 +17,23 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const { id, version } = await params;
+  // A built-in (public-domain) Bible: /api/bible/kjv/builtin, from built-in/ in the same private bucket.
+  const builtIn = version === BUILT_IN_VERSION && BUILT_IN_TRANSLATIONS.some((t) => t.id === id);
   const v = Number(version.replace(/^v/, ""));
-  if (!/^[a-z0-9][a-z0-9-]{1,15}$/.test(id) || !Number.isInteger(v) || v < 1) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!builtIn && (!/^[a-z0-9][a-z0-9-]{1,15}$/.test(id) || !Number.isInteger(v) || v < 1)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const supabase = await supabaseServer();
   const [{ data: key, error: keyError }, first] = await Promise.all([
     supabase.rpc("bible_key"),
-    // Storage only gives a published translation's file to signed-in users (migration 0022).
-    supabase.storage.from("bibles").download(`${id}/v${v}.json`),
+    // Storage only gives a published translation's file, or a built-in one, to signed-in church members (migrations 0022, 0098).
+    supabase.storage.from("bibles").download(builtIn ? builtInBiblePath(id) : `${id}/v${v}.json`),
   ]);
   if (keyError || typeof key !== "string") return NextResponse.json({ error: "No church" }, { status: 403 });
   // A version replaced on the admin site (its file is deleted then): the
   // current one instead, so a console opened before the upload still gets
   // the Bible rather than an error.
   let file = first;
-  if (file.error || !file.data) {
+  if (!builtIn && (file.error || !file.data)) {
     const { data: row } = await supabase.from("translations").select("version").eq("id", id).eq("published", true).maybeSingle();
     if (row && row.version !== v) file = await supabase.storage.from("bibles").download(`${id}/v${row.version}.json`);
   }

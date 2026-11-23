@@ -60,7 +60,7 @@ async function rows<T>(query: string): Promise<T[]> {
 
 describe.skipIf(!URL_ || !KEY)("every real service, heard again", () => {
   it("hears every line as approved", async () => {
-    const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+    const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
     const shape = shapeOf(kjv);
     const all = [{ index: await VerseTextIndex.build(kjv, Infinity), id: "kjv" }];
     for (const id of LICENSED) {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { detectFormat, importBible, resolveBook } from "./import";
 
-const kjv = JSON.parse(readFileSync("public/bibles/kjv.json", "utf8")) as { books: string[][][] };
+const kjv = JSON.parse(readFileSync("data/bibles/kjv.json", "utf8")) as { books: string[][][] };
 const shape = kjv.books.map((chs) => chs.map((vs) => vs.length));
 const read = (name: string, text: string) => importBible([{ name, text }], shape);
 

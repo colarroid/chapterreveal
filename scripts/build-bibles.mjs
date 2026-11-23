@@ -1,6 +1,12 @@
-// Builds the public-domain translations into public/bibles/<id>.json, in the
+// Builds the public-domain translations into data/bibles/<id>.json, in the
 // same shape as kjv.json: { id, name, books: string[][][] } indexed
 // [book][chapter - 1][verse - 1]. Run once: npm run bible:all
+//
+// The app doesn't ship these files: they're served from the bibles-public
+// storage bucket (next.config.ts). After rebuilding one, upload it there
+// under the same name (Supabase dashboard, Storage, bibles-public), with
+// Cache-Control max-age=604800. A Bible's file must never change under the
+// same name once churches have it (browsers keep it for good, public/sw.js).
 //
 // Source: github.com/scrollmapper/bible_databases (formats/json). Every verse
 // is placed by its own number, not its position, because some translations
@@ -27,7 +33,7 @@ const SOURCES = [
 // `node scripts/build-bibles.mjs ylt dby` builds just those.
 const only = process.argv.slice(2);
 const BASE = "https://raw.githubusercontent.com/scrollmapper/bible_databases/master/formats/json";
-const OUT_DIR = path.join(process.cwd(), "public", "bibles");
+const OUT_DIR = path.join(process.cwd(), "data", "bibles");
 
 // The KJV build is the reference for how many chapters each book has.
 const kjv = JSON.parse(fs.readFileSync(path.join(OUT_DIR, "kjv.json"), "utf8"));

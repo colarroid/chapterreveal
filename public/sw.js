@@ -25,10 +25,12 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) if (name.startsWith("scripture-") && !KEEP.includes(name)) await caches.delete(name);
-      // Licensed Bibles were once kept here as plain text from a public
-      // address; the encrypted ones (/api/bible) replace them.
+      // Bibles were once kept here as plain text (licensed ones from a public
+      // address, built-in ones from /bibles/ until 2026-11-23); the encrypted
+      // ones (/api/bible) replace them. The word study stays. Same test as
+      // isPlainBibleCopy in src/lib/scripture/bible.ts.
       const bibles = await caches.open(BIBLES);
-      for (const req of await bibles.keys()) if (req.url.includes("/storage/v1/object/public/bibles/")) await bibles.delete(req);
+      for (const req of await bibles.keys()) if (isPlainBibleCopy(req.url)) await bibles.delete(req);
       await self.clients.claim();
     })(),
   );
@@ -39,11 +41,13 @@ self.addEventListener("message", (event) => {
   if (event.data === "sign-out") event.waitUntil(caches.delete(PAGES));
 });
 
-// Built-in Bibles (plain, public domain) and licensed ones (/api/bible:
-// encrypted for the church, so they're safe to keep).
+// Bibles (/api/bible: encrypted for the church, so they're safe to keep)
+// and the word study (/bibles/words-<n>.json: not Bible text).
 const isBible = (url) =>
   url.origin === self.location.origin &&
   ((url.pathname.startsWith("/bibles/") && url.pathname.endsWith(".json")) || url.pathname.startsWith("/api/bible/"));
+
+const isPlainBibleCopy = (url) => url.includes("/storage/v1/object/public/bibles/") || /\/bibles\/(?!words-)[a-z0-9-]+\.json$/.test(new URL(url).pathname);
 
 const isOfflinePage = (url) => url.origin === self.location.origin && /^\/(scriptures|dashboard|songs|screen\/[^/]+)\/?$/.test(url.pathname);
 

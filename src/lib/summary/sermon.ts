@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { BUILT_IN_TRANSLATIONS } from "@/lib/scripture/translations";
+import { BUILT_IN_TRANSLATIONS, builtInBiblePath } from "@/lib/scripture/translations";
 import { collectServices } from "./collect";
 import { uniqueVerses, verseText, withoutFlashes, type BibleBooks, type ShownVerse } from "./scripture-text";
 import { ASSUME_SAME_WITHIN_MS, endOf, joinByRules, notASermon, partsAround, repeatedShare, startOf, summariesOff, type ServiceTimes } from "./sermon-check";
@@ -63,8 +63,8 @@ export interface SermonSource {
   scriptures: SermonScripture[];
 }
 
-/** One translation's text and credit: built in from the app, added ones from the private bucket. */
-async function loadBible(supabase: SupabaseClient, id: string, origin: string): Promise<{ books: BibleBooks; credit: string | null } | null> {
+/** One translation's text and credit, from the private bucket (built in or added). */
+async function loadBible(supabase: SupabaseClient, id: string): Promise<{ books: BibleBooks; credit: string | null } | null> {
   try {
     const builtIn = BUILT_IN_TRANSLATIONS.find((t) => t.id === id);
     const { data: row } = await supabase.from("translations").select("version, copyright").eq("id", id).eq("published", true).maybeSingle();
@@ -74,9 +74,10 @@ async function loadBible(supabase: SupabaseClient, id: string, origin: string): 
       return { books: (JSON.parse(await file.text()) as { books: BibleBooks }).books, credit: (row.copyright as string | null) ?? null };
     }
     if (!builtIn) return null;
-    const res = await fetch(new URL(builtIn.url, origin));
-    if (!res.ok) return null;
-    return { books: ((await res.json()) as { books: BibleBooks }).books, credit: null };
+    // Built in: from the same private bucket (never served plain).
+    const { data: file } = await supabase.storage.from("bibles").download(builtInBiblePath(id));
+    if (!file) return null;
+    return { books: (JSON.parse(await file.text()) as { books: BibleBooks }).books, credit: null };
   } catch (e) {
     console.error(`Sermon verses: couldn't read ${id}:`, e);
     return null;
@@ -89,7 +90,7 @@ async function loadBible(supabase: SupabaseClient, id: string, origin: string): 
  * checked here first, so only what could be a sermon is sent to the AI. Reads
  * what the signed-in client may read.
  */
-export async function draftSermon(supabase: SupabaseClient, churchId: string, serviceIds: string[], origin: string): Promise<SermonSource | { skip: string; settled?: boolean }> {
+export async function draftSermon(supabase: SupabaseClient, churchId: string, serviceIds: string[]): Promise<SermonSource | { skip: string; settled?: boolean }> {
   // Every way to a draft comes through here, so nothing reaches the AI for these.
   const off = await churchSummariesOff(supabase, churchId);
   if (off) return { skip: off };
@@ -116,7 +117,7 @@ export async function draftSermon(supabase: SupabaseClient, churchId: string, se
     .order("shown_at")
     .limit(2000);
   const verses = uniqueVerses(withoutFlashes((shown ?? []) as (ShownVerse & { shown_at: string; source: string | null })[]));
-  const bibles = new Map(await Promise.all([...new Set(verses.map((v) => v.translation as string))].map(async (id) => [id, await loadBible(supabase, id, origin)] as const)));
+  const bibles = new Map(await Promise.all([...new Set(verses.map((v) => v.translation as string))].map(async (id) => [id, await loadBible(supabase, id)] as const)));
   const scriptures: SermonScripture[] = verses.map((v) => {
     const bible = bibles.get(v.translation);
     return { label: v.label, translation: v.translation, text: bible ? verseText(bible.books, v) : null, credit: bible?.credit ?? null };
@@ -237,7 +238,7 @@ export async function churchSummariesOff(supabase: SupabaseClient, churchId: str
  * services before or after it that are the same sermon stopped and started
  * again. Anything a person has edited or published stays as it is.
  */
-export async function draftAround(supabase: SupabaseClient, churchId: string, serviceId: string, origin: string): Promise<{ id?: string; skip?: string; settled?: boolean; parts?: string[] }> {
+export async function draftAround(supabase: SupabaseClient, churchId: string, serviceId: string): Promise<{ id?: string; skip?: string; settled?: boolean; parts?: string[] }> {
   // Before anything else, so nothing reaches the AI for a church without summaries.
   const off = await churchSummariesOff(supabase, churchId);
   if (off) return { skip: off };
@@ -255,7 +256,7 @@ export async function draftAround(supabase: SupabaseClient, churchId: string, se
   const kept = covering.filter((s) => s.status === "published" || s.edited_at);
   const taken = new Set(kept.flatMap((s) => [s.service_id, ...s.part_ids]));
   if (taken.has(serviceId)) return { skip: "This summary has already been worked on." };
-  const source = await draftSermon(supabase, churchId, around.filter((id) => !taken.has(id)), origin);
+  const source = await draftSermon(supabase, churchId, around.filter((id) => !taken.has(id)));
   if ("skip" in source) return { skip: source.skip, settled: source.settled, parts: around };
   const { id, error } = await saveDraft(supabase, source, covering.filter((s) => !kept.includes(s)));
   if (error) console.error("Sermon draft not saved:", error);

@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // Which build this browser is running, for the update notice (it compares
   // with /api/version). Vercel sets the commit; locally it's "dev".
   env: { NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev" },
+  // The Bibles kept in the repo (data/bibles) are for the tests and build scripts only.
+  outputFileTracingExcludes: { "*": ["data/bibles/**"] },
   experimental: {
     // Pages visited in the last 30 s reopen instantly from memory (tab
     // switching, the back button) instead of waiting on the server again.
@@ -35,17 +37,16 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // The built-in Bibles, from the bibles-public storage bucket. While the
-  // files are still in public/bibles they win; /bibles-check always reads
-  // storage, to check it before they go.
+  // The Bibles are not in the deployment (every deploy carried its own 49 MB
+  // copy). Their text is in the private "bibles" bucket and reaches a church
+  // only encrypted with its key, through /api/bible (built-in ones under
+  // built-in/, lib/scripture/translations.ts). What's left here is the word
+  // study (Hebrew and Greek words, not Bible text), served at
+  // /bibles/words-<n>.json from the public bibles-public bucket.
   async rewrites() {
     const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
     if (!supabase) return [];
-    const bucket = `${supabase}/storage/v1/object/public/bibles-public`;
-    return [
-      { source: "/bibles/:file", destination: `${bucket}/:file` },
-      { source: "/bibles-check/:file", destination: `${bucket}/:file` },
-    ];
+    return [{ source: "/bibles/:file(words-\\d+\\.json)", destination: `${supabase}/storage/v1/object/public/bibles-public/:file` }];
   },
   async headers() {
     return [
@@ -58,7 +59,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // The Bible files never change under the same name.
+        // The word study never changes under the same name.
         source: "/bibles/:file*",
         headers: [
           { key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" },

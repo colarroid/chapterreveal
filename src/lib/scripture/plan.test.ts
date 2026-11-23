@@ -6,7 +6,7 @@ import { detect, formatRef } from "./parser";
 import { inPlan, inPlannedTranslation, joinEntry, planKeyterms, readPlan, readPlanned, splitEntry, withPlan } from "./plan";
 import { quoteConfidence, VerseTextIndex, quotePlaces } from "./verse-text";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
 const plan = readPlan(["Psalm 23", "John 3:16-18", "Isaiah 6:1-4", "not a verse"], bible);
 

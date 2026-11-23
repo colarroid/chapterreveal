@@ -5,7 +5,7 @@ import type { Translation } from "@/lib/scripture/bible";
 import { ReadAlong, VerseStart } from "./read-along";
 import { withoutRefrain } from "./read-along";
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const MATTHEW = 39;
 const verse = (b: number, c: number, v: number) => kjv.books[b][c - 1][v - 1];
 

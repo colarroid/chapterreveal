@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
+import { readBuiltInBible } from "@/lib/scripture/built-in-server";
 import { NextResponse, type NextRequest } from "next/server";
 import { formatRef } from "@/lib/scripture/parser";
-import type { Translation } from "@/lib/scripture/bible";
 import { versesFor } from "@/lib/scripture/bible";
 import { VerseTextIndex } from "@/lib/scripture/verse-text";
 import { findParaphrase } from "@/lib/live/paraphrase";
@@ -34,8 +34,9 @@ export async function GET(req: NextRequest) {
   if (!url || !serviceKey) return NextResponse.json({ error: "Not set up" }, { status: 500 });
   const db = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-  // The built-in KJV, from this site's own files.
-  const kjv = (await fetch(new URL("/bibles/kjv.json", req.nextUrl.origin)).then((r) => r.json())) as Translation;
+  // The built-in KJV, from the private bucket.
+  const kjv = await readBuiltInBible(db, "kjv");
+  if (!kjv) return NextResponse.json({ error: "Couldn't read the KJV" }, { status: 500 });
   const index = await VerseTextIndex.build(kjv, Infinity);
 
   const days = Math.min(Number(req.nextUrl.searchParams.get("days")) || 60, 365);

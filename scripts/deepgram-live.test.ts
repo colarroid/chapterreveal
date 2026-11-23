@@ -32,7 +32,7 @@ const env = (() => {
 const KEY = env.DEEPGRAM_API_KEY ?? "";
 const RUN = process.env.LIVE_DEEPGRAM === "1" && KEY && !KEY.startsWith("your-");
 
-const kjv: Translation = JSON.parse(fs.readFileSync(path.join(process.cwd(), "public/bibles/kjv.json"), "utf8"));
+const kjv: Translation = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
 
 const RATE = 16000;
