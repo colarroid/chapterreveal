@@ -111,7 +111,6 @@ export function CanvasEditor({
   discard,
   onVideo,
   footer,
-  notesAfter,
 }: {
   initial: CanvasDoc;
   title: string;
@@ -129,8 +128,6 @@ export function CanvasEditor({
   onVideo?: () => void;
   /** Under the editor: the saved slide's own actions (move, duplicate, delete). */
   footer?: ReactNode;
-  /** After the speaker notes: more about the saved slide (when it's shown by itself, ./slide-cues.tsx). */
-  notesAfter?: ReactNode;
 }) {
   // The page as it was when the editor opened: later saves change the slide, not this.
   const [initial] = useState(opened);
@@ -778,7 +775,6 @@ export function CanvasEditor({
           commit(next, "notes");
         }}
       />
-      {notesAfter}
 
       {menu && (
         <LayerMenu

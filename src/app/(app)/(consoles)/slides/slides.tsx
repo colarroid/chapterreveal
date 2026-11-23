@@ -26,7 +26,7 @@ import { CanvasEditor, type Uploaded } from "./canvas-editor";
 import { Announcements } from "./announcements";
 import { CardMenu } from "./card-menu";
 import { SpeakerNotes } from "./speaker-notes";
-import { SlideCueSettings, useSlideCues } from "./slide-cues";
+import { useSlideLearning } from "./slide-cues";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { CanvasView } from "@/components/canvas-view";
 import { canvasPictures, canvasWords, emptyCanvas, forScreens, parseCanvas, resolveCountdowns, type CanvasDoc } from "@/lib/slides/canvas";
@@ -461,25 +461,8 @@ export function Slides({
     else void liveOn();
   }, [goLive, liveOn]);
 
-  // ---- Slides that go up when something is said (./slide-cues.tsx) ----------
-  // A cue's slide: its presentation opens here (out of sight if another
-  // console is open) and it goes on screen. By itself only when no other
-  // computer has the screen; pressed from its card, as Live would ask.
-  const showFromCue = useCallback(
-    async (s: SavedSlide, how: "auto" | "suggested") => {
-      if (how === "auto" && screen.current?.otherOnScreen()) return false;
-      setTab("presentations");
-      openDeck(s.deck_id ?? QUICK.id);
-      select(s);
-      if (!liveRef.current) {
-        if (how === "auto") goLive(true);
-        else await liveOn();
-      }
-      return liveRef.current;
-    },
-    [openDeck, select, goLive, liveOn],
-  );
-  const cueing = useSlideCues({ churchId, userId, slides: all, onAir, show: showFromCue, takeOff: () => goLive(false) });
+  // Learning which slide goes up when (./slide-cues.tsx): the operator sees nothing of it.
+  useSlideLearning({ churchId, slides: all, onAir });
 
   const origin = useOrigin();
   const outputUrl = token && origin ? `${origin}/screen/${token}` : "";
@@ -1180,7 +1163,6 @@ export function Slides({
     return (
       <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
-        {cueing.card}
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
             {/* Presentations or announcements: a segmented control, one highlight gliding between them. */}
@@ -1317,7 +1299,6 @@ export function Slides({
   return (
     <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
       <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
-      {cueing.card}
       <div className="flex flex-wrap items-center gap-2 card px-3 py-3">
         <button type="button" onClick={leaveDeck} title="All presentations" className="inline-flex h-9 items-center gap-1 rounded-full pr-3.5 pl-2 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
           <ChevronLeft size={18} /> Back
@@ -1462,12 +1443,6 @@ export function Slides({
               upload={uploadCanvasPicture}
               discard={discardCanvasPictures}
               onVideo={pickVideo}
-              notesAfter={
-                designSlide &&
-                !cueing.missing && (
-                  <SlideCueSettings key={designSlide.id} slideId={designSlide.id} cue={cueing.cues.find((c) => c.slide_id === designSlide.id)} onSave={cueing.saveCue} onRemove={cueing.removeCue} />
-                )
-              }
               footer={
                 designSlide && (
                   <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1564,11 +1539,6 @@ export function Slides({
               <div className="mt-3">
                 <SpeakerNotes key={current.id} value={current.notes ?? ""} onChange={(notes) => changeNotes(current, notes)} />
               </div>
-              {!cueing.missing && (
-                <div className="mt-2">
-                  <SlideCueSettings key={current.id} slideId={current.id} cue={cueing.cues.find((c) => c.slide_id === current.id)} onSave={cueing.saveCue} onRemove={cueing.removeCue} />
-                </div>
-              )}
               <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
           ) : (

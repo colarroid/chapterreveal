@@ -1,16 +1,15 @@
-// Slides that go up when something is said (migration 0096).
+// Learning which slide goes up when something is said (migrations 0096 and
+// 0097). During a service the Slides console keeps the last minute of words
+// the listening console heard (lib/live/heard.ts): each slide put up keeps
+// what was said before it (slide_moments), and every so often, while new
+// words come in, the AI guesses which of the church's slides is about to go
+// up (api/slides/cue). The guesses are kept and graded against what the
+// operator then did; nothing is shown or put up by itself until they're right
+// 98% of the time. It understands the meaning, not the words: "let's honour
+// God with our substance" is the offering.
 //
-// A cue is a slide and the moment it's for, in the church's own words ("the
-// offering, giving or tithes"). During a service the Slides console keeps the
-// last minute of words the listening console heard (lib/live/heard.ts), and
-// every so often, while new words come in, asks the AI (api/slides/cue)
-// whether one of the church's moments is starting now. It understands the
-// meaning, not the words: "let's honour God with our substance" is the
-// offering. A cue suggests its slide (a card to press) or, when the AI is
-// sure, puts it up by itself.
-//
-// And each time a slide goes up during a service, what was said before it is
-// kept (slide_moments): what the church does by hand today, to learn from.
+// slide_cues (a slide and the moment it's for, in the church's words) is
+// there for when cues are set by hand; nothing uses it yet.
 
 export type CueMode = "suggest" | "auto";
 
@@ -36,10 +35,8 @@ export const SAID_WINDOW_MS = 90_000;
 export const ASK_EVERY_MS = 10_000;
 /** And only once this many new words have been heard since the last. */
 export const MIN_NEW_WORDS = 8;
-/** A cue that just fired (or was offered) isn't offered again for this long. */
-export const COOLDOWN_MS = 10 * 60_000;
-/** A suggestion's card stays this long unless pressed or closed. */
-export const SUGGESTION_MS = 45_000;
+/** A church with no slides to guess among yet is asked again after this long. */
+export const NO_SLIDES_PAUSE_MS = 10 * 60_000;
 /** Slides put up from one presentation within this long count as one moment. */
 export const SAME_MOMENT_MS = 5 * 60_000;
 
