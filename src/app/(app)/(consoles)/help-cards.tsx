@@ -3,6 +3,7 @@
 import { MessageCircle, MessagesSquare, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui";
+import { WHATSAPP as BRAND_WHATSAPP } from "@/lib/brand";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Under each console's right-hand column: a few cards in turn (the members'
@@ -14,8 +15,8 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 export const SURVEY_ROUND = "2026-12";
 /** How long a card stays before the next. */
 const TURN_MS = 9000;
-/** The team's WhatsApp number, digits only with the country code (NEXT_PUBLIC_SUPPORT_WHATSAPP); no button without it. */
-const WHATSAPP = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "").replace(/\D/g, "");
+/** The team's WhatsApp number, as on the website (lib/brand.ts); no button without it. */
+const WHATSAPP = BRAND_WHATSAPP.replace(/\D/g, "");
 
 export function HelpCards({ memberCard, churchId, userId }: { memberCard: ReactNode; churchId: string; userId: string }) {
   // Whether this person has answered this round's survey (asked once, quietly).
