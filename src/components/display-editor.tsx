@@ -51,7 +51,10 @@ const SAMPLE: Record<Kind, Slide> = {
   },
 };
 
-const KINDS = LOOKS.map((l) => l.key);
+// Scripture and Songs. Slides set their own look now (designed on the canvas, or
+// imported as they are): the slides look stays saved for any older text or
+// countdown slide still using it, but isn't edited here any more.
+const KINDS = LOOKS.map((l) => l.key).filter((k) => k !== "slides");
 const ICONS = { scripture: BookOpen, songs: Music, slides: Presentation } as const;
 const nameOf = (k: Kind) => LOOKS.find((l) => l.key === k)!.label;
 
@@ -86,7 +89,7 @@ export function DisplayEditor({
   onSaved?: (display: DisplaySettings) => void;
 }) {
   const router = useRouter();
-  const [kind, setKind] = useState<Kind>(initialKind);
+  const [kind, setKind] = useState<Kind>(initialKind === "slides" ? "scripture" : initialKind);
   const [draft, setDraft] = useState(display);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -278,11 +281,11 @@ export function DisplayEditor({
           <ArrowLeft size={15} /> Settings
         </Link>
       )}
-      {/* Title, Scripture / Songs / Slides and Save: in the modal they stay in view while the controls scroll. */}
+      {/* Title, Scripture / Songs and Save: in the modal they stay in view while the controls scroll. */}
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 ${variant === "page" ? "mt-2" : "sticky top-0 z-10 -mx-5 -mt-5 border-b border-line bg-bg px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6"}`}>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">Display</h1>
-          <p className="mt-0.5 text-sm text-muted">How the projector and livestream look. Scripture, songs and slides each have their own look.</p>
+          <p className="mt-0.5 text-sm text-muted">How the projector and livestream look. Scripture and songs each have their own look; slides keep the look they were designed with.</p>
         </div>
         {/* Which look is being edited: a solid switch, unlike the section tabs below. */}
         <div role="radiogroup" aria-label="Look to edit" className="inline-flex gap-1 rounded-xl bg-surface p-1 ring-1 ring-line">
