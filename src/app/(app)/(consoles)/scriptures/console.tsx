@@ -7,6 +7,7 @@ import {
   ArrowUp,
   AudioLines,
   BookOpen,
+  Laptop,
   LoaderCircle,
   ChevronLeft,
   ChevronRight,
@@ -2432,6 +2433,29 @@ export function StartOverlay({
         </div>
       </div>
     );
+  // Start found the service running on another computer (two laptops at
+  // church): ask before taking it over, rather than stopping that laptop's
+  // listening without a word.
+  if (live.elsewhere)
+    return (
+      <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
+        <div role="alertdialog" aria-modal="false" aria-labelledby="elsewhere-title" aria-describedby="elsewhere-body" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-warning/15 text-warning">
+            <Laptop size={24} />
+          </span>
+          <h2 id="elsewhere-title" className="mt-4 text-lg font-bold">Service is running on another computer</h2>
+          <p id="elsewhere-body" className="mt-1 text-sm leading-snug text-muted">
+            It started at {new Date(live.elsewhere.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} and is listening there now. Take control to continue it on this computer: the other one stops listening, and it stays one service in History.
+          </p>
+          <Button className="mt-5 w-full" onClick={live.takeOver} disabled={!ready}>
+            Take control and continue
+          </Button>
+          <Button variant="ghost" className="mt-2 w-full" onClick={live.leaveElsewhere}>
+            Leave it on the other computer
+          </Button>
+        </div>
+      </div>
+    );
   return (
     <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
       <div role="dialog" aria-modal="false" aria-labelledby="start-title" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
@@ -2442,7 +2466,7 @@ export function StartOverlay({
         <h2 id="start-title" className="mt-3 text-lg font-bold">{title}</h2>
         <p className="mt-0.5 text-sm leading-snug text-muted">Choose your sound input above, then start.</p>
         {checks}
-        <Button className="mt-5 w-full" onClick={live.start} loading={starting} disabled={!ready}>
+        <Button className="mt-5 w-full" onClick={() => void live.start()} loading={starting} disabled={!ready}>
           {!starting && <Play size={15} className="fill-current" />}
           {starting ? "Connecting" : ready ? action : notReadyLabel}
         </Button>

@@ -83,6 +83,32 @@ const RUNNING_KEY = "reedark.runningService";
 const RUNNING_FOR_MS = 12 * 60 * 60_000;
 /** An open service that has heard nothing for this long was left open by a console that closed. */
 const LEFT_OPEN_MS = 30 * 60_000;
+/**
+ * This computer, as services.listening_on names it (migration 0078): kept in
+ * the browser, so a reload is still "this computer" and picks its own service
+ * up without asking, while another laptop is told the service is running
+ * here before it takes over (ServiceElsewhere).
+ */
+const COMPUTER_KEY = "reedark.computer";
+function thisComputer(): string {
+  const fresh = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()).slice(2));
+  try {
+    const kept = localStorage.getItem(COMPUTER_KEY);
+    if (kept) return kept;
+    const id = fresh();
+    localStorage.setItem(COMPUTER_KEY, id);
+    return id;
+  } catch {
+    return fresh();
+  }
+}
+
+/** A service running on another computer, found when Start was pressed here. */
+export interface RunningElsewhere {
+  serviceId: string;
+  startedAt: number;
+}
+
 const runningKey = (churchId: string) => `${RUNNING_KEY}:${churchId}`;
 const runningConsoleKey = (churchId: string) => `${RUNNING_KEY}.console:${churchId}`;
 function rememberRunning(churchId: string, id: string | null, console?: ListeningConsole) {
@@ -243,8 +269,10 @@ function sameDetections(a: Detection[], b: Detection[]): boolean {
 }
 
 export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned, plannedTranslations, quoteIn, name, ready }: Options) {
-  // This console, as services.listening_on names the computer listening (migration 0078).
-  const [listenerId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random())));
+  // This computer, as services.listening_on names the one listening (migration 0078).
+  const [listenerId] = useState(thisComputer);
+  // Start found the service running on another computer: asked before taking it over.
+  const [elsewhere, setElsewhere] = useState<RunningElsewhere | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<TranscriberStatus>("closed");
   const [error, setError] = useState("");
@@ -870,8 +898,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   // ---- Start and end -------------------------------------------------------
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (opts?: { takeOver?: boolean }) => {
     if (phase !== "idle") return;
+    setElsewhere(null);
     // Another console here is listening to the service: follow it.
     if (lead && lead.by !== me.current) {
       me.current.join(lead.lead);
@@ -917,6 +946,23 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const services = () => supabase.from("services").select("id, started_at, ended_at, audio_seconds").eq("church_id", churchId);
     const { data: own } = mine ? await services().eq("id", mine).maybeSingle() : { data: null };
     const { data: last } = svc ? { data: null } : own ? { data: own } : await services().order("started_at", { ascending: false }).limit(1).maybeSingle();
+    // Listening on another computer now (it named itself in listening_on and
+    // has heard something lately): ask before taking it over, rather than
+    // pulling the microphone away from a laptop that's running the service.
+    const listeningElsewhere = async (row: { id: string; started_at: string }) => {
+      if (opts?.takeOver) return false;
+      const { data } = await supabase.from("services").select("*").eq("id", row.id).maybeSingle();
+      const on = (data as { listening_on?: string | null; ended_at?: string | null } | null) ?? null;
+      if (!on || on.ended_at || !on.listening_on || on.listening_on === listenerId) return false;
+      const { data: lastSeg } = await supabase.from("transcript_segments").select("created_at").eq("service_id", row.id).order("seq", { ascending: false }).limit(1).maybeSingle();
+      return Date.now() - new Date(lastSeg?.created_at ?? row.started_at).getTime() < LEFT_OPEN_MS;
+    };
+    const askFirst = (row: { id: string; started_at: string }) => {
+      letGoListening();
+      setPhase("idle");
+      setElsewhere({ serviceId: row.id, startedAt: new Date(row.started_at).getTime() });
+    };
+    if (own && !own.ended_at && (await listeningElsewhere(own))) return askFirst(own);
     const endedAt = last?.ended_at ? new Date(last.ended_at) : null;
     const cutOff = !!own && !own.ended_at && Date.now() - new Date(own.started_at).getTime() < RUNNING_FOR_MS;
     const endedJustNow = !!endedAt && Date.now() - endedAt.getTime() < RESUME_WITHIN_MS && endedAt.toDateString() === new Date().toDateString();
@@ -944,6 +990,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         const { data: lastSeg } = await supabase.from("transcript_segments").select("seq, created_at").eq("service_id", running.id).order("seq", { ascending: false }).limit(1).maybeSingle();
         const heard = new Date(lastSeg?.created_at ?? running.started_at).getTime();
         if (Date.now() - heard < LEFT_OPEN_MS) {
+          if (await listeningElsewhere(running)) return askFirst(running);
           svc = running;
           resumed = true;
           resumedSeq = lastSeg?.seq ?? 0;
@@ -1401,6 +1448,12 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     toggleTest,
     start,
     end,
+    /** Start found the service running on another computer (ServiceElsewhere asks what to do). */
+    elsewhere,
+    /** Take the service over from the other computer, and continue it here. */
+    takeOver: () => void start({ takeOver: true }),
+    /** Leave it running on the other computer. */
+    leaveElsewhere: () => setElsewhere(null),
     /** This service was picked back up by itself after a reload. */
     reconnected: reconnecting && phase === "live",
     /** The church's service time (null until known, or before migration 0050), and whether Free's is used up. */
