@@ -182,7 +182,7 @@ export function OnboardingForm({ invite, country, pending }: { invite: string; c
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <ChurchAddressFields value={address} onChange={setAddress} />
+            <ChurchAddressFields value={address} onChange={setAddress} signup />
           </>
         ) : (
           <AuthField label="Invite code" required placeholder="A1B2C3D4E5" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="font-mono tracking-widest" />

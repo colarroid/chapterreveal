@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { COUNTRIES, DEFAULT_COUNTRY, dialCode, withDialCode } from "@/lib/geo";
+import { canSignUpFrom, COUNTRIES, DEFAULT_COUNTRY, dialCode, withDialCode } from "@/lib/geo";
 import { AuthButton, AuthField, AuthShell, GoogleMark, googleAuthEnabled } from "./auth";
 import { Dropdown } from "./dropdown";
 
 const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.code, label: c.name }));
+/** Signing up a new church: only where churches can sign up from (lib/geo.ts). */
+const SIGNUP_OPTIONS = COUNTRY_OPTIONS.filter((o) => canSignUpFrom(o.value));
 import { CodeBoxes } from "./code-boxes";
 import { Notice } from "./ui";
 
@@ -286,7 +288,7 @@ export function AuthFlow({
                 name="country"
                 value={country}
                 onChange={setCountry}
-                options={COUNTRY_OPTIONS}
+                options={invite ? COUNTRY_OPTIONS : SIGNUP_OPTIONS}
                 className="h-12 w-full text-[15px]"
               />
             </div>

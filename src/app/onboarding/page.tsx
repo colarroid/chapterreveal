@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { ForceLight } from "@/components/theme";
-import { knownCountry } from "@/lib/geo";
+import { canSignUpFrom, DEFAULT_COUNTRY, knownCountry } from "@/lib/geo";
 import { OnboardingForm } from "./form";
 
 export const metadata = { title: "Your church", robots: { index: false, follow: false } };
@@ -33,7 +33,9 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const pending = Array.isArray(asked) && asked[0] ? { churchId: asked[0].church_id as string, churchName: asked[0].church_name as string } : null;
   // The country chosen on sign up, or where the visitor is.
   const chosen = live.user.user_metadata?.country;
-  const country = knownCountry(typeof chosen === "string" && chosen ? chosen : (await headers()).get("x-vercel-ip-country"));
+  const seen = knownCountry(typeof chosen === "string" && chosen ? chosen : (await headers()).get("x-vercel-ip-country"));
+  // A new church starts in a country it can sign up from (lib/geo.ts SIGNUP_COUNTRIES).
+  const country = canSignUpFrom(seen) ? seen : DEFAULT_COUNTRY;
   return (
     <>
       {/* The app is light only (LIGHT_ONLY in lib/theme-script.ts). */}

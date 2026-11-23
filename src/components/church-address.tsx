@@ -1,6 +1,6 @@
 "use client";
 
-import { COUNTRIES, REGIONS, regionLabel } from "@/lib/geo";
+import { canSignUpFrom, COUNTRIES, REGIONS, regionLabel } from "@/lib/geo";
 import { AuthField } from "./auth";
 import { Dropdown } from "./dropdown";
 
@@ -11,6 +11,7 @@ export interface ChurchAddress {
 }
 
 const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.code, label: c.name }));
+const SIGNUP_OPTIONS = COUNTRY_OPTIONS.filter((o) => canSignUpFrom(o.value));
 
 function Labelled({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -23,7 +24,7 @@ function Labelled({ label, children }: { label: string; children: React.ReactNod
 
 // Country and its state or region side by side, then the street. Countries
 // with a known list get a dropdown for the state; anywhere else it is typed.
-export function ChurchAddressFields({ value, onChange }: { value: ChurchAddress; onChange: (v: ChurchAddress) => void }) {
+export function ChurchAddressFields({ value, onChange, signup = false }: { value: ChurchAddress; onChange: (v: ChurchAddress) => void; /** A new church: only the countries churches can sign up from. */ signup?: boolean }) {
   const regions = REGIONS[value.country];
   const label = regionLabel(value.country);
 
@@ -39,7 +40,7 @@ export function ChurchAddressFields({ value, onChange }: { value: ChurchAddress;
             value={value.country}
             // A new country means the old state no longer applies.
             onChange={(country) => onChange({ ...value, country, region: "" })}
-            options={COUNTRY_OPTIONS}
+            options={signup ? SIGNUP_OPTIONS : COUNTRY_OPTIONS}
             className="h-12 text-[15px] [&>button]:px-5 in-[.auth-card]:[&>button]:rounded-[4px]"
           />
         </Labelled>

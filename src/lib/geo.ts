@@ -52,6 +52,15 @@ const NAMES: Record<string, string> = {
 
 export const DEFAULT_COUNTRY = "NG";
 
+/**
+ * Where churches can sign up from, for now: Nigeria, the United States and
+ * Canada (create_church refuses the rest, migration 0093). Members, and
+ * team members joining a church with its invite, can be anywhere.
+ */
+export const SIGNUP_COUNTRIES = ["NG", "US", "CA"] as const;
+/** Whether a church can sign up from here. */
+export const canSignUpFrom = (code: string | null | undefined) => (SIGNUP_COUNTRIES as readonly string[]).includes((code ?? "").trim().toUpperCase());
+
 export interface Country {
   code: string;
   name: string;
