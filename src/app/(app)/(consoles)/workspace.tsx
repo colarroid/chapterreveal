@@ -113,7 +113,7 @@ export function Workspace({
   if (deskOnly) return <DeskOnly />;
 
   return (
-    <MemberCardProvider link={base.memberLink} churchId={base.churchId} screenToken={base.screenToken} theme={base.display.scripture}>
+    <MemberCardProvider link={base.memberLink} churchId={base.churchId} userId={base.userId} screenToken={base.screenToken} theme={base.display.scripture}>
       {/* The keys list (? or the keyboard button in the header), for every console. */}
       <ConsoleShortcuts />
       {/* "console": the consoles' own look (globals.css). */}

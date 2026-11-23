@@ -9,6 +9,7 @@ import type { Slide } from "@/lib/scripture/bible";
 import { QR_CAPTION, QR_HEADING, qrTheme } from "@/lib/live/member-qr";
 import { SCREEN_TAKEN, ScreenSender } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { HelpCards } from "./help-cards";
 
 // True whenever it's shown: a summary reaches members once the pastor approves it, often days after the service.
 const MESSAGE = "Scan to read our sermons on your phone";
@@ -61,6 +62,8 @@ export function useMemberQr(active: boolean, take: (slide: Slide) => void, give:
 
 interface MemberCard {
   link: string;
+  churchId: string;
+  userId: string;
   canProject: boolean;
   onScreen: boolean;
   project: (on: boolean) => void;
@@ -73,12 +76,14 @@ const Card = createContext<MemberCard | null>(null);
 export function MemberCardProvider({
   link,
   churchId,
+  userId,
   screenToken,
   theme,
   children,
 }: {
   link: string;
   churchId: string;
+  userId: string;
   screenToken: string;
   theme: DisplayTheme;
   children: ReactNode;
@@ -102,6 +107,8 @@ export function MemberCardProvider({
   const value = useMemo<MemberCard>(
     () => ({
       link,
+      churchId,
+      userId,
       canProject: !!screenToken,
       onScreen,
       project(on) {
@@ -117,45 +124,47 @@ export function MemberCardProvider({
         setOnScreen(on);
       },
     }),
-    [link, churchId, screenToken, theme, onScreen],
+    [link, churchId, userId, screenToken, theme, onScreen],
   );
   return <Card.Provider value={value}>{children}</Card.Provider>;
 }
 
 const PILL = "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-50";
 
-// Each console's right-hand column: what it holds, and under it the church's
-// QR code for its members to scan, which can also go up on the screens. Learn
-// more opens in its own tab, because leaving the console would end a service
-// that's running.
+// Each console's right-hand column: what it holds, and under it a few cards
+// in turn (help-cards.tsx): the church's QR code for its members to scan,
+// which can also go up on the screens, and "Help ReedArk improve"; with a
+// WhatsApp chat with the ReedArk team. Learn more opens in its own tab,
+// because leaving the console would end a service that's running.
 export function SideColumn({ children }: { children: ReactNode }) {
   const card = use(Card);
+  const members = card?.link ? (
+    <div className="flex items-center gap-3">
+      <QrCode value={card.link} label="QR code for church members to sign up" className="h-[84px] w-[84px] shrink-0 rounded-md ring-1 ring-line" />
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-muted">For church members</p>
+        <p className="mt-0.5 text-sm leading-snug font-bold">{MESSAGE}</p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <Link href="/your-companion" target="_blank" className={`${PILL} bg-surface-2 hover:bg-surface-3`}>
+            Learn more
+          </Link>
+          <button
+            type="button"
+            disabled={!card.canProject}
+            aria-pressed={card.onScreen}
+            onClick={() => card.project(!card.onScreen)}
+            className={`${PILL} ${card.onScreen ? "bg-accent-fill text-on-accent" : "bg-surface-2 hover:bg-surface-3"}`}
+          >
+            {card.onScreen ? <MonitorX size={13} /> : <MonitorUp size={13} />} {card.onScreen ? "Take off" : "Project"}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
   return (
     <div className="flex min-h-0 flex-col gap-4">
       {children}
-      {card?.link && (
-        <section aria-label="For church members" className="flex shrink-0 items-center gap-3 card p-3">
-          <QrCode value={card.link} label="QR code for church members to sign up" className="h-[84px] w-[84px] shrink-0 rounded-md ring-1 ring-line" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-muted">For church members</p>
-            <p className="mt-0.5 text-sm leading-snug font-bold">{MESSAGE}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <Link href="/your-companion" target="_blank" className={`${PILL} bg-surface-2 hover:bg-surface-3`}>
-                Learn more
-              </Link>
-              <button
-                type="button"
-                disabled={!card.canProject}
-                aria-pressed={card.onScreen}
-                onClick={() => card.project(!card.onScreen)}
-                className={`${PILL} ${card.onScreen ? "bg-accent-fill text-on-accent" : "bg-surface-2 hover:bg-surface-3"}`}
-              >
-                {card.onScreen ? <MonitorX size={13} /> : <MonitorUp size={13} />} {card.onScreen ? "Take off" : "Project"}
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
+      {card && <HelpCards memberCard={members} churchId={card.churchId} userId={card.userId} />}
     </div>
   );
 }
