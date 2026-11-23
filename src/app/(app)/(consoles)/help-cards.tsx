@@ -110,7 +110,7 @@ function SurveyCard({ onOpen }: { onOpen: () => void }) {
       <div className="min-w-0">
         <p className="text-xs font-semibold text-muted">Help ReedArk improve</p>
         <p className="mt-0.5 text-sm leading-snug font-bold">3 quick questions, 2 minutes. Our team reads every answer.</p>
-        <button type="button" onClick={onOpen} className="mt-2 inline-flex h-7 items-center rounded-md bg-ink px-2.5 text-xs font-semibold text-bg transition hover:opacity-90">
+        <button type="button" onClick={onOpen} className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md bg-surface-2 px-2.5 text-xs font-semibold transition-colors hover:bg-surface-3">
           Share your thoughts
         </button>
       </div>
