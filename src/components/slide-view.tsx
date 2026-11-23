@@ -668,12 +668,22 @@ export const SlideView = memo(function SlideView({
             <SlideVideo src={slide.image} playing={on && !muted} muted={muted} />
           ) : (
             <>
-              {pictures.previous && (
-                <div className="absolute inset-0">
+              {/* An imported slide comes in as PowerPoint had it (its transition); any other picture fades in gently. */}
+              {pictures.previous && slide.transition?.effect !== "none" && (
+                <div className="absolute inset-0" style={slide.transition?.effect === "push" ? { animation: `canvas-out-push ${SPEEDS[slide.transition.speed]}ms ease-in-out both` } : undefined}>
                   <Pictures slide={pictures.previous} />
                 </div>
               )}
-              <div key={pictureKey} className="animate-slide-fade absolute inset-0" onAnimationEnd={() => setPictures((p) => (p.previous ? { ...p, previous: null } : p))}>
+              <div
+                key={pictureKey}
+                className={`absolute inset-0 motion-reduce:animate-none ${slide.transition ? "" : "animate-slide-fade"}`}
+                style={
+                  slide.transition && slide.transition.effect !== "none"
+                    ? { animation: `canvas-in-${slide.transition.effect} ${SPEEDS[slide.transition.speed]}ms ${slide.transition.effect === "push" ? "ease-in-out" : "ease-out"} both` }
+                    : undefined
+                }
+                onAnimationEnd={(e) => e.target === e.currentTarget && setPictures((p) => (p.previous ? { ...p, previous: null } : p))}
+              >
                 <Pictures slide={slide} />
               </div>
             </>

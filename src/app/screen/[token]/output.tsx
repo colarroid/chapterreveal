@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SlideView, type SlideLayout } from "@/components/slide-view";
 import { CHROMA_GREEN, cleanTheme, DEFAULT_DISPLAY, isOwnMedia } from "@/lib/display/theme";
-import { parseCanvas } from "@/lib/slides/canvas";
+import { cleanTransition, parseCanvas } from "@/lib/slides/canvas";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
@@ -207,7 +207,9 @@ export function OutputScreen({
         const playing = local ? { muted: p.slide.muted === true, end: p.slide.end === "black" || p.slide.end === "next" ? p.slide.end : ("hold" as const) } : { muted: undefined, end: undefined };
         // A designed page: only what a page may hold, its pictures from this app's own storage.
         const canvas = p.slide.kind === "canvas" ? parseCanvas(p.slide.canvas, isOwnMedia) : undefined;
-        const next = { ...p.slide, image, images, local, canvas, ...playing, theme: cleanTheme(p.slide.theme, base) };
+        // A picture slide's transition: only one of ReedArk's own.
+        const transition = p.slide.kind === "image" ? (cleanTransition(p.slide.transition) ?? undefined) : undefined;
+        const next = { ...p.slide, image, images, local, canvas, transition, ...playing, theme: cleanTheme(p.slide.theme, base) };
         // Nothing to draw (no lines, no picture, no video, not a countdown): the words were cleared.
         const bare = !hasWords(next) && !image && !local;
         // Words cleared, background kept: the old words stay underneath so

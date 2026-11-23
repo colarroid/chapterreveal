@@ -411,5 +411,8 @@ export function preparePptx(bytes: Uint8Array): PreparedPptx {
   zip[presPart] = strToU8(pres);
   zip[relsOf(presPart)] = strToU8(presRelsXml);
   zip["[Content_Types].xml"] = strToU8(types);
-  return { bytes: zipSync(zip, { level: 6 }), pages, rewritten: true };
+  // Pictures and media are compressed already: stored as they are (quicker for a big deck), the XML compressed.
+  const out: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
+  for (const [name, data] of Object.entries(zip)) out[name] = [data, { level: /\.xml$|\.rels$/.test(name) ? 6 : 0 }];
+  return { bytes: zipSync(out), pages, rewritten: true };
 }

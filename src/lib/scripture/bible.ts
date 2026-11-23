@@ -3,7 +3,7 @@ import { formatRef, type BibleShape, type VerseRef } from "./parser";
 import type { DisplayTheme } from "@/lib/display/theme";
 import type { TranslationInfo } from "./translations";
 import { decryptBible } from "./bible-crypto";
-import type { CanvasDoc } from "@/lib/slides/canvas";
+import type { CanvasDoc, Transition } from "@/lib/slides/canvas";
 
 /** A whole translation, indexed [book][chapter - 1][verse - 1]. */
 export interface Translation {
@@ -122,6 +122,8 @@ export interface Slide {
   images?: string[];
   /** Picture slides: each picture's full height on screen (the default), or its full width. */
   fit?: "height" | "width";
+  /** Picture slides: how it comes onto the screen (an imported presentation keeps PowerPoint's). None: a gentle fade. */
+  transition?: Transition;
   /**
    * Video slides played from the computer: the slide's id, under which the
    * console hands the file to the projector window (lib/live/local-video.ts).

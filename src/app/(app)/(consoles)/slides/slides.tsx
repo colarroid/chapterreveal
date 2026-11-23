@@ -29,7 +29,7 @@ import { SpeakerNotes } from "./speaker-notes";
 import { useSlideLearning } from "./slide-cues";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { CanvasView } from "@/components/canvas-view";
-import { canvasPictures, canvasWords, emptyCanvas, forScreens, parseCanvas, resolveCountdowns, type CanvasDoc } from "@/lib/slides/canvas";
+import { canvasPictures, canvasWords, emptyCanvas, forScreens, parseCanvas, resolveCountdowns, TRANSITIONS, type CanvasDoc, type Transition, type TransitionEffect, type TransitionSpeed } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel } from "./local-video";
@@ -92,6 +92,8 @@ export interface SavedSlide {
   updated_at?: string;
   /** Speaker notes, on any slide but a designed one (that keeps them in its page). Migration 0090. */
   notes?: string;
+  /** Picture slides: how it comes onto the screen (an imported PowerPoint's own). Null: a gentle fade. Migration 0099. */
+  transition?: Transition | null;
 }
 
 const IMAGE_MAX = 8 * 1024 * 1024;
@@ -157,7 +159,7 @@ function toSlide(s: SavedSlide): Slide {
     return { kind: "video", local: s.id, muted: v.muted, end: v.end, label: s.title, translation: "", lines: [] };
   }
   if (isMedia(s)) {
-    return { kind: s.kind, image: s.image_url ?? "", images: s.images?.map((i) => i.url), fit: s.fit === "width" ? "width" : "height", label: s.title, translation: "", lines: [] };
+    return { kind: s.kind, image: s.image_url ?? "", images: s.images?.map((i) => i.url), fit: s.fit === "width" ? "width" : "height", ...(s.kind === "image" && s.transition && { transition: s.transition }), label: s.title, translation: "", lines: [] };
   }
   if (isTimer(s)) {
     const t = parseTimer(s.body);
@@ -782,6 +784,18 @@ export function Slides({
 
 
   /** A picture slide's fit: full height or full width. On screen at once if it's up. */
+  /** A picture slide's transition (an imported PowerPoint's, or chosen here). */
+  async function setTransition(s: SavedSlide, transition: Transition) {
+    const next = { ...s, transition };
+    setSlides((list) => list.map((x) => (x.id === s.id ? next : x)));
+    currentRef.current = next;
+    const { error: e } = await supabaseBrowser().from("slides").update({ transition }).eq("id", s.id);
+    if (e) {
+      setSlides((list) => list.map((x) => (x.id === s.id ? s : x)));
+      setError(/transition/.test(e.message) ? "Saving the transition needs migration 0099. Ask your admin to run it." : e.message);
+    }
+  }
+
   async function setFit(s: SavedSlide, fit: "height" | "width") {
     const next = { ...s, fit };
     setSlides((list) => list.map((x) => (x.id === s.id ? next : x)));
@@ -1523,6 +1537,8 @@ export function Slides({
                 </div>
                 )}
                 {isLive && <span className="text-xs text-faint">Turn Live off to edit</span>}
+                {/* A picture slide's transition: an imported PowerPoint brings its own. */}
+                {!isLive && current.kind === "image" && <PictureTransition value={current.transition ?? null} onChange={(t) => void setTransition(current, t)} />}
               </div>
               {isLocal(current) && (
                 <LocalVideoPanel
@@ -1569,6 +1585,31 @@ export function Slides({
 }
 
 /** A slide's little picture: its picture, its video, or a T for text. Nothing yet: an empty frame. */
+
+const EFFECT_NAMES: Record<TransitionEffect, string> = { none: "None", fade: "Fade", push: "Push", zoom: "Zoom", wipe: "Wipe" };
+
+/** How a picture slide comes onto the screen: the effect, and how quickly. */
+function PictureTransition({ value, onChange }: { value: Transition | null; onChange: (t: Transition) => void }) {
+  const t = value ?? { effect: "fade" as const, speed: "medium" as const };
+  const pill = "h-8 rounded-full bg-surface-2 px-2.5 text-xs font-semibold outline-none ring-1 ring-line focus-visible:ring-2 focus-visible:ring-ink/70 disabled:opacity-50";
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+      Transition
+      <select aria-label="Transition" value={t.effect} onChange={(e) => onChange({ ...t, effect: e.target.value as TransitionEffect })} className={pill}>
+        {TRANSITIONS.map((x) => (
+          <option key={x} value={x}>
+            {EFFECT_NAMES[x]}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Transition speed" value={t.speed} disabled={t.effect === "none"} onChange={(e) => onChange({ ...t, speed: e.target.value as TransitionSpeed })} className={pill}>
+        <option value="fast">Fast</option>
+        <option value="medium">Medium</option>
+        <option value="slow">Slow</option>
+      </select>
+    </span>
+  );
+}
 
 /** A presentation's name, new or changed. Enter saves, Esc cancels. */
 function DeckName({ initial = "", focus = true, saveLabel, onSave, onCancel }: { initial?: string; /** Off where it sits beside other work (an untitled presentation's name box). */ focus?: boolean; saveLabel?: string; onSave: (name: string) => Promise<string | void>; onCancel?: () => void }) {

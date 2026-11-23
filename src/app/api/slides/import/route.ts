@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { churchFolder, cloudinaryConfig, destroy, OFFICE_SLIDES, pageUrl, resourceInfo, sign, uploadFromUrl, type CloudinaryConfig } from "@/lib/cloudinary";
+import { cleanTransition, MAX_NOTES, type Transition } from "@/lib/slides/canvas";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ownPublicId } from "../media";
 import { churchMember } from "../member";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 // Google can take a while to turn a long deck into a PDF.
 export const maxDuration = 60;
 
-const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, notes";
+const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, notes, transition";
 /** A presentation longer than this comes in as its first this-many slides. */
 const MAX_PAGES = 200;
 
@@ -23,7 +24,34 @@ const MAX_PAGES = 200;
 //   { action: "add", public_id, deck_id, title }  the slides, once the file is ready
 //   { action: "link", url, deck_id }  a Google Slides link, fetched as a PDF
 
-type Body = { action?: unknown; file?: unknown; public_id?: unknown; deck_id?: unknown; title?: unknown; url?: unknown };
+type Body = { action?: unknown; file?: unknown; public_id?: unknown; deck_id?: unknown; title?: unknown; url?: unknown; pages?: unknown };
+
+/** What the console read from a PowerPoint for each page (lib/slides/pptx.ts): kept with its picture. */
+interface PageInfo {
+  slide: number;
+  step: number;
+  steps: number;
+  transition: Transition | null;
+  title: string;
+  notes: string;
+}
+
+/** The pages' details from the console, read safely: only what each may hold. */
+function pageInfos(raw: unknown): PageInfo[] | null {
+  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_PAGES * 8) return null;
+  return raw.map((r) => {
+    const o = r && typeof r === "object" ? (r as Record<string, unknown>) : {};
+    const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 10_000 ? v : 0);
+    return {
+      slide: int(o.slide),
+      step: int(o.step),
+      steps: int(o.steps),
+      transition: cleanTransition(o.transition),
+      title: typeof o.title === "string" ? o.title.replace(/\s+/g, " ").trim().slice(0, 90) : "",
+      notes: typeof o.notes === "string" ? o.notes.slice(0, MAX_NOTES) : "",
+    };
+  });
+}
 
 const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
 const isOffice = (ext: string): boolean => (OFFICE_SLIDES as readonly string[]).includes(ext);
@@ -84,7 +112,9 @@ export async function POST(req: Request) {
     if (office && !(pages > 0)) return NextResponse.json({ pending: true });
     if (office && !(await pageReady(config, publicId))) return NextResponse.json({ pending: true });
     const title = typeof body.title === "string" ? body.title : "";
-    const result = await addSlides(config, supabase, member, deck.id, publicId, pages > 0 ? pages : 1, title);
+    // What the console read from the PowerPoint, when it matches the pages Cloudinary made (else the pictures come in plain).
+    const infos = pageInfos(body.pages);
+    const result = await addSlides(config, supabase, member, deck.id, publicId, pages > 0 ? pages : 1, title, infos && infos.length === pages ? infos : null);
     // The PowerPoint itself is no longer needed: the slides show its PDF.
     if (office && !("error" in result)) after(() => destroy(config, "raw", publicId).then(() => {}));
     return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json(result);
@@ -129,6 +159,7 @@ async function addSlides(
   publicId: string,
   pages: number,
   title: string,
+  infos: PageInfo[] | null = null,
 ): Promise<{ slides: unknown[]; pages: number; capped: boolean } | { error: string }> {
   const count = Math.min(pages, MAX_PAGES);
   const { data: last } = await supabase.from("slides").select("position").eq("deck_id", deckId).order("position", { ascending: false }).limit(1).maybeSingle();
@@ -136,11 +167,16 @@ async function addSlides(
   const name = title.replace(/\.[a-z0-9]+$/i, "").trim().slice(0, 100) || "Imported";
   const rows = Array.from({ length: count }, (_, i) => {
     const url = pageUrl(config.cloudName, publicId, i + 1);
+    const info = infos?.[i];
+    // A slide's own title when it has one; a click of its builds says which.
+    const base = info ? info.title || `${name} ${info.slide}` : count > 1 ? `${name} ${i + 1}` : name;
     return {
       church_id: member.churchId,
       deck_id: deckId,
       kind: "image",
-      title: count > 1 ? `${name} ${i + 1}` : name,
+      title: (info && info.steps > 0 ? `${base} (${info.step + 1}/${info.steps + 1})` : base).slice(0, 120),
+      ...(info?.transition && { transition: info.transition }),
+      ...(info?.notes && { notes: info.notes }),
       image_url: url,
       public_id: publicId,
       images: [{ url, public_id: publicId }],

@@ -4,13 +4,15 @@ import { FileUp, Link2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, Dots, Notice } from "@/components/ui";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
+import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
 // Importing a presentation into the open one: a PowerPoint
 // file, a PDF (what Google Slides, Keynote and Canva export), or a Google
 // Slides link. Every slide comes in as a picture slide, exactly as it was
 // designed (app/api/slides/import). PowerPoint is converted by Cloudinary
-// first, so the console asks every few seconds until it's ready.
+// first, so the console asks every few seconds until it's ready. A .pptx
+// keeps its transitions, speaker notes and click builds (lib/slides/pptx.ts).
 
 /**
  * The largest PowerPoint or PDF imported. Cloudinary's plan can cap lower:
@@ -67,6 +69,19 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
     const office = extOf(file.name) !== "pdf";
     try {
       setPhase({ kind: "uploading", progress: 0 });
+      // A .pptx is read first (lib/slides/pptx.ts): its transitions, notes and
+      // titles come along, and its builds become a picture per click. If it
+      // can't be read, the file goes up as it is, as before.
+      let pages: PptxPage[] | null = null;
+      if (extOf(file.name) === "pptx") {
+        try {
+          const prepared = preparePptx(new Uint8Array(await file.arrayBuffer()));
+          if (prepared.pages.length) pages = prepared.pages;
+          if (prepared.rewritten) file = new File([prepared.bytes as BlobPart], file.name, { type: file.type });
+        } catch {
+          pages = null;
+        }
+      }
       const signed = await post<{ url: string; fields: Record<string, string>; public_id: string }>({ action: "sign", file: file.name });
       const form = new FormData();
       for (const [k, v] of Object.entries(signed.fields)) form.append(k, v);
@@ -93,7 +108,7 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
       setPhase({ kind: office ? "converting" : "adding" });
       const started = Date.now();
       for (;;) {
-        const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name });
+        const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name, ...(pages && { pages }) });
         if (!r.pending) return done(r);
         if (Date.now() - started > CONVERT_MAX_MS) throw new Error("The conversion is taking too long. Save the PowerPoint as a PDF and import that instead.");
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -187,7 +202,7 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
             </Button>
           </form>
           <p className="text-xs leading-snug text-muted">
-            Each slide comes in as a picture, exactly as designed. To change the words, edit the original and import it again. A Google Slides link needs sharing
+            Each slide comes in as a picture, exactly as designed. From PowerPoint (.pptx), transitions, speaker notes and click animations come too: each click becomes its own slide. To change the words, edit the original and import it again. A Google Slides link needs sharing
             set to &ldquo;Anyone with the link&rdquo;. From Keynote or Canva, export as PDF first.
           </p>
         </>

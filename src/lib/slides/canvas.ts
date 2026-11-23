@@ -235,6 +235,12 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
  * it may hold. `media` says which picture addresses may be drawn: the screens
  * pass lib/display/theme.ts isOwnMedia; a picture that fails is dropped.
  */
+/** A transition from anywhere (a page, a picture slide, a screen's payload): only what it may be, or null. */
+export function cleanTransition(raw: unknown): Transition | null {
+  const t = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  return t ? { effect: pick(t.effect, TRANSITIONS, DEFAULT_TRANSITION.effect), speed: pick(t.speed, Object.keys(SPEEDS) as TransitionSpeed[], DEFAULT_TRANSITION.speed) } : null;
+}
+
 export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): CanvasDoc {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const bg = o.background && typeof o.background === "object" ? (o.background as Record<string, unknown>) : {};
@@ -243,8 +249,7 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
     .slice(0, MAX_LAYERS)
     .map((l) => layer(l, media))
     .filter((l): l is Layer => !!l);
-  const t = o.transition && typeof o.transition === "object" ? (o.transition as Record<string, unknown>) : null;
-  const transition: Transition | null = t ? { effect: pick(t.effect, TRANSITIONS, DEFAULT_TRANSITION.effect), speed: pick(t.speed, Object.keys(SPEEDS) as TransitionSpeed[], DEFAULT_TRANSITION.speed) } : null;
+  const transition = cleanTransition(o.transition);
   // Ids are how the editor finds a layer: no two alike.
   const seen = new Set<string>();
   for (const l of layers) {

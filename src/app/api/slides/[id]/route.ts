@@ -7,7 +7,7 @@ import { canvasFileIds } from "@/lib/slides/canvas";
 
 export const dynamic = "force-dynamic";
 
-const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, notes";
+const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, notes, transition";
 
 async function loadSlide(id: string) {
   const member = await churchMember();
