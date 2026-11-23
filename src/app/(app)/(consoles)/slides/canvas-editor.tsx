@@ -32,6 +32,8 @@ import {
   Undo2,
   Unlock,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CanvasView, layerStyle } from "@/components/canvas-view";
@@ -148,6 +150,54 @@ export function CanvasEditor({
   const [error, setError] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
+
+  // ---- Zoom -------------------------------------------------------------------
+  // 1 is the page fitted to the space (as it opens); closer, the space it sits
+  // in grows and scrolls. Dragging and resizing read the page's size as it is
+  // on screen (toPage), so they land where they're dropped at any zoom.
+  const stage = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const zoomNow = useRef(1);
+  /** The point kept still while zooming: a share of the content, and where it is in the view. */
+  const zoomAnchor = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null);
+  /** Zooms to `next`, keeping the point under the mouse (or the middle of the view) where it is. */
+  const zoomTo = useCallback((next: number, at?: { clientX: number; clientY: number }) => {
+    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(next * 100) / 100));
+    const el = stage.current;
+    if (el && z !== zoomNow.current) {
+      const r = el.getBoundingClientRect();
+      const x = at ? at.clientX - r.left : r.width / 2;
+      const y = at ? at.clientY - r.top : r.height / 2;
+      zoomAnchor.current = { fx: (el.scrollLeft + x) / el.scrollWidth, fy: (el.scrollTop + y) / el.scrollHeight, x, y };
+    }
+    zoomNow.current = z;
+    setZoom(z);
+  }, []);
+  /** The next step in or out from here. */
+  const zoomStep = useCallback((dir: 1 | -1) => {
+    const now = zoomNow.current;
+    zoomTo(dir > 0 ? (ZOOM_STEPS.find((s) => s > now + 0.001) ?? MAX_ZOOM) : ([...ZOOM_STEPS].reverse().find((s) => s < now - 0.001) ?? MIN_ZOOM));
+  }, [zoomTo]);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    const a = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (!el || !a) return;
+    el.scrollLeft = a.fx * el.scrollWidth - a.x;
+    el.scrollTop = a.fy * el.scrollHeight - a.y;
+  }, [zoom]);
+  // Ctrl or Cmd with the wheel (a trackpad's pinch too) zooms around the mouse, not the browser's page.
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomTo(zoomNow.current * Math.exp(-e.deltaY * 0.0025), e);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomTo]);
   const drag = useRef<Drag | null>(null);
   const last = useRef<{ key: string; at: number } | null>(null);
   // The page as it is this moment (state lags a render behind): kept with every change.
@@ -390,6 +440,13 @@ export function CanvasEditor({
     const t = e.target as HTMLElement;
     const inField = !!t.closest("input, textarea, select, [contenteditable]");
     const mod = e.ctrlKey || e.metaKey;
+    // Zoom: Ctrl or Cmd with + and - (closer, further), 0 (fit).
+    if (mod && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0")) {
+      e.preventDefault();
+      if (e.key === "0") zoomTo(1);
+      else zoomStep(e.key === "-" ? -1 : 1);
+      return;
+    }
     if (mod && e.key.toLowerCase() === "z" && !inField) {
       e.preventDefault();
       if (e.shiftKey) redo();
@@ -535,6 +592,21 @@ export function CanvasEditor({
         <Tool label="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!future.length}>
           <Redo2 size={16} />
         </Tool>
+        <span className="mx-1 h-6 w-px bg-line" />
+        <Tool label="Zoom out (Ctrl −)" onClick={() => zoomStep(-1)} disabled={zoom <= MIN_ZOOM}>
+          <ZoomOut size={16} />
+        </Tool>
+        <button
+          type="button"
+          onClick={() => zoomTo(1)}
+          title="Fit the page (Ctrl 0). Ctrl or Cmd and scroll to zoom where the mouse is."
+          className="h-9 min-w-14 rounded-full px-2 text-xs font-semibold tabular-nums transition hover:bg-surface-2"
+        >
+          {zoom === 1 ? "Fit" : `${Math.round(zoom * 100)}%`}
+        </button>
+        <Tool label="Zoom in (Ctrl +)" onClick={() => zoomStep(1)} disabled={zoom >= MAX_ZOOM}>
+          <ZoomIn size={16} />
+        </Tool>
         <div className="ml-auto flex min-w-0 items-center gap-2 pl-2 text-xs">
           {error ? (
             <span className="truncate font-semibold text-negative" title={error}>
@@ -555,9 +627,15 @@ export function CanvasEditor({
       <div className="flex min-h-0 flex-1 gap-3">
         {/* The page */}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="relative min-h-0 flex-1 rounded-lg bg-surface-2 p-5" onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}>
+        <div
+          ref={stage}
+          className="relative flex min-h-0 flex-1 overflow-auto rounded-lg bg-surface-2 p-5"
+          onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}
+        >
+          {/* As large as the zoom makes it: past the space, it scrolls (centred while it fits). */}
           <div
-            className="relative h-full w-full touch-none select-none"
+            className="relative m-auto shrink-0 touch-none select-none"
+            style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}
             onPointerDown={onPagePointerDown}
             onContextMenu={(e) => {
               const id = (e.target as HTMLElement).closest<HTMLElement>("[data-layer]")?.dataset.layer;
@@ -1220,6 +1298,11 @@ function EmptyAction({ label, onClick, children }: { label: string; onClick: () 
     </button>
   );
 }
+
+/** Zoom, against the page fitted to its space (1). */
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 4;
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 function Tool({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
