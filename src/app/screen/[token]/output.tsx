@@ -342,6 +342,10 @@ export function OutputScreen({
       if (via !== "local") void receipts.send({ type: "broadcast", event: RECEIPT_EVENT, payload: r }).catch(() => {});
     }
     connect();
+    // Closing (the projector window shut, the tab closed): the consoles hear
+    // it's gone at once, rather than still counting it for minutes.
+    const bye = () => receipt("gone", "gone");
+    window.addEventListener("pagehide", bye);
 
     // When this page runs in the operator's own browser (projector on a
     // second monitor), updates arrive here first, in about a millisecond.
@@ -364,6 +368,8 @@ export function OutputScreen({
     }, 1000);
     return () => {
       stopped = true;
+      window.removeEventListener("pagehide", bye);
+      bye();
       stopVideos();
       local?.close();
       localReceipts?.close();

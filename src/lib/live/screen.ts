@@ -135,8 +135,9 @@ export interface ScreenReceipt {
    * How it got it: live, from a console in this browser, or from the saved
    * copy. "start": read from the saved copy as the page opened or its live
    * link came (back) up, which is how a screen catches up, not a fault.
+   * "gone": the page is closing (the projector window shut).
    */
-  via: "live" | "local" | "saved" | "start";
+  via: "live" | "local" | "saved" | "start" | "gone";
 }
 
 /** Fired on window as an update leaves this console; detail: { id, at } (performance.now()). */

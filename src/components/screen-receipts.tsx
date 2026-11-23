@@ -1,11 +1,14 @@
 "use client";
 
 import { Monitor, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Tooltip } from "@/components/motion";
 import { Chip } from "@/components/ui";
 import { localReceiptChannel, RECEIPT_EVENT, receiptTopic, SCREEN_SENT, type ScreenReceipt } from "@/lib/live/screen";
-import { LiveValue } from "@/lib/live/live-value";
+import { LiveValue, useLiveValue } from "@/lib/live/live-value";
+
+/** Read when there's no record yet. */
+const IDLE = new LiveValue(0);
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Beside Live in each console: the screens following this church's output
@@ -34,58 +37,112 @@ interface Seen {
 /** The screens following now, by name: for the start card's checks (scriptures/console.tsx). */
 export const screensFollowing = new LiveValue<string[]>([]);
 
-export function ScreenReceipts({ token }: { token: string }) {
-  const [screens, setScreens] = useState<Record<string, Seen>>({});
-  const [lastSent, setLastSent] = useState<{ id: string; at: number } | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const sent = useRef(new Map<string, number>());
+// One record of the screens for the whole tab, from one subscription,
+// whichever consoles show it. Each console used to keep its own: one open
+// while a projector ran remembered it, one opened after didn't, and the two
+// took turns writing screensFollowing every second, so the start card's
+// "Showing on Projector" blinked on and off.
+interface Tracker {
+  token: string;
+  users: number;
+  screens: Record<string, Seen>;
+  lastSent: { id: string; at: number } | null;
+  sent: Map<string, number>;
+  /** The time as of the last change or tick (screens age out against it). */
+  now: number;
+  /** Changes whenever anything here does, and once a second (screens age out). */
+  state: LiveValue<number>;
+  stop: () => void;
+}
+let tracker: Tracker | null = null;
 
+function follow(token: string): Tracker {
+  if (tracker?.token === token) {
+    tracker.users++;
+    return tracker;
+  }
+  tracker?.stop();
+  const t: Tracker = { token, users: 1, screens: {}, lastSent: null, sent: new Map(), now: Date.now(), state: new LiveValue(0), stop: () => {} };
+  const changed = () => {
+    t.now = Date.now();
+    const list = Object.values(t.screens).filter((x) => Date.now() - x.at < GONE_MS);
+    const names = list.map((x) => x.label);
+    if (names.join("\n") !== screensFollowing.get().join("\n")) screensFollowing.set(names);
+    t.state.set(t.state.get() + 1);
+  };
+  const supabase = supabaseBrowser();
+  const onReceipt = (r: ScreenReceipt) => {
+    if (!r?.screen || !r.id) return;
+    // A screen closing says so (its page going away): it's gone at once, not after GONE_MS.
+    if (r.via === "gone") {
+      if (!t.screens[r.screen]) return;
+      const rest = { ...t.screens };
+      delete rest[r.screen];
+      t.screens = rest;
+      return changed();
+    }
+    const sentAt = t.sent.get(r.id);
+    const ms = sentAt === undefined ? null : Math.round(performance.now() - sentAt);
+    const was = t.screens[r.screen];
+    // The same update again (a screen answering the console's ping): how
+    // it's getting updates now, but the time it took stays the first one.
+    const again = was?.id === r.id;
+    t.screens = { ...t.screens, [r.screen]: { label: r.label || "Screen", via: r.via, id: r.id, ms: again ? was.ms : ms, at: Date.now() } };
+    changed();
+  };
+  const onSent = (e: Event) => {
+    const { id, at } = (e as CustomEvent<{ id: string; at: number }>).detail;
+    t.sent.set(id, at);
+    if (t.sent.size > 50) t.sent.delete(t.sent.keys().next().value!);
+    t.lastSent = { id, at: Date.now() };
+    changed();
+  };
+  window.addEventListener(SCREEN_SENT, onSent);
+  const local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localReceiptChannel(token));
+  if (local) local.onmessage = (e: MessageEvent<ScreenReceipt>) => onReceipt(e.data);
+  // Private: only this church's members may read its receipts.
+  const channel = supabase
+    .channel(receiptTopic(token), { config: { private: true } })
+    .on("broadcast", { event: RECEIPT_EVENT }, ({ payload }) => onReceipt(payload as ScreenReceipt));
+  void supabase.realtime
+    .setAuth()
+    .catch(() => {})
+    .then(() => channel.subscribe());
+  const tick = setInterval(changed, 1000);
+  t.stop = () => {
+    window.removeEventListener(SCREEN_SENT, onSent);
+    local?.close();
+    clearInterval(tick);
+    void supabase.removeChannel(channel);
+    screensFollowing.set([]);
+    if (tracker === t) tracker = null;
+  };
+  tracker = t;
+  return t;
+}
+
+function unfollow(t: Tracker) {
+  // Kept a moment: a console's indicator unmounting and another mounting (switching pages) shouldn't drop the record.
+  t.users--;
+  setTimeout(() => {
+    if (t.users <= 0) t.stop();
+  }, 5000);
+}
+
+export function ScreenReceipts({ token }: { token: string }) {
+  const [t, setT] = useState<Tracker | null>(null);
   useEffect(() => {
     if (!token) return;
-    const supabase = supabaseBrowser();
-    const onReceipt = (r: ScreenReceipt) => {
-      if (!r?.screen || !r.id) return;
-      const t = sent.current.get(r.id);
-      const ms = t === undefined ? null : Math.round(performance.now() - t);
-      setScreens((all) => {
-        const was = all[r.screen];
-        // The same update again (a screen answering the console's ping): how
-        // it's getting updates now, but the time it took stays the first one.
-        const again = was?.id === r.id;
-        return { ...all, [r.screen]: { label: r.label || "Screen", via: r.via, id: r.id, ms: again ? was.ms : ms, at: Date.now() } };
-      });
-    };
-    const onSent = (e: Event) => {
-      const { id, at } = (e as CustomEvent<{ id: string; at: number }>).detail;
-      sent.current.set(id, at);
-      if (sent.current.size > 50) sent.current.delete(sent.current.keys().next().value!);
-      setLastSent({ id, at: Date.now() });
-    };
-    window.addEventListener(SCREEN_SENT, onSent);
-    const local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localReceiptChannel(token));
-    if (local) local.onmessage = (e: MessageEvent<ScreenReceipt>) => onReceipt(e.data);
-    // Private: only this church's members may read its receipts.
-    const channel = supabase
-      .channel(receiptTopic(token), { config: { private: true } })
-      .on("broadcast", { event: RECEIPT_EVENT }, ({ payload }) => onReceipt(payload as ScreenReceipt));
-    void supabase.realtime
-      .setAuth()
-      .catch(() => {})
-      .then(() => channel.subscribe());
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      window.removeEventListener(SCREEN_SENT, onSent);
-      local?.close();
-      clearInterval(tick);
-      void supabase.removeChannel(channel);
-    };
+    const mine = follow(token);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the tab's one record, joined once mounted
+    setT(mine);
+    return () => unfollow(mine);
   }, [token]);
-
-  const list = Object.values(screens).filter((s) => now - s.at < GONE_MS);
-  const names = list.map((s) => s.label);
-  useEffect(() => {
-    if (names.join("\n") !== screensFollowing.get().join("\n")) screensFollowing.set(names);
-  });
+  useLiveValue(t?.state ?? IDLE);
+  if (!t) return null;
+  const now = t.now;
+  const lastSent = t.lastSent;
+  const list = Object.values(t.screens).filter((s) => now - s.at < GONE_MS);
   if (list.length === 0) return null;
 
   // Behind: confirmed something earlier, but not the latest update after a few seconds.
