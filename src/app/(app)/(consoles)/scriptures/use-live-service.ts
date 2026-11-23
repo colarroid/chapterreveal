@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { holdListening, letGoListening } from "@/lib/live/listen-lock";
+import { heardLine } from "@/lib/live/heard";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
@@ -1054,6 +1055,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         },
         onFinal: (text, lagMs) => {
           onFinal(text, lagMs);
+          // For the Slides console's cues (lib/slides/cues.ts).
+          heardLine({ serviceId: svc.id, text, at: Date.now() });
           const seq = seqRef.current;
           for (const f of followers) if (f !== me.current) f.heard(text, true, lagMs, seq);
         },
