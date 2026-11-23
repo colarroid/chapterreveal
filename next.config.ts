@@ -35,6 +35,18 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // The built-in Bibles, from the bibles-public storage bucket. While the
+  // files are still in public/bibles they win; /bibles-check always reads
+  // storage, to check it before they go.
+  async rewrites() {
+    const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+    if (!supabase) return [];
+    const bucket = `${supabase}/storage/v1/object/public/bibles-public`;
+    return [
+      { source: "/bibles/:file", destination: `${bucket}/:file` },
+      { source: "/bibles-check/:file", destination: `${bucket}/:file` },
+    ];
+  },
   async headers() {
     return [
       {
