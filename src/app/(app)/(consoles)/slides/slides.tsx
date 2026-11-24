@@ -1592,7 +1592,12 @@ export function Slides({
             </div>
           ) : current ? (
             <>
-              <div className={`overflow-hidden rounded-lg ${qr || onAir === current.id ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
+              {/* The whole slide, always: as wide as fits, and no taller than the space (smaller if it must). */}
+              <div className="grid min-h-[200px] flex-1 place-items-center [container-type:size]">
+              <div
+                className={`overflow-hidden rounded-lg ${qr || onAir === current.id ? "ring-2 ring-negative" : "ring-1 ring-line"}`}
+                style={{ width: "min(100cqw, calc(100cqh * 16 / 9))" }}
+              >
                 <div className="group relative aspect-video">
                   {/* The members' QR code, while it's on screen, in its own look. */}
                   <SlideView slide={qr ?? previewSlide} theme={!qr && !isMedia(current) ? display.slides : undefined} muted />
@@ -1610,6 +1615,7 @@ export function Slides({
                     </button>
                   )}
                 </div>
+              </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <p className="min-w-0 basis-full truncate font-bold sm:flex-1 sm:basis-auto">{nameOf(current)}</p>
