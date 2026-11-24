@@ -1,20 +1,21 @@
 "use client";
 
-import { FileUp, Link2, X } from "lucide-react";
+import { ArrowRight, FileUp, Link2, Presentation, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { Button, Dots, Notice } from "@/components/ui";
+import { ErrorToast } from "@/components/error-toast";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
 import { importPptx } from "@/lib/slides/pptx-import";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
-// Importing a presentation into the open one: a PowerPoint
-// file, a PDF (what Google Slides, Keynote and Canva export), or a Google
-// Slides link. Every slide comes in as a picture slide, exactly as it was
-// designed (app/api/slides/import). PowerPoint is converted by Cloudinary
-// first, so the console asks every few seconds until it's ready. A .pptx
-// keeps its transitions, speaker notes and click builds (lib/slides/pptx.ts).
+// Importing a presentation into the open one, with nothing to choose: a
+// PowerPoint file or a Google Slides link comes in editable, read here in
+// the browser exactly as designed (lib/slides/pptx-import.ts: every shape
+// and text box a layer, words editable in their own fonts, animations kept).
+// A PDF, or a presentation that can't be read that way, comes in as it is:
+// each page a picture (app/api/slides/import; PowerPoint converted by
+// Cloudinary first, so the console asks every few seconds until it's ready).
 
 /**
  * The largest PowerPoint or PDF imported. Cloudinary's plan can cap lower:
@@ -27,7 +28,7 @@ const POLL_MS = 3000;
 const CONVERT_MAX_MS = 4 * 60_000;
 const ACCEPT = [...OFFICE_SLIDES.map((e) => `.${e}`), ".pdf"].join(",");
 
-type Phase = { kind: "idle" } | { kind: "words"; done: number; of: number } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
+type Phase = { kind: "idle" } | { kind: "fetching" } | { kind: "words"; done: number; of: number } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
 
 
 const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
@@ -77,8 +78,8 @@ export function ImportPresentation<S>({
   uploadPicture: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  /** A PowerPoint's words as text to change (and its animations as layers'), not part of a picture. */
-  const [editable, setEditable] = useState(true);
+  /** What's coming in (shown while it does). */
+  const [source, setSource] = useState("");
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -87,50 +88,56 @@ export function ImportPresentation<S>({
   // Ask before a refresh or close cuts off an import.
   useLeaveWarning(busy);
 
-  const done = (r: { slides: S[]; pages: number; capped: boolean }) => {
+  const imported = (slides: S[], note?: string) => {
     setPhase({ kind: "idle" });
-    onAdded(r.slides, r.capped ? `The first ${r.slides.length} of its ${r.pages} slides were imported.` : `${r.slides.length} slide${r.slides.length === 1 ? "" : "s"} imported.`);
+    onAdded(slides, note ?? `${slides.length} slide${slides.length === 1 ? "" : "s"} imported.`);
   };
+  const done = (r: { slides: S[]; pages: number; capped: boolean }, fellBack = false) =>
+    imported(
+      r.slides,
+      r.capped
+        ? `The first ${r.slides.length} of its ${r.pages} slides were imported.`
+        : fellBack
+          ? `${r.slides.length} slide${r.slides.length === 1 ? "" : "s"} imported as pictures: this one couldn't be read for editing.`
+          : undefined,
+    );
+
+  /** A PowerPoint, read here: every slide a page of layers, saved a few at a time. */
+  async function importEditable(bytes: Uint8Array): Promise<S[]> {
+    setPhase({ kind: "words", done: 0, of: 0 });
+    const made = await importPptx(bytes, { churchId, uploadPicture, uploadFont, progress: (d, of) => setPhase({ kind: "words", done: d, of }) });
+    if (!made.length) throw new Error("No slides");
+    setPhase({ kind: "adding" });
+    const added: S[] = [];
+    for (let i = 0; i < made.length; i += SAVE_AT_ONCE) {
+      const r = await post<{ slides: S[] }>({ action: "designed", deck_id: deckId, designed: made.slice(i, i + SAVE_AT_ONCE) });
+      added.push(...r.slides);
+    }
+    return added;
+  }
 
   async function importFile(file: File) {
     setError("");
     const problem = fileProblem(file);
     if (problem) return setError(problem);
+    setSource(file.name);
     const office = extOf(file.name) !== "pdf";
     try {
-      setPhase({ kind: "uploading", progress: 0 });
-      // Editable (lib/slides/pptx-import.ts): read here, in the browser,
-      // each slide exactly as designed, every shape and text box a layer
-      // (words editable in their own fonts), then saved a few at a time. A
-      // file it can't read that way comes in as it is instead (below).
-      let pages: PptxPage[] | null = null;
       let fellBack = false;
-      if (extOf(file.name) === "pptx" && editable) {
-        setPhase({ kind: "words", done: 0, of: 0 });
+      if (extOf(file.name) === "pptx") {
         try {
-          const made = await importPptx(new Uint8Array(await file.arrayBuffer()), {
-            churchId,
-            uploadPicture,
-            uploadFont,
-            progress: (d, of) => setPhase({ kind: "words", done: d, of }),
-          });
-          setPhase({ kind: "adding" });
-          const added: S[] = [];
-          for (let i = 0; i < made.length; i += SAVE_AT_ONCE) {
-            const r = await post<{ slides: S[] }>({ action: "designed", deck_id: deckId, designed: made.slice(i, i + SAVE_AT_ONCE) });
-            added.push(...r.slides);
-          }
-          setPhase({ kind: "idle" });
-          return onAdded(added, `${added.length} slide${added.length === 1 ? "" : "s"} imported.`);
+          return imported(await importEditable(new Uint8Array(await file.arrayBuffer())));
         } catch {
+          // Not readable that way: as it is, below.
           fellBack = true;
-          setPhase({ kind: "uploading", progress: 0 });
         }
       }
+      setPhase({ kind: "uploading", progress: 0 });
+      // As pictures (lib/slides/pptx.ts): its transitions, notes and titles
+      // come along, and its builds become a picture per click. If it can't
+      // be read, the file goes up as it is.
+      let pages: PptxPage[] | null = null;
       if (extOf(file.name) === "pptx") {
-        // As pictures (lib/slides/pptx.ts): its transitions, notes and titles
-        // come along, and its builds become a picture per click. If it can't
-        // be read, the file goes up as it is, as before.
         try {
           const prepared = preparePptx(new Uint8Array(await file.arrayBuffer()));
           if (prepared.pages.length) pages = prepared.pages;
@@ -166,11 +173,7 @@ export function ImportPresentation<S>({
       const started = Date.now();
       for (;;) {
         const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name, ...(pages && { pages }) });
-        if (!r.pending) {
-          if (!fellBack) return done(r);
-          setPhase({ kind: "idle" });
-          return onAdded(r.slides, `${r.slides.length} slides imported as they are: this file couldn't be read for editing.`);
-        }
+        if (!r.pending) return done(r, fellBack);
         if (Date.now() - started > CONVERT_MAX_MS) throw new Error("The conversion is taking too long. Save the PowerPoint as a PDF and import that instead.");
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
@@ -180,122 +183,171 @@ export function ImportPresentation<S>({
     }
   }
 
+  /**
+   * A Google Slides link: as a PowerPoint, read here (editable). If Google
+   * won't give it as one, or it can't be read, its PDF comes in as it is.
+   */
   async function importLink() {
     setError("");
-    setPhase({ kind: "adding" });
+    const url = link.trim();
+    setSource("Google Slides");
+    setPhase({ kind: "fetching" });
+    let copy: { url: string; public_id: string; title: string } | null = null;
     try {
-      done(await post<{ slides: S[]; pages: number; capped: boolean }>({ action: "link", url: link.trim(), deck_id: deckId }));
+      copy = await post<{ url: string; public_id: string; title: string }>({ action: "link-pptx", url, deck_id: deckId });
+      if (copy.title) setSource(copy.title);
+      const res = await fetch(copy.url);
+      if (!res.ok) throw new Error("Couldn't read it");
+      const added = await importEditable(new Uint8Array(await res.arrayBuffer()));
+      return imported(added);
+    } catch (e) {
+      // Not shared: no way in either way. Say how.
+      if (!copy && e instanceof Error && /share|Paste the link/i.test(e.message)) {
+        setPhase({ kind: "idle" });
+        return setError(e.message);
+      }
+    } finally {
+      if (copy) void post({ action: "drop", public_id: copy.public_id, deck_id: deckId }).catch(() => {});
+    }
+    try {
+      setPhase({ kind: "adding" });
+      done(await post<{ slides: S[]; pages: number; capped: boolean }>({ action: "link", url, deck_id: deckId }), true);
     } catch (e) {
       setPhase({ kind: "idle" });
       setError(e instanceof Error ? e.message : "The import didn't work. Try again.");
     }
   }
 
+  // How far along: a share of the bar when it's known.
+  const share = phase.kind === "words" && phase.of ? Math.min(1, (phase.done + 1) / phase.of) : phase.kind === "uploading" ? phase.progress : null;
+  const step =
+    phase.kind === "fetching"
+      ? "Getting the presentation from Google"
+      : phase.kind === "words"
+        ? phase.of
+          ? `Reading slide ${Math.min(phase.done + 1, phase.of)} of ${phase.of}`
+          : "Opening the presentation"
+        : phase.kind === "uploading"
+          ? `Uploading ${Math.round(phase.progress * 100)}%`
+          : phase.kind === "converting"
+            ? "Converting the slides"
+            : "Adding the slides";
+
   return (
-    <div className="space-y-3 rounded-lg bg-surface-2 p-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold">Import a presentation</p>
-        <button type="button" onClick={onCancel} disabled={busy} aria-label="Cancel" className="grid h-7 w-7 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-ink disabled:opacity-40">
-          <X size={14} />
+    <div className="w-full overflow-hidden rounded-2xl bg-surface text-ink shadow-[0_0_0_1px_var(--line),0_12px_40px_-12px_rgba(0,0,0,0.35)]">
+      <div className="flex items-start gap-3 px-5 pt-5 pb-4">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface-2 ring-1 ring-line">
+          <Presentation size={18} />
+        </span>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <h2 className="text-[15px] leading-tight font-semibold tracking-[-0.01em]">Import a presentation</h2>
+          <p className="mt-1 text-[13px] text-muted">PowerPoint and Google Slides come in editable, with their animations. PDFs come in as they are.</p>
+        </div>
+        <button type="button" onClick={onCancel} disabled={busy} aria-label="Close" title="Close" className="-mt-1 -mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-40">
+          <X size={16} />
         </button>
       </div>
 
-      {busy ? (
-        <div className="flex h-28 flex-col items-center justify-center gap-2 rounded-lg bg-bg text-center text-sm">
-          <Dots className="text-muted" />
-          <span className="font-bold">
-            {phase.kind === "words"
-              ? `Preparing the slides${phase.of ? `: ${Math.min(phase.done + 1, phase.of)} of ${phase.of}` : ""}`
-              : phase.kind === "uploading"
-                ? `Uploading ${Math.round(phase.progress * 100)}%`
-                : phase.kind === "converting"
-                  ? "Converting the slides"
-                  : "Adding the slides"}
-          </span>
-          {phase.kind === "converting" && <span className="px-4 text-xs text-muted">PowerPoint can take up to a minute or two. Keep this page open.</span>}
-        </div>
-      ) : (
-        <>
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragging(false);
-              const file = e.dataTransfer.files[0];
-              if (file) void importFile(file);
-            }}
-            className={`flex h-28 w-full flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed bg-bg text-center transition hover:border-ink/30 ${dragging ? "border-accent" : "border-line-strong"}`}
-          >
-            <FileUp size={20} className="text-muted" />
-            <span className="text-sm font-bold">Choose or drop a file</span>
-            <span className="text-xs text-muted">PowerPoint or PDF, up to 100 MB</span>
-          </button>
-          <input
-            ref={input}
-            type="file"
-            accept={ACCEPT}
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void importFile(file);
-              e.target.value = "";
-            }}
-          />
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (link.trim()) void importLink();
-            }}
-          >
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">Google Slides link</span>
-              <Link2 size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
-              <input
-                value={link}
-                onChange={(e) => setLink(e.target.value)}
-                placeholder="Or paste a Google Slides link"
-                className="inset-field h-9 w-full rounded-md bg-bg pr-3 pl-8 text-sm"
-              />
-            </label>
-            <Button type="submit" size="sm" variant="secondary" className="h-9!" disabled={!link.trim()}>
-              Import
-            </Button>
-          </form>
-          {/* PowerPoint only: its words to change, or every slide as a picture. */}
-          <div role="radiogroup" aria-label="How a PowerPoint comes in" className="grid grid-cols-2 gap-2">
-            {(
-              [
-                [true, "Editable", "Closest to the original: change the words, keep the animations. Text uses ReedArk's fonts."],
-                [false, "As it is", "Every slide a picture, exactly as designed. The words can't be changed."],
-              ] as const
-            ).map(([value, title, about]) => (
-              <button
-                key={title}
-                type="button"
-                role="radio"
-                aria-checked={editable === value}
-                onClick={() => setEditable(value)}
-                className={`rounded-lg bg-bg px-3 py-2.5 text-left text-sm ring-1 transition ${editable === value ? "ring-2 ring-accent" : "ring-line hover:ring-line-strong"}`}
-              >
-                <span className="font-semibold">{title}</span>
-                <span className="mt-0.5 block text-xs leading-snug text-muted">{about}</span>
-              </button>
-            ))}
+      <div className="px-5 pb-5">
+        {busy ? (
+          // Coming in: what, how far, and to keep the page open.
+          <div className="rounded-xl bg-surface-2 p-4 ring-1 ring-line" aria-live="polite">
+            <div className="flex items-center gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-bg ring-1 ring-line">
+                <FileUp size={16} className="text-muted" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold">{source}</p>
+                <p className="text-xs text-muted tabular-nums">{step}</p>
+              </div>
+            </div>
+            <div className="mt-3.5 h-1.5 overflow-hidden rounded-full bg-bg">
+              {share === null ? (
+                <div className="import-indeterminate h-full w-1/3 rounded-full bg-accent-fill" />
+              ) : (
+                <div className="h-full rounded-full bg-accent-fill transition-[width] duration-300 ease-out" style={{ width: `${Math.max(4, share * 100)}%` }} />
+              )}
+            </div>
+            <p className="mt-2.5 text-[11px] text-faint">{phase.kind === "converting" ? "This can take a minute or two. " : ""}Keep this page open until it&rsquo;s done.</p>
           </div>
-          <p className="text-xs leading-snug text-muted">
-            For PowerPoint (.pptx). Transitions and speaker notes come either way. A PDF or Google Slides link comes in as it is; a Google Slides link needs sharing set to
-            &ldquo;Anyone with the link&rdquo;. From Keynote or Canva, export as PDF first.
-          </p>
-        </>
-      )}
-      {error && <Notice tone="error">{error}</Notice>}
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => input.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                const file = e.dataTransfer.files[0];
+                if (file) void importFile(file);
+              }}
+              className={`group flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-4 py-8 text-center transition ${
+                dragging ? "border-accent bg-accent-fill/[0.06]" : "border-line-strong bg-surface-2/60 hover:border-ink/25 hover:bg-surface-2"
+              }`}
+            >
+              <span className={`grid h-12 w-12 place-items-center rounded-full bg-bg ring-1 ring-line transition duration-200 ${dragging ? "-translate-y-0.5 scale-105" : "group-hover:-translate-y-0.5"}`}>
+                <FileUp size={20} />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold">{dragging ? "Drop to import" : "Drop a presentation here"}</span>
+                <span className="mt-0.5 block text-[13px] text-muted">
+                  or <span className="font-medium text-ink underline decoration-line-strong underline-offset-4">browse your files</span>
+                </span>
+              </span>
+              <span className="flex flex-wrap justify-center gap-1.5">
+                {["PPTX", "PDF", "Up to 100 MB"].map((t) => (
+                  <span key={t} className="rounded-full bg-bg px-2 py-0.5 text-[11px] font-medium text-muted ring-1 ring-line">
+                    {t}
+                  </span>
+                ))}
+              </span>
+            </button>
+            <input
+              ref={input}
+              type="file"
+              accept={ACCEPT}
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void importFile(file);
+                e.target.value = "";
+              }}
+            />
+            <div className="my-4 flex items-center gap-3 text-[11px] font-medium tracking-[0.08em] text-faint uppercase">
+              <span className="h-px flex-1 bg-line" />
+              or
+              <span className="h-px flex-1 bg-line" />
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (link.trim()) void importLink();
+              }}
+              className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 pr-1.5 pl-3 ring-1 ring-line transition focus-within:ring-2 focus-within:ring-ink/60"
+            >
+              <Link2 size={15} className="shrink-0 text-faint" />
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Google Slides link</span>
+                <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste a Google Slides link" className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-faint" />
+              </label>
+              <button
+                type="submit"
+                disabled={!link.trim()}
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-ink px-3 text-[13px] font-semibold text-bg transition hover:opacity-90 active:scale-[0.97] disabled:opacity-30"
+              >
+                Import <ArrowRight size={14} />
+              </button>
+            </form>
+            <p className="mt-2 text-[11px] text-faint">The link needs sharing set to &ldquo;Anyone with the link&rdquo;. From Keynote or Canva, export as PowerPoint or PDF first.</p>
+          </>
+        )}
+      </div>
+      {error && <ErrorToast message={error} onClose={() => setError("")} />}
     </div>
   );
 }

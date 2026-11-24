@@ -9,6 +9,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { confirmDialog } from "@/components/confirm";
+import { ErrorToast } from "@/components/error-toast";
 import { SlideView } from "@/components/slide-view";
 import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
 import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
@@ -647,6 +648,12 @@ export function Slides({
     if (liveRef.current && selected === saved.id) void screen.current?.show(toSlide(saved));
   }
 
+  /** Whether a slide is gone from the database (deleted here or on another computer). */
+  async function slideGone(id: string): Promise<boolean> {
+    const { data, error } = await supabaseBrowser().from("slides").select("id").eq("id", id).maybeSingle();
+    return !error && !data;
+  }
+
   /** "Untitled 01", "Untitled 02"…: the next free name for a new page saved before it's named. */
   const untitled = () => {
     const taken = all.map((x) => /^Untitled (\d+)$/.exec(x.title)?.[1]).filter(Boolean).map(Number);
@@ -672,12 +679,14 @@ export function Slides({
     const row = { kind: "canvas", title: name, body: "", canvas: doc, updated_at: new Date().toISOString() };
     const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes";
     const { data, error } = id
-      ? await supabase.from("slides").update(row).eq("id", id).select(columns).single()
+      ? await supabase.from("slides").update(row).eq("id", id).select(columns).maybeSingle()
       : await supabase
           .from("slides")
           .insert({ ...row, church_id: churchId, position: nextPosition(), deck_id: into, created_by: userId })
           .select(columns)
           .single();
+    // Nothing saved: the slide isn't there (deleted), or isn't this account's to change.
+    if (id && !error && !data) return (await slideGone(id)) ? "This slide was deleted, so the change wasn't saved." : "You can't change this slide. Ask your church's admin.";
     if (error?.message.includes("canvas") || error?.message.includes("slides_kind_check")) return "Designed slides need migration 0088. Ask your admin to run it.";
     if (error || !data) return error?.message ?? "Couldn't save the slide.";
     const saved = data as SavedSlide;
@@ -835,12 +844,19 @@ export function Slides({
   async function remove(s: SavedSlide) {
     const ok = await confirmDialog({ title: `Delete "${nameOf(s)}"?`, body: "It's removed from your church's slides.", confirmLabel: "Delete", danger: true });
     if (!ok) return;
-    const res = await fetch(`/api/slides/${s.id}`, { method: "DELETE" });
-    if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete it.");
+    // Gone from the list at once; back where it was if the delete fails.
+    const at = Math.max(0, slidesRef.current.findIndex((x) => x.id === s.id));
     if (liveRef.current && selected === s.id) void screen.current?.show(null);
-    if (isLocal(s)) void forgetFile(s.id);
     setSlides((all) => all.filter((x) => x.id !== s.id));
     setSelected((cur) => (cur === s.id ? null : cur));
+    const res = await fetch(`/api/slides/${s.id}`, { method: "DELETE" }).catch(() => null);
+    // Not found: it's already gone (deleted on another computer, or by a click before this one).
+    if (res && (res.ok || res.status === 404)) {
+      if (isLocal(s)) void forgetFile(s.id);
+      return;
+    }
+    setSlides((all) => (all.some((x) => x.id === s.id) ? all : [...all.slice(0, at), s, ...all.slice(at)]));
+    setError(res ? (((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete it.") : "Couldn't delete it: no connection. Try again.");
   }
 
   // ---- Making, renaming and deleting presentations -----------------------------
@@ -1155,7 +1171,7 @@ export function Slides({
           </a>
         </Notice>
       )}
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && <ErrorToast message={error} onClose={() => setError("")} />}
       {imported && <Notice tone="ok">{imported}</Notice>}
     </>
   );
@@ -1361,6 +1377,20 @@ export function Slides({
             <h2 className="text-sm font-semibold text-muted">Slides</h2>
             <span className="text-sm text-faint tabular-nums">{slides.length}</span>
           </div>
+          {/* Hard to miss: right under the title, ruled off above and below. Put away while Live is on. */}
+          {!isLive && (
+            <div className="-mx-2 mb-2 border-y border-line px-2 py-2">
+              <button
+                type="button"
+                onClick={newDesign}
+                disabled={deckFull}
+                title={deckFull ? `A presentation on the ${planName(plan)} plan has up to ${limits.deckSlides} slides` : "A new slide to design"}
+                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-semibold text-ink transition hover:bg-surface-2 active:scale-[0.98] disabled:opacity-50"
+              >
+                <Plus size={15} /> Add new slide
+              </button>
+            </div>
+          )}
           <ol
             className={`-mx-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto rounded-lg px-1 transition ${droppingFiles ? "ring-2 ring-accent" : ""}`}
             onDragOver={(e) => {
@@ -1382,7 +1412,8 @@ export function Slides({
             {slides.map((s, i) => (
               <li
                 key={s.id}
-                draggable
+                // Live: present mode, nothing moves.
+                draggable={!isLive}
                 onDragStart={(e) => {
                   setDragging(s.id);
                   e.dataTransfer.effectAllowed = "move";
@@ -1390,12 +1421,14 @@ export function Slides({
                 onDragOver={(e) => {
                   if (!dragging) return;
                   e.preventDefault();
-                  setDropOn(s.id);
+                  e.dataTransfer.dropEffect = "move";
+                  // Over its top half: before it; its bottom half: before the next (or at the end).
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setDropOn(e.clientY < r.top + r.height / 2 ? s.id : (slides[i + 1]?.id ?? "end"));
                 }}
-                onDragLeave={() => setDropOn((cur) => (cur === s.id ? null : cur))}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (dragging) void move(dragging, s.id);
+                  if (dragging && dropOn) void move(dragging, dropOn === "end" ? null : dropOn);
                   setDragging(null);
                   setDropOn(null);
                 }}
@@ -1404,19 +1437,21 @@ export function Slides({
                   setDropOn(null);
                 }}
                 // Out of view, a slide's thumbnail isn't drawn until it's scrolled to (a long presentation opens quickly).
-                className={`rounded-lg [contain-intrinsic-size:auto_110px] [content-visibility:auto] ${dropOn === s.id && dragging !== s.id ? "ring-2 ring-accent" : ""} ${dragging === s.id ? "opacity-40" : ""}`}
+                className={`relative rounded-lg transition-opacity [contain-intrinsic-size:auto_110px] [content-visibility:auto] ${dragging === s.id ? "opacity-35" : ""}`}
               >
+                {/* Where it lands: a line between slides. */}
+                {dragging && dropOn === s.id && <DropLine edge="top" />}
                 <button
                   type="button"
                   onClick={() => select(s)}
                   onDoubleClick={() => showNow(s)}
-                  title={`${nameOf(s)} · drag to reorder · double-click to show`}
-                  className="group/slide flex w-full cursor-grab items-start gap-1.5 rounded-lg p-1 text-left active:cursor-grabbing"
+                  title={isLive ? nameOf(s) : `${nameOf(s)} · drag to reorder · double-click to show`}
+                  className={`group/slide flex w-full items-start gap-1.5 rounded-lg p-1 text-left ${isLive ? "" : "cursor-grab active:cursor-grabbing"}`}
                 >
                   {/* Its number, and the dots that say it can be dragged into another place. */}
                   <span className="flex w-4 shrink-0 flex-col items-center gap-1.5 pt-0.5">
                     <span className={`text-xs font-bold tabular-nums ${s.id === selected ? "text-ink" : "text-faint"}`}>{i + 1}</span>
-                    <GripVertical size={14} aria-hidden className="text-faint transition group-hover/slide:text-ink" />
+                    {!isLive && <GripVertical size={14} aria-hidden className="text-faint transition group-hover/slide:text-ink" />}
                   </span>
                   <span
                     className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-2 transition ${
@@ -1441,33 +1476,31 @@ export function Slides({
                   e.preventDefault();
                   setDropOn("end");
                 }}
-                onDragLeave={() => setDropOn((cur) => (cur === "end" ? null : cur))}
                 onDrop={(e) => {
                   e.preventDefault();
                   if (dragging) void move(dragging, null);
                   setDragging(null);
                   setDropOn(null);
                 }}
-                className={`h-8 rounded-lg border-2 border-dashed ${dropOn === "end" ? "border-accent" : "border-line-strong"}`}
-              />
+                className="relative h-8"
+              >
+                {dropOn === "end" && <DropLine edge="top" />}
+              </li>
             )}
           </ol>
-          <Button size="sm" variant="secondary" className="mt-2 w-full" onClick={newDesign} disabled={deckFull} title={deckFull ? `A presentation on the ${planName(plan)} plan has up to ${limits.deckSlides} slides` : "A new page to design"}>
-            <Plus size={14} /> Add new page
-          </Button>
         </aside>
 
         {/* The slide picked: designed ones open to edit; any other shows as it is */}
-        <div className="flex min-h-[420px] min-w-0 flex-1 flex-col card p-3 lg:min-h-0">
+        <div className={`flex min-h-[420px] min-w-0 flex-1 flex-col lg:min-h-0 ${adding === "import" || (designing && !designGone && !qr && !isLive && uploading === null) ? "" : "card p-3"}`}>
           {adding === "import" ? (
-            <div className="grid flex-1 place-items-center p-4">
-              <div className="w-full max-w-md">
+            <div className="canvas-dots grid flex-1 place-items-center rounded-2xl p-6 ring-1 ring-line">
+              <div className="w-full max-w-[480px]">
                 <ImportPresentation<SavedSlide> churchId={churchId} deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} />
               </div>
             </div>
           ) : uploading !== null ? (
             <div className="grid flex-1 place-items-center text-sm font-bold">Uploading {Math.round(uploading * 100)}%</div>
-          ) : designing && !designGone && !qr ? (
+          ) : designing && !designGone && !qr && !isLive ? (
             // The page being designed: it saves itself as it changes.
             <CanvasEditor
               key={designing.key}
@@ -1477,6 +1510,7 @@ export function Slides({
               upload={uploadCanvasPicture}
               discard={discardCanvasPictures}
               onVideo={pickVideo}
+              slideNumber={designSlide ? slides.findIndex((x) => x.id === designSlide.id) + 1 : slides.length + 1}
               footer={
                 designSlide && (
                   <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1562,7 +1596,7 @@ export function Slides({
                   </ToolbarButton>
                 </div>
                 )}
-                {isLive && <span className="text-xs text-faint">Turn Live off to edit</span>}
+                {isLive && <Chip>Present mode: turn Live off to edit</Chip>}
                 {/* A picture slide's transition: an imported PowerPoint brings its own. */}
                 {!isLive && current.kind === "image" && <PictureTransition value={current.transition ?? null} onChange={(t) => void setTransition(current, t)} />}
               </div>
@@ -1579,7 +1613,7 @@ export function Slides({
                 />
               )}
               <div className="mt-3">
-                <SpeakerNotes key={current.id} value={current.notes ?? ""} onChange={(notes) => changeNotes(current, notes)} />
+                <SpeakerNotes key={current.id} slide={slides.findIndex((x) => x.id === current.id) + 1} readOnly={isLive} value={current.notes ?? ""} onChange={(notes) => changeNotes(current, notes)} />
               </div>
               <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
@@ -2021,3 +2055,12 @@ function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => P
   );
 }
 
+/** Where a dragged slide will land: a bright line with a dot at its start. */
+function DropLine({ edge }: { edge: "top" }) {
+  return (
+    <span aria-hidden className={`pointer-events-none absolute right-1 left-5 z-10 flex items-center ${edge === "top" ? "-top-[4px]" : ""}`}>
+      <span className="h-2 w-2 shrink-0 rounded-full bg-accent-fill ring-2 ring-surface" />
+      <span className="h-0.5 flex-1 rounded-full bg-accent-fill" />
+    </span>
+  );
+}

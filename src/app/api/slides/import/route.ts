@@ -150,17 +150,35 @@ export async function POST(req: Request) {
     return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json(result);
   }
 
+  // A Google Slides link, to read here as a PowerPoint (editable): Cloudinary
+  // fetches Google's PowerPoint copy and keeps it a moment for the console to
+  // read (lib/slides/pptx-import.ts); "drop" deletes it once it's read.
+  if (body.action === "link-pptx") {
+    const id = googleSlidesId(body.url);
+    if (!id) return NextResponse.json({ error: LINK_HELP }, { status: 400 });
+    try {
+      const got = await uploadFromUrl(config, `https://docs.google.com/presentation/d/${id}/export/pptx`, { public_id: `${newId(member.churchId)}.pptx` }, "raw");
+      return NextResponse.json({ url: String(got.secure_url ?? ""), public_id: String(got.public_id ?? ""), title: await googleTitle(id) });
+    } catch {
+      return NextResponse.json({ error: NOT_SHARED }, { status: 422 });
+    }
+  }
+  if (body.action === "drop") {
+    const publicId = typeof body.public_id === "string" ? body.public_id : "";
+    // Only an import's own file, in this church's folder.
+    if (!publicId.startsWith(`${churchFolder(member.churchId)}/imp_`)) return NextResponse.json({ error: "Not this church's import." }, { status: 400 });
+    after(() => destroy(config, "raw", publicId).then(() => {}));
+    return NextResponse.json({ ok: true });
+  }
+
   if (body.action === "link") {
-    const id = (typeof body.url === "string" ? body.url : "").match(/docs\.google\.com\/presentation\/d\/([\w-]{20,})/)?.[1];
-    if (!id) return NextResponse.json({ error: "Paste the link to a Google Slides presentation (it starts with docs.google.com/presentation)." }, { status: 400 });
+    const id = googleSlidesId(body.url);
+    if (!id) return NextResponse.json({ error: LINK_HELP }, { status: 400 });
     let uploaded: Record<string, unknown>;
     try {
       uploaded = await uploadFromUrl(config, `https://docs.google.com/presentation/d/${id}/export/pdf`, { public_id: newId(member.churchId) });
     } catch {
-      return NextResponse.json(
-        { error: "Google didn't share that presentation. In Google Slides, click Share, set General access to “Anyone with the link”, then try again. Or download it as PDF (File, Download) and import the file." },
-        { status: 422 },
-      );
+      return NextResponse.json({ error: NOT_SHARED }, { status: 422 });
     }
     const publicId = String(uploaded.public_id ?? "");
     const result = await addSlides(config, supabase, member, deck.id, publicId, Number(uploaded.pages) || 1, deck.name, null, sizeOf(uploaded));
@@ -168,6 +186,21 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+}
+
+const LINK_HELP = "Paste the link to a Google Slides presentation (it starts with docs.google.com/presentation).";
+const NOT_SHARED = "Google didn't share that presentation. In Google Slides, click Share, set General access to “Anyone with the link”, then try again. Or download it as PDF (File, Download) and import the file.";
+const googleSlidesId = (url: unknown) => (typeof url === "string" ? url : "").match(/docs\.google\.com\/presentation\/d\/([\w-]{20,})/)?.[1] ?? null;
+
+/** A shared Google Slides presentation's name (its page's title), or "". */
+async function googleTitle(id: string): Promise<string> {
+  try {
+    const res = await fetch(`https://docs.google.com/presentation/d/${id}/edit`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+    const title = (await res.text()).match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+    return title.replace(/\s*-\s*Google (Slides|Präsentationen|Diapositives)\s*$/i, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim().slice(0, 100);
+  } catch {
+    return "";
+  }
 }
 
 /** Whether the first page loads as a picture (it also warms Cloudinary's copy for the console). */

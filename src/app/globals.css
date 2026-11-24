@@ -1458,6 +1458,35 @@ html {
 dialog.dialog-in[open] {
   animation: dialog-in 280ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+/* A notice at the bottom (components/error-toast.tsx): up into place. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.toast-in {
+  animation: toast-in 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* The editor's canvas: a quiet dot grid the page sits on. */
+.canvas-dots {
+  background-color: var(--surface-2);
+  background-image: radial-gradient(color-mix(in oklab, var(--ink) 16%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  background-position: center;
+}
+/* An import whose length isn't known yet: a stripe sliding across (slides/import.tsx). */
+@keyframes import-indeterminate {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(310%);
+  }
+}
+.import-indeterminate {
+  animation: import-indeterminate 1.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
 /* Dropdowns open: down from their button, quickly. */
 @keyframes menu-in {
   from {
@@ -1475,7 +1504,8 @@ dialog.dialog-in[open]::backdrop {
 @media (prefers-reduced-motion: reduce) {
   dialog.dialog-in[open],
   dialog.dialog-in[open]::backdrop,
-  .menu-in {
+  .menu-in,
+  .toast-in {
     animation: none;
   }
 }

@@ -41,6 +41,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { CanvasView, HtmlBody, layerStyle, StyledWords } from "@/components/canvas-view";
 import { SpeakerNotes } from "./speaker-notes";
 import { confirmDialog } from "@/components/confirm";
+import { ErrorToast } from "@/components/error-toast";
 import { FONTS } from "@/lib/display/theme";
 import {
   addLayer,
@@ -130,6 +131,7 @@ export function CanvasEditor({
   discard,
   onVideo,
   footer,
+  slideNumber,
 }: {
   initial: CanvasDoc;
   title: string;
@@ -147,6 +149,8 @@ export function CanvasEditor({
   onVideo?: () => void;
   /** Under the editor: the saved slide's own actions (move, duplicate, delete). */
   footer?: ReactNode;
+  /** Where it is in the presentation (its notes say so). */
+  slideNumber?: number;
 }) {
   // The page as it was when the editor opened: later saves change the slide, not this.
   const [initial] = useState(opened);
@@ -627,9 +631,12 @@ export function CanvasEditor({
   const typedHtml = typing_?.type === "html" ? typing_ : undefined;
 
   return (
-    <div ref={root} role="region" aria-label="Design slide" tabIndex={-1} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-3 outline-none">
+    <div ref={root} role="region" aria-label="Design slide" tabIndex={-1} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col outline-none">
+      <div className="flex min-h-0 flex-1 gap-4">
+        {/* The page, on its canvas: the tools above it, its notes below. */}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
       {/* The toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-1 card px-2 py-1.5">
         <Tool label="Text" onClick={addText}>
           <Type size={16} /> Text
         </Tool>
@@ -667,11 +674,9 @@ export function CanvasEditor({
         <Tool label="Zoom in (Ctrl +)" onClick={() => zoomStep(1)} disabled={zoom >= MAX_ZOOM}>
           <ZoomIn size={16} />
         </Tool>
-        <div className="ml-auto flex min-w-0 items-center gap-2 pl-2 text-xs">
-          {error ? (
-            <span className="truncate font-semibold text-negative" title={error}>
-              {error}
-            </span>
+        <div className="ml-auto flex min-w-0 items-center gap-2 px-2 text-xs">
+          {status === "failed" ? (
+            <span className="font-semibold text-negative">Not saved</span>
           ) : status === "saving" ? (
             <span className="text-muted">Saving…</span>
           ) : status === "saved" ? (
@@ -683,13 +688,9 @@ export function CanvasEditor({
         <input ref={pictureInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "layer").finally(() => (e.target.value = ""))} />
         <input ref={backgroundInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "background").finally(() => (e.target.value = ""))} />
       </div>
-
-      <div className="flex min-h-0 flex-1 gap-3">
-        {/* The page */}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div
           ref={stage}
-          className="relative flex min-h-0 flex-1 overflow-auto rounded-lg bg-surface-2 p-5"
+          className="canvas-dots relative flex min-h-0 flex-1 overflow-auto rounded-2xl p-6 ring-1 ring-line"
           onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}
         >
           {/* As large as the zoom makes it: past the space, it scrolls (centred while it fits). */}
@@ -799,10 +800,20 @@ export function CanvasEditor({
 
         {/* The slide's own actions, centred right under it */}
         {footer && <div className="flex shrink-0 justify-center">{footer}</div>}
+      {/* Speaker notes: for whoever presents it, here in the console, never on a screen. */}
+      <SpeakerNotes
+        slide={slideNumber}
+        value={doc.notes ?? ""}
+        onChange={(notes) => {
+          const next: CanvasDoc = { ...docRef.current, notes };
+          if (!notes) delete next.notes;
+          commit(next, "notes");
+        }}
+      />
         </div>
 
         {/* Settings (the selected layer's, or the page's), or the layers */}
-        <aside className="flex w-64 shrink-0 flex-col overflow-hidden">
+        <aside className="flex w-72 shrink-0 flex-col overflow-hidden card p-3">
           <div className="mb-3 flex rounded-full bg-surface-2 p-0.5">
             {(["settings", "layers"] as const).map((t) => (
               <button key={t} type="button" onClick={() => setPanel(t)} className={`h-8 flex-1 rounded-full text-xs font-bold ${panel === t ? "bg-bg shadow-card" : "text-muted hover:text-ink"}`}>
@@ -978,15 +989,8 @@ export function CanvasEditor({
         </aside>
       </div>
 
-      {/* Speaker notes: for whoever presents it, here in the console, never on a screen. */}
-      <SpeakerNotes
-        value={doc.notes ?? ""}
-        onChange={(notes) => {
-          const next: CanvasDoc = { ...docRef.current, notes };
-          if (!notes) delete next.notes;
-          commit(next, "notes");
-        }}
-      />
+
+      {error && <ErrorToast message={error} onClose={() => setError(null)} />}
 
       {menu && (
         <LayerMenu

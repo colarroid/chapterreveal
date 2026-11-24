@@ -73,12 +73,12 @@ export async function resourceInfo(config: CloudinaryConfig, kind: "image" | "ra
   return (await res.json()) as Record<string, unknown>;
 }
 
-/** Has Cloudinary fetch a file from an address and keep it as an image (a PDF from Google Slides). */
-export async function uploadFromUrl(config: CloudinaryConfig, url: string, params: Record<string, string | number>): Promise<Record<string, unknown>> {
+/** Has Cloudinary fetch a file from an address and keep it: as an image (a PDF from Google Slides), or as a file (raw: its PowerPoint). */
+export async function uploadFromUrl(config: CloudinaryConfig, url: string, params: Record<string, string | number>, kind: "image" | "raw" = "image"): Promise<Record<string, unknown>> {
   const timestamp = Math.floor(Date.now() / 1000);
   const signed = { ...params, timestamp };
   const body = new URLSearchParams({ ...Object.fromEntries(Object.entries(signed).map(([k, v]) => [k, String(v)])), file: url, api_key: config.apiKey, signature: sign(signed, config.apiSecret) });
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`, { method: "POST", body });
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/${kind}/upload`, { method: "POST", body });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown> & { error?: { message?: string } };
   if (!res.ok) throw new Error(data.error?.message ?? `Cloudinary answered ${res.status}`);
   return data;
