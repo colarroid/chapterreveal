@@ -1391,3 +1391,54 @@ html {
 .ticker-card:focus-visible .ticker-words {
   animation-play-state: running;
 }
+
+/* A layer coming in on a click (lib/slides/canvas.ts builds, components/canvas-view.tsx).
+   Distances are shares of the page's width (the page is a size container). */
+@keyframes build-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes build-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes build-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes build-fly-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(30cqw);
+  }
+}
+@keyframes build-fly-top {
+  from {
+    opacity: 0;
+    transform: translateY(-30cqw);
+  }
+}
+@keyframes build-fly-left {
+  from {
+    opacity: 0;
+    transform: translateX(-50cqw);
+  }
+}
+@keyframes build-fly-right {
+  from {
+    opacity: 0;
+    transform: translateX(50cqw);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [style*="build-"] {
+    animation: none !important;
+  }
+}

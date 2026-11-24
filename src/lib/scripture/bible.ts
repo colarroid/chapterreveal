@@ -122,6 +122,8 @@ export interface Slide {
   images?: string[];
   /** Picture slides: each picture's full height on screen (the default), or its full width. */
   fit?: "height" | "width";
+  /** Designed pages: which click of the page's builds is showing (0: as the page goes up). */
+  step?: number;
   /** Picture slides: how it comes onto the screen (an imported presentation keeps PowerPoint's). None: a gentle fade. */
   transition?: Transition;
   /**

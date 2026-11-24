@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { CANVAS_H, CANVAS_W, type CanvasDoc, type CountdownLayer, type Layer, type TextLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, type CanvasDoc, type CountdownLayer, type Layer, type LayerBuild, type TextLayer } from "@/lib/slides/canvas";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
 
 // Draws a canvas slide (lib/slides/canvas.ts), the same everywhere: the
@@ -59,6 +59,20 @@ export function wordsStyle(l: TextLayer | CountdownLayer): CSSProperties {
  */
 const Still = createContext(false);
 
+/**
+ * Which click of the page's builds is showing (lib/slides/canvas.ts), and
+ * the one just reached going forward, whose layers come in moving. No step:
+ * everything shows (the editor, a thumbnail).
+ */
+const Steps = createContext<{ step?: number; entering?: number | null }>({});
+
+/** How a layer (or a paragraph of one) moves in. "Appear": it's just there. */
+export function buildAnimation(b: LayerBuild): CSSProperties | undefined {
+  if (b.effect === "appear") return undefined;
+  const name = b.effect === "fly" ? `build-fly-${b.from ?? "bottom"}` : `build-${b.effect}`;
+  return { animation: `${name} ${BUILD_MS}ms cubic-bezier(0.2, 0.7, 0.2, 1) both` };
+}
+
 /** The time left, ticking on the second (so every screen's digits change together). */
 function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
   const still = useContext(Still);
@@ -86,8 +100,24 @@ function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
 /** One layer, as it shows. */
 export function LayerBody({ layer: l }: { layer: Layer }) {
   const still = useContext(Still);
+  const { step, entering } = useContext(Steps);
   if (l.type === "countdown") return <CountdownBody layer={l} />;
   if (l.type === "text") {
+    // A paragraph at a time: one not in yet keeps its place, unseen (as in PowerPoint).
+    if (step !== undefined && l.build?.paragraphs) {
+      return (
+        <div className="flex h-full w-full flex-col" style={wordsStyle(l)}>
+          {paragraphsOf(l.text).map((p, i) => {
+            const at = paragraphStep(l, i);
+            return (
+              <span key={i} className="block" style={{ visibility: step < at ? "hidden" : undefined, ...(entering === at && l.build ? buildAnimation(l.build) : undefined) }}>
+                {p || "\u00a0"}
+              </span>
+            );
+          })}
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col" style={wordsStyle(l)}>
         {l.text}
@@ -138,6 +168,8 @@ export function CanvasView({
   pageClassName = "",
   letterbox = true,
   still = false,
+  step,
+  entering = null,
 }: {
   doc: CanvasDoc;
   children?: React.ReactNode;
@@ -148,8 +180,13 @@ export function CanvasView({
   letterbox?: boolean;
   /** Drawn small and still: a thumbnail (see Still). */
   still?: boolean;
+  /** The click of the page's builds to show; none: everything (the editor, thumbnails). */
+  step?: number;
+  /** The click just reached going forward: what it brings in moves in. */
+  entering?: number | null;
 }) {
   return (
+    <Steps.Provider value={{ step, entering }}>
     <Still.Provider value={still}>
     <div className="absolute inset-0 grid place-items-center [container-type:size]" style={letterbox ? { background: doc.background.color, overflow: "hidden" } : undefined}>
       <div
@@ -161,17 +198,28 @@ export function CanvasView({
         {/* The page's own edge clips its layers; what draws over them (the editor's handles) may reach past it. */}
         <div className="absolute inset-0 overflow-clip rounded-[inherit]">
           <Background doc={doc} />
-          {doc.layers.map((l) =>
-            l.hidden ? null : (
-              <div key={l.id} data-layer={l.id} style={layerStyle(l)}>
-                <LayerBody layer={l} />
+          {doc.layers.map((l) => {
+            if (l.hidden) return null;
+            // Not in yet (or gone): drawn unseen, so a picture is loaded the moment it's needed.
+            const unseen = step !== undefined && !shownAt(l, step);
+            const moving = step !== undefined && !unseen && !l.build?.paragraphs && l.build && entering === l.build.step ? buildAnimation(l.build) : undefined;
+            return (
+              <div key={l.id} data-layer={l.id} style={unseen ? { ...layerStyle(l), visibility: "hidden" } : layerStyle(l)}>
+                {moving ? (
+                  <div className="h-full w-full" style={moving}>
+                    <LayerBody layer={l} />
+                  </div>
+                ) : (
+                  <LayerBody layer={l} />
+                )}
               </div>
-            ),
-          )}
+            );
+          })}
         </div>
         {children}
       </div>
     </div>
     </Still.Provider>
+    </Steps.Provider>
   );
 }

@@ -36,7 +36,34 @@ interface Base {
   locked?: boolean;
   /** Not drawn, anywhere. */
   hidden?: boolean;
+  /** Comes onto the screen on a click, after the page is up (a build, as in PowerPoint). */
+  build?: LayerBuild;
+  /** Goes from the screen on this click (at once). */
+  leave?: number;
 }
+
+/**
+ * How a layer comes in during the slide. The page goes up with what has no
+ * build; each click (Next, in the console) brings in what's set for it,
+ * then the next slide. A text layer can come in a paragraph at a time.
+ */
+export const BUILD_EFFECTS = ["appear", "fade", "fly", "zoom", "wipe"] as const;
+export type BuildEffect = (typeof BUILD_EFFECTS)[number];
+export const BUILD_FROM = ["bottom", "top", "left", "right"] as const;
+export type BuildFrom = (typeof BUILD_FROM)[number];
+export interface LayerBuild {
+  effect: BuildEffect;
+  /** The click it comes in on, from 1. */
+  step: number;
+  /** "fly": the side it comes from. */
+  from?: BuildFrom;
+  /** A text layer: its first paragraph on `step`, each one after on the next click. */
+  paragraphs?: boolean;
+}
+/** More clicks than any slide has. */
+export const MAX_STEPS = 60;
+/** How long a layer takes to come in. */
+export const BUILD_MS = 500;
 
 export interface TextLayer extends Base {
   type: "text";
@@ -147,8 +174,52 @@ function base(o: Record<string, unknown>): Base {
     opacity: num(o.opacity, 0, 1, 1),
     ...(o.locked === true && { locked: true }),
     ...(o.hidden === true && { hidden: true }),
+    ...cleanBuild(o.build),
+    ...(typeof o.leave === "number" && Number.isInteger(o.leave) && o.leave >= 1 && o.leave <= MAX_STEPS && { leave: o.leave }),
   };
 }
+
+/** A layer's build from anywhere: only what it may be. */
+function cleanBuild(raw: unknown): { build?: LayerBuild } {
+  const b = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (!b || typeof b.step !== "number" || !Number.isInteger(b.step) || b.step < 1 || b.step > MAX_STEPS) return {};
+  const effect = pick(b.effect, BUILD_EFFECTS, "fade");
+  return {
+    build: {
+      effect,
+      step: b.step,
+      ...(effect === "fly" && { from: pick(b.from, BUILD_FROM, "bottom") }),
+      ...(b.paragraphs === true && { paragraphs: true }),
+    },
+  };
+}
+
+// ── Builds: what's on the screen at each click ───────────────────────────
+
+/** A text layer's paragraphs (its lines), as they're drawn. */
+export const paragraphsOf = (text: string) => text.split("\n");
+
+/** The click a paragraph of a layer comes in on (0: it's there from the start). */
+export function paragraphStep(l: Layer, i: number): number {
+  if (!l.build) return 0;
+  return l.build.step + (l.build.paragraphs && l.type === "text" ? i : 0);
+}
+
+/** The last click a layer's builds take. */
+function lastStep(l: Layer): number {
+  if (l.hidden) return 0;
+  const inAt = l.build ? paragraphStep(l, l.type === "text" && l.build.paragraphs ? paragraphsOf(l.text).length - 1 : 0) : 0;
+  return Math.max(inAt, l.leave ?? 0);
+}
+
+/** How many clicks the page's builds take (0: none, the page shows all at once). */
+export const pageSteps = (doc: CanvasDoc) => doc.layers.reduce((n, l) => Math.max(n, lastStep(l)), 0);
+
+/** Whether a layer is on the screen after `step` clicks (any paragraph of it). */
+export const shownAt = (l: Layer, step: number) => (!l.build || step >= l.build.step) && !(l.leave && step >= l.leave);
+
+/** The next click to give a layer that's given a build now: after every other. */
+export const nextStep = (doc: CanvasDoc) => Math.min(MAX_STEPS, pageSteps(doc) + 1);
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 

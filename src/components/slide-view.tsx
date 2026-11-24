@@ -247,6 +247,11 @@ export const SlideView = memo(function SlideView({
   const pagesKey = page ? canvasKey(slide!.label, page) : "";
   const [pages, setPages] = useState<{ key: string; current: CanvasDoc | null; previous: CanvasDoc | null }>({ key: pagesKey, current: page, previous: null });
   if (pages.key !== pagesKey) setPages({ key: pagesKey, current: page, previous: pages.current });
+  // Its builds (lib/slides/canvas.ts): the click showing, and whether it was
+  // just reached going forward on this same page, so what it brings in moves in.
+  const pageStep = page ? (slide?.step ?? 0) : 0;
+  const [steps, setSteps] = useState<{ key: string; step: number; entering: number | null }>({ key: pagesKey, step: pageStep, entering: null });
+  if (steps.key !== pagesKey || steps.step !== pageStep) setSteps({ key: pagesKey, step: pageStep, entering: steps.key === pagesKey && pageStep === steps.step + 1 ? pageStep : null });
 
   // The lower third keeps its own look: white words on a dark band (or, on
   // green, on nothing).
@@ -640,7 +645,7 @@ export const SlideView = memo(function SlideView({
             style={t.effect === "none" ? undefined : { animation: `canvas-in-${t.effect} ${ms}ms ${t.effect === "push" ? "ease-in-out" : "ease-out"} both` }}
             onAnimationEnd={(e) => e.target === e.currentTarget && setPages((p) => (p.previous ? { ...p, previous: null } : p))}
           >
-            <CanvasView doc={slide.canvas} still={still} />
+            <CanvasView doc={slide.canvas} still={still} step={still ? undefined : pageStep} entering={steps.entering} />
           </div>
         </div>
       </div>

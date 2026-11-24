@@ -29,7 +29,7 @@ import { SpeakerNotes } from "./speaker-notes";
 import { useSlideLearning } from "./slide-cues";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { CanvasView } from "@/components/canvas-view";
-import { canvasPictures, canvasWords, emptyCanvas, forScreens, parseCanvas, resolveCountdowns, TRANSITIONS, type CanvasDoc, type Transition, type TransitionEffect, type TransitionSpeed } from "@/lib/slides/canvas";
+import { canvasPictures, canvasWords, emptyCanvas, forScreens, pageSteps, parseCanvas, resolveCountdowns, TRANSITIONS, type CanvasDoc, type Transition, type TransitionEffect, type TransitionSpeed } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel } from "./local-video";
@@ -151,9 +151,10 @@ function discardCanvasPictures(publicIds: string[]) {
 const canvasOf = (s: SavedSlide): CanvasDoc => parseCanvas(s.canvas, isOwnMedia);
 
 /** What goes to the screen for a saved slide. A countdown counts to an instant worked out now. */
-function toSlide(s: SavedSlide): Slide {
+function toSlide(s: SavedSlide, step = 0): Slide {
   // Each countdown on the page counts to a moment worked out now, like a countdown slide.
-  if (s.kind === "canvas") return { kind: "canvas", canvas: resolveCountdowns(forScreens(canvasOf(s)), Date.now(), (l, now) => timerUntil({ mode: l.mode, time: l.time, minutes: l.minutes, message: "", after: "" }, now)), label: s.title, translation: "", lines: [] };
+  // `step`: which click of its builds is showing.
+  if (s.kind === "canvas") return { kind: "canvas", canvas: resolveCountdowns(forScreens(canvasOf(s)), Date.now(), (l, now) => timerUntil({ mode: l.mode, time: l.time, minutes: l.minutes, message: "", after: "" }, now)), ...(step > 0 && { step }), label: s.title, translation: "", lines: [] };
   if (isLocal(s)) {
     const v = parseLocalVideo(s.body);
     return { kind: "video", local: s.id, muted: v.muted, end: v.end, label: s.title, translation: "", lines: [] };
@@ -397,7 +398,7 @@ export function Slides({
     if (shownLook.current === display.slides) return;
     shownLook.current = display.slides;
     const cur = currentRef.current;
-    if (liveRef.current && cur && !isMedia(cur)) void screen.current.show(toSlide(cur));
+    if (liveRef.current && cur && !isMedia(cur)) void screen.current.show(toSlide(cur, stepRef.current));
   }, [display, token]);
 
   // The open presentation's slides, for what comes after the selected one.
@@ -410,14 +411,28 @@ export function Slides({
   };
 
   const dropQrRef = useRef<() => void>(() => {});
-  /** Selects a slide; while live, it goes on screen too. */
-  const select = useCallback((s: SavedSlide) => {
+  // Which click of the selected page's builds is showing (lib/slides/canvas.ts):
+  // Next brings in the next, until the page is complete, then the next slide.
+  const stepRef = useRef(0);
+  const [buildStep, setBuildStep] = useState(0);
+  /** Selects a slide (at a click of its builds: 0, as it goes up); while live, it goes on screen too. */
+  const select = useCallback((s: SavedSlide, step = 0) => {
     dropQrRef.current(); // a slide going up replaces the members' QR code
     currentRef.current = s; // at once, so Live switched on right after uses it
+    stepRef.current = step;
+    setBuildStep(step);
     setSelected(s.id);
     // A designed slide opens in the editor; anything else shows as it is.
     setDesigning(s.kind === "canvas" ? { key: s.id, slideId: s.id } : null);
-    if (liveRef.current) void screen.current?.show(toSlide(s), nextPictures(s));
+    if (liveRef.current) void screen.current?.show(toSlide(s, step), nextPictures(s));
+  }, []);
+  /** The selected page's click (its builds); while live, on screen too. */
+  const stepTo = useCallback((step: number) => {
+    const cur = currentRef.current;
+    if (!cur) return;
+    stepRef.current = step;
+    setBuildStep(step);
+    if (liveRef.current) void screen.current?.show(toSlide(cur, step), nextPictures(cur));
   }, []);
   // The selected slide, read when Live is switched on.
   const currentRef = useRef<SavedSlide | null>(null);
@@ -426,7 +441,7 @@ export function Slides({
     liveRef.current = on;
     setIsLive(on);
     const cur = currentRef.current;
-    void screen.current?.show(on && cur ? toSlide(cur) : null, on && cur ? nextPictures(cur) : undefined);
+    void screen.current?.show(on && cur ? toSlide(cur, stepRef.current) : null, on && cur ? nextPictures(cur) : undefined);
   }, []);
   // The member card's QR code, when it's put on screen from this console
   // (member-card.tsx): it shows in the preview, Live goes on, and taking it
@@ -494,14 +509,19 @@ export function Slides({
       if (editing || e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, [contenteditable], [role=dialog], dialog, button[role=switch]")) return;
       const i = slides.findIndex((s) => s.id === selected);
       // The same keys in every console (../shortcuts.tsx).
+      const cur = currentRef.current;
       if (isNextKey(e.key)) {
         e.preventDefault();
+        // The page's next click first (its builds), then the next slide.
+        if (cur?.kind === "canvas" && stepRef.current < pageSteps(canvasOf(cur))) return stepTo(stepRef.current + 1);
         const next = slides[Math.min(slides.length - 1, i + 1)];
-        if (next) select(next);
+        if (next && next.id !== cur?.id) select(next);
       } else if (isPrevKey(e.key)) {
         e.preventDefault();
+        if (cur?.kind === "canvas" && stepRef.current > 0) return stepTo(stepRef.current - 1);
+        // Back to the slide before, complete (as PowerPoint goes back).
         const prev = slides[Math.max(0, i - 1)];
-        if (prev) select(prev);
+        if (prev && prev.id !== cur?.id) select(prev, prev.kind === "canvas" ? pageSteps(canvasOf(prev)) : 0);
       } else if (e.key === "Enter") {
         if (!liveRef.current && currentRef.current) {
           e.preventDefault();
@@ -518,7 +538,7 @@ export function Slides({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, slides, selected, editing, select, goLive, toggleLive, liveOn]);
+  }, [active, slides, selected, editing, select, stepTo, goLive, toggleLive, liveOn]);
   // Esc or B in another console: the slide comes off if it's up.
   useEffect(() => {
     const off = () => liveRef.current && goLive(false);
@@ -665,7 +685,7 @@ export function Slides({
     // On screen while it's changed: the screen shows the new page.
     if (liveRef.current && currentRef.current?.id === saved.id) {
       currentRef.current = saved;
-      void screen.current?.show(toSlide(saved));
+      void screen.current?.show(toSlide(saved, Math.min(stepRef.current, pageSteps(canvasOf(saved)))));
     }
     return saved;
   }
@@ -1063,7 +1083,7 @@ export function Slides({
     if (designGone) setDesigning(null);
   }, [designGone]);
   // Worked out once per selection, so a countdown "for 10 minutes" doesn't restart on every render.
-  const previewSlide = useMemo(() => (current ? toSlide(current) : null), [current]);
+  const previewSlide = useMemo(() => (current ? toSlide(current, buildStep) : null), [current, buildStep]);
   // The open presentation's slides, for the callbacks.
   useEffect(() => {
     slidesRef.current = slides;
@@ -1461,6 +1481,12 @@ export function Slides({
                 designSlide && (
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     {onAir === designSlide.id && <Chip tone="live">On screen: changes show as they save</Chip>}
+                    {/* Its builds: which click is on screen (Next brings in the next). */}
+                    {pageSteps(canvasOf(designSlide)) > 0 && (
+                      <Chip>
+                        {buildStep === 0 ? "Before its first click" : `Click ${buildStep} of ${pageSteps(canvasOf(designSlide))}`}
+                      </Chip>
+                    )}
                     <div role="toolbar" aria-label="This slide" className="inline-flex items-center gap-0.5 rounded-full bg-bg p-1 shadow-card ring-1 ring-line">
                       <ToolbarButton label={deckFull ? "This presentation is full" : "Duplicate (a copy at the end)"} onClick={() => void duplicate(designSlide)} disabled={deckFull}>
                         <Copy size={15} />

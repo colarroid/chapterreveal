@@ -58,6 +58,13 @@ import {
   duplicateLayer,
   newImage,
   newShape,
+  BUILD_EFFECTS,
+  BUILD_FROM,
+  MAX_STEPS,
+  pageSteps,
+  paragraphsOf,
+  type BuildEffect,
+  type BuildFrom,
   newText,
   removeLayer,
   snapMove,
@@ -205,6 +212,22 @@ export function CanvasEditor({
   const put = useCallback((next: CanvasDoc) => {
     docRef.current = next;
     setDoc(next);
+  }, []);
+  /** Playing the page's clicks in the editor (Preview clicks): the click showing, null when not. */
+  const [playing, setPlaying] = useState<number | null>(null);
+  const playTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Shows the page as it goes up, then each click in turn, then everything again. */
+  const playClicks = useCallback(() => {
+    if (playTimer.current) clearTimeout(playTimer.current);
+    const last = pageSteps(docRef.current);
+    const show = (n: number) => {
+      setPlaying(n);
+      playTimer.current = setTimeout(() => (n < last ? show(n + 1) : setPlaying(null)), n === 0 ? 700 : 1100);
+    };
+    show(0);
+  }, []);
+  useEffect(() => () => {
+    if (playTimer.current) clearTimeout(playTimer.current);
   }, []);
   const titleRef = useRef(initialTitle);
   const rename = (t: string) => {
@@ -655,7 +678,7 @@ export function CanvasEditor({
               className="absolute inset-0"
               style={replay && (doc.transition ?? DEFAULT_TRANSITION).effect !== "none" ? { animation: `canvas-in-${(doc.transition ?? DEFAULT_TRANSITION).effect} ${SPEEDS[(doc.transition ?? DEFAULT_TRANSITION).speed]}ms ease-out both` } : undefined}
             >
-            <CanvasView doc={shown} pageRef={page} letterbox={false} pageClassName="rounded-[8px] shadow-card ring-1 ring-line">
+            <CanvasView doc={shown} pageRef={page} letterbox={false} pageClassName="rounded-[8px] shadow-card ring-1 ring-line" step={playing ?? undefined} entering={playing}>
               {/* An empty page: what to put on it */}
               {/* A picture on its way: how far its upload has got */}
               {busy === "uploading" && (
@@ -751,6 +774,12 @@ export function CanvasEditor({
               <button type="button" onClick={() => setSelected(l.id)} onContextMenu={(e) => openMenu(e, l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 <LayerIcon layer={l} />
                 <span className={`truncate ${l.hidden ? "opacity-50" : ""}`}>{layerName(l)}</span>
+                {/* Comes in on a click: which. */}
+                {l.build && (
+                  <span title={`Comes in on click ${l.build.step}`} className="ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-accent-fill/15 px-1 text-[10px] font-bold text-accent tabular-nums">
+                    {l.build.step}
+                  </span>
+                )}
               </button>
               <button type="button" aria-label={l.hidden ? "Show" : "Hide"} title={l.hidden ? "Show" : "Hide"} onClick={() => change(l.id, { hidden: !l.hidden })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
                 {l.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -764,6 +793,8 @@ export function CanvasEditor({
           ) : layer ? (
             <LayerSettings
               layer={layer}
+              clicks={pageSteps(doc)}
+              onPlay={playClicks}
               change={(c, key) => change(layer.id, c, key)}
               arrange={(how: Arrange) => commit(arrange(doc, layer.id, how))}
               duplicate={() => {
@@ -979,8 +1010,14 @@ function LayerSettings({
   arrange,
   duplicate,
   remove,
+  clicks,
+  onPlay,
 }: {
   layer: Layer;
+  /** How many clicks the page's builds take now. */
+  clicks: number;
+  /** Plays the page's clicks in the editor. */
+  onPlay: () => void;
   change: (c: Partial<Layer>, key?: string) => void;
   arrange: (how: Arrange) => void;
   duplicate: () => void;
@@ -1193,6 +1230,63 @@ function LayerSettings({
         </Field>
       </Group>
 
+      <Group title="Animation">
+        {/* How it comes in after the page is up: on a click (Next, in the console), as PowerPoint's builds. */}
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Comes in">
+            <select
+              value={l.build?.effect ?? "none"}
+              onChange={(e) => {
+                const effect = e.target.value as BuildEffect | "none";
+                if (effect === "none") return set({ build: undefined });
+                set({ build: { ...(l.build ?? { step: Math.min(MAX_STEPS, clicks + 1) }), effect, ...(effect === "fly" && { from: l.build?.from ?? "bottom" }) } });
+              }}
+              className={INPUT}
+            >
+              <option value="none">With the page</option>
+              {BUILD_EFFECTS.map((x) => (
+                <option key={x} value={x}>
+                  {BUILD_NAMES[x]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {l.build && (
+            <Field label="On click">
+              <select value={l.build.step} onChange={(e) => set({ build: { ...l.build!, step: Number(e.target.value) } })} className={INPUT}>
+                {Array.from({ length: Math.min(MAX_STEPS, Math.max(clicks, l.build.step) + 1) }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {l.build?.effect === "fly" && (
+            <Field label="From">
+              <select value={l.build.from ?? "bottom"} onChange={(e) => set({ build: { ...l.build!, from: e.target.value as BuildFrom } })} className={INPUT}>
+                {BUILD_FROM.map((x) => (
+                  <option key={x} value={x}>
+                    {{ bottom: "Bottom", top: "Top", left: "Left", right: "Right" }[x]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </div>
+        {l.build && l.type === "text" && paragraphsOf(l.text).length > 1 && (
+          <label className="mt-2.5 flex items-center gap-2 text-[13px]">
+            <input type="checkbox" checked={!!l.build.paragraphs} onChange={(e) => set({ build: { ...l.build!, paragraphs: e.target.checked || undefined } })} className="h-4 w-4 accent-[var(--accent-fill)]" />
+            One line per click
+          </label>
+        )}
+        {clicks > 0 && (
+          <button type="button" onClick={onPlay} className="mt-2.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-surface-2 text-xs font-semibold hover:bg-surface-3">
+            <Play size={12} className="fill-current" /> Preview clicks
+          </button>
+        )}
+      </Group>
+
       <Group title="Arrange">
         <div className="grid grid-cols-4 gap-1.5">
           <IconAction label="Bring to front" onClick={() => arrange("front")} boxed>
@@ -1264,6 +1358,8 @@ function IconToggle({ label, on, onClick, children }: { label: string; on: boole
 }
 
 // ── Small parts ──
+
+const BUILD_NAMES: Record<BuildEffect, string> = { appear: "Appear", fade: "Fade in", fly: "Fly in", zoom: "Zoom in", wipe: "Wipe" };
 
 function layerName(l: Layer): string {
   if (l.type === "text") return l.text.trim().split("\n")[0] || "Text";
