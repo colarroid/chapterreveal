@@ -4,12 +4,13 @@ import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
 import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { confirmDialog } from "@/components/confirm";
 import { ErrorToast } from "@/components/error-toast";
+import { ContextMenu, type MenuItem } from "@/components/context-menu";
 import { SlideView } from "@/components/slide-view";
 import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
 import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
@@ -848,7 +849,16 @@ export function Slides({
     const at = Math.max(0, slidesRef.current.findIndex((x) => x.id === s.id));
     if (liveRef.current && selected === s.id) void screen.current?.show(null);
     setSlides((all) => all.filter((x) => x.id !== s.id));
-    setSelected((cur) => (cur === s.id ? null : cur));
+    // The slide in its place opens, as a click on it would (a designed one in the editor, with its panels).
+    if (selected === s.id) {
+      const left = slides.filter((x) => x.id !== s.id);
+      const next = left[Math.min(slides.findIndex((x) => x.id === s.id), left.length - 1)];
+      if (next) select(next);
+      else {
+        setSelected(null);
+        setDesigning(null);
+      }
+    }
     const res = await fetch(`/api/slides/${s.id}`, { method: "DELETE" }).catch(() => null);
     // Not found: it's already gone (deleted on another computer, or by a click before this one).
     if (res && (res.ok || res.status === 404)) {
@@ -1075,6 +1085,8 @@ export function Slides({
   // ---- Reordering: drag a slide onto another to put it there -----------------
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
+  /** A slide's right-click menu: where, and which slide. */
+  const [slideMenu, setSlideMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   /** Puts a slide before another (or, with null, at the end). */
   async function move(id: string, before: string | null) {
     if (id === before) return;
@@ -1357,6 +1369,19 @@ export function Slides({
   return (
     <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
       <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
+      {slideMenu &&
+        (() => {
+          const i = slides.findIndex((x) => x.id === slideMenu.id);
+          const s = slides[i];
+          if (!s) return null;
+          // Only the moves its place allows: the first can't go up, the last can't go down.
+          const items: MenuItem[] = [
+            ...(i > 0 ? [{ label: "Move up", icon: <ArrowUp size={15} />, onClick: () => void move(s.id, slides[i - 1].id) }] : []),
+            ...(i < slides.length - 1 ? [{ label: "Move down", icon: <ArrowDown size={15} />, onClick: () => void move(s.id, slides[i + 2]?.id ?? null) }] : []),
+            { label: "Delete", icon: <Trash2 size={15} />, onClick: () => void remove(s), danger: true, apart: slides.length > 1 },
+          ];
+          return <ContextMenu x={slideMenu.x} y={slideMenu.y} label={`Slide ${i + 1}`} items={items} onClose={() => setSlideMenu(null)} />;
+        })()}
       <div className="flex flex-wrap items-center gap-2 card px-3 py-3">
         <button type="button" onClick={leaveDeck} title="All presentations" className="inline-flex h-9 items-center gap-1 rounded-full pr-3.5 pl-2 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
           <ChevronLeft size={18} /> Back
@@ -1443,6 +1468,12 @@ export function Slides({
                 onDragEnd={() => {
                   setDragging(null);
                   setDropOn(null);
+                }}
+                // Right-click: move it up or down a place, or delete it (not while Live: nothing changes then).
+                onContextMenu={(e) => {
+                  if (isLive) return;
+                  e.preventDefault();
+                  setSlideMenu({ x: e.clientX, y: e.clientY, id: s.id });
                 }}
                 // Out of view, a slide's thumbnail isn't drawn until it's scrolled to (a long presentation opens quickly).
                 className={`relative rounded-lg transition-opacity [contain-intrinsic-size:auto_110px] [content-visibility:auto] ${dragging === s.id ? "opacity-35" : ""}`}

@@ -37,7 +37,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CanvasView, HtmlBody, layerStyle, StyledWords } from "@/components/canvas-view";
 import { SpeakerNotes } from "./speaker-notes";
 import { confirmDialog } from "@/components/confirm";
@@ -250,6 +250,8 @@ export function CanvasEditor({
   };
 
   const layer = doc.layers.find((l) => l.id === selected) ?? null;
+  // The panel follows a moment after the page: a click draws the selection at once, its settings next.
+  const panelLayer = useDeferredValue(layer);
 
   /** A change, as one undo step (or folded into the last when it's the same setting, moments later). */
   const commit = useCallback(
@@ -849,27 +851,27 @@ export function CanvasEditor({
             </div>
           ))}
             </div>
-          ) : layer ? (
+          ) : panelLayer ? (
             <LayerSettings
-              layer={layer}
+              layer={panelLayer}
               editWords={() => {
-                if (layer.type === "text") void editWords(layer, false);
-                else if (layer.type === "html") {
-                  setSelected(layer.id);
-                  setTyping(layer.id);
+                if (panelLayer.type === "text") void editWords(panelLayer, false);
+                else if (panelLayer.type === "html") {
+                  setSelected(panelLayer.id);
+                  setTyping(panelLayer.id);
                 }
               }}
               clicks={pageSteps(doc)}
               onPlay={playClicks}
-              change={(c, key) => change(layer.id, c, key)}
-              arrange={(how: Arrange) => commit(arrange(doc, layer.id, how))}
+              change={(c, key) => change(panelLayer.id, c, key)}
+              arrange={(how: Arrange) => commit(arrange(docRef.current, panelLayer.id, how))}
               duplicate={() => {
-                const d = duplicateLayer(doc, layer.id);
+                const d = duplicateLayer(docRef.current, panelLayer.id);
                 commit(d.doc);
                 if (d.id) setSelected(d.id);
               }}
               remove={() => {
-                commit(removeLayer(doc, layer.id));
+                commit(removeLayer(docRef.current, panelLayer.id));
                 setSelected(null);
               }}
             />
@@ -1272,7 +1274,10 @@ function TypingBox({
   );
 }
 
-function LayerSettings({
+/** Drawn again only when its layer or the page's clicks change (its actions read the page as it is when used). */
+const LayerSettings = memo(LayerSettingsPanel, (a, b) => a.layer === b.layer && a.clicks === b.clicks);
+
+function LayerSettingsPanel({
   layer: l,
   change,
   arrange,

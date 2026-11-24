@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { cleanHtml } from "@/lib/slides/clean-html";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
@@ -327,6 +327,35 @@ function Background({ doc }: { doc: CanvasDoc }) {
 }
 
 /**
+ * The page's layers. Drawn again only when they, or the click on screen,
+ * change: not when only what's drawn over them does (the editor's selection).
+ */
+const PageLayers = memo(function PageLayers({ layers, step, entering }: { layers: Layer[]; step?: number; entering: number | null }) {
+  return (
+    <>
+      {layers.map((l) => {
+        if (l.hidden) return null;
+        // Not in yet (or gone): drawn unseen, so a picture is loaded the moment it's needed.
+        const unseen = step !== undefined && !shownAt(l, step);
+        const byLine = !!l.build?.paragraphs && (l.type === "text" || !!l.build.lines);
+        const moving = step !== undefined && !unseen && !byLine && l.build && entering === l.build.step ? buildAnimation(l.build) : undefined;
+        return (
+          <div key={l.id} data-layer={l.id} style={unseen ? { ...layerStyle(l), visibility: "hidden" } : layerStyle(l)}>
+            {moving ? (
+              <div className="h-full w-full" style={moving}>
+                <LayerBody layer={l} />
+              </div>
+            ) : (
+              <LayerBody layer={l} />
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+});
+
+/**
  * The page, fitted inside its parent (which must have a size). `children`
  * draw over the layers, in page coordinates: the editor's selection.
  */
@@ -368,24 +397,7 @@ export function CanvasView({
         {/* The page's own edge clips its layers; what draws over them (the editor's handles) may reach past it. */}
         <div className="absolute inset-0 overflow-clip rounded-[inherit]">
           <Background doc={doc} />
-          {doc.layers.map((l) => {
-            if (l.hidden) return null;
-            // Not in yet (or gone): drawn unseen, so a picture is loaded the moment it's needed.
-            const unseen = step !== undefined && !shownAt(l, step);
-            const byLine = !!l.build?.paragraphs && (l.type === "text" || !!l.build.lines);
-            const moving = step !== undefined && !unseen && !byLine && l.build && entering === l.build.step ? buildAnimation(l.build) : undefined;
-            return (
-              <div key={l.id} data-layer={l.id} style={unseen ? { ...layerStyle(l), visibility: "hidden" } : layerStyle(l)}>
-                {moving ? (
-                  <div className="h-full w-full" style={moving}>
-                    <LayerBody layer={l} />
-                  </div>
-                ) : (
-                  <LayerBody layer={l} />
-                )}
-              </div>
-            );
-          })}
+          <PageLayers layers={doc.layers} step={step} entering={entering} />
         </div>
         {children}
       </div>
