@@ -129,6 +129,23 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
   const { step, entering } = useContext(Steps);
   if (l.type === "countdown") return <CountdownBody layer={l} />;
   if (l.type === "text") {
+    // An imported text box's words as designed (its own font): a picture until they're edited.
+    // (Just imported, its see-through picture not worked out yet: drawn as text meanwhile.)
+    if (l.picture && !l.picture.dark) {
+      const p = l.picture;
+      return (
+        <div className="relative h-full w-full">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the church's own import, cut from its slide */}
+          <img
+            src={p.src}
+            alt={l.text}
+            draggable={false}
+            className="absolute max-w-none select-none"
+            style={{ left: `${p.dx * 100}%`, top: `${p.dy * 100}%`, width: `${p.dw * 100}%`, height: `${p.dh * 100}%`, objectFit: "contain" }}
+          />
+        </div>
+      );
+    }
     // A paragraph at a time: one not in yet keeps its place, unseen (as in PowerPoint).
     if (step !== undefined && l.build?.paragraphs) {
       return (

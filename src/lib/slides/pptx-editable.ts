@@ -18,6 +18,10 @@ import { attr, buildsOf, decode, element, elements, notesOf, relationships, titl
 export const MEDIA = "media:";
 /** The layer that becomes the slide's picture (all but the words), once it's converted. */
 export const PAGE_PICTURE = "page:";
+/** A text layer's words picture, cut from the slide's words-only page once it's converted (crop: in pixels of WORDS_W). */
+export const WORDS_PICTURE = "words:";
+/** The width the words-only pages are drawn at, to cut the words from (sharp at full screen). */
+export const WORDS_W = 2400;
 
 export interface EditableSlide {
   title: string;
@@ -27,7 +31,12 @@ export interface EditableSlide {
 }
 
 export interface EditablePptx {
-  /** The file to convert into the slides' pictures: the words (and moving parts) taken out, hidden slides left out. */
+  /**
+   * The file to convert: each slide without its words (and without what
+   * became layers), then each slide again with only its words, on black, and
+   * again on white (to cut each text box's words from, as designed, and work
+   * out their see-through picture). Hidden slides left out.
+   */
   bytes: Uint8Array;
   slides: EditableSlide[];
   /** The pictures layers need, by the name their `src` gives after MEDIA. */
@@ -111,6 +120,18 @@ function solidFill(xml: string, theme: Record<string, string>): string | null {
 }
 
 // ---- Fonts ---------------------------------------------------------------------------
+
+/** ReedArk's own fonts, by the name a PowerPoint would give them: the same font, not a stand-in. */
+const OWN_FONTS: [RegExp, CanvasFont][] = [
+  [/^inter\b/i, "inter"],
+  [/^source serif/i, "serif"],
+  [/^geist\b/i, "sans"],
+  [/^montserrat\b/i, "bold"],
+  [/^playfair/i, "elegant"],
+  [/^bebas neue\b/i, "tall"],
+];
+/** The ReedArk font that is this PowerPoint font, if there is one. */
+export const sameFont = (face: string): CanvasFont | null => OWN_FONTS.find(([re]) => re.test(face.trim()))?.[1] ?? null;
 
 /** The nearest of ReedArk's faces to a PowerPoint font. */
 export function nearestFont(face: string): CanvasFont {
@@ -206,8 +227,8 @@ interface TextContext {
   scale: number;
 }
 
-/** A text box as a text layer, or null when it says nothing. */
-function textLayer(shape: string, box: Box, ctx: TextContext, id: string): TextLayer | null {
+/** A text box as a text layer (and whether its font is one ReedArk has), or null when it says nothing. */
+function textLayer(shape: string, box: Box, ctx: TextContext, id: string): (TextLayer & { sameFont?: boolean }) | null {
   const body = element(shape, "p:txBody");
   if (!body) return null;
   const txt = shape.slice(body.start, body.end);
@@ -307,7 +328,11 @@ function textLayer(shape: string, box: Box, ctx: TextContext, id: string): TextL
       });
       return marks ? { marks } : {};
     })(),
-    font: nearestFont(face === "+mj-lt" ? ctx.fonts.major : face === "+mn-lt" ? ctx.fonts.minor : face),
+    ...((): { font: CanvasFont; sameFont?: boolean } => {
+      const name = face === "+mj-lt" ? ctx.fonts.major : face === "+mn-lt" ? ctx.fonts.minor : face;
+      const own = sameFont(name);
+      return own ? { font: own, sameFont: true } : { font: nearestFont(name) };
+    })(),
     size: Math.min(600, Math.max(8, Math.round(size))),
     weight: bold === "1" || bold === "true" ? 700 : 400,
     color,
@@ -359,6 +384,8 @@ function withoutWords(shape: string): string {
 
 interface Found {
   layers: Layer[];
+  /** The text boxes whose words are cut from the words-only page. */
+  words: Set<string>;
   /** The slide's XML with the words (and moving parts) taken out. */
   xml: string;
   media: { id: string; part: string }[];
@@ -367,8 +394,37 @@ interface Found {
 const MEDIA_TYPES = /\.(png|jpe?g|webp)$/i;
 
 /** Walks a slide's shapes: text into layers, moving pictures and plain moving shapes into layers, the rest left in the picture. */
-function readShapes(slideXml: string, slidePart: string, zip: Unzipped, ctx: Omit<TextContext, "layoutShape" | "masterShape" | "masterStyle">, parts: { layout: string | null; master: string | null }, toPage: (b: Box) => Box, slideNo: number): Found {
+function readShapes(
+  slideXml: string,
+  slidePart: string,
+  zip: Unzipped,
+  ctx: Omit<TextContext, "layoutShape" | "masterShape" | "masterStyle">,
+  parts: { layout: string | null; master: string | null },
+  toPage: (b: Box) => Box,
+  slideNo: number,
+  /** The slide on the page (page units), for cutting its words. */
+  frame: { x: number; y: number; w: number; h: number },
+): Found {
   const builds = buildsOf(slideXml).builds;
+  const words = new Set<string>();
+  /**
+   * A text layer's words as designed: a picture cut from the words-only page
+   * around its box (a little more below, where words run over), in place of
+   * the text until it's edited. Not for turned text, or text that comes in a
+   * line at a time (a picture can't).
+   */
+  const withPicture = ({ sameFont: same, ...t }: TextLayer & { sameFont?: boolean }, box: Box, spid: string): TextLayer => {
+    if (box.rot || t.build?.paragraphs) return t;
+    const x0 = Math.max(frame.x, box.x - frame.w * 0.01);
+    const y0 = Math.max(frame.y, box.y - box.h * 0.1);
+    const x1 = Math.min(frame.x + frame.w, box.x + box.w + frame.w * 0.01);
+    const y1 = Math.min(frame.y + frame.h, box.y + box.h * 1.35);
+    if (x1 - x0 < 4 || y1 - y0 < 4) return t;
+    words.add(spid);
+    const px = WORDS_W / frame.w;
+    const crop = { x: Math.round((x0 - frame.x) * px), y: Math.round((y0 - frame.y) * px), w: Math.round((x1 - x0) * px), h: Math.round((y1 - y0) * px) };
+    return { ...t, picture: { src: `${WORDS_PICTURE}${crop.x},${crop.y},${crop.w},${crop.h}`, dx: (x0 - t.x) / t.w, dy: (y0 - t.y) / t.h, dw: (x1 - x0) / t.w, dh: (y1 - y0) / t.h, ...(same && { same: true }) } };
+  };
   const rels = relationships(zip, slidePart);
   const layers: Layer[] = [];
   const media: { id: string; part: string }[] = [];
@@ -382,7 +438,7 @@ function readShapes(slideXml: string, slidePart: string, zip: Unzipped, ctx: Omi
   };
 
   const tree = element(slideXml, "p:spTree");
-  if (!tree) return { layers, xml: slideXml, media };
+  if (!tree) return { layers, words, xml: slideXml, media };
 
   const walk = (from: number, to: number, place: Place) => {
     let at = from;
@@ -414,8 +470,8 @@ function readShapes(slideXml: string, slidePart: string, zip: Unzipped, ctx: Omi
       }
       const anim = animationOf(builds, spid);
       if (next.name === "p:pic") {
-        // A picture: left in the slide's picture, unless it moves (then a layer of its own).
-        if (!anim.build && !anim.leave) continue;
+        // A picture: a layer of its own, unless it's cropped or shaped (then it stays in the slide's picture, as designed).
+        if (/<a:srcRect\b[^>]*\s[ltrb]="-?\d+"/.test(xml) || /<a:prstGeom\b[^>]*prst="(?!rect")/.test(xml)) continue;
         const embed = xml.match(/<a:blip\b[^>]*r:embed="([^"]+)"/)?.[1];
         const part = embed ? rels.get(embed)?.target : undefined;
         const box = boxIn(xml);
@@ -447,15 +503,15 @@ function readShapes(slideXml: string, slidePart: string, zip: Unzipped, ctx: Omi
       };
       const fill = /<a:noFill\/>/.test(spPr.replace(/<a:ln\b[\s\S]*?<\/a:ln>/g, "")) ? null : (solidFill(spPr, ctx.theme) ?? (drawn ? styleFill("a:fillRef") : null));
       const text = textLayer(xml, box, { ...ctx, layoutShape, masterShape, masterStyle: styleFor(ph), ...(drawn && { shapeText: { color: styleFill("a:fontRef"), center: true } }) }, `${id}t`);
-      const moving = !!(anim.build || anim.leave);
-      if (moving && fill && (geom === "rect" || geom === "roundRect" || geom === "ellipse")) {
+      // A plain shape (a filled rectangle or ellipse): a layer of its own. Others stay in the slide's picture.
+      if (drawn && fill && (geom === "rect" || geom === "roundRect" || geom === "ellipse")) {
         layers.push({ id, type: "shape", shape: geom === "ellipse" ? "ellipse" : "rect", fill, stroke: "transparent", strokeWidth: 0, radius: geom === "roundRect" ? Math.min(box.w, box.h) * 0.16 : 0, x: box.x, y: box.y, w: box.w, h: box.h, rotation: box.rot, opacity: 1, ...anim } satisfies ShapeLayer);
-        if (text) layers.push({ ...text, ...anim });
+        if (text) layers.push(withPicture({ ...text, ...anim }, box, spid));
         cuts.push({ start: el.start, end: el.end, replace: "" });
         continue;
       }
       if (text) {
-        layers.push({ ...text, ...anim });
+        layers.push(withPicture({ ...text, ...anim }, box, spid));
         cuts.push({ start: el.start, end: el.end, replace: withoutWords(xml) });
       }
     }
@@ -465,7 +521,52 @@ function readShapes(slideXml: string, slidePart: string, zip: Unzipped, ctx: Omi
 
   let xml = slideXml;
   for (const c of cuts.sort((a, b) => b.start - a.start)) xml = xml.slice(0, c.start) + c.replace + xml.slice(c.end);
-  return { layers, xml, media };
+  return { layers, words, xml, media };
+}
+
+/** A shape with nothing drawn but its words: no fill, no line, no shadow. */
+function wordsOnlyShape(shape: string): string {
+  const pr = element(shape, "p:spPr");
+  const bare = "<a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/>";
+  if (!pr) return shape;
+  if (pr.open.endsWith("/>")) return shape.slice(0, pr.start) + `<p:spPr>${bare}</p:spPr>` + shape.slice(pr.end);
+  let body = shape.slice(pr.start + pr.open.length, pr.end - "</p:spPr>".length);
+  body = body
+    .replace(/<a:ln\b[\s\S]*?<\/a:ln>|<a:ln\b[^>]*\/>/g, "")
+    .replace(/<a:(solidFill|gradFill|blipFill|pattFill|effectLst|effectDag)\b[\s\S]*?<\/a:\1>|<a:(noFill|grpFill|effectLst)\/>/g, "");
+  // After its place and geometry (the order PowerPoint needs).
+  const geom = body.match(/<a:(prstGeom|custGeom)\b[\s\S]*?<\/a:\1>|<a:prstGeom\b[^>]*\/>/);
+  const xfrm = body.match(/<a:xfrm\b[\s\S]*?<\/a:xfrm>/);
+  const after = geom ? body.indexOf(geom[0]) + geom[0].length : xfrm ? body.indexOf(xfrm[0]) + xfrm[0].length : 0;
+  body = body.slice(0, after) + bare + body.slice(after);
+  return shape.slice(0, pr.start) + pr.open + body + "</p:spPr>" + shape.slice(pr.end);
+}
+
+/**
+ * The slide with only these text boxes' words, on a plain colour (black, or
+ * white): no background picture, none of the master's shapes. The words on
+ * black and on white together give their see-through picture, whatever the
+ * converter does with an empty background.
+ */
+export function wordsOnlySlide(slideXml: string, keep: Set<string>, on: "000000" | "FFFFFF"): string {
+  const tree = element(slideXml, "p:spTree");
+  if (!tree) return slideXml;
+  const cuts: { start: number; end: number; replace: string }[] = [];
+  for (const name of ["p:sp", "p:pic", "p:graphicFrame", "p:cxnSp"]) {
+    for (const el of elements(slideXml.slice(tree.start, tree.end), name)) {
+      const start = tree.start + el.start;
+      const end = tree.start + el.end;
+      const shape = slideXml.slice(start, end);
+      const spid = shape.match(/<p:cNvPr\b[^>]*\sid="(\d+)"/)?.[1] ?? "";
+      cuts.push({ start, end, replace: name === "p:sp" && keep.has(spid) ? wordsOnlyShape(shape) : "" });
+    }
+  }
+  let xml = slideXml;
+  for (const c of cuts.sort((a, b) => b.start - a.start)) xml = xml.slice(0, c.start) + c.replace + xml.slice(c.end);
+  // No background, and none of the layout's or master's own shapes.
+  xml = xml.replace(/<p:bg>[\s\S]*?<\/p:bg>/, "").replace(/<p:cSld\b[^>]*>/, (open) => `${open}<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${on}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>`);
+  xml = xml.replace(/<p:sld\b([^>]*)>/, (open, attrs: string) => (/showMasterSp=/.test(attrs) ? open.replace(/showMasterSp="[^"]*"/, 'showMasterSp="0"') : `<p:sld${attrs} showMasterSp="0">`));
+  return xml;
 }
 
 // ---- The whole file ---------------------------------------------------------------
@@ -494,6 +595,9 @@ export function editablePptx(bytes: Uint8Array): EditablePptx {
   const slides: EditableSlide[] = [];
   const kept: string[] = [];
   const media: Record<string, Uint8Array> = {};
+  /** Each slide's words-only copies (on black, then on white), added to the file after all the slides. */
+  const dark: { from: string; xml: string }[] = [];
+  const light: { from: string; xml: string }[] = [];
   let n = 0;
   for (const id of ids) {
     const rel = presRels.get(id.rid);
@@ -521,8 +625,12 @@ export function editablePptx(bytes: Uint8Array): EditablePptx {
       { layout: layoutPart && zip[layoutPart] ? strFromU8(zip[layoutPart]) : null, master: masterPart && zip[masterPart] ? strFromU8(zip[masterPart]) : null },
       toPage,
       n,
+      { x: ox, y: oy, w: cx * scale, h: cy * scale },
     );
     zip[rel.target] = strToU8(found.xml);
+    // Its words alone, on black and on white, for cutting each text box's words from (pages after all the slides).
+    dark.push({ from: rel.target, xml: wordsOnlySlide(slideXml, found.words, "000000") });
+    light.push({ from: rel.target, xml: wordsOnlySlide(slideXml, found.words, "FFFFFF") });
     for (const m of found.media) media[m.part] = zip[m.part];
 
     const transition: Transition = transitionOf(slideXml);
@@ -540,8 +648,29 @@ export function editablePptx(bytes: Uint8Array): EditablePptx {
   }
   if (!slides.length) throw new Error("This PowerPoint has no slides to show.");
 
-  // The file for the pictures: these slides only, without their words.
-  pres = pres.slice(0, list.start) + `<p:sldIdLst>${kept.join("")}</p:sldIdLst>` + pres.slice(list.end);
+  // The file for the pictures: these slides without their words, then each one's words alone.
+  let types = strFromU8(zip["[Content_Types].xml"]);
+  let presRelsXml = strFromU8(zip["ppt/_rels/presentation.xml.rels"]);
+  let nextSlide = Math.max(0, ...Object.keys(zip).map((k) => Number(k.match(/^ppt\/slides\/slide(\d+)\.xml$/)?.[1] ?? 0))) + 1;
+  let nextRel = Math.max(0, ...[...presRelsXml.matchAll(/Id="rId(\d+)"/g)].map((m) => Number(m[1]))) + 1;
+  let nextId = Math.max(255, ...ids.map((i) => Number(attr(i.tag, "id") ?? 0))) + 1;
+  const list2 = [...kept];
+  for (const c of [...dark, ...light]) {
+    const part = `ppt/slides/slide${nextSlide}.xml`;
+    zip[part] = strToU8(c.xml);
+    // The same layout and pictures, but not the notes page (that stays the original's).
+    const rels = zip[c.from.replace(/([^/]+)$/, "_rels/$1.rels")];
+    if (rels) zip[`ppt/slides/_rels/slide${nextSlide}.xml.rels`] = strToU8(strFromU8(rels).replace(/<Relationship\b[^>]*Type="[^"]*\/notesSlide"[^>]*\/>/g, ""));
+    types = types.replace("</Types>", `<Override PartName="/${part}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>`);
+    presRelsXml = presRelsXml.replace("</Relationships>", `<Relationship Id="rId${nextRel}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${nextSlide}.xml"/></Relationships>`);
+    list2.push(`<p:sldId id="${nextId}" r:id="rId${nextRel}"/>`);
+    nextSlide++;
+    nextRel++;
+    nextId++;
+  }
+  zip["[Content_Types].xml"] = strToU8(types);
+  zip["ppt/_rels/presentation.xml.rels"] = strToU8(presRelsXml);
+  pres = pres.slice(0, list.start) + `<p:sldIdLst>${list2.join("")}</p:sldIdLst>` + pres.slice(list.end);
   zip[presPart] = strToU8(pres);
   const out: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
   for (const [name, data] of Object.entries(zip)) out[name] = [data, { level: /\.xml$|\.rels$/.test(name) ? 6 : 0 }];

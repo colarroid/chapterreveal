@@ -84,6 +84,32 @@ export interface TextLayer extends Base {
   shadow: boolean;
   /** Some of the words styled apart from the rest: bold, a colour… (text layers). */
   marks?: TextMark[];
+  /**
+   * The words as they were designed (an imported PowerPoint's, in its own
+   * font): a picture drawn instead of `text` until the words are edited
+   * (then they're text, in `font`). Its place is a share of the layer's box,
+   * so it moves and resizes with the layer.
+   */
+  picture?: WordsPicture;
+}
+
+export interface WordsPicture {
+  src: string;
+  /** Its box, as shares of the layer's: left, top, width, height. */
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+  /** The words' font is one ReedArk has: editing keeps it (else they change to the layer's `font`, after a warning). */
+  same?: boolean;
+  /** Cloudinary's name for the picture, to delete it with the slide. */
+  public_id?: string;
+  /**
+   * Just imported: the words on black (and `src` on white), until the import
+   * works out the see-through picture from the two. Until then the words are
+   * drawn as text.
+   */
+  dark?: string;
 }
 
 /**
@@ -393,6 +419,23 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
         const marks = cleanMarks(o.marks, typeof o.text === "string" ? Math.min(o.text.length, MAX_TEXT) : 0);
         return marks ? { marks } : {};
       })(),
+      ...((): { picture?: WordsPicture } => {
+        // Only this app's own pictures, in a sensible place.
+        const p = o.picture && typeof o.picture === "object" ? (o.picture as Record<string, unknown>) : null;
+        if (!p || !media(p.src)) return {};
+        return {
+          picture: {
+            src: p.src as string,
+            dx: num(p.dx, -2, 2, 0),
+            dy: num(p.dy, -2, 2, 0),
+            dw: num(p.dw, 0.05, 5, 1),
+            dh: num(p.dh, 0.05, 5, 1),
+            ...(p.same === true && { same: true }),
+            ...(typeof p.public_id === "string" && p.public_id.length < 300 && { public_id: p.public_id }),
+            ...(media(p.dark) && { dark: p.dark as string }),
+          },
+        };
+      })(),
     };
   }
   if (o.type === "image") {
@@ -620,7 +663,13 @@ export function canvasFileIds(raw: unknown): string[] {
   const ids: unknown[] = [];
   const bg = o.background && typeof o.background === "object" ? (o.background as Record<string, unknown>) : {};
   if (bg.image) ids.push(bg.public_id);
-  for (const l of Array.isArray(o.layers) ? o.layers : []) if (l && typeof l === "object" && (l as Record<string, unknown>).type === "image") ids.push((l as Record<string, unknown>).public_id);
+  for (const l of Array.isArray(o.layers) ? o.layers : []) {
+    if (!l || typeof l !== "object") continue;
+    const layer = l as Record<string, unknown>;
+    if (layer.type === "image") ids.push(layer.public_id);
+    // An imported text's words picture.
+    if (layer.picture && typeof layer.picture === "object") ids.push((layer.picture as Record<string, unknown>).public_id);
+  }
   return [...new Set(ids.filter((v): v is string => typeof v === "string" && v.length > 0 && v.length < 300))];
 }
 

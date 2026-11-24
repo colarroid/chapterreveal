@@ -3,7 +3,7 @@ import { after, NextResponse } from "next/server";
 import { churchFolder, cloudinaryConfig, destroy, OFFICE_SLIDES, pageUrl, resourceInfo, sign, uploadFromUrl, type CloudinaryConfig } from "@/lib/cloudinary";
 import { isOwnMedia } from "@/lib/display/theme";
 import { cleanTransition, MAX_NOTES, parseCanvas, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
-import { PAGE_PICTURE } from "@/lib/slides/pptx-editable";
+import { PAGE_PICTURE, WORDS_PICTURE, WORDS_W } from "@/lib/slides/pptx-editable";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ownPublicId } from "../media";
 import { churchMember } from "../member";
@@ -41,15 +41,34 @@ function editablePages(raw: unknown): { title: string; doc: Record<string, unkno
   });
 }
 
-/** The page's picture in place of PAGE_PICTURE (as the background, or a layer), then only what a page may hold. */
-function withPagePicture(doc: Record<string, unknown>, url: string, publicId: string): CanvasDoc {
+/**
+ * The page's picture in place of PAGE_PICTURE (as the background, or a
+ * layer), and each text box's words cut from its words-only page (WORDS_PICTURE,
+ * see-through), then only what a page may hold.
+ */
+function withPagePicture(doc: Record<string, unknown>, url: string, publicId: string, cloud: string, wordsPages: { dark: number; light: number } | null): CanvasDoc {
   const bg = doc.background && typeof doc.background === "object" ? (doc.background as Record<string, unknown>) : {};
   const layers = Array.isArray(doc.layers) ? doc.layers : [];
+  const words = (raw: unknown) => {
+    const p = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+    const crop = typeof p?.src === "string" && p.src.startsWith(WORDS_PICTURE) ? p.src.slice(WORDS_PICTURE.length).split(",").map(Number) : null;
+    if (!p || !crop || wordsPages === null || crop.length !== 4 || crop.some((n) => !Number.isInteger(n) || n < 0 || n > 20_000)) return undefined;
+    const [x, y, w, h] = crop;
+    const cut = (page: number) => `https://res.cloudinary.com/${cloud}/image/upload/pg_${page},dn_300,w_${WORDS_W},c_scale/c_crop,x_${x},y_${y},w_${w},h_${h}/${publicId}.png`;
+    // On white, and on black: the import works out the see-through picture from the two.
+    return { ...p, src: cut(wordsPages.light), dark: cut(wordsPages.dark) };
+  };
   return parseCanvas(
     {
       ...doc,
       background: { ...bg, ...(bg.image === PAGE_PICTURE && { image: url, public_id: publicId }) },
-      layers: layers.map((l) => (l && typeof l === "object" && (l as Record<string, unknown>).src === PAGE_PICTURE ? { ...l, src: url, public_id: publicId } : l)),
+      layers: layers.map((l) => {
+        if (!l || typeof l !== "object") return l;
+        const o = l as Record<string, unknown>;
+        if (o.src === PAGE_PICTURE) return { ...o, src: url, public_id: publicId };
+        if (o.type === "text") return { ...o, picture: words(o.picture) };
+        return o;
+      }),
     },
     isOwnMedia,
   );
@@ -143,8 +162,9 @@ export async function POST(req: Request) {
     const title = typeof body.title === "string" ? body.title : "";
     // Editable: a designed page per slide, when there's one for each page Cloudinary made.
     const editable = editablePages(body.editable);
-    if (editable && editable.length === pages) {
-      const result = await addEditable(config, supabase, member, deck.id, publicId, editable);
+    // Each slide's page, then (when the words were sent alone too) each one's words on black, then on white.
+    if (editable && (editable.length === pages || editable.length * 3 === pages)) {
+      const result = await addEditable(config, supabase, member, deck.id, publicId, editable, editable.length * 3 === pages);
       if (office && !("error" in result)) after(() => destroy(config, "raw", publicId).then(() => {}));
       return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json(result);
     }
@@ -194,6 +214,7 @@ async function addEditable(
   deckId: string,
   publicId: string,
   pages: { title: string; doc: Record<string, unknown> }[],
+  withWords: boolean,
 ): Promise<{ slides: unknown[]; pages: number; capped: boolean } | { error: string }> {
   const { data: last } = await supabase.from("slides").select("position").eq("deck_id", deckId).order("position", { ascending: false }).limit(1).maybeSingle();
   const start = (last?.position ?? -1) + 1;
@@ -202,7 +223,7 @@ async function addEditable(
     deck_id: deckId,
     kind: "canvas",
     title: p.title || `Slide ${i + 1}`,
-    canvas: withPagePicture(p.doc, pageUrl(config.cloudName, publicId, i + 1), publicId),
+    canvas: withPagePicture(p.doc, pageUrl(config.cloudName, publicId, i + 1), publicId, config.cloudName, withWords ? { dark: pages.length + i + 1, light: pages.length * 2 + i + 1 } : null),
     position: start + i,
     created_by: member.userId,
   }));

@@ -28,6 +28,11 @@ describe("display themes", () => {
     expect(isOwnMedia(`${page}.jpg`)).toBe(true);
     expect(isOwnMedia(`${page}.pptx.jpg`)).toBe(true);
     expect(isOwnMedia(`${page}.pptx`)).toBe(false);
+    // An imported slide's words, cut from its words page (a second step of settings), see-through.
+    const words = "https://res.cloudinary.com/demo-church/image/upload/pg_5,dn_300,w_2400,c_scale/c_crop,x_96,y_42,w_2208,h_435/scriptures/backgrounds/church-1/imp_ab12.pptx.png";
+    expect(isOwnMedia(words)).toBe(true);
+    expect(isOwnMedia(words.replace("demo-church", "someone-else"))).toBe(false);
+    expect(isOwnMedia(words.replace("scriptures/backgrounds", "other"))).toBe(false);
     expect(isOwnMedia(`${page}.exe.jpg`)).toBe(false);
     expect(isOwnMedia(`${page}.pptx.jpg/x`)).toBe(false);
     const t = cleanTheme({ ...PRESETS[0].theme, background: { type: "image", url: "https://evil.example/x.jpg" } }, DEFAULT_DISPLAY.scripture);

@@ -235,9 +235,10 @@ export function isOwnMedia(url: unknown): url is string {
   // This account's Cloudinary, delivered from the backgrounds folder (after
   // any size and quality settings in the path). An imported presentation's
   // page ends in .jpg, after the PowerPoint's own extension when it was one
-  // (lib/cloudinary.ts pageUrl).
+  // (lib/cloudinary.ts pageUrl). An imported slide's words are cut from a
+  // page as a see-through .png: a second step of settings (the crop).
   const root = new RegExp(
-    `^https://res\\.cloudinary\\.com/${cloud.replace(/[^\w-]/g, "")}/(image|video)/upload/([\\w,]+/)?scriptures/backgrounds/[\\w-]+/[\\w-]+(\\.mp4|(\\.(?:${OFFICE_SLIDES.join("|")}))?\\.jpg)?$`,
+    `^https://res\\.cloudinary\\.com/${cloud.replace(/[^\w-]/g, "")}/(image|video)/upload/(?:[\\w,]+/){0,2}scriptures/backgrounds/[\\w-]+/[\\w-]+(\\.mp4|(\\.(?:${OFFICE_SLIDES.join("|")}))?\\.(?:jpg|png))?$`,
   );
   return root.test(url);
 }

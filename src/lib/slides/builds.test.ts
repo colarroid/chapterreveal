@@ -66,3 +66,15 @@ describe("styled words", () => {
     expect(rebaseMarks(text, "God is ", marks)).toBeUndefined();
   });
 });
+
+import { seeThroughPixels } from "./matte";
+
+describe("seeThroughPixels", () => {
+  const px = (...v: number[]) => new Uint8ClampedArray(v);
+  it("keeps solid words, clears the background, and softens the edges", () => {
+    // Solid gold; empty; a half-covered white edge.
+    const black = px(232, 185, 74, 255, 0, 0, 0, 255, 128, 128, 128, 255);
+    const white = px(232, 185, 74, 255, 255, 255, 255, 255, 255, 255, 255, 255);
+    expect([...seeThroughPixels(black, white)]).toEqual([232, 185, 74, 255, 0, 0, 0, 0, 255, 255, 255, 128]);
+  });
+});

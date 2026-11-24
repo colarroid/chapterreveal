@@ -38,6 +38,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CanvasView, layerStyle, StyledWords } from "@/components/canvas-view";
 import { SpeakerNotes } from "./speaker-notes";
+import { confirmDialog } from "@/components/confirm";
 import { FONTS } from "@/lib/display/theme";
 import {
   addLayer,
@@ -256,6 +257,30 @@ export function CanvasEditor({
   );
 
   const change = (id: string, c: Partial<Layer>, key?: string) => commit(updateLayer(docRef.current, id, c), key && `${id}:${key}`);
+  /**
+   * Starts editing a text layer's words. An imported one, shown exactly as
+   * designed (its words picture), becomes text first: in its own font when
+   * ReedArk has it; otherwise, once asked, in ReedArk's nearest. Its place,
+   * size and colour stay. False when they'd rather keep it as designed.
+   */
+  async function editWords(l: TextLayer, type = true): Promise<boolean> {
+    if (l.picture && !l.picture.same) {
+      const font = FONTS.find((f) => f.key === l.font)?.label ?? "ReedArk's nearest font";
+      const ok = await confirmDialog({
+        title: "Edit this text?",
+        body: `It shows exactly as designed in PowerPoint, in a font ReedArk doesn't have. To edit the words, it changes to ${font}, the nearest ReedArk has. Its place, size and colour stay the same.`,
+        confirmLabel: "Edit text",
+        cancelLabel: "Keep design",
+      });
+      if (!ok) return false;
+    }
+    if (l.picture) change(l.id, { picture: undefined });
+    if (type) {
+      setSelected(l.id);
+      setTyping(l.id);
+    }
+    return true;
+  }
 
   const undo = () => {
     if (!past.length) return;
@@ -672,10 +697,7 @@ export function CanvasEditor({
             onDoubleClick={(e) => {
             const id = (e.target as HTMLElement).closest<HTMLElement>("[data-layer]")?.dataset.layer;
             const l = doc.layers.find((x) => x.id === id);
-            if (l?.type === "text" && !l.locked) {
-              setSelected(l.id);
-              setTyping(l.id);
-            }
+            if (l?.type === "text" && !l.locked) void editWords(l);
           }}>
             <div
               key={replay}
@@ -805,6 +827,7 @@ export function CanvasEditor({
           ) : layer ? (
             <LayerSettings
               layer={layer}
+              editWords={() => layer.type === "text" && void editWords(layer, false)}
               clicks={pageSteps(doc)}
               onPlay={playClicks}
               change={(c, key) => change(layer.id, c, key)}
@@ -1117,8 +1140,11 @@ function LayerSettings({
   remove,
   clicks,
   onPlay,
+  editWords,
 }: {
   layer: Layer;
+  /** An imported text shown as designed: makes it text to edit (asking first when its font changes). */
+  editWords: () => void;
   /** How many clicks the page's builds take now. */
   clicks: number;
   /** Plays the page's clicks in the editor. */
@@ -1145,7 +1171,20 @@ function LayerSettings({
         </IconAction>
       </div>
 
-      {l.type === "text" && (
+      {/* An imported text shown exactly as designed: its words and look come with editing it. */}
+      {l.type === "text" && l.picture && (
+        <Group title="Content">
+          <p className="rounded-md bg-surface-2 px-2.5 py-2 text-[13px] leading-snug whitespace-pre-wrap">{l.text}</p>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">
+            Shown exactly as designed in PowerPoint.{" "}
+            {l.picture.same ? "Its font is one ReedArk has: editing keeps it." : "Editing it changes its font to the nearest ReedArk has (you'll be asked first)."}
+          </p>
+          <button type="button" onClick={editWords} className="mt-2 inline-flex h-8 w-full items-center justify-center rounded-md bg-surface-2 text-xs font-semibold hover:bg-surface-3">
+            Edit the words
+          </button>
+        </Group>
+      )}
+      {l.type === "text" && !l.picture && (
         <Group title="Content">
           <textarea
             value={l.text}
@@ -1195,7 +1234,7 @@ function LayerSettings({
         </Group>
       )}
 
-      {(l.type === "text" || l.type === "countdown") && (
+      {(l.type === "countdown" || (l.type === "text" && !l.picture)) && (
         <Group title="Typography">
           <select value={l.font} onChange={(e) => set({ font: e.target.value as CanvasFont })} aria-label="Font" className={INPUT}>
             {CANVAS_FONTS.map((k) => (

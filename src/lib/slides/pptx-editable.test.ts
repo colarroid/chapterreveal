@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { editablePptx, MEDIA, nearestFont, PAGE_PICTURE } from "./pptx-editable";
+import { editablePptx, MEDIA, nearestFont, PAGE_PICTURE, sameFont } from "./pptx-editable";
 import type { ImageLayer, Layer, ShapeLayer, TextLayer } from "./canvas";
 
 // fixtures/editable.pptx (16:9): a dark title slide (white 60 pt bold title,
@@ -39,14 +39,34 @@ describe("editablePptx", () => {
     expect(deck.media["ppt/media/image1.png"]?.length).toBeGreaterThan(100);
   });
 
-  it("writes the file for the pictures without the words, or the picture that moves", () => {
+  it("writes the file: the slides without their words or layers, then their words alone on black, then on white", () => {
     const zip = unzipSync(deck.bytes);
-    const all = Object.keys(zip).filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k)).map((k) => strFromU8(zip[k])).join("");
-    expect(all).not.toContain("Welcome Home");
-    expect(all).not.toContain("Prayer meeting");
-    // The band stays in the picture; the red picture that moves doesn't.
-    expect(all.match(/<p:pic\b/g)).toBeNull();
-    expect(all).toContain("1ED760");
+    const pres = strFromU8(zip["ppt/presentation.xml"]);
+    const rels = strFromU8(zip["ppt/_rels/presentation.xml.rels"]);
+    const list = pres.match(/<p:sldIdLst>[\s\S]*<\/p:sldIdLst>/)![0];
+    const slides = [...list.matchAll(/r:id="(rId\d+)"/g)].map((m) => strFromU8(zip[`ppt/${rels.match(new RegExp(`Id="${m[1]}"[^>]*Target="([^"]+)"`))![1]}`]));
+    expect(slides).toHaveLength(9);
+    const [pages, dark, light] = [slides.slice(0, 3).join(""), slides.slice(3, 6).join(""), slides.slice(6).join("")];
+    // The pages: no words, and not the picture or band (layers now).
+    expect(pages).not.toContain("Welcome Home");
+    expect(pages.match(/<p:pic\b/g)).toBeNull();
+    expect(pages).not.toContain("1ED760");
+    // The words alone: the title's there, nothing else is, on black and on white.
+    expect(dark).toContain("Welcome Home");
+    expect(dark.match(/<p:pic\b/g)).toBeNull();
+    expect(dark).toContain('<a:srgbClr val="000000"/>');
+    expect(light).toContain('<a:srgbClr val="FFFFFF"/>');
+    expect(dark).toContain('showMasterSp="0"');
+  });
+
+  it("gives each fixed text box its words as designed, and leaves a line-by-line list as text", () => {
+    const [title] = texts(deck.slides[0].doc.layers);
+    expect(title.picture?.src).toMatch(/^words:\d+,\d+,\d+,\d+$/);
+    expect(title.picture?.same).toBeUndefined();
+    const [, list] = texts(deck.slides[1].doc.layers);
+    expect(list.picture).toBeUndefined();
+    // The band and the picture: layers of their own.
+    expect(deck.slides[1].doc.layers.map((l) => l.type)).toEqual(["text", "text", "shape", "image"]);
   });
 
   it("fits a 4:3 slide in the middle, its picture as a locked layer, with notes and transitions", () => {
@@ -67,7 +87,10 @@ describe("editablePptx", () => {
   });
 });
 
-it("finds the nearest of ReedArk's faces", () => {
+it("knows ReedArk's own fonts, and the nearest to others", () => {
+  expect(sameFont("Montserrat SemiBold")).toBe("bold");
+  expect(sameFont("Inter")).toBe("inter");
+  expect(sameFont("Calibri")).toBeNull();
   expect(nearestFont("Georgia")).toBe("serif");
   expect(nearestFont("Calibri")).toBe("sans");
   expect(nearestFont("Bebas Neue")).toBe("tall");

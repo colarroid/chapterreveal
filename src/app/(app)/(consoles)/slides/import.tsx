@@ -6,6 +6,7 @@ import { Button, Dots, Notice } from "@/components/ui";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
 import { editablePptx, MEDIA } from "@/lib/slides/pptx-editable";
+import { seeThroughPixels } from "@/lib/slides/matte";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
 // Importing a presentation into the open one: a PowerPoint
@@ -26,11 +27,129 @@ const POLL_MS = 3000;
 const CONVERT_MAX_MS = 4 * 60_000;
 const ACCEPT = [...OFFICE_SLIDES.map((e) => `.${e}`), ".pdf"].join(",");
 
-type Phase = { kind: "idle" } | { kind: "reading" } | { kind: "pictures"; done: number; of: number } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
+type Phase = { kind: "idle" } | { kind: "reading" } | { kind: "words"; done: number; of: number } | { kind: "pictures"; done: number; of: number } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
 
 const PICTURE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
 
 const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
+
+/**
+ * Whether a words picture came back see-through (its corners, which hold no
+ * words, are clear). Null when it can't be told (it didn't load).
+ */
+function seeThrough(src: string): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const g = c.getContext("2d");
+        if (!g || !c.width || !c.height) return resolve(null);
+        g.drawImage(img, 0, 0);
+        const corners = [
+          [0, 0],
+          [c.width - 1, 0],
+          [0, c.height - 1],
+          [c.width - 1, c.height - 1],
+        ].map(([x, y]) => g.getImageData(x, y, 1, 1).data[3]);
+        resolve(corners.some((a) => a < 255));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+type WordsPicture = { src: string; dark?: string; public_id?: string };
+type ImportedSlide = { id: string; canvas?: { layers?: ({ type: string; picture?: WordsPicture } & Record<string, unknown>)[] } & Record<string, unknown> };
+
+/** A picture's pixels (it must allow being read: the church's own Cloudinary does). */
+function pixels(src: string): Promise<ImageData> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext("2d");
+      if (!g || !c.width) return reject(new Error("unreadable"));
+      g.drawImage(img, 0, 0);
+      resolve(g.getImageData(0, 0, c.width, c.height));
+    };
+    img.onerror = () => reject(new Error("didn't load"));
+    img.src = src;
+  });
+}
+
+/**
+ * An editable import's words, made exactly as designed: each text box's words
+ * came back on black and on white (lib/slides/pptx-editable.ts); from the two,
+ * their see-through picture (lib/slides/matte.ts), uploaded and saved on the
+ * slide. A text box whose picture can't be made is drawn as text instead
+ * (ReedArk's nearest font). How many could be kept exactly.
+ */
+async function finishWords<S>(
+  slides: S[],
+  upload: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>,
+  progress: (done: number, of: number) => void,
+): Promise<{ slides: S[]; exact: number; of: number }> {
+  const list = slides as unknown as ImportedSlide[];
+  const all = list.flatMap((s) => (s.canvas?.layers ?? []).filter((l) => l.type === "text" && l.picture?.dark));
+  // The converter kept the words page see-through: the pictures on white are the words alone already.
+  const already = all[0]?.picture ? (await seeThrough(all[0].picture.src)) === true : false;
+  let done = 0;
+  let exact = 0;
+  const finished = await Promise.all(
+    list.map(async (s) => {
+      const layers = s.canvas?.layers;
+      if (!layers?.some((l) => l.picture?.dark)) return s;
+      const next = [];
+      for (const l of layers) {
+        if (!l.picture?.dark) {
+          next.push(l);
+          continue;
+        }
+        const { dark, ...picture } = l.picture;
+        if (already) {
+          next.push({ ...l, picture });
+          exact++;
+          progress(++done, all.length);
+          continue;
+        }
+        try {
+          const [onBlack, onWhite] = await Promise.all([pixels(dark), pixels(picture.src)]);
+          if (onBlack.width !== onWhite.width || onBlack.height !== onWhite.height) throw new Error("mismatch");
+          const c = document.createElement("canvas");
+          c.width = onBlack.width;
+          c.height = onBlack.height;
+          c.getContext("2d")!.putImageData(new ImageData(seeThroughPixels(onBlack.data, onWhite.data), c.width, c.height), 0, 0);
+          const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+          if (!blob) throw new Error("no picture");
+          const up = await upload(new File([blob], "words.png", { type: "image/png" }));
+          if ("error" in up) throw new Error(up.error);
+          next.push({ ...l, picture: { ...picture, src: up.url, public_id: up.public_id } });
+          exact++;
+        } catch {
+          // Drawn as text instead.
+          const rest = { ...l };
+          delete rest.picture;
+          next.push(rest);
+        }
+        progress(++done, all.length);
+      }
+      const canvas = { ...s.canvas, layers: next };
+      await (await import("@/lib/supabase/client")).supabaseBrowser().from("slides").update({ canvas }).eq("id", s.id);
+      return { ...s, canvas };
+    }),
+  );
+  return { slides: finished as unknown as S[], exact, of: all.length };
+}
 
 async function post<T>(body: Record<string, unknown>): Promise<T> {
   const res = await fetch("/api/slides/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -162,7 +281,18 @@ export function ImportPresentation<S>({
       const started = Date.now();
       for (;;) {
         const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name, ...(pagesToEdit ? { editable: pagesToEdit } : pages && { pages }) });
-        if (!r.pending) return done(r);
+        if (!r.pending) {
+          // The words exactly as designed: their see-through pictures, made now.
+          if (!pagesToEdit) return done(r);
+          setPhase({ kind: "words", done: 0, of: 0 });
+          const words = await finishWords(r.slides, uploadPicture, (d, of) => setPhase({ kind: "words", done: d, of }));
+          setPhase({ kind: "idle" });
+          const count = `${r.slides.length} slide${r.slides.length === 1 ? "" : "s"} imported.`;
+          return onAdded(
+            words.slides,
+            words.exact < words.of ? `${count} ${words.of - words.exact} of ${words.of} text boxes couldn't be kept exactly as designed, so they use ReedArk's nearest fonts.` : count,
+          );
+        }
         if (Date.now() - started > CONVERT_MAX_MS) throw new Error("The conversion is taking too long. Save the PowerPoint as a PDF and import that instead.");
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
@@ -198,6 +328,8 @@ export function ImportPresentation<S>({
           <span className="font-bold">
             {phase.kind === "reading"
               ? "Reading the slides"
+              : phase.kind === "words"
+                ? `Keeping the text as designed${phase.of ? ` ${phase.done} of ${phase.of}` : ""}`
               : phase.kind === "pictures"
                 ? `Uploading pictures ${phase.done + 1} of ${phase.of}`
                 : phase.kind === "uploading"
