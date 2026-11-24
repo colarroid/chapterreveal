@@ -40,7 +40,7 @@ export function SwitchTrack({ on, tone = "accent" }: { on: boolean; tone?: "live
  * attached, and measures again when the row changes size (the font loading
  * in, a narrower window).
  */
-export function GlidingPill({ activeKey, onShown }: { activeKey: string | null; onShown?: (shown: boolean) => void }) {
+export function GlidingPill({ activeKey, onShown, variant = "pill" }: { activeKey: string | null; onShown?: (shown: boolean) => void; /** A raised pill behind the tab, or a line under it. */ variant?: "pill" | "underline" }) {
   const self = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState<{ x: number; w: number } | null>(null);
   const [moved, setMoved] = useState(false);
@@ -66,7 +66,7 @@ export function GlidingPill({ activeKey, onShown }: { activeKey: string | null; 
     <span
       ref={self}
       aria-hidden
-      className="absolute top-1 bottom-1 left-0 rounded-[6px] bg-bg shadow-card ring-1 ring-line motion-reduce:transition-none"
+      className={`absolute left-0 motion-reduce:transition-none ${variant === "underline" ? "-bottom-px h-[2px] rounded-full bg-accent-fill" : "top-1 bottom-1 rounded-[6px] bg-bg shadow-card ring-1 ring-line"}`}
       style={{
         display: box ? undefined : "none",
         width: box?.w,

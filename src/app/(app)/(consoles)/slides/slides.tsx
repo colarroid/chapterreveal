@@ -1235,9 +1235,9 @@ export function Slides({
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
-            {/* Presentations or announcements: a segmented control, one highlight gliding between them. */}
-            <nav aria-label="Slides" className="relative flex items-center gap-0.5 rounded-[8px] bg-surface p-1 ring-1 ring-line">
-              <GlidingPill activeKey={tab} onShown={setPill} />
+            {/* Presentations or announcements: the page's two sections, a green line gliding under the one open. */}
+            <nav aria-label="Slides" className="relative -my-3 flex items-stretch gap-1 self-stretch">
+              <GlidingPill activeKey={tab} onShown={setPill} variant="underline" />
               {(
                 [
                   ["presentations", "Presentations", Presentation],
@@ -1250,13 +1250,20 @@ export function Slides({
                   data-pill-key={t}
                   onClick={() => setTab(t)}
                   aria-pressed={tab === t}
-                  className={`relative inline-flex h-8 items-center gap-2 rounded-[6px] px-3.5 text-sm transition-colors active:scale-[0.97] ${
-                    tab === t ? `font-semibold text-ink ${pill ? "" : "bg-bg shadow-card ring-1 ring-line"}` : "text-muted hover:bg-surface-2 hover:text-ink"
-                  }`}
+                  className={`group relative inline-flex items-center gap-2.5 px-3 text-[15px] transition-colors ${tab === t ? "font-semibold text-ink" : "text-muted hover:text-ink"} ${!pill && tab === t ? "shadow-[inset_0_-2px_0_var(--accent-fill)]" : ""}`}
                 >
-                  <Icon size={16} className={tab === t ? "text-accent" : ""} />
+                  <span className={`grid h-7 w-7 place-items-center rounded-lg transition-colors ${tab === t ? "bg-accent-fill/15 text-accent" : "bg-surface-2 group-hover:bg-surface-3"}`}>
+                    <Icon size={15} />
+                  </span>
                   {label}
-                  {t === "announcements" && ticker && <span className="h-2 w-2 rounded-full bg-accent-fill" title="One is on screen" />}
+                  {t === "presentations" && decks.length > 0 && (
+                    <span className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums ${tab === t ? "bg-ink text-bg" : "bg-surface-2 text-muted"}`}>{decks.length}</span>
+                  )}
+                  {t === "announcements" && ticker && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-fill/15 px-2 py-0.5 text-[11px] font-semibold text-accent" title="One is on screen">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent-fill" /> On screen
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>
