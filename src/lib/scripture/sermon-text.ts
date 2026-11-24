@@ -24,7 +24,8 @@ export interface SermonFile {
   lines: SermonLine[];
 }
 
-const STAMP = /^(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d{1,3}))?\s+(.*)$/;
+/** "01:02:03.456 words", "1:02:03 words", "62:03 words" (minutes and seconds, YouTube's own transcript). */
+const STAMP = /^(?:(\d{1,2}):)?(\d{1,3}):(\d{2})(?:[.,](\d{1,3}))?(?:\s+(.*))?$/;
 /** Caption noise: [music], [applause], speaker-change marks. */
 const NOISE = /\[[^\]]*\]|>>/g;
 /** A sentence ends here: the console's lines are about this long at most. */
@@ -61,8 +62,8 @@ export function readSermonText(raw: string): SermonFile {
   for (const r of rows) {
     if (!r.trim() || r.startsWith("#")) continue;
     const m = STAMP.exec(r.trim());
-    const at = m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + +(m[4] ?? "0").padEnd(3, "0") : guess;
-    const text = clean(m ? m[5] : r);
+    const at = m ? ((+(m[1] ?? 0) * 60 + +m[2]) * 60 + +m[3]) * 1000 + +(m[4] ?? "0").padEnd(3, "0") : guess;
+    const text = clean(m ? (m[5] ?? "") : r);
     guess = at + text.split(" ").length * 330;
     if (text) bits.push({ at, text });
   }

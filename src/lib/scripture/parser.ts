@@ -678,6 +678,36 @@ export function detect(
       }
     }
 
+    // 4f. "Let's get back to the scripture there in Isaiah that we saw fifty-one
+    // verse seven", "Isaiah 51 or 50 verse 7" (Pst Poju Oyemade, 2026-11-22):
+    // a number and then "verse" and its number, mid-line, is a chapter and its
+    // verse, in the book just named or the one in hand. It read as verse 7 of
+    // the chapter last on screen (Isaiah 31:7, sure enough to go up). Not
+    // after another number ("two three verse seven" is 2:3 and then verse 7),
+    // and not "verses", which is a count as often ("two verses").
+    if (
+      mode === "speech" &&
+      owner !== undefined &&
+      num(tokens[i]) !== undefined &&
+      num(tokens[i - 1]) === undefined &&
+      tokens[i + 1]?.text === "verse" &&
+      num(tokens[i + 2]) !== undefined &&
+      num(tokens[i])! >= 1 &&
+      num(tokens[i])! <= bible.chapters(owner)
+    ) {
+      const p = parseNumbers(tokens, i, owner, mode, bible);
+      if (p && p.verses.length > 0) {
+        const named = mentioned !== undefined;
+        out.push(...toDetections(p, owner, tokens, i, score(p, owner, mode, !named), named ? "explicit" : "followup"));
+        book = owner;
+        chapter = p.chapter;
+        bare = null;
+        pending = undefined;
+        i = p.end;
+        continue;
+      }
+    }
+
     // 4d. The preacher putting the verse right: "we are reading two fourteen,
     // not two fifteen" (New Heritage, 2026-11-18, where it read as 2:2 and
     // 2:15 stayed up), "fourteen, not fifteen", "not two fifteen, two
