@@ -41,11 +41,11 @@ export const MAX_TEXT = 2000;
 
 /**
  * How fast the words cross at a pace, as a share of the screen's width each
- * second (the same on any screen): each step a quarter faster than the one
- * before. 5 crosses a 1920-wide screen at about 95 px a second, half what
- * "medium" was (too quick to read in a room).
+ * second (the same on any screen). 10, the fastest, is 0.02 (about 38 px a
+ * second across a 1920-wide screen: the slowest before, still too quick to
+ * read in a room); 1 is a fifth of that, the steps between even.
  */
-export const paceRate = (pace: number) => 0.02 * 1.25 ** (Math.min(10, Math.max(1, pace)) - 1);
+export const paceRate = (pace: number) => 0.004 * 5 ** ((Math.min(10, Math.max(1, pace)) - 1) / 9);
 export const MIN_PACE = 1;
 export const MAX_PACE = 10;
 /** What a pace feels like, for the console. */
