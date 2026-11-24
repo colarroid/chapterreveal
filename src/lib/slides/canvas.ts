@@ -171,7 +171,35 @@ export interface CountdownLayer extends Omit<TextLayer, "type" | "text"> {
   until?: number;
 }
 
-export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer;
+/**
+ * An element of an imported presentation (lib/slides/pptx-import.ts), kept
+ * exactly as it was drawn: a text box, a shape, a group. Its drawing is
+ * HTML at the size it was drawn (`nw` × `nh` pixels), scaled to the layer's
+ * box on every screen, and only ever shown cleaned (lib/slides/clean-html.ts):
+ * no scripts, no links out, pictures and fonts only from this app's storage.
+ * When it has words, they can be edited in place, in its own fonts.
+ */
+export interface HtmlLayer extends Base {
+  type: "html";
+  html: string;
+  nw: number;
+  nh: number;
+  /** It has words (editable in place). */
+  words?: boolean;
+  /** Cloudinary's names for the pictures in it, to delete them with the slide. */
+  files?: string[];
+}
+
+/** A font an imported presentation brought with it, kept in this app's storage and loaded by every screen. */
+export interface DeckFont {
+  /** The name its layers use (rdkf-…). */
+  family: string;
+  src: string;
+  weight: number;
+  style: "normal" | "italic";
+}
+
+export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer | HtmlLayer;
 
 /** How a page comes onto the screen: the effect, and how quickly. */
 export const TRANSITIONS = ["none", "fade", "push", "zoom", "wipe"] as const;
@@ -194,6 +222,8 @@ export interface CanvasDoc {
   transition?: Transition;
   /** For whoever presents it: shown in the console, never on a screen. */
   notes?: string;
+  /** The fonts its imported layers use (an imported presentation's own). */
+  fonts?: DeckFont[];
 }
 
 /** The most a slide's speaker notes hold. */
@@ -455,6 +485,22 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       radius: num(o.radius, 0, 1000, 0),
     };
   }
+  if (o.type === "html") {
+    // Its drawing is cleaned where it's shown; here only its size is held in.
+    if (typeof o.html !== "string" || !o.html || o.html.length > MAX_HTML) return null;
+    return {
+      ...base(o),
+      type: "html",
+      html: o.html,
+      nw: num(o.nw, 1, 20_000, 100),
+      nh: num(o.nh, 1, 20_000, 100),
+      ...(o.words === true && { words: true }),
+      ...((): { files?: string[] } => {
+        const files = (Array.isArray(o.files) ? o.files : []).filter((f): f is string => typeof f === "string" && f.length > 0 && f.length < 300).slice(0, 40);
+        return files.length ? { files } : {};
+      })(),
+    };
+  }
   if (o.type === "shape") {
     return {
       ...base(o),
@@ -506,7 +552,42 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
     layers,
     ...(transition ? { transition } : {}),
     ...(typeof o.notes === "string" && o.notes.trim() ? { notes: o.notes.slice(0, MAX_NOTES) } : {}),
+    ...((): { fonts?: DeckFont[] } => {
+      // Only fonts from this app's own storage, under names its layers can't mistake for anything else.
+      const fonts = (Array.isArray(o.fonts) ? o.fonts : []).slice(0, MAX_FONTS).flatMap((f): DeckFont[] => {
+        const x = f && typeof f === "object" ? (f as Record<string, unknown>) : {};
+        if (typeof x.family !== "string" || !DECK_FAMILY.test(x.family) || !isOwnFont(x.src)) return [];
+        return [{ family: x.family, src: x.src as string, weight: Math.round(num(x.weight, 100, 900, 400)), style: x.style === "italic" ? "italic" : "normal" }];
+      });
+      return fonts.length ? { fonts } : {};
+    })(),
   };
+}
+
+/** An imported element's words, as plain text (its name in lists). */
+export const htmlWords = (html: string) =>
+  html
+    .replace(/<(br|\/div|\/p)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n")
+    .trim();
+
+/** The most an imported element's drawing holds, and the most fonts a page brings. */
+export const MAX_HTML = 200_000;
+const MAX_FONTS = 24;
+/** The names deck fonts go by (lib/slides/pptx-import.ts). */
+export const DECK_FAMILY = /^rdkf-[a-z0-9]{6,40}$/;
+/** Where deck fonts are kept: this app's public deck-fonts bucket (migration 0100). */
+export function isOwnFont(url: unknown): url is string {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+  return typeof url === "string" && !!base && new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/storage/v1/object/public/deck-fonts/[0-9a-f-]{36}/[0-9a-f]{16,64}\\.(ttf|otf|woff2?)$`).test(url);
 }
 
 /** The page as screens get it: the speaker notes stay in the console. */
@@ -649,14 +730,19 @@ export function arrange(doc: CanvasDoc, id: string, how: Arrange): CanvasDoc {
 export function canvasWords(doc: CanvasDoc): string {
   return [...doc.layers]
     .reverse()
-    .filter((l): l is TextLayer => l.type === "text" && !l.hidden)
-    .map((l) => l.text.trim())
+    .filter((l): l is TextLayer | HtmlLayer => (l.type === "text" || (l.type === "html" && !!l.words)) && !l.hidden)
+    .map((l) => (l.type === "text" ? l.text : htmlWords(l.html).replace(/\n/g, " ")).trim())
     .filter(Boolean)
     .join(" · ");
 }
 
 /** The pictures on a page, for the projector to fetch ahead. */
-export const canvasPictures = (doc: CanvasDoc): string[] => [...(doc.background.image ? [doc.background.image] : []), ...doc.layers.filter((l): l is ImageLayer => l.type === "image" && !l.hidden).map((l) => l.src)];
+export const canvasPictures = (doc: CanvasDoc): string[] => [
+  ...(doc.background.image ? [doc.background.image] : []),
+  ...doc.layers.filter((l): l is ImageLayer => l.type === "image" && !l.hidden).map((l) => l.src),
+  // An imported element's pictures (its img and background addresses).
+  ...doc.layers.flatMap((l) => (l.type === "html" && !l.hidden ? [...l.html.matchAll(/(?:src="|url\(&quot;|url\(")(https:\/\/res\.cloudinary\.com\/[^"&)]+)/g)].map((m) => m[1]) : [])),
+];
 
 /**
  * The Cloudinary ids of a page's uploaded pictures (its background and its
@@ -672,6 +758,7 @@ export function canvasFileIds(raw: unknown): string[] {
     if (!l || typeof l !== "object") continue;
     const layer = l as Record<string, unknown>;
     if (layer.type === "image") ids.push(layer.public_id);
+    if (layer.type === "html" && Array.isArray(layer.files)) ids.push(...layer.files);
     // An imported text's words picture.
     if (layer.picture && typeof layer.picture === "object") ids.push((layer.picture as Record<string, unknown>).public_id);
   }

@@ -17,12 +17,15 @@
     "test:services": "vitest run src/lib/scripture/real-services.test.ts src/lib/songs/real-services.test.ts"
   },
   "dependencies": {
+    "@aiden0z/pptx-renderer": "^1.4.0",
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.58.0",
     "@types/three": "^0.181.0",
     "@vercel/analytics": "^2.0.1",
+    "dompurify": "^3.5.0",
     "lucide-react": "^1.56.0",
+    "mtx-decompressor": "^1.9.0",
     "next": "^16.4.6",
     "qrcode": "^1.5.4",
     "react": "^19.1.10",

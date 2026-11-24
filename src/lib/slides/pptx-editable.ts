@@ -364,7 +364,7 @@ function buildFrom(b: Build): LayerBuild {
 }
 
 /** A layer's animations from the slide's builds of its shape: its entrance (by paragraph or whole) and when it leaves. */
-function animationOf(builds: Build[], spid: string): Pick<Layer, "build" | "leave"> {
+export function animationOf(builds: Build[], spid: string): Pick<Layer, "build" | "leave"> {
   const mine = builds.filter((b) => b.spid === spid && b.click > 0);
   const ins = mine.filter((b) => b.kind === "in").sort((a, b) => a.click - b.click);
   const out = mine.find((b) => b.kind === "out");

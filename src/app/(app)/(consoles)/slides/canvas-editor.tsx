@@ -32,6 +32,7 @@ import {
   Undo2,
   Unlock,
   X,
+  Shapes,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -70,6 +71,7 @@ import {
   removeLayer,
   snapMove,
   updateLayer,
+  htmlWords,
   markWords,
   rebaseMarks,
   styledRuns,
@@ -1512,11 +1514,12 @@ function layerName(l: Layer): string {
   if (l.type === "text") return l.text.trim().split("\n")[0] || "Text";
   if (l.type === "countdown") return l.mode === "at" ? `Countdown to ${l.time}` : `Countdown, ${l.minutes} min`;
   if (l.type === "image") return "Picture";
+  if (l.type === "html") return (l.words && htmlWords(l.html).split("\n")[0]) || "Shape";
   return l.shape === "ellipse" ? "Circle" : "Rectangle";
 }
 
 function LayerIcon({ layer: l }: { layer: Layer }) {
-  const Icon = l.type === "text" ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.shape === "ellipse" ? Circle : Square;
+  const Icon = l.type === "text" || (l.type === "html" && l.words) ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.type === "html" ? Shapes : l.shape === "ellipse" ? Circle : Square;
   return <Icon size={14} className="shrink-0 opacity-70" />;
 }
 

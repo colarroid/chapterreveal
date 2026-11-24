@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { cleanHtml } from "@/lib/slides/clean-html";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type CountdownLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type CountdownLayer, type DeckFont, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
 
 // Draws a canvas slide (lib/slides/canvas.ts), the same everywhere: the
@@ -123,11 +124,67 @@ function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
   );
 }
 
+/**
+ * An imported element (canvas.ts HtmlLayer): its drawing, cleaned, at the
+ * size it was drawn and scaled to the layer's box. Drawn in the browser
+ * only (the cleaning needs it).
+ */
+export function HtmlBody({ layer: l, editable }: { layer: HtmlLayer; editable?: React.Ref<HTMLDivElement> }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [mounted, setMounted] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the cleaning needs the browser
+  useEffect(() => setMounted(true), []);
+  const html = useMemo(() => (mounted ? cleanHtml(l.html) : ""), [mounted, l.html]);
+  return (
+    <div ref={box} className="relative h-full w-full">
+      {size && (
+        <div
+          ref={editable}
+          className="absolute top-0 left-0"
+          style={{ width: l.nw, height: l.nh, transformOrigin: "0 0", transform: `scale(${size.w / l.nw}, ${size.h / l.nh})`, pointerEvents: editable ? undefined : "none" }}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      )}
+    </div>
+  );
+}
+
+// The fonts imported presentations bring (canvas.ts DeckFont): each loaded once per page load.
+const loaded = new Set<string>();
+function useDeckFonts(fonts: DeckFont[] | undefined) {
+  const key = (fonts ?? []).map((f) => `${f.family}|${f.weight}|${f.style}|${f.src}`).join(";");
+  useEffect(() => {
+    if (!key || typeof FontFace === "undefined") return;
+    for (const f of fonts ?? []) {
+      const id = `${f.family}|${f.weight}|${f.style}|${f.src}`;
+      if (loaded.has(id)) continue;
+      loaded.add(id);
+      const face = new FontFace(f.family, `url(${JSON.stringify(f.src)})`, { weight: String(f.weight), style: f.style });
+      void face.load().then(
+        (ok) => document.fonts.add(ok),
+        () => loaded.delete(id),
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by what they are, not the array
+  }, [key]);
+}
+
 /** One layer, as it shows. */
 export function LayerBody({ layer: l }: { layer: Layer }) {
   const still = useContext(Still);
   const { step, entering } = useContext(Steps);
   if (l.type === "countdown") return <CountdownBody layer={l} />;
+  if (l.type === "html") return <HtmlBody layer={l} />;
   if (l.type === "text") {
     // An imported text box's words as designed (its own font): a picture until they're edited.
     // (Just imported, its see-through picture not worked out yet: drawn as text meanwhile.)
@@ -237,6 +294,7 @@ export function CanvasView({
   /** The click just reached going forward: what it brings in moves in. */
   entering?: number | null;
 }) {
+  useDeckFonts(doc.fonts);
   return (
     <Steps.Provider value={{ step, entering }}>
     <Still.Provider value={still}>

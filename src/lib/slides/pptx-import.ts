@@ -1,0 +1,278 @@
+import { unzipSync } from "fflate";
+import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer } from "./canvas";
+import { buildsOf, notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
+import { animationOf } from "./pptx-editable";
+
+// A PowerPoint made into designed slides, in the browser, exactly as it was
+// designed. pptx-renderer (Apache-2.0) draws each slide faithfully: text in
+// its own fonts (the ones the file carries are loaded from it), shapes,
+// pictures, tables, charts, SmartArt. Each slide is then taken apart into
+// layers:
+//
+//   - its background, with anything from its layout or master, at the bottom
+//     (locked);
+//   - each of its own shapes, text boxes and groups a layer of its own
+//     (canvas.ts HtmlLayer): drawn exactly as the renderer drew it, moved,
+//     resized and animated like any layer, its words editable in place;
+//   - pictures uploaded to the church's storage (a chart's drawing too), and
+//     the fonts the file carries, kept once in this app's storage
+//     (deck-fonts) under names of their own.
+//
+// Its animations, transitions, notes and titles come from lib/slides/pptx.ts,
+// which reads them from the file itself.
+
+export interface ImportedPage {
+  title: string;
+  doc: CanvasDoc;
+}
+
+export interface ImportTools {
+  churchId: string;
+  /** A picture into the church's storage (lib Cloudinary): its address and name, or why not. */
+  uploadPicture: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>;
+  /** A font file into deck-fonts at this path (`<church>/<hash>.<ext>`): its public address, or null. */
+  uploadFont: (path: string, data: Uint8Array) => Promise<string | null>;
+  /** Slides prepared so far, of how many. */
+  progress: (done: number, of: number) => void;
+}
+
+const hex = async (data: BufferSource) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** A font file as the screens can use it: a plain TrueType/OpenType font, unwrapped from Office's EOT when it's one. */
+async function plainFont(data: Uint8Array): Promise<Uint8Array | null> {
+  const sig = String.fromCharCode(...data.slice(0, 4));
+  if (sig === "\x00\x01\x00\x00" || sig === "OTTO" || sig === "true" || sig === "wOFF" || sig === "wOF2") return data;
+  try {
+    const { eotToTtf } = await import("mtx-decompressor");
+    return eotToTtf(data);
+  } catch {
+    return null;
+  }
+}
+
+/** Waits for the browser to have drawn what's been added (pictures loaded, fonts in). */
+const settle = async (el: HTMLElement) => {
+  await Promise.all([...el.querySelectorAll("img")].map((img) => (img.complete ? null : new Promise((r) => ((img.onload = r), (img.onerror = r))))));
+  await document.fonts.ready;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+};
+
+const PICTURE_TYPES = /^image\/(png|jpeg|webp)$/;
+
+/** Reads a PowerPoint into designed pages. Throws when it can't be read at all. */
+export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise<ImportedPage[]> {
+  const R = await import("@aiden0z/pptx-renderer");
+  const files = await R.parseZip(bytes.slice().buffer, R.RECOMMENDED_ZIP_LIMITS);
+  const pres = R.buildPresentation(files);
+  const order = slidesInOrder(unzipSync(bytes));
+  const zip = unzipSync(bytes);
+
+  // The slide on ReedArk's 16:9 page: filling it, or (another shape) fitted in the middle.
+  const W = pres.width;
+  const H = pres.height;
+  const scale = Math.min(CANVAS_W / W, CANVAS_H / H);
+  const ox = (CANVAS_W - W * scale) / 2;
+  const oy = (CANVAS_H - H * scale) / 2;
+
+  // Its fonts: each kept once, under a name of its own; the renderer's names for them, mapped to ours.
+  const fonts: DeckFont[] = [];
+  const familyFor = new Map<string, string>();
+  for (const f of (pres.embeddedFonts ?? []) as { family: string; renderFamily: string; data: Uint8Array; weight?: string; style?: string }[]) {
+    const plain = await plainFont(new Uint8Array(f.data));
+    if (!plain) continue;
+    const hash = await hex(plain.slice().buffer);
+    const src = await tools.uploadFont(`${tools.churchId}/${hash.slice(0, 32)}.ttf`, plain);
+    if (!src) continue;
+    const family = `rdkf-${(await hex(new TextEncoder().encode(f.family.toLowerCase()))).slice(0, 12)}`;
+    familyFor.set(f.renderFamily, family);
+    fonts.push({ family, src, weight: Number(f.weight) || 400, style: f.style === "italic" ? "italic" : "normal" });
+  }
+
+  // Where slides are drawn: out of sight, at their own size.
+  const host = document.createElement("div");
+  host.setAttribute("aria-hidden", "true");
+  Object.assign(host.style, { position: "fixed", left: "-100000px", top: "0", width: `${W}px`, pointerEvents: "none" });
+  document.body.appendChild(host);
+
+  // Pictures already uploaded (the same one is often on several slides).
+  const uploaded = new Map<string, { url: string; public_id: string } | null>();
+  const upload = async (src: string): Promise<{ url: string; public_id: string } | null> => {
+    if (uploaded.has(src)) return uploaded.get(src)!;
+    let result: { url: string; public_id: string } | null = null;
+    try {
+      let blob = await (await fetch(src)).blob();
+      // Not a kind the church's storage keeps: drawn into a PNG first.
+      if (!PICTURE_TYPES.test(blob.type)) blob = await asPng(src);
+      const up = await tools.uploadPicture(new File([blob], "picture", { type: blob.type || "image/png" }));
+      result = "url" in up ? up : null;
+    } catch {
+      result = null;
+    }
+    uploaded.set(src, result);
+    return result;
+  };
+
+  /**
+   * An element's drawing, ready to keep: its pictures in the church's
+   * storage (a chart drawn into one), its fonts under our names, placed at
+   * its own top-left. With the names of the pictures it holds.
+   */
+  const keep = async (el: HTMLElement): Promise<{ html: string; files: string[] }> => {
+    const files: string[] = [];
+    // Charts (drawn on a canvas): into pictures.
+    for (const canvas of [...el.querySelectorAll("canvas")]) {
+      try {
+        const up = await upload(canvas.toDataURL("image/png"));
+        const img = document.createElement("img");
+        img.style.cssText = canvas.style.cssText;
+        img.style.width ||= `${canvas.clientWidth}px`;
+        img.style.height ||= `${canvas.clientHeight}px`;
+        if (up) {
+          img.src = up.url;
+          files.push(up.public_id);
+        }
+        canvas.replaceWith(img);
+      } catch {
+        canvas.remove();
+      }
+    }
+    for (const img of [...el.querySelectorAll("img")]) {
+      const up = img.src ? await upload(img.src) : null;
+      if (up) {
+        img.src = up.url;
+        files.push(up.public_id);
+      } else img.remove();
+    }
+    for (const image of [...el.querySelectorAll("image")]) {
+      const href = image.getAttribute("href") ?? image.getAttribute("xlink:href");
+      const up = href && !href.startsWith("#") ? await upload(href) : null;
+      if (up) {
+        image.setAttribute("href", up.url);
+        image.removeAttribute("xlink:href");
+        files.push(up.public_id);
+      }
+    }
+    for (const node of [el, ...el.querySelectorAll<HTMLElement>("[style]")]) {
+      const bg = node.style.backgroundImage;
+      const m = bg?.match(/url\("?(blob:[^")]+|data:[^")]+)"?\)/);
+      if (!m) continue;
+      const up = await upload(m[1]);
+      node.style.backgroundImage = up ? `url("${up.url}")` : "none";
+      if (up) files.push(up.public_id);
+    }
+    let html = el.outerHTML;
+    for (const [from, to] of familyFor) html = html.split(from).join(to);
+    return { html, files: [...new Set(files)] };
+  };
+
+  const pages: ImportedPage[] = [];
+  const shown = pres.slides.filter((s: { hidden?: boolean }) => !s.hidden);
+  try {
+    for (const [n, slide] of shown.entries()) {
+      tools.progress(n, shown.length);
+      const index = pres.slides.indexOf(slide);
+      const xml = order[index]?.xml ?? "";
+      const part = order[index]?.part ?? "";
+      const handle = R.renderSlide(pres, slide, { pdfjs: false });
+      host.appendChild(handle.element);
+      await handle.ready;
+      await settle(handle.element);
+      const root = handle.element;
+      root.style.transform = "none";
+      const kids = [...root.children] as HTMLElement[];
+      const drawn = kids.filter((k) => !k.hasAttribute("data-pptx-background-image") && !k.matches("svg[data-pptx-background-gradient]"));
+      const nodes = (slide.nodes ?? []) as { id: string }[];
+      // Its own shapes are drawn last, one each, in order (after its layout's and master's).
+      const own = drawn.length >= nodes.length ? drawn.slice(drawn.length - nodes.length) : [];
+      const builds = buildsOf(xml).builds;
+      const layers: Layer[] = [];
+
+      // The background and anything from the layout or master: one locked layer at the bottom.
+      const page = root.cloneNode(true) as HTMLElement;
+      const ownIndex = new Set(own.map((el) => kids.indexOf(el)));
+      [...page.children].forEach((child, i) => ownIndex.has(i) && child.remove());
+      Object.assign(page.style, { transform: "none", position: "relative", left: "0", top: "0" });
+      const back = await keep(page);
+      layers.push({ id: `p${n}`, type: "html", html: back.html, nw: W, nh: H, x: ox, y: oy, w: W * scale, h: H * scale, rotation: 0, opacity: 1, locked: true, ...(back.files.length && { files: back.files }) } satisfies HtmlLayer);
+
+      // Each of its own shapes, text boxes and groups.
+      for (const [k, el] of own.entries()) {
+        const node = nodes[k];
+        const x = parseFloat(el.style.left) || 0;
+        const y = parseFloat(el.style.top) || 0;
+        const w = parseFloat(el.style.width) || el.offsetWidth || 1;
+        const h = parseFloat(el.style.height) || el.offsetHeight || 1;
+        const copy = el.cloneNode(true) as HTMLElement;
+        Object.assign(copy.style, { left: "0px", top: "0px" });
+        const kept = await keep(copy);
+        if (kept.html.length > MAX_HTML) continue;
+        layers.push({
+          id: `s${n}-${node.id}`.slice(0, 40),
+          type: "html",
+          html: kept.html,
+          nw: w,
+          nh: h,
+          x: ox + x * scale,
+          y: oy + y * scale,
+          w: w * scale,
+          h: h * scale,
+          rotation: 0,
+          opacity: 1,
+          ...(el.textContent?.trim() && { words: true }),
+          ...(kept.files.length && { files: kept.files }),
+          ...animationOf(builds, node.id),
+        } satisfies HtmlLayer);
+      }
+      // Named while it's still drawn (sizes are read from the page).
+      const title = titleOf(xml) || biggestWords(own) || `Slide ${n + 1}`;
+      handle.dispose();
+      root.remove();
+
+      const doc: CanvasDoc = { v: 1, background: { color: "#000000", dim: 0 }, layers: layers.slice(0, MAX_LAYERS), transition: transitionOf(xml), ...(fonts.length && { fonts }) };
+      const notes = part ? notesOf(zip, part) : "";
+      if (notes) doc.notes = notes;
+      pages.push({ title, doc });
+    }
+    tools.progress(shown.length, shown.length);
+  } finally {
+    host.remove();
+  }
+  return pages;
+}
+
+/**
+ * A slide's name when it has no title (a deck from Google Slides or Canva):
+ * its biggest words, as the eye reads it.
+ */
+function biggestWords(elements: HTMLElement[]): string {
+  let best = "";
+  let size = 0;
+  for (const el of elements) {
+    for (const node of el.querySelectorAll<HTMLElement>("span, div, p")) {
+      const words = [...node.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE).map((c) => c.textContent ?? "").join("").replace(/\s+/g, " ").trim();
+      if (!words) continue;
+      const px = parseFloat(getComputedStyle(node).fontSize) || 0;
+      if (px > size) {
+        size = px;
+        best = (node.closest("div")?.textContent ?? words).replace(/\s+/g, " ").trim();
+      }
+    }
+  }
+  return best.slice(0, 100);
+}
+
+/** A picture of a kind the storage doesn't keep (a GIF, an SVG…), drawn into a PNG. */
+function asPng(src: string): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth || 1;
+      c.height = img.naturalHeight || 1;
+      c.getContext("2d")!.drawImage(img, 0, 0);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error("no picture"))), "image/png");
+    };
+    img.onerror = () => reject(new Error("didn't load"));
+    img.src = src;
+  });
+}

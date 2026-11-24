@@ -344,6 +344,23 @@ export function notesOf(zip: Unzipped, slidePart: string): string {
   return "";
 }
 
+/** The slides of a PowerPoint, in show order (hidden ones too, marked): their parts in the zip, and their XML. */
+export function slidesInOrder(zip: Unzipped): { part: string; xml: string; hidden: boolean }[] {
+  const presPart = "ppt/presentation.xml";
+  if (!zip[presPart]) return [];
+  const pres = strFromU8(zip[presPart]);
+  const rels = relationships(zip, presPart);
+  const list = element(pres, "p:sldIdLst");
+  if (!list) return [];
+  return elements(pres.slice(list.start, list.end), "p:sldId").flatMap((e) => {
+    const rel = rels.get(attr(e.open, "r:id") ?? "");
+    if (!rel || !zip[rel.target]) return [];
+    const xml = strFromU8(zip[rel.target]);
+    const sld = element(xml, "p:sld");
+    return [{ part: rel.target, xml, hidden: !!sld && attr(sld.open, "show") === "0" }];
+  });
+}
+
 /** Reads a PowerPoint file, and rewrites it when its builds (or hidden slides) need it. */
 export function preparePptx(bytes: Uint8Array): PreparedPptx {
   const zip = unzipSync(bytes);
