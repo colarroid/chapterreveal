@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACKLOG_MAX_BYTES, OPEN_TIMEOUT_MS, SILENT_SOCKET_MS, Transcriber } from "./transcriber";
+import { BACKLOG_MAX_BYTES, INLINE_TAIL_S, OPEN_TIMEOUT_MS, SILENT_SOCKET_MS, Transcriber } from "./transcriber";
 
 // A socket under the test's control: it opens, closes and receives when told.
 class FakeSocket {
@@ -117,7 +117,63 @@ describe("transcriber audio backlog", () => {
     for (let i = 0; i < 130; i++) t.send(chunk(32000)); // 130 s
     expect(t.backlogSeconds).toBe(120);
     ws.open();
-    expect(ws.audioBytes).toBe(BACKLOG_MAX_BYTES);
+    // The live socket picks up from the last moments; the rest goes to a catch-up socket.
+    expect(ws.audioBytes).toBe(INLINE_TAIL_S * 32000);
+    await vi.advanceTimersByTimeAsync(0);
+    const catchUp = FakeSocket.instances[1];
+    catchUp.open();
+    expect(catchUp.audioBytes).toBe(BACKLOG_MAX_BYTES - INLINE_TAIL_S * 32000);
+  });
+
+  it("after a long outage, the words from it are late (for the record), never live", async () => {
+    const ev = { ...events(), onLate: vi.fn() };
+    const t = new Transcriber(ev);
+    await t.start();
+    const live = FakeSocket.instances[0];
+    for (let i = 0; i < 30; i++) t.send(chunk(32000)); // 30 s while the internet was down
+    live.open();
+    await vi.advanceTimersByTimeAsync(0);
+    const catchUp = FakeSocket.instances[1];
+    catchUp.open();
+    catchUp.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, start: 3, duration: 2, channel: { alternatives: [{ transcript: "turn to John three" }] } }) });
+    expect(ev.onLate).toHaveBeenCalledWith("turn to John three", expect.any(Number));
+    expect(ev.onFinal).not.toHaveBeenCalled();
+    // The live socket's own words are live.
+    live.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, start: 0, duration: 1, channel: { alternatives: [{ transcript: "verse sixteen" }] } }) });
+    expect(ev.onFinal).toHaveBeenCalledWith("verse sixteen", expect.any(Number));
+    t.stop();
+  });
+
+  it("a short outage goes first on the live socket, as before", async () => {
+    const t = new Transcriber(events());
+    await t.start();
+    const ws = FakeSocket.instances[0];
+    for (let i = 0; i < 4; i++) t.send(chunk(32000)); // 4 s
+    ws.open();
+    expect(ws.audioBytes).toBe(4 * 32000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.instances.length).toBe(1);
+  });
+
+  it("swaps a live socket that falls far behind for a fresh one, its last words late", async () => {
+    const ev = { ...events(), onLate: vi.fn() };
+    const t = new Transcriber(ev);
+    await t.start();
+    const first = FakeSocket.instances[0];
+    first.open();
+    // 30 s of audio sent; answers only up to 5 s in: 25 s behind.
+    for (let s = 0; s < 30; s++) t.send(chunk(32000));
+    for (let k = 0; k < 3; k++) {
+      first.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: false, start: 4, duration: 1, channel: { alternatives: [{ transcript: "and the" }] } }) });
+      t.send(chunk(32000));
+      await vi.advanceTimersByTimeAsync(4000);
+    }
+    expect(FakeSocket.instances.length).toBe(2);
+    expect(first.sent).toContain(JSON.stringify({ type: "CloseStream" }));
+    first.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, start: 5, duration: 2, channel: { alternatives: [{ transcript: "old words" }] } }) });
+    expect(ev.onLate).toHaveBeenCalledWith("old words", expect.any(Number));
+    expect(ev.onFinal).not.toHaveBeenCalledWith("old words", expect.any(Number));
+    t.stop();
   });
 
   it("throws away the backlog on stop", async () => {

@@ -2,9 +2,14 @@
 
 // A live transcription socket that survives network blips. On an unexpected
 // close it asks the backend for a new token and reconnects. Audio captured
-// while the socket is down waits here and goes up as soon as it's back (the
-// transcriber takes audio faster than real time), so a dropped connection
-// delays a few seconds of transcript rather than losing them.
+// while the socket is down waits here. A short gap goes up first on the new
+// socket. A long one doesn't: the live socket starts from what's being said
+// now, and what was said meanwhile goes to a second, catch-up socket whose
+// words are only kept for the service's record (onLate), never acted on.
+// Sending a long backlog first left the transcript minutes behind the
+// preacher for the rest of the service (Hope Nation and another church,
+// 2026-11-22: fine again only after a refresh). And a live socket that falls
+// far behind anyway is swapped for a fresh one, its last words late too.
 
 export type TranscriberStatus = "connecting" | "live" | "reconnecting" | "closed";
 
@@ -18,6 +23,12 @@ export interface TranscriberEvents {
   /** A stretch of speech the transcriber will not revise again. */
   onFinal(text: string, lagMs: number): void;
   onStatus(status: TranscriberStatus, detail?: string): void;
+  /**
+   * Words from earlier, transcribed after the fact (said while the
+   * connection was down, or by a socket that fell behind): for the record
+   * only. `spokenAt` is about when they were said (ms since 1970).
+   */
+  onLate?(text: string, spokenAt: number): void;
 }
 
 interface SessionInfo {
@@ -64,6 +75,12 @@ async function fetchSession(request: SessionRequest): Promise<SessionInfo> {
  * still gets transcribed once it's back.
  */
 export const BACKLOG_MAX_BYTES = 120 * 16000 * 2;
+/** A gap this short goes up first on the live socket (a few seconds behind, briefly). */
+export const INLINE_BACKLOG_S = 5;
+/** Of a longer gap, this much (the words being said right now) still goes first on the live socket. */
+export const INLINE_TAIL_S = 2;
+/** The live transcript this far behind the audio, twice running, and its socket is swapped for a fresh one. */
+export const FALLEN_BEHIND_MS = 8000;
 
 interface DeepgramResult {
   type: string;
@@ -73,6 +90,9 @@ interface DeepgramResult {
   duration?: number;
   channel?: { alternatives: { transcript: string }[] };
 }
+
+/** Sockets whose words are late: a catch-up, or a live one swapped out for falling behind. */
+const late = new WeakSet<WebSocket>();
 
 export class Transcriber {
   private ws: WebSocket | null = null;
@@ -96,8 +116,13 @@ export class Transcriber {
   bytesSent = 0;
   /** Bytes sent on the current connection; Deepgram's timestamps restart with each one. */
   private connBytes = 0;
-  /** Audio captured while no socket was open, oldest first. */
-  private backlog: ArrayBuffer[] = [];
+  /** Audio captured while no socket was open, oldest first, with when it was captured. */
+  private backlog: { pcm: ArrayBuffer; at: number }[] = [];
+  /** How far the live transcript trailed the audio at its last answer, and how many checks in a row it was too far. */
+  private lag = 0;
+  private behind = 0;
+  /** When this connection's audio started (ms since 1970): its timestamps count from here. */
+  private connStart = 0;
   private backlogBytes = 0;
   sampleRate = 16000;
 
@@ -144,11 +169,27 @@ export class Transcriber {
       this.why = "";
       this.tries = 0;
       this.connBytes = 0;
+      this.lag = 0;
+      this.behind = 0;
       this.lastHeard = Date.now();
-      // What was said while the socket was down goes first, in order.
-      for (const pcm of this.backlog) this.push(ws, pcm);
+      // What was said while the socket was down: a short gap goes first, in
+      // order. Of a long one only the last moments do (the live socket picks
+      // up from now); the rest is transcribed on the side, for the record.
+      const held = this.backlog;
       this.backlog = [];
       this.backlogBytes = 0;
+      const bytesPerS = 2 * this.sampleRate;
+      const total = held.reduce((n, c) => n + c.pcm.byteLength, 0);
+      let inline = held;
+      if (total > INLINE_BACKLOG_S * bytesPerS) {
+        let tail = 0;
+        let cut = held.length;
+        while (cut > 0 && tail < INLINE_TAIL_S * bytesPerS) tail += held[--cut].pcm.byteLength;
+        inline = held.slice(cut);
+        void this.catchUp(held.slice(0, cut));
+      }
+      this.connStart = inline[0]?.at ?? Date.now();
+      for (const c of inline) this.push(ws, c.pcm);
       // Deepgram closes a socket that hears nothing for about 10 s. When no
       // audio is flowing (waiting for a click, a dropped desk feed), keep it
       // open so speech is picked up the moment audio returns.
@@ -156,6 +197,8 @@ export class Transcriber {
       this.keepAlive = setInterval(() => {
         const now = Date.now();
         if (ws.readyState === WebSocket.OPEN && now - this.lastSend > 4000) ws.send(JSON.stringify({ type: "KeepAlive" }));
+        // Answering, but far behind what's being said: a fresh socket, from now.
+        else if (this.lag > FALLEN_BEHIND_MS && ++this.behind >= 2) this.retire(ws);
         // Audio going out and nothing coming back: the socket is dead.
         else if (now - this.lastSend <= 4000 && now - this.lastHeard > SILENT_SOCKET_MS) {
           this.failed(typeof navigator !== "undefined" && navigator.onLine === false ? "the computer was offline" : "the transcription service stopped answering");
@@ -164,8 +207,8 @@ export class Transcriber {
       }, 4000);
       this.ev.onStatus("live");
     };
+    const started = () => this.connStart;
     ws.onmessage = (m) => {
-      this.lastHeard = Date.now();
       if (typeof m.data !== "string") return;
       let msg: DeepgramResult;
       try {
@@ -175,8 +218,16 @@ export class Transcriber {
       }
       if (msg.type !== "Results") return;
       const text = msg.channel?.alternatives?.[0]?.transcript ?? "";
+      // A socket swapped out for falling behind: its last words are late, for the record only.
+      if (late.has(ws)) {
+        if (msg.is_final && text.trim()) this.ev.onLate?.(text.trim(), started() + (msg.start ?? 0) * 1000);
+        return;
+      }
+      this.lastHeard = Date.now();
       const heardTo = (msg.start ?? 0) + (msg.duration ?? 0);
       const lagMs = Math.max(0, Math.round((this.connBytes / 2 / this.sampleRate - heardTo) * 1000));
+      this.lag = lagMs;
+      if (lagMs <= FALLEN_BEHIND_MS) this.behind = 0;
       if (msg.is_final) {
         this.ev.onPartial("", lagMs);
         if (text.trim()) this.ev.onFinal(text.trim(), lagMs);
@@ -227,6 +278,60 @@ export class Transcriber {
     await this.connect();
   }
 
+  /**
+   * A live socket that fell far behind: it's asked for its last words (kept
+   * for the record, as late) and a fresh one picks up from now.
+   */
+  private retire(ws: WebSocket) {
+    if (this.ws !== ws || this.closing) return;
+    console.warn("Transcription fell behind by", this.lag, "ms - starting afresh");
+    late.add(ws);
+    this.ws = null;
+    if (this.keepAlive) clearInterval(this.keepAlive);
+    this.keepAlive = null;
+    try {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "CloseStream" }));
+      setTimeout(() => ws.close(), 15_000);
+    } catch {}
+    this.ev.onStatus("reconnecting", "the transcript fell behind");
+    void this.connect();
+  }
+
+  /**
+   * What was said while the connection was down, beyond the last moments:
+   * transcribed on a socket of its own, its words late (for the record),
+   * while the live socket carries on from now. A failure here loses only
+   * the record of those words, never the live transcript.
+   */
+  private async catchUp(chunks: { pcm: ArrayBuffer; at: number }[]) {
+    if (!chunks.length || this.closing) return;
+    let info: SessionInfo;
+    try {
+      info = await fetchSession(this.request);
+    } catch {
+      return;
+    }
+    const ws = new WebSocket(info.url, info.protocols);
+    ws.binaryType = "arraybuffer";
+    late.add(ws);
+    const from = chunks[0].at;
+    const give = setTimeout(() => ws.close(), 120_000);
+    ws.onopen = () => {
+      for (const c of chunks) ws.send(c.pcm);
+      ws.send(JSON.stringify({ type: "CloseStream" }));
+    };
+    ws.onmessage = (m) => {
+      if (typeof m.data !== "string") return;
+      try {
+        const msg = JSON.parse(m.data) as DeepgramResult;
+        const text = msg.channel?.alternatives?.[0]?.transcript?.trim() ?? "";
+        if (msg.type === "Results" && msg.is_final && text) this.ev.onLate?.(text, from + (msg.start ?? 0) * 1000);
+      } catch {}
+    };
+    ws.onclose = () => clearTimeout(give);
+    ws.onerror = () => {};
+  }
+
   /** Gives up on a socket that never opened or stopped answering, and connects again. */
   private abandon(ws: WebSocket, why: string) {
     if (this.ws !== ws || this.closing) return;
@@ -267,10 +372,10 @@ export class Transcriber {
     if (this.closing) return;
     // No socket yet, or reconnecting: hold it. Past the limit the oldest
     // audio goes, so a long outage can't fill memory or flood the socket.
-    this.backlog.push(pcm);
+    this.backlog.push({ pcm, at: Date.now() - (pcm.byteLength / 2 / this.sampleRate) * 1000 });
     this.backlogBytes += pcm.byteLength;
     while (this.backlogBytes > BACKLOG_MAX_BYTES && this.backlog.length) {
-      this.backlogBytes -= this.backlog.shift()!.byteLength;
+      this.backlogBytes -= this.backlog.shift()!.pcm.byteLength;
     }
   }
 

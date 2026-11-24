@@ -1061,6 +1061,22 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           for (const f of followers) if (f !== me.current) f.heard(text, true, lagMs, seq);
         },
         onStatus: onStatusChange,
+        // Said while the connection was down (or by a socket that fell
+        // behind), transcribed afterwards: kept in the service's record for
+        // its summary and history, never acted on (no verses, no commands).
+        onLate: (text, spokenAt) => {
+          const service = serviceRef.current;
+          if (!service) return;
+          const start = Math.max(0, spokenAt - startRef.current);
+          outbox(supabaseBrowser()).add("transcript_segments", {
+            service_id: service,
+            church_id: churchId,
+            seq: ++seqRef.current,
+            start_ms: start,
+            end_ms: start + text.split(/\s+/).length * 350,
+            text,
+          });
+        },
       },
       sessionNow(),
     );
