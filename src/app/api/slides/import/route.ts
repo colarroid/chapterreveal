@@ -2,8 +2,7 @@ import { randomBytes } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { churchFolder, cloudinaryConfig, destroy, OFFICE_SLIDES, pageUrl, resourceInfo, sign, uploadFromUrl, type CloudinaryConfig } from "@/lib/cloudinary";
 import { isOwnMedia } from "@/lib/display/theme";
-import { CANVAS_H, CANVAS_W, cleanTransition, MAX_NOTES, parseCanvas, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
-import { PAGE_PICTURE, WORDS_PICTURE, WORDS_W } from "@/lib/slides/pptx-editable";
+import { CANVAS_H, CANVAS_W, cleanTransition, MAX_NOTES, parseCanvas, type Transition } from "@/lib/slides/canvas";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ownPublicId } from "../media";
 import { churchMember } from "../member";
@@ -15,6 +14,8 @@ export const maxDuration = 60;
 const COLUMNS = "id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, notes, transition, canvas, updated_at";
 /** A presentation longer than this comes in as its first this-many slides. */
 const MAX_PAGES = 200;
+/** Editable pages sent at once (each can be a few dozen KB). */
+const DESIGNED_PER_CALL = 8;
 
 // Importing a presentation: every slide becomes a picture
 // slide, exactly as it was designed. A PDF (what Google Slides, Keynote and
@@ -26,52 +27,8 @@ const MAX_PAGES = 200;
 //   { action: "add", public_id, deck_id, title }  the slides, once the file is ready
 //   { action: "link", url, deck_id }  a Google Slides link, fetched as a PDF
 
-type Body = { action?: unknown; file?: unknown; public_id?: unknown; deck_id?: unknown; title?: unknown; url?: unknown; pages?: unknown; editable?: unknown };
+type Body = { action?: unknown; file?: unknown; public_id?: unknown; deck_id?: unknown; title?: unknown; url?: unknown; pages?: unknown; designed?: unknown };
 
-/**
- * An editable import (lib/slides/pptx-editable.ts): a designed page per
- * slide, its words and moving parts as layers, and in place of
- * PAGE_PICTURE the converted page itself (the slide without its words).
- */
-function editablePages(raw: unknown): { title: string; doc: Record<string, unknown> }[] | null {
-  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_PAGES) return null;
-  return raw.map((r) => {
-    const o = r && typeof r === "object" ? (r as Record<string, unknown>) : {};
-    return { title: typeof o.title === "string" ? o.title.replace(/\s+/g, " ").trim().slice(0, 100) : "", doc: o.doc && typeof o.doc === "object" ? (o.doc as Record<string, unknown>) : {} };
-  });
-}
-
-/**
- * The page's picture in place of PAGE_PICTURE (as the background, or a
- * layer), and each text box's words cut from its words-only page (WORDS_PICTURE,
- * see-through), then only what a page may hold.
- */
-function withPagePicture(doc: Record<string, unknown>, url: string, publicId: string, cloud: string, wordsPages: { dark: number; light: number; byBox: number } | null): CanvasDoc {
-  const bg = doc.background && typeof doc.background === "object" ? (doc.background as Record<string, unknown>) : {};
-  const layers = Array.isArray(doc.layers) ? doc.layers : [];
-  const page = (n: number) => `https://res.cloudinary.com/${cloud}/image/upload/pg_${n},dn_200,w_${WORDS_W},c_scale/${publicId}.png`;
-  // A text box's words as designed: the slide's words pages, for the import to make its picture from.
-  const words = (raw: unknown) => {
-    const p = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
-    const key = typeof p?.src === "string" && p.src.startsWith(WORDS_PICTURE) ? Number(p.src.slice(WORDS_PICTURE.length)) : NaN;
-    if (!p || wordsPages === null || !Number.isInteger(key) || key < 0 || key >= 100) return undefined;
-    return { ...p, src: page(wordsPages.light), dark: page(wordsPages.dark), ids: page(wordsPages.byBox), key };
-  };
-  return parseCanvas(
-    {
-      ...doc,
-      background: { ...bg, ...(bg.image === PAGE_PICTURE && { image: url, public_id: publicId }) },
-      layers: layers.map((l) => {
-        if (!l || typeof l !== "object") return l;
-        const o = l as Record<string, unknown>;
-        if (o.src === PAGE_PICTURE) return { ...o, src: url, public_id: publicId };
-        if (o.type === "text") return { ...o, picture: words(o.picture) };
-        return o;
-      }),
-    },
-    isOwnMedia,
-  );
-}
 
 /** What the console read from a PowerPoint for each page (lib/slides/pptx.ts): kept with its picture. */
 interface PageInfo {
@@ -134,6 +91,32 @@ export async function POST(req: Request) {
   const { data: deck } = await supabase.from("slide_decks").select("id, name").eq("id", deckId).eq("church_id", member.churchId).maybeSingle();
   if (!deck) return NextResponse.json({ error: "That presentation isn't this church's." }, { status: 400 });
 
+  // An editable import, made in the browser (lib/slides/pptx-import.ts): its
+  // pages, a few at a time, each read as any page is (only what a page may
+  // hold, pictures and fonts from this app's storage), after the
+  // presentation's last slide.
+  if (body.action === "designed") {
+    const pages = Array.isArray(body.designed) ? body.designed.slice(0, DESIGNED_PER_CALL) : [];
+    if (!pages.length) return NextResponse.json({ error: "Nothing to add." }, { status: 400 });
+    const { data: last } = await supabase.from("slides").select("position").eq("deck_id", deck.id).order("position", { ascending: false }).limit(1).maybeSingle();
+    const start = (last?.position ?? -1) + 1;
+    const rows = pages.map((raw, i) => {
+      const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+      return {
+        church_id: member.churchId,
+        deck_id: deck.id,
+        kind: "canvas",
+        title: (typeof o.title === "string" ? o.title.replace(/\s+/g, " ").trim().slice(0, 120) : "") || `Slide ${start + i + 1}`,
+        canvas: parseCanvas(o.doc, isOwnMedia),
+        position: start + i,
+        created_by: member.userId,
+      };
+    });
+    const { data, error } = await supabase.from("slides").insert(rows).select(COLUMNS).order("position");
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ slides: data ?? [] });
+  }
+
   if (body.action === "add") {
     const publicId = ownPublicId(member.churchId, body.public_id);
     if (!publicId) return NextResponse.json({ error: "That file doesn't belong to this church." }, { status: 400 });
@@ -159,14 +142,6 @@ export async function POST(req: Request) {
     if (office && !(pages > 0)) return NextResponse.json({ pending: true });
     if (office && !(await pageReady(config, publicId))) return NextResponse.json({ pending: true });
     const title = typeof body.title === "string" ? body.title : "";
-    // Editable: a designed page per slide, when there's one for each page Cloudinary made.
-    const editable = editablePages(body.editable);
-    // Each slide's page, then (when the words were sent alone too) each one's words on black, on white, and by box.
-    if (editable && (editable.length === pages || editable.length * 4 === pages)) {
-      const result = await addEditable(config, supabase, member, deck.id, publicId, editable, editable.length * 4 === pages);
-      if (office && !("error" in result)) after(() => destroy(config, "raw", publicId).then(() => {}));
-      return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json(result);
-    }
     // What the console read from the PowerPoint, when it matches the pages Cloudinary made (else the pictures come in plain).
     const infos = pageInfos(body.pages);
     const result = await addSlides(config, supabase, member, deck.id, publicId, pages > 0 ? pages : 1, title, infos && infos.length === pages ? infos : null, sizeOf(info));
@@ -205,31 +180,6 @@ async function pageReady(config: CloudinaryConfig, publicId: string): Promise<bo
   }
 }
 
-/** One designed slide per page, after the presentation's last slide: its words to change, over its page. */
-async function addEditable(
-  config: CloudinaryConfig,
-  supabase: Awaited<ReturnType<typeof supabaseServer>>,
-  member: { userId: string; churchId: string },
-  deckId: string,
-  publicId: string,
-  pages: { title: string; doc: Record<string, unknown> }[],
-  withWords: boolean,
-): Promise<{ slides: unknown[]; pages: number; capped: boolean } | { error: string }> {
-  const { data: last } = await supabase.from("slides").select("position").eq("deck_id", deckId).order("position", { ascending: false }).limit(1).maybeSingle();
-  const start = (last?.position ?? -1) + 1;
-  const rows = pages.map((p, i) => ({
-    church_id: member.churchId,
-    deck_id: deckId,
-    kind: "canvas",
-    title: p.title || `Slide ${i + 1}`,
-    canvas: withPagePicture(p.doc, pageUrl(config.cloudName, publicId, i + 1), publicId, config.cloudName, withWords ? { dark: pages.length + i + 1, light: pages.length * 2 + i + 1, byBox: pages.length * 3 + i + 1 } : null),
-    position: start + i,
-    created_by: member.userId,
-  }));
-  const { data, error } = await supabase.from("slides").insert(rows).select(COLUMNS).order("position");
-  if (error) return { error: error.message };
-  return { slides: data ?? [], pages: pages.length, capped: false };
-}
 
 /** A file's page size, as Cloudinary read it (a PDF's first page). */
 const sizeOf = (info: Record<string, unknown> | null) => {

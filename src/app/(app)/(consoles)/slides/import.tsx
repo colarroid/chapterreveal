@@ -5,10 +5,8 @@ import { useRef, useState } from "react";
 import { Button, Dots, Notice } from "@/components/ui";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
-import { editablePptx, MEDIA } from "@/lib/slides/pptx-editable";
-import { CANVAS_H, CANVAS_W } from "@/lib/slides/canvas";
-import { WORD_COLOURS } from "@/lib/slides/pptx-editable";
-import { wordPictures } from "@/lib/slides/word-pictures";
+import { importPptx } from "@/lib/slides/pptx-import";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
 // Importing a presentation into the open one: a PowerPoint
@@ -29,114 +27,21 @@ const POLL_MS = 3000;
 const CONVERT_MAX_MS = 4 * 60_000;
 const ACCEPT = [...OFFICE_SLIDES.map((e) => `.${e}`), ".pdf"].join(",");
 
-type Phase = { kind: "idle" } | { kind: "reading" } | { kind: "words"; done: number; of: number } | { kind: "pictures"; done: number; of: number } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
+type Phase = { kind: "idle" } | { kind: "words"; done: number; of: number } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
 
-const PICTURE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
 
 const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
 
-type WordsPicture = { src: string; dark?: string; ids?: string; key?: number; public_id?: string; same?: boolean; dx: number; dy: number; dw: number; dh: number };
-type ImportedLayer = { id: string; type: string; x: number; y: number; w: number; h: number; src?: string; locked?: boolean; picture?: WordsPicture } & Record<string, unknown>;
-type ImportedSlide = { id: string; canvas?: { background?: { image?: string }; layers?: ImportedLayer[] } & Record<string, unknown> };
+/** Editable pages saved at once (the server takes a few at a time). */
+const SAVE_AT_ONCE = 8;
 
-/** A picture's pixels (it must allow being read: the church's own Cloudinary does). */
-function pixels(src: string): Promise<ImageData> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const g = c.getContext("2d", { willReadFrequently: true });
-      if (!g || !c.width) return reject(new Error("unreadable"));
-      g.drawImage(img, 0, 0);
-      resolve(g.getImageData(0, 0, c.width, c.height));
-    };
-    img.onerror = () => reject(new Error("didn't load"));
-    img.src = src;
-  });
-}
-
-/**
- * An editable import's words, made exactly as designed: each slide's words
- * pages (on black, on white, by box) give each text box its see-through
- * picture (lib/slides/word-pictures.ts), uploaded and placed where its words
- * are on the slide, then saved. A text box whose picture can't be made is
- * drawn as text (ReedArk's nearest font). How many were kept exactly.
- */
-async function finishWords<S>(
-  slides: S[],
-  upload: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>,
-  progress: (done: number, of: number) => void,
-): Promise<{ slides: S[]; exact: number; of: number }> {
-  const list = slides as unknown as ImportedSlide[];
-  // Counted by slide, as the church knows the deck (not by its many text boxes).
-  const of = list.filter((s) => s.canvas?.layers?.some((l) => l.picture?.dark)).length;
-  let words = 0;
-  let done = 0;
-  let exact = 0;
-  const { supabaseBrowser } = await import("@/lib/supabase/client");
-  const finished: ImportedSlide[] = [];
-  // A slide at a time: three full pages each, worked on in this browser.
-  for (const s of list) {
-    const layers = s.canvas?.layers ?? [];
-    const waiting = layers.filter((l) => l.picture?.dark && l.picture.ids && l.picture.key !== undefined);
-    if (!waiting.length) {
-      finished.push(s);
-      continue;
-    }
-    const made = new Map<number, { url: string; public_id: string; x: number; y: number; w: number; h: number }>();
-    let width = 1;
-    try {
-      const first = waiting[0].picture!;
-      const [onBlack, onWhite, byBox] = await Promise.all([pixels(first.dark!), pixels(first.src), pixels(first.ids!)]);
-      width = onWhite.width;
-      // The converter kept the page on white see-through: it's the words alone already.
-      const clear = onWhite.data[3] < 255 && onWhite.data[onWhite.data.length - 1] < 255;
-      for (const pic of wordPictures(onBlack, onWhite, byBox, WORD_COLOURS, waiting.map((l) => l.picture!.key!), clear)) {
-        const c = document.createElement("canvas");
-        c.width = pic.w;
-        c.height = pic.h;
-        c.getContext("2d")!.putImageData(new ImageData(pic.data, pic.w, pic.h), 0, 0);
-        const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
-        const up = blob ? await upload(new File([blob], "words.png", { type: "image/png" })) : { error: "no picture" };
-        if ("url" in up) made.set(pic.key, { ...up, x: pic.x, y: pic.y, w: pic.w, h: pic.h });
-      }
-    } catch {
-      // This slide's words are drawn as text.
-    }
-    progress(++done, of);
-    // Where the slide is on the page (the whole page, or a 4:3 slide's picture in the middle), to place the words.
-    const page = s.canvas?.background?.image ? { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H } : (layers.find((l) => l.type === "image" && l.locked && String(l.id).endsWith("-page")) ?? { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H });
-    const scale = page.w / width;
-    const next = layers.map((l) => {
-      if (!l.picture?.dark) return l;
-      words++;
-      const m = l.picture.key !== undefined ? made.get(l.picture.key) : undefined;
-      if (!m) {
-        // No picture of its words: drawn as text.
-        const rest = { ...l };
-        delete rest.picture;
-        return rest;
-      }
-      exact++;
-      // The layer's box becomes exactly where its words are (PowerPoint's frame often isn't), so
-      // what's selected, moved and resized is the words themselves.
-      return {
-        ...l,
-        x: page.x + m.x * scale,
-        y: page.y + m.y * scale,
-        w: m.w * scale,
-        h: m.h * scale,
-        picture: { src: m.url, public_id: m.public_id, dx: 0, dy: 0, dw: 1, dh: 1, ...(l.picture.same && { same: true }) },
-      };
-    });
-    const canvas = { ...s.canvas, layers: next };
-    await supabaseBrowser().from("slides").update({ canvas }).eq("id", s.id);
-    finished.push({ ...s, canvas });
-  }
-  return { slides: finished as unknown as S[], exact, of: words };
+/** A font a presentation brought, into this app's deck-fonts storage (kept once: its name is its contents): its address. */
+async function uploadFont(path: string, data: Uint8Array): Promise<string | null> {
+  const storage = supabaseBrowser().storage.from("deck-fonts");
+  const { error } = await storage.upload(path, new Blob([data as BlobPart], { type: "font/ttf" }), { contentType: "font/ttf", upsert: false, cacheControl: "31536000" });
+  // Already there (an earlier import brought the same font): that copy.
+  if (error && !/exist|duplicate/i.test(error.message)) return null;
+  return storage.getPublicUrl(path).data.publicUrl;
 }
 
 async function post<T>(body: Record<string, unknown>): Promise<T> {
@@ -158,11 +63,13 @@ function fileProblem(file: File): string | null {
 }
 
 export function ImportPresentation<S>({
+  churchId,
   deckId,
   onAdded,
   onCancel,
   uploadPicture,
 }: {
+  churchId: string;
   deckId: string;
   onAdded: (slides: S[], note: string) => void;
   onCancel: () => void;
@@ -192,45 +99,35 @@ export function ImportPresentation<S>({
     const office = extOf(file.name) !== "pdf";
     try {
       setPhase({ kind: "uploading", progress: 0 });
-      // Editable (lib/slides/pptx-editable.ts): each slide a designed page, its
-      // words and moving parts as layers over a picture of the rest. Its
-      // pictures that move go up first, to be layers of their own.
+      // Editable (lib/slides/pptx-import.ts): read here, in the browser,
+      // each slide exactly as designed, every shape and text box a layer
+      // (words editable in their own fonts), then saved a few at a time. A
+      // file it can't read that way comes in as it is instead (below).
       let pages: PptxPage[] | null = null;
-      let pagesToEdit: { title: string; doc: unknown }[] | null = null;
-      // A file it can't read that way comes in as pictures instead.
-      let read: ReturnType<typeof editablePptx> | null = null;
+      let fellBack = false;
       if (extOf(file.name) === "pptx" && editable) {
-        setPhase({ kind: "reading" });
+        setPhase({ kind: "words", done: 0, of: 0 });
         try {
-          read = editablePptx(new Uint8Array(await file.arrayBuffer()));
+          const made = await importPptx(new Uint8Array(await file.arrayBuffer()), {
+            churchId,
+            uploadPicture,
+            uploadFont,
+            progress: (d, of) => setPhase({ kind: "words", done: d, of }),
+          });
+          setPhase({ kind: "adding" });
+          const added: S[] = [];
+          for (let i = 0; i < made.length; i += SAVE_AT_ONCE) {
+            const r = await post<{ slides: S[] }>({ action: "designed", deck_id: deckId, designed: made.slice(i, i + SAVE_AT_ONCE) });
+            added.push(...r.slides);
+          }
+          setPhase({ kind: "idle" });
+          return onAdded(added, `${added.length} slide${added.length === 1 ? "" : "s"} imported.`);
         } catch {
-          read = null;
+          fellBack = true;
+          setPhase({ kind: "uploading", progress: 0 });
         }
       }
-      if (read) {
-        const parts = Object.keys(read.media);
-        const urls = new Map<string, { url: string; public_id: string }>();
-        for (const [i, part] of parts.entries()) {
-          setPhase({ kind: "pictures", done: i, of: parts.length });
-          const ext = part.split(".").pop()!.toLowerCase();
-          const up = await uploadPicture(new File([read.media[part] as BlobPart], part.split("/").pop()!, { type: PICTURE_TYPES[ext] ?? "image/png" }));
-          if ("url" in up) urls.set(part, up);
-        }
-        pagesToEdit = read.slides.map((s) => ({
-          title: s.title,
-          doc: {
-            ...s.doc,
-            // Each moving picture at its new address (one that didn't upload is left out).
-            layers: s.doc.layers.flatMap((l) => {
-              if (l.type !== "image" || !l.src.startsWith(MEDIA)) return [l];
-              const up = urls.get(l.src.slice(MEDIA.length));
-              return up ? [{ ...l, src: up.url, public_id: up.public_id }] : [];
-            }),
-          },
-        }));
-        file = new File([read.bytes as BlobPart], file.name, { type: file.type });
-        setPhase({ kind: "uploading", progress: 0 });
-      } else if (extOf(file.name) === "pptx") {
+      if (extOf(file.name) === "pptx") {
         // As pictures (lib/slides/pptx.ts): its transitions, notes and titles
         // come along, and its builds become a picture per click. If it can't
         // be read, the file goes up as it is, as before.
@@ -268,18 +165,11 @@ export function ImportPresentation<S>({
       setPhase({ kind: office ? "converting" : "adding" });
       const started = Date.now();
       for (;;) {
-        const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name, ...(pagesToEdit ? { editable: pagesToEdit } : pages && { pages }) });
+        const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name, ...(pages && { pages }) });
         if (!r.pending) {
-          // The words exactly as designed: their see-through pictures, made now.
-          if (!pagesToEdit) return done(r);
-          setPhase({ kind: "words", done: 0, of: 0 });
-          const words = await finishWords(r.slides, uploadPicture, (d, of) => setPhase({ kind: "words", done: d, of }));
+          if (!fellBack) return done(r);
           setPhase({ kind: "idle" });
-          const count = `${r.slides.length} slide${r.slides.length === 1 ? "" : "s"} imported.`;
-          return onAdded(
-            words.slides,
-            words.exact < words.of ? `${count} ${words.of - words.exact} of ${words.of} text boxes couldn't be kept exactly as designed, so they use ReedArk's nearest fonts.` : count,
-          );
+          return onAdded(r.slides, `${r.slides.length} slides imported as they are: this file couldn't be read for editing.`);
         }
         if (Date.now() - started > CONVERT_MAX_MS) throw new Error("The conversion is taking too long. Save the PowerPoint as a PDF and import that instead.");
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -314,17 +204,13 @@ export function ImportPresentation<S>({
         <div className="flex h-28 flex-col items-center justify-center gap-2 rounded-lg bg-bg text-center text-sm">
           <Dots className="text-muted" />
           <span className="font-bold">
-            {phase.kind === "reading"
-              ? "Reading the slides"
-              : phase.kind === "words"
-                ? `Preparing the slides${phase.of ? `: ${Math.min(phase.done + 1, phase.of)} of ${phase.of}` : ""}`
-              : phase.kind === "pictures"
-                ? `Uploading pictures ${phase.done + 1} of ${phase.of}`
-                : phase.kind === "uploading"
-                  ? `Uploading ${Math.round(phase.progress * 100)}%`
-                  : phase.kind === "converting"
-                    ? "Converting the slides"
-                    : "Adding the slides"}
+            {phase.kind === "words"
+              ? `Preparing the slides${phase.of ? `: ${Math.min(phase.done + 1, phase.of)} of ${phase.of}` : ""}`
+              : phase.kind === "uploading"
+                ? `Uploading ${Math.round(phase.progress * 100)}%`
+                : phase.kind === "converting"
+                  ? "Converting the slides"
+                  : "Adding the slides"}
           </span>
           {phase.kind === "converting" && <span className="px-4 text-xs text-muted">PowerPoint can take up to a minute or two. Keep this page open.</span>}
         </div>

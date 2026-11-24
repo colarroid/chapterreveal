@@ -1462,7 +1462,7 @@ export function Slides({
           {adding === "import" ? (
             <div className="grid flex-1 place-items-center p-4">
               <div className="w-full max-w-md">
-                <ImportPresentation<SavedSlide> deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} />
+                <ImportPresentation<SavedSlide> churchId={churchId} deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} />
               </div>
             </div>
           ) : uploading !== null ? (

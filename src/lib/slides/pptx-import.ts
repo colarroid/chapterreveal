@@ -1,7 +1,6 @@
 import { unzipSync } from "fflate";
 import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer } from "./canvas";
-import { buildsOf, notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
-import { animationOf } from "./pptx-editable";
+import { animationOf, buildsOf, notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
 
 // A PowerPoint made into designed slides, in the browser, exactly as it was
 // designed. pptx-renderer (Apache-2.0) draws each slide faithfully: text in
@@ -162,6 +161,8 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
     }
     let html = el.outerHTML;
     for (const [from, to] of familyFor) html = html.split(from).join(to);
+    // A font that ever fails to load falls back to a clean sans-serif, never the browser's Times.
+    html = html.replace(/font-family:\s*([^;"]+)/g, (whole, list: string) => (/\b(sans-serif|serif|monospace|system-ui)\s*$/.test(list.replace(/&quot;/g, "").trim()) ? whole : `font-family: ${list.trim()}, system-ui, sans-serif`));
     return { html, files: [...new Set(files)] };
   };
 

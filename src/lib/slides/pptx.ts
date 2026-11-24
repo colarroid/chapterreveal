@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped } from "fflate";
-import type { Transition, TransitionEffect, TransitionSpeed } from "./canvas";
+import type { Layer, LayerBuild, Transition, TransitionEffect, TransitionSpeed } from "./canvas";
 
 // A PowerPoint file, read in the browser before it's imported (slides/
 // import.tsx). The import turns every slide into a picture (Cloudinary
@@ -435,4 +435,30 @@ export function preparePptx(bytes: Uint8Array): PreparedPptx {
   const out: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
   for (const [name, data] of Object.entries(zip)) out[name] = [data, { level: /\.xml$|\.rels$/.test(name) ? 6 : 0 }];
   return { bytes: zipSync(out), pages, rewritten: true };
+}
+
+// ---- Animations as layer builds -------------------------------------------------
+
+/** PowerPoint's entrance, as the nearest of ReedArk's. */
+function buildFrom(b: Build): LayerBuild {
+  const step = Math.max(1, b.click);
+  if (b.preset === 1) return { effect: "appear", step };
+  if (b.preset === 2 || b.preset === 3 || b.preset === 47 || b.preset === 42) {
+    // Fly In's variant: where it comes from.
+    const from = b.subtype === 1 ? "top" : b.subtype === 2 ? "right" : b.subtype === 8 ? "left" : "bottom";
+    return { effect: "fly", step, from };
+  }
+  if (b.preset === 22 || b.preset === 16 || b.preset === 18) return { effect: "wipe", step };
+  if (b.preset === 53 || b.preset === 21 || b.preset === 23 || b.preset === 31) return { effect: "zoom", step };
+  return { effect: "fade", step };
+}
+
+/** A layer's animations from the slide's builds of its shape: its entrance (by paragraph or whole) and when it leaves. */
+export function animationOf(builds: Build[], spid: string): Pick<Layer, "build" | "leave"> {
+  const mine = builds.filter((b) => b.spid === spid && b.click > 0);
+  const ins = mine.filter((b) => b.kind === "in").sort((a, b) => a.click - b.click);
+  const out = mine.find((b) => b.kind === "out");
+  if (!ins.length) return out ? { leave: out.click } : {};
+  const byParagraph = ins.some((b) => b.paragraphs);
+  return { build: { ...buildFrom(ins[0]), ...(byParagraph && { paragraphs: true }) }, ...(out && { leave: out.click }) };
 }

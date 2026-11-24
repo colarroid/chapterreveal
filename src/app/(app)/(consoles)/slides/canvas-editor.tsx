@@ -37,7 +37,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { CanvasView, layerStyle, StyledWords } from "@/components/canvas-view";
+import { CanvasView, HtmlBody, layerStyle, StyledWords } from "@/components/canvas-view";
 import { SpeakerNotes } from "./speaker-notes";
 import { confirmDialog } from "@/components/confirm";
 import { FONTS } from "@/lib/display/theme";
@@ -76,6 +76,7 @@ import {
   rebaseMarks,
   styledRuns,
   type MarkStyle,
+  type HtmlLayer,
   WEIGHTS,
   type Arrange,
   type CanvasDoc,
@@ -618,7 +619,10 @@ export function CanvasEditor({
 
   // While words are being typed, the page draws them in the box being typed in, not under it.
   const shown = typing ? { ...doc, layers: doc.layers.map((l) => (l.id === typing ? { ...l, hidden: true } : l)) } : doc;
-  const typed = typing ? (doc.layers.find((l) => l.id === typing) as TextLayer | undefined) : undefined;
+  const typing_ = typing ? doc.layers.find((l) => l.id === typing) : undefined;
+  const typed = typing_?.type === "text" ? typing_ : undefined;
+  /** An imported element's words being edited in place (its own fonts and look). */
+  const typedHtml = typing_?.type === "html" ? typing_ : undefined;
 
   return (
     <div ref={root} role="region" aria-label="Design slide" tabIndex={-1} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-3 outline-none">
@@ -700,6 +704,11 @@ export function CanvasEditor({
             const id = (e.target as HTMLElement).closest<HTMLElement>("[data-layer]")?.dataset.layer;
             const l = doc.layers.find((x) => x.id === id);
             if (l?.type === "text" && !l.locked) void editWords(l);
+            // An imported element's words: edited where they are, in their own fonts.
+            else if (l?.type === "html" && l.words && !l.locked) {
+              setSelected(l.id);
+              setTyping(l.id);
+            }
           }}>
             <div
               key={replay}
@@ -756,6 +765,7 @@ export function CanvasEditor({
                   onDone={() => setTyping(null)}
                 />
               )}
+              {typedHtml && <HtmlTypingBox layer={typedHtml} onDone={(html) => (html !== typedHtml.html && change(typedHtml.id, { html }), setTyping(null))} />}
               {/* The selection, its handles, and the rotate handle above */}
               {layer && !layer.hidden && !typing && (
                 <div className="pointer-events-none absolute" style={layerStyle({ ...layer, opacity: 1 })}>
@@ -829,7 +839,13 @@ export function CanvasEditor({
           ) : layer ? (
             <LayerSettings
               layer={layer}
-              editWords={() => layer.type === "text" && void editWords(layer, false)}
+              editWords={() => {
+                if (layer.type === "text") void editWords(layer, false);
+                else if (layer.type === "html") {
+                  setSelected(layer.id);
+                  setTyping(layer.id);
+                }
+              }}
               clicks={pageSteps(doc)}
               onPlay={playClicks}
               change={(c, key) => change(layer.id, c, key)}
@@ -1005,6 +1021,74 @@ function LayerMenu({ x, y, onClose, onArrange, onDuplicate, onDelete }: { x: num
   );
 }
 
+/**
+ * An imported element's words, edited where they are: its drawing made
+ * editable in place (its own fonts, sizes and colours), with a bar to style
+ * the selected words. Saved as it's left; cleaned again wherever it's shown.
+ */
+function HtmlTypingBox({ layer: l, onDone }: { layer: HtmlLayer; onDone: (html: string) => void }) {
+  const inner = useRef<HTMLDivElement | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const finish = () => onDone(inner.current?.innerHTML ?? l.html);
+  // Editable once it's drawn: the words focused, all selected.
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    inner.current = el;
+    if (!el) return;
+    el.contentEditable = "true";
+    el.spellcheck = true;
+    el.style.outline = "none";
+    requestAnimationFrame(() => {
+      el.focus();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    });
+  }, []);
+  const run = (command: string, value?: string) => {
+    document.execCommand("styleWithCSS", false, "true");
+    document.execCommand(command, false, value);
+  };
+  const keep = (e: React.SyntheticEvent) => e.preventDefault();
+  return (
+    <div
+      className="absolute outline-2 outline-[#2f7cf6]"
+      style={layerStyle({ ...l, opacity: 1 })}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && finish()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") (e.currentTarget.querySelector("[contenteditable]") as HTMLElement | null)?.blur();
+      }}
+    >
+      <div ref={bar} role="toolbar" aria-label="Style the selected words" onPointerDown={(e) => e.stopPropagation()} className="absolute bottom-full left-0 z-20 mb-2 flex items-center gap-0.5 rounded-full bg-menu p-1 text-ink shadow-pop ring-1 ring-line">
+        {(
+          [
+            ["bold", "Bold", <span key="b" className="font-extrabold">B</span>],
+            ["italic", "Italic", <Italic key="i" size={14} />],
+            ["underline", "Underline", <span key="u" className="underline">U</span>],
+          ] as const
+        ).map(([cmd, label, icon]) => (
+          <button key={cmd} type="button" title={label} aria-label={label} onMouseDown={keep} onClick={() => run(cmd)} className="grid h-7 w-7 place-items-center rounded-full text-[13px] hover:bg-surface-2">
+            {icon}
+          </button>
+        ))}
+        <span className="mx-0.5 h-5 w-px bg-line" />
+        {WORD_COLOURS.map((c) => (
+          <button key={c} type="button" title="Colour the selected words" aria-label={`Colour ${c}`} onMouseDown={keep} onClick={() => run("foreColor", c)} className="grid h-7 w-7 place-items-center rounded-full hover:bg-surface-2">
+            <span className="h-4 w-4 rounded-full ring-1 ring-black/15" style={{ background: c }} />
+          </button>
+        ))}
+        <span className="mx-0.5 h-5 w-px bg-line" />
+        <button type="button" title="Clear the style of the selected words" onMouseDown={keep} onClick={() => run("removeFormat")} className="h-7 rounded-full px-2 text-xs font-semibold hover:bg-surface-2">
+          Clear
+        </button>
+      </div>
+      <HtmlBody layer={l} editable={attach} />
+    </div>
+  );
+}
+
 /** Colours offered for styled words (any other from the picker). */
 const WORD_COLOURS = ["#ffffff", "#111111", "#1ed760", "#e8b94a", "#e5484d", "#3b82f6"];
 
@@ -1174,6 +1258,16 @@ function LayerSettings({
       </div>
 
       {/* An imported text shown exactly as designed: its words and look come with editing it. */}
+      {/* An imported element's words: edited where they are (double-click), in their own fonts. */}
+      {l.type === "html" && l.words && (
+        <Group title="Content">
+          <p className="max-h-32 overflow-y-auto rounded-md bg-surface-2 px-2.5 py-2 text-[13px] leading-snug whitespace-pre-wrap">{htmlWords(l.html)}</p>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">As designed, in its own fonts. Double-click the words on the page to change them.</p>
+          <button type="button" onClick={editWords} className="mt-2 inline-flex h-8 w-full items-center justify-center rounded-md bg-surface-2 text-xs font-semibold hover:bg-surface-3">
+            Edit the words
+          </button>
+        </Group>
+      )}
       {l.type === "text" && l.picture && (
         <Group title="Content">
           <p className="rounded-md bg-surface-2 px-2.5 py-2 text-[13px] leading-snug whitespace-pre-wrap">{l.text}</p>
