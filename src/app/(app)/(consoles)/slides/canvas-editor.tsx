@@ -633,10 +633,10 @@ export function CanvasEditor({
   return (
     <div ref={root} role="region" aria-label="Design slide" tabIndex={-1} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col outline-none">
       <div className="flex min-h-0 flex-1 gap-4">
-        {/* The page, on its canvas: the tools above it, its notes below. */}
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
+        {/* The canvas: the tools float at its top, the page in the middle, its notes at the bottom. */}
+        <div className="canvas-dots relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl p-3 ring-1 ring-line">
       {/* The toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1 card px-2 py-1.5">
+      <div className="mx-auto flex max-w-full shrink-0 flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 py-1.5 shadow-[var(--shadow-overlay)]">
         <Tool label="Text" onClick={addText}>
           <Type size={16} /> Text
         </Tool>
@@ -674,7 +674,7 @@ export function CanvasEditor({
         <Tool label="Zoom in (Ctrl +)" onClick={() => zoomStep(1)} disabled={zoom >= MAX_ZOOM}>
           <ZoomIn size={16} />
         </Tool>
-        <div className="ml-auto flex min-w-0 items-center gap-2 px-2 text-xs">
+        <div className="ml-1 flex min-w-0 items-center gap-2 border-l border-line px-2 text-xs empty:hidden">
           {status === "failed" ? (
             <span className="font-semibold text-negative">Not saved</span>
           ) : status === "saving" ? (
@@ -690,7 +690,7 @@ export function CanvasEditor({
       </div>
         <div
           ref={stage}
-          className="canvas-dots relative flex min-h-0 flex-1 overflow-auto rounded-2xl p-6 ring-1 ring-line"
+          className="relative flex min-h-0 flex-1 overflow-auto p-4"
           onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}
         >
           {/* As large as the zoom makes it: past the space, it scrolls (centred while it fits). */}

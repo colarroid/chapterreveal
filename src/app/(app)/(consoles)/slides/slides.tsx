@@ -964,13 +964,21 @@ export function Slides({
     // In one go through the server, files and all (an imported PowerPoint
     // is one file). If a file can't be deleted, nothing is: the
     // presentation stays, so nothing is left behind in storage.
-    const res = await fetch("/api/slides/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck_id: d.id }) });
-    if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Couldn't delete "${d.name}". Try again.`);
-    for (const x of inIt.filter(isLocal)) void forgetFile(x.id);
+    // Off the list at once (a slow delete never looks like it didn't work); back if it fails.
     if (liveRef.current && inIt.some((x) => x.id === selected)) void screen.current?.show(null);
+    const decksBefore = decks;
     setSlides((list) => list.filter((x) => x.deck_id !== d.id));
     setDecks((list) => list.filter((x) => x.id !== d.id));
     if (deckId === d.id) openDeck(null);
+    const res = await fetch("/api/slides/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck_id: d.id }) }).catch(() => null);
+    // Not found: already gone (a click before this one, or another computer).
+    if (res && (res.ok || res.status === 404)) {
+      for (const x of inIt.filter(isLocal)) void forgetFile(x.id);
+      return;
+    }
+    setDecks((list) => (list.some((x) => x.id === d.id) ? list : decksBefore.filter((x) => x.id === d.id || list.some((y) => y.id === x.id))));
+    setSlides((list) => [...list.filter((x) => x.deck_id !== d.id), ...inIt]);
+    setError(res ? (((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Couldn't delete "${d.name}". Try again.`) : `Couldn't delete "${d.name}": no connection. Try again.`);
   }
 
   // Videos play from this computer, never uploaded: the file never leaves it.
