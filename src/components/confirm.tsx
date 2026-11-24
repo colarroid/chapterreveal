@@ -2,7 +2,6 @@
 
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button } from "./ui";
 
 // A styled confirm, in place of the browser's confirm() box:
 //   if (!(await confirmDialog({ title: "Delete this song?", confirmLabel: "Delete", danger: true }))) return;
@@ -46,6 +45,10 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+/** An answer button: compact, in normal case. */
+const ANSWER =
+  "inline-flex h-9 items-center justify-center rounded-lg px-4 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-ink/60 focus-visible:ring-offset-2 focus-visible:ring-offset-menu active:scale-[0.98]";
+
 export function ConfirmHost() {
   const pending = useSyncExternalStore(
     subscribe,
@@ -80,32 +83,38 @@ export function ConfirmHost() {
       onClick={(e) => {
         if (e.target === e.currentTarget) settle(false);
       }}
-      className="m-auto w-[min(420px,calc(100vw-32px))] rounded-xl bg-menu p-0 text-ink shadow-pop ring-1 ring-line backdrop:bg-black/55 backdrop:backdrop-blur-[2px]"
+      className="dialog-in m-auto w-[min(440px,calc(100vw-32px))] overflow-hidden rounded-2xl bg-menu p-0 text-ink shadow-[0_24px_64px_-16px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-line backdrop:bg-black/40 backdrop:backdrop-blur-[3px]"
     >
       {shown && (
-        <div className="p-6">
-          <div className="flex items-start gap-3">
+        <>
+          <div className="flex items-start gap-3.5 px-6 pt-6 pb-5">
             {shown.danger && (
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-negative/15 text-negative">
-                <TriangleAlert size={18} />
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-negative/10 text-negative ring-1 ring-negative/15">
+                <TriangleAlert size={17} strokeWidth={2.2} />
               </span>
             )}
-            <div className="min-w-0">
-              <h2 id="confirm-title" className="text-lg leading-snug font-bold">
+            <div className="min-w-0 pt-0.5">
+              <h2 id="confirm-title" className="text-[17px] leading-snug font-semibold tracking-[-0.01em] break-words">
                 {shown.title}
               </h2>
-              {shown.body && <p className="mt-1 text-sm leading-snug text-muted">{shown.body}</p>}
+              {shown.body && <p className="mt-1.5 text-sm leading-relaxed text-muted">{shown.body}</p>}
             </div>
           </div>
-          <div className="mt-6 flex justify-end gap-2">
-            <Button variant="outline" autoFocus={shown.danger} onClick={() => settle(false)}>
+          {/* The answers, in a quiet strip: stacked on a phone, side by side from a tablet up. */}
+          <div className="flex flex-col-reverse gap-2 border-t border-line bg-surface-2/60 px-6 py-4 sm:flex-row sm:justify-end">
+            <button type="button" autoFocus={shown.danger} onClick={() => settle(false)} className={`${ANSWER} bg-menu text-ink ring-1 ring-line-strong hover:bg-surface-2`}>
               {shown.cancelLabel ?? "Cancel"}
-            </Button>
-            <Button variant={shown.danger ? "danger" : "primary"} autoFocus={!shown.danger} onClick={() => settle(true)}>
+            </button>
+            <button
+              type="button"
+              autoFocus={!shown.danger}
+              onClick={() => settle(true)}
+              className={`${ANSWER} ${shown.danger ? "bg-[#d23744] text-white hover:bg-[#bf2f3c]" : "bg-ink text-bg hover:opacity-90"}`}
+            >
               {shown.confirmLabel ?? "OK"}
-            </Button>
+            </button>
           </div>
-        </div>
+        </>
       )}
     </dialog>
   );

@@ -1442,3 +1442,28 @@ html {
     animation: none !important;
   }
 }
+
+/* Dialogs ease in: a little smaller and clear, to their place (components/confirm.tsx). */
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+@keyframes dialog-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+dialog.dialog-in[open] {
+  animation: dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+dialog.dialog-in[open]::backdrop {
+  animation: dialog-backdrop-in 180ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.dialog-in[open],
+  dialog.dialog-in[open]::backdrop {
+    animation: none;
+  }
+}

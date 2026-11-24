@@ -151,7 +151,7 @@ function Survey({ churchId, userId, onClose }: { churchId: string; userId: strin
       // Esc closes this; it never reaches the console (where it clears the screen).
       onKeyDown={(e) => e.stopPropagation()}
       onClick={(e) => e.target === dialog.current && dialog.current?.close()}
-      className="console m-auto w-[min(520px,calc(100vw-32px))] rounded-2xl bg-menu p-0 text-ink shadow-pop ring-1 ring-line backdrop:bg-black/50"
+      className="dialog-in console m-auto w-[min(520px,calc(100vw-32px))] rounded-2xl bg-menu p-0 text-ink shadow-[0_24px_64px_-16px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-line backdrop:bg-black/40 backdrop:backdrop-blur-[3px]"
     >
       <div className="p-6">
         <div className="flex items-start justify-between">

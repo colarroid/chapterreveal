@@ -72,7 +72,7 @@ function EditorModal({
         onClose();
       }}
       onKeyDown={(e) => e.stopPropagation()}
-      className="m-auto max-h-[calc(100dvh-32px)] w-[min(1180px,calc(100vw-32px))] overflow-y-auto rounded-xl bg-bg p-0 text-ink shadow-pop ring-1 ring-line backdrop:bg-black/60"
+      className="dialog-in m-auto max-h-[calc(100dvh-32px)] w-[min(1180px,calc(100vw-32px))] overflow-y-auto rounded-2xl bg-bg p-0 text-ink shadow-[0_24px_64px_-16px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-line backdrop:bg-black/50 backdrop:backdrop-blur-[3px]"
     >
       <DisplayEditor churchId={churchId} display={display} initialKind={kind} variant="modal" onClose={onClose} onSaved={onSaved} />
     </dialog>
