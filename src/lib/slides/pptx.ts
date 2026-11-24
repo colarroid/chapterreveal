@@ -46,13 +46,13 @@ export interface PreparedPptx {
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The value of an attribute in a start tag. */
-function attr(tag: string, name: string): string | null {
+export function attr(tag: string, name: string): string | null {
   const m = tag.match(new RegExp(`\\s${esc(name)}="([^"]*)"`));
   return m ? m[1] : null;
 }
 
 /** Where an element starts and ends (end: just after its close), from `from`. Handles nesting. */
-function element(xml: string, name: string, from = 0): { start: number; end: number; open: string } | null {
+export function element(xml: string, name: string, from = 0): { start: number; end: number; open: string } | null {
   const opener = new RegExp(`<${esc(name)}(?=[\\s/>])[^>]*>`, "g");
   opener.lastIndex = from;
   const m = opener.exec(xml);
@@ -71,13 +71,13 @@ function element(xml: string, name: string, from = 0): { start: number; end: num
 }
 
 /** Every element of this name, outermost only, in order. */
-function elements(xml: string, name: string): { start: number; end: number; open: string }[] {
+export function elements(xml: string, name: string): { start: number; end: number; open: string }[] {
   const out: { start: number; end: number; open: string }[] = [];
   for (let e = element(xml, name); e; e = element(xml, name, e.end)) out.push(e);
   return out;
 }
 
-const decode = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+export const decode = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
 /** The words of a text body: its paragraphs, one per line. */
 function wordsIn(xml: string): string {
@@ -95,7 +95,7 @@ function wordsIn(xml: string): string {
 // ---- The package -----------------------------------------------------------------
 
 /** A path inside the zip, from a relationship's target relative to the part that has it. */
-function resolve(fromPart: string, target: string): string {
+export function resolve(fromPart: string, target: string): string {
   if (target.startsWith("/")) return target.slice(1);
   const parts = fromPart.split("/").slice(0, -1);
   for (const bit of target.split("/")) {
@@ -105,10 +105,10 @@ function resolve(fromPart: string, target: string): string {
   return parts.join("/");
 }
 
-const relsOf = (part: string) => part.replace(/([^/]+)$/, "_rels/$1.rels");
+export const relsOf = (part: string) => part.replace(/([^/]+)$/, "_rels/$1.rels");
 
 /** A part's relationships: id to target part, and type. */
-function relationships(zip: Unzipped, part: string): Map<string, { target: string; type: string }> {
+export function relationships(zip: Unzipped, part: string): Map<string, { target: string; type: string }> {
   const file = zip[relsOf(part)];
   const out = new Map<string, { target: string; type: string }>();
   if (!file) return out;
@@ -187,6 +187,9 @@ export interface Build {
   kind: "in" | "out";
   /** The click it happens on, from 1 (0: it plays by itself as the slide opens). */
   click: number;
+  /** PowerPoint's effect (presetID: 1 Appear, 10 Fade, 2 Fly In…) and its variant (a fly's direction). */
+  preset: number;
+  subtype: number;
 }
 
 /** The click-by-click builds of a slide's main sequence; `moves[i]`: whether click i+1 fades or flies in (not "Appear"). */
@@ -221,7 +224,7 @@ export function buildsOf(slideXml: string): { builds: Build[]; clicks: number; m
       const target = effXml.match(/<p:spTgt\b[^>]*spid="([^"]+)"/);
       if (!target) continue;
       const range = effXml.match(/<p:pRg\b[^>]*\bst="(\d+)"[^>]*\bend="(\d+)"/);
-      builds.push({ spid: target[1], paragraphs: range ? [Number(range[1]), Number(range[2])] : null, kind: eff[1] === "entr" ? "in" : "out", click });
+      builds.push({ spid: target[1], paragraphs: range ? [Number(range[1]), Number(range[2])] : null, kind: eff[1] === "entr" ? "in" : "out", click, preset: Number(attr(eff[0], "presetID") ?? 0), subtype: Number(attr(eff[0], "presetSubtype") ?? 0) });
       // presetID 1 is "Appear": no movement.
       if (click > 0) moves[click - 1] = moves[click - 1] || attr(eff[0], "presetID") !== "1";
     }
@@ -320,7 +323,7 @@ const NOTES_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relati
 const SLIDE_CONTENT = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 
 /** The title placeholder's words. */
-function titleOf(slideXml: string): string {
+export function titleOf(slideXml: string): string {
   for (const sp of elements(slideXml, "p:sp")) {
     const shape = slideXml.slice(sp.start, sp.end);
     if (/<p:ph\b[^>]*type="(title|ctrTitle)"/.test(shape)) return wordsIn(shape).replace(/\s+/g, " ").trim().slice(0, 100);
@@ -329,7 +332,7 @@ function titleOf(slideXml: string): string {
 }
 
 /** The speaker notes: the notes page's body placeholder. */
-function notesOf(zip: Unzipped, slidePart: string): string {
+export function notesOf(zip: Unzipped, slidePart: string): string {
   const notes = [...relationships(zip, slidePart).values()].find((r) => r.type === NOTES_TYPE);
   const file = notes && zip[notes.target];
   if (!file) return "";

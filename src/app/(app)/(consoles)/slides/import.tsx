@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Button, Dots, Notice } from "@/components/ui";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
+import { editablePptx, MEDIA } from "@/lib/slides/pptx-editable";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
 // Importing a presentation into the open one: a PowerPoint
@@ -25,7 +26,9 @@ const POLL_MS = 3000;
 const CONVERT_MAX_MS = 4 * 60_000;
 const ACCEPT = [...OFFICE_SLIDES.map((e) => `.${e}`), ".pdf"].join(",");
 
-type Phase = { kind: "idle" } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
+type Phase = { kind: "idle" } | { kind: "reading" } | { kind: "pictures"; done: number; of: number } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
+
+const PICTURE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
 
 const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
 
@@ -47,8 +50,21 @@ function fileProblem(file: File): string | null {
   return null;
 }
 
-export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: string; onAdded: (slides: S[], note: string) => void; onCancel: () => void }) {
+export function ImportPresentation<S>({
+  deckId,
+  onAdded,
+  onCancel,
+  uploadPicture,
+}: {
+  deckId: string;
+  onAdded: (slides: S[], note: string) => void;
+  onCancel: () => void;
+  /** A picture from the file (a layer that moves), into the church's storage. */
+  uploadPicture: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>;
+}) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  /** A PowerPoint's words as text to change (and its animations as layers'), not part of a picture. */
+  const [editable, setEditable] = useState(true);
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -69,11 +85,48 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
     const office = extOf(file.name) !== "pdf";
     try {
       setPhase({ kind: "uploading", progress: 0 });
-      // A .pptx is read first (lib/slides/pptx.ts): its transitions, notes and
-      // titles come along, and its builds become a picture per click. If it
-      // can't be read, the file goes up as it is, as before.
+      // Editable (lib/slides/pptx-editable.ts): each slide a designed page, its
+      // words and moving parts as layers over a picture of the rest. Its
+      // pictures that move go up first, to be layers of their own.
       let pages: PptxPage[] | null = null;
-      if (extOf(file.name) === "pptx") {
+      let pagesToEdit: { title: string; doc: unknown }[] | null = null;
+      // A file it can't read that way comes in as pictures instead.
+      let read: ReturnType<typeof editablePptx> | null = null;
+      if (extOf(file.name) === "pptx" && editable) {
+        setPhase({ kind: "reading" });
+        try {
+          read = editablePptx(new Uint8Array(await file.arrayBuffer()));
+        } catch {
+          read = null;
+        }
+      }
+      if (read) {
+        const parts = Object.keys(read.media);
+        const urls = new Map<string, { url: string; public_id: string }>();
+        for (const [i, part] of parts.entries()) {
+          setPhase({ kind: "pictures", done: i, of: parts.length });
+          const ext = part.split(".").pop()!.toLowerCase();
+          const up = await uploadPicture(new File([read.media[part] as BlobPart], part.split("/").pop()!, { type: PICTURE_TYPES[ext] ?? "image/png" }));
+          if ("url" in up) urls.set(part, up);
+        }
+        pagesToEdit = read.slides.map((s) => ({
+          title: s.title,
+          doc: {
+            ...s.doc,
+            // Each moving picture at its new address (one that didn't upload is left out).
+            layers: s.doc.layers.flatMap((l) => {
+              if (l.type !== "image" || !l.src.startsWith(MEDIA)) return [l];
+              const up = urls.get(l.src.slice(MEDIA.length));
+              return up ? [{ ...l, src: up.url, public_id: up.public_id }] : [];
+            }),
+          },
+        }));
+        file = new File([read.bytes as BlobPart], file.name, { type: file.type });
+        setPhase({ kind: "uploading", progress: 0 });
+      } else if (extOf(file.name) === "pptx") {
+        // As pictures (lib/slides/pptx.ts): its transitions, notes and titles
+        // come along, and its builds become a picture per click. If it can't
+        // be read, the file goes up as it is, as before.
         try {
           const prepared = preparePptx(new Uint8Array(await file.arrayBuffer()));
           if (prepared.pages.length) pages = prepared.pages;
@@ -108,7 +161,7 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
       setPhase({ kind: office ? "converting" : "adding" });
       const started = Date.now();
       for (;;) {
-        const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name, ...(pages && { pages }) });
+        const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name, ...(pagesToEdit ? { editable: pagesToEdit } : pages && { pages }) });
         if (!r.pending) return done(r);
         if (Date.now() - started > CONVERT_MAX_MS) throw new Error("The conversion is taking too long. Save the PowerPoint as a PDF and import that instead.");
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -143,7 +196,15 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
         <div className="flex h-28 flex-col items-center justify-center gap-2 rounded-lg bg-bg text-center text-sm">
           <Dots className="text-muted" />
           <span className="font-bold">
-            {phase.kind === "uploading" ? `Uploading ${Math.round(phase.progress * 100)}%` : phase.kind === "converting" ? "Converting the slides" : "Adding the slides"}
+            {phase.kind === "reading"
+              ? "Reading the slides"
+              : phase.kind === "pictures"
+                ? `Uploading pictures ${phase.done + 1} of ${phase.of}`
+                : phase.kind === "uploading"
+                  ? `Uploading ${Math.round(phase.progress * 100)}%`
+                  : phase.kind === "converting"
+                    ? "Converting the slides"
+                    : "Adding the slides"}
           </span>
           {phase.kind === "converting" && <span className="px-4 text-xs text-muted">PowerPoint can take up to a minute or two. Keep this page open.</span>}
         </div>
@@ -201,9 +262,19 @@ export function ImportPresentation<S>({ deckId, onAdded, onCancel }: { deckId: s
               Import
             </Button>
           </form>
+          {/* PowerPoint only: its words to change, or every slide as a picture. */}
+          <label className="flex items-start gap-2.5 rounded-lg bg-bg px-3 py-2.5 text-sm">
+            <input type="checkbox" checked={editable} onChange={(e) => setEditable(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent-fill)]" />
+            <span>
+              <span className="font-semibold">Editable text</span>
+              <span className="block text-xs text-muted">
+                PowerPoint (.pptx): the words come in as text you can change, with their animations, over a picture of the rest of each slide. Fonts become ReedArk&apos;s nearest. Off: each slide is a picture, exactly as designed.
+              </span>
+            </span>
+          </label>
           <p className="text-xs leading-snug text-muted">
-            Each slide comes in as a picture, exactly as designed. From PowerPoint (.pptx), transitions, speaker notes and click animations come too: each click becomes its own slide. To change the words, edit the original and import it again. A Google Slides link needs sharing
-            set to &ldquo;Anyone with the link&rdquo;. From Keynote or Canva, export as PDF first.
+            Transitions and speaker notes come from PowerPoint either way. A PDF or Google Slides link comes in as pictures; a Google Slides link needs sharing set to
+            &ldquo;Anyone with the link&rdquo;. From Keynote or Canva, export as PDF first.
           </p>
         </>
       )}
