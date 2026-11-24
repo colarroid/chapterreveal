@@ -1482,6 +1482,15 @@ dialog.dialog-in[open] {
 .toast-in {
   animation: toast-in 260ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+/* An Undo notice's time running out (components/error-toast.tsx). */
+@keyframes undo-time {
+  to {
+    transform: scaleX(0);
+  }
+}
+.undo-time {
+  animation: undo-time linear both;
+}
 /* The editor's canvas: a quiet dot grid the page sits on. */
 .canvas-dots {
   background-color: var(--surface-2);

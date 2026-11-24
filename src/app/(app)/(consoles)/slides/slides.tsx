@@ -9,7 +9,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { confirmDialog } from "@/components/confirm";
-import { ErrorToast } from "@/components/error-toast";
+import { ErrorToast, UndoToast } from "@/components/error-toast";
 import { ContextMenu, type MenuItem } from "@/components/context-menu";
 import { SlideView } from "@/components/slide-view";
 import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
@@ -177,6 +177,9 @@ const picturesOf = (s: SavedSlide): string[] => (s.kind === "canvas" ? canvasPic
 const nameOf = (s: SavedSlide) =>
   s.title ||
   (s.kind === "canvas" ? canvasWords(canvasOf(s)) || "Designed slide" : "") || (s.kind === "image" ? "Picture" : s.kind === "video" || s.kind === "local_video" ? "Video" : s.kind === "countdown" ? "Countdown" : s.kind === "clock" ? "Clock" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
+
+/** How long a deleted slide can be taken back. */
+const UNDO_MS = 8000;
 
 export function Slides({
   churchId,
@@ -691,6 +694,12 @@ export function Slides({
     if (error?.message.includes("canvas") || error?.message.includes("slides_kind_check")) return "Designed slides need migration 0088. Ask your admin to run it.";
     if (error || !data) return error?.message ?? "Couldn't save the slide.";
     const saved = data as SavedSlide;
+    // A last save of a slide just deleted (its editor closing) doesn't bring it back.
+    if (deleting.current.has(saved.id)) {
+      // Undo brings it back as last saved.
+      if (pendingDelete.current?.s.id === saved.id) pendingDelete.current.s = saved;
+      return saved;
+    }
     setSlides((all) => (all.some((s) => s.id === saved.id) ? all.map((s) => (s.id === saved.id ? saved : s)) : [...all, saved]));
     // On screen while it's changed: the screen shows the new page.
     if (liveRef.current && currentRef.current?.id === saved.id) {
@@ -842,12 +851,64 @@ export function Slides({
 
 
 
-  async function remove(s: SavedSlide) {
-    const ok = await confirmDialog({ title: `Delete "${nameOf(s)}"?`, body: "It's removed from your church's slides.", confirmLabel: "Delete", danger: true });
-    if (!ok) return;
-    // Gone from the list at once; back where it was if the delete fails.
+  // ---- Deleting a slide: at once, with a few seconds to take it back ----------------
+  // It leaves the list straight away and the slide in its place opens; it's
+  // really deleted (files and all) only once the Undo notice has gone, or the
+  // next delete comes, or the page closes. Undo puts it back where it was.
+  /** Slides on their way out: a late save of one (the editor closing) mustn't bring it back. */
+  const deleting = useRef(new Set<string>());
+  const pendingDelete = useRef<{ s: SavedSlide; at: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [undoable, setUndoable] = useState<SavedSlide | null>(null);
+
+  /** Puts a slide back at its place in its presentation. */
+  function putBack(s: SavedSlide, at: number) {
+    setSlides((all) => {
+      if (all.some((x) => x.id === s.id)) return all;
+      const before = all.filter((x) => x.deck_id === s.deck_id)[at];
+      const i = before ? all.indexOf(before) : all.length;
+      return [...all.slice(0, i), s, ...all.slice(i)];
+    });
+  }
+
+  async function finishDelete(s: SavedSlide, at: number) {
+    const res = await fetch(`/api/slides/${s.id}`, { method: "DELETE", keepalive: true }).catch(() => null);
+    // Not found: it's already gone (deleted on another computer, or by a click before this one).
+    if (res && (res.ok || res.status === 404)) {
+      if (isLocal(s)) void forgetFile(s.id);
+      return;
+    }
+    deleting.current.delete(s.id);
+    putBack(s, at);
+    setError(res ? (((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete it.") : "Couldn't delete it: no connection. Try again.");
+  }
+
+  /** The slide waiting on Undo, deleted now. */
+  const settleDelete = useCallback(() => {
+    const p = pendingDelete.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pendingDelete.current = null;
+    setUndoable(null);
+    void finishDeleteRef.current(p.s, p.at);
+  }, []);
+  const finishDeleteRef = useRef(finishDelete);
+  useEffect(() => {
+    finishDeleteRef.current = finishDelete;
+  });
+  // Leaving the page or the console: the delete goes through (it was asked for).
+  useEffect(() => {
+    window.addEventListener("pagehide", settleDelete);
+    return () => {
+      window.removeEventListener("pagehide", settleDelete);
+      settleDelete();
+    };
+  }, [settleDelete]);
+
+  function remove(s: SavedSlide) {
+    if (liveRef.current) return;
+    settleDelete();
     const at = Math.max(0, slidesRef.current.findIndex((x) => x.id === s.id));
-    if (liveRef.current && selected === s.id) void screen.current?.show(null);
+    deleting.current.add(s.id);
     setSlides((all) => all.filter((x) => x.id !== s.id));
     // The slide in its place opens, as a click on it would (a designed one in the editor, with its panels).
     if (selected === s.id) {
@@ -859,15 +920,38 @@ export function Slides({
         setDesigning(null);
       }
     }
-    const res = await fetch(`/api/slides/${s.id}`, { method: "DELETE" }).catch(() => null);
-    // Not found: it's already gone (deleted on another computer, or by a click before this one).
-    if (res && (res.ok || res.status === 404)) {
-      if (isLocal(s)) void forgetFile(s.id);
-      return;
-    }
-    setSlides((all) => (all.some((x) => x.id === s.id) ? all : [...all.slice(0, at), s, ...all.slice(at)]));
-    setError(res ? (((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't delete it.") : "Couldn't delete it: no connection. Try again.");
+    const timer = setTimeout(settleDelete, UNDO_MS);
+    pendingDelete.current = { s, at, timer };
+    setUndoable(s);
   }
+
+  /** Undo: the slide back where it was, and open. */
+  function undoDelete() {
+    const p = pendingDelete.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pendingDelete.current = null;
+    setUndoable(null);
+    deleting.current.delete(p.s.id);
+    putBack(p.s, p.at);
+    select(p.s);
+  }
+  const undoRef = useRef(undoDelete);
+  useEffect(() => {
+    undoRef.current = undoDelete;
+  });
+  // Ctrl or Cmd Z while the notice is up (and not in the editor, whose Ctrl Z is its own): Undo.
+  useEffect(() => {
+    if (!undoable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || e.shiftKey) return;
+      if ((e.target as HTMLElement).closest('input, textarea, [contenteditable], [aria-label="Design slide"]')) return;
+      e.preventDefault();
+      undoRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undoable]);
 
   // ---- Making, renaming and deleting presentations -----------------------------
   const newDeck = (then: "choose" | "import") => {
@@ -1192,6 +1276,7 @@ export function Slides({
         </Notice>
       )}
       {error && <ErrorToast message={error} onClose={() => setError("")} />}
+      {undoable && <UndoToast key={undoable.id} message={`"${nameOf(undoable)}" deleted`} seconds={UNDO_MS / 1000} onUndo={undoDelete} onClose={settleDelete} raised={!!error} />}
       {imported && <Notice tone="ok">{imported}</Notice>}
     </>
   );
@@ -1385,7 +1470,8 @@ export function Slides({
           const items: MenuItem[] = [
             ...(i > 0 ? [{ label: "Move up", icon: <ArrowUp size={15} />, onClick: () => void move(s.id, slides[i - 1].id) }] : []),
             ...(i < slides.length - 1 ? [{ label: "Move down", icon: <ArrowDown size={15} />, onClick: () => void move(s.id, slides[i + 2]?.id ?? null) }] : []),
-            { label: "Delete", icon: <Trash2 size={15} />, onClick: () => void remove(s), danger: true, apart: slides.length > 1 },
+            ...(!deckFull && !isLocal(s) ? [{ label: "Duplicate", icon: <Copy size={15} />, onClick: () => void duplicate(s), apart: slides.length > 1 }] : []),
+            { label: "Delete", icon: <Trash2 size={15} />, onClick: () => remove(s), danger: true, apart: true },
           ];
           return <ContextMenu x={slideMenu.x} y={slideMenu.y} label={`Slide ${i + 1}`} items={items} onClose={() => setSlideMenu(null)} />;
         })()}
@@ -1433,6 +1519,32 @@ export function Slides({
           )}
           <ol
             className={`-mx-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto rounded-lg px-1 transition ${droppingFiles ? "ring-2 ring-accent" : ""}`}
+            // On a slide in the list: Alt ↑ / Alt ↓ move it, Delete removes it (Undo brings it back), Ctrl D copies it.
+            onKeyDown={(e) => {
+              if (isLive) return;
+              const id = (e.target as HTMLElement).closest<HTMLElement>("[data-slide]")?.dataset.slide;
+              const i = slides.findIndex((x) => x.id === id);
+              if (i < 0) return;
+              const s = slides[i];
+              const focusAt = (slideId: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-slide="${slideId}"] button`)?.focus());
+              if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.key === "ArrowUp" && i > 0) void move(s.id, slides[i - 1].id);
+                if (e.key === "ArrowDown" && i < slides.length - 1) void move(s.id, slides[i + 2]?.id ?? null);
+                focusAt(s.id);
+              } else if ((e.key === "Delete" || e.key === "Backspace") && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                e.stopPropagation();
+                remove(s);
+                const next = slides.filter((x) => x.id !== s.id)[Math.min(i, slides.length - 2)];
+                if (next) focusAt(next.id);
+              } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!deckFull && !isLocal(s)) void duplicate(s);
+              }
+            }}
             onDragOver={(e) => {
               if (!hasFiles(e)) return;
               e.preventDefault();
@@ -1452,6 +1564,7 @@ export function Slides({
             {slides.map((s, i) => (
               <li
                 key={s.id}
+                data-slide={s.id}
                 // Live: present mode, nothing moves.
                 draggable={!isLive}
                 onDragStart={(e) => {
@@ -1491,7 +1604,7 @@ export function Slides({
                   type="button"
                   onClick={() => select(s)}
                   onDoubleClick={() => showNow(s)}
-                  title={isLive ? nameOf(s) : `${nameOf(s)} · drag to reorder · double-click to show`}
+                  title={isLive ? nameOf(s) : `${nameOf(s)} · drag or Alt ↑↓ to reorder · Delete to remove · right-click for more`}
                   className={`group/slide flex w-full items-start gap-1.5 rounded-lg p-1 text-left ${isLive ? "" : "cursor-grab active:cursor-grabbing"}`}
                 >
                   {/* Its number, and the dots that say it can be dragged into another place. */}
@@ -1575,7 +1688,7 @@ export function Slides({
                         <MoveMenu label="Move to…" options={decks.filter((d) => d.id !== designSlide.deck_id)} onPick={(id) => void moveToDeck(designSlide, id)} />
                       )}
                       <span aria-hidden className="mx-0.5 h-5 w-px bg-line-strong" />
-                      <ToolbarButton label="Delete this slide" danger onClick={() => void remove(designSlide)}>
+                      <ToolbarButton label="Delete this slide" danger onClick={() => remove(designSlide)}>
                         <Trash2 size={15} />
                       </ToolbarButton>
                     </div>
@@ -1643,7 +1756,7 @@ export function Slides({
                   )}
                   <span aria-hidden className="mx-0.5 h-5 w-px bg-line-strong" />
                   {/* This slide only; the whole presentation goes from the bin beside its name. */}
-                  <ToolbarButton label="Delete this slide" danger onClick={() => void remove(current)}>
+                  <ToolbarButton label="Delete this slide" danger onClick={() => remove(current)}>
                     <Trash2 size={15} />
                   </ToolbarButton>
                 </div>
