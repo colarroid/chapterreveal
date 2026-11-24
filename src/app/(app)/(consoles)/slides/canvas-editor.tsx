@@ -15,6 +15,8 @@ import {
   ArrowUpToLine,
   Check,
   ChevronDown,
+  Hand,
+  MousePointer2,
   Circle,
   Copy,
   Eye,
@@ -173,52 +175,106 @@ export function CanvasEditor({
   const root = useRef<HTMLDivElement>(null);
 
   // ---- Zoom -------------------------------------------------------------------
-  // 1 is the page fitted to the space (as it opens); closer, the space it sits
-  // in grows and scrolls. Dragging and resizing read the page's size as it is
-  // on screen (toPage), so they land where they're dropped at any zoom.
+  // 1 is the page fitted to the space (as it opens). Closer, it grows over the
+  // whole canvas (under the tools and notes too, no scrollbars) and is moved
+  // by panning: the Pan tool (on as soon as it's zoomed in), Space held down,
+  // the middle button, or scrolling. Dragging and resizing read the page's
+  // size as it is on screen (toPage), so they land where they're dropped at any zoom.
   const stage = useRef<HTMLDivElement>(null);
+  /** The space the page fits in at 1 (its centre is where the page's centre sits, before panning). */
+  const fitBox = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const zoomNow = useRef(1);
-  /** The point kept still while zooming: a share of the content, and where it is in the view. */
-  const zoomAnchor = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null);
-  /** Zooms to `next`, keeping the point under the mouse (or the middle of the view) where it is. */
-  const zoomTo = useCallback((next: number, at?: { clientX: number; clientY: number }) => {
-    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(next * 100) / 100));
-    const el = stage.current;
-    if (el && z !== zoomNow.current) {
-      const r = el.getBoundingClientRect();
-      const x = at ? at.clientX - r.left : r.width / 2;
-      const y = at ? at.clientY - r.top : r.height / 2;
-      zoomAnchor.current = { fx: (el.scrollLeft + x) / el.scrollWidth, fy: (el.scrollTop + y) / el.scrollHeight, x, y };
+  /** How far the page is moved from the middle, in screen pixels. */
+  const [pan, setPanState] = useState({ x: 0, y: 0 });
+  const panNow = useRef({ x: 0, y: 0 });
+  const [tool, setTool] = useState<"select" | "pan">("select");
+  /** Space held down: panning for as long as it is. */
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  /** A pan, kept so the page always stays partly in view. */
+  const setPan = useCallback((p: { x: number; y: number }, z = zoomNow.current) => {
+    const r = fitBox.current?.getBoundingClientRect();
+    let next = { x: 0, y: 0 };
+    if (r && z > 1) {
+      const mx = (r.width * z - r.width) / 2 + r.width * 0.35;
+      const my = (r.height * z - r.height) / 2 + r.height * 0.35;
+      next = { x: Math.max(-mx, Math.min(mx, p.x)), y: Math.max(-my, Math.min(my, p.y)) };
     }
-    zoomNow.current = z;
-    setZoom(z);
+    panNow.current = next;
+    setPanState(next);
   }, []);
+  /** Zooms to `next`, keeping the point under the mouse (or the middle of the view) where it is. */
+  const zoomTo = useCallback(
+    (next: number, at?: { clientX: number; clientY: number }) => {
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(next * 100) / 100));
+      const before = zoomNow.current;
+      if (z === before) return;
+      const r = fitBox.current?.getBoundingClientRect();
+      const px = r && at ? at.clientX - (r.left + r.width / 2) : 0;
+      const py = r && at ? at.clientY - (r.top + r.height / 2) : 0;
+      const k = z / before;
+      zoomNow.current = z;
+      setZoom(z);
+      setPan({ x: px - (px - panNow.current.x) * k, y: py - (py - panNow.current.y) * k }, z);
+      // Zoomed in: the hand, to move about; back to fitting: the arrow again.
+      if (z > 1 && before <= 1) setTool("pan");
+      if (z <= 1) setTool("select");
+    },
+    [setPan],
+  );
   /** The next step in or out from here. */
   const zoomStep = useCallback((dir: 1 | -1) => {
     const now = zoomNow.current;
     zoomTo(dir > 0 ? (ZOOM_STEPS.find((s) => s > now + 0.001) ?? MAX_ZOOM) : ([...ZOOM_STEPS].reverse().find((s) => s < now - 0.001) ?? MIN_ZOOM));
   }, [zoomTo]);
-  useLayoutEffect(() => {
-    const el = stage.current;
-    const a = zoomAnchor.current;
-    zoomAnchor.current = null;
-    if (!el || !a) return;
-    el.scrollLeft = a.fx * el.scrollWidth - a.x;
-    el.scrollTop = a.fy * el.scrollHeight - a.y;
-  }, [zoom]);
-  // Ctrl or Cmd with the wheel (a trackpad's pinch too) zooms around the mouse, not the browser's page.
+  // Ctrl or Cmd with the wheel (a trackpad's pinch too) zooms around the mouse, not the browser's page;
+  // zoomed in, plain scrolling (two fingers on a trackpad) moves the page about.
   useEffect(() => {
-    const el = stage.current;
+    const el = stage.current?.parentElement;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      zoomTo(zoomNow.current * Math.exp(-e.deltaY * 0.0025), e);
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        zoomTo(zoomNow.current * Math.exp(-e.deltaY * 0.0025), e);
+      } else if (zoomNow.current > 1 && !(e.target as HTMLElement).closest("[data-overlay]")) {
+        e.preventDefault();
+        setPan({ x: panNow.current.x - e.deltaX, y: panNow.current.y - e.deltaY });
+      }
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomTo]);
+  }, [zoomTo, setPan]);
+  // The window resized: the pan kept in bounds.
+  useEffect(() => {
+    const el = fitBox.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPan(panNow.current));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [setPan]);
+  /** Panning by dragging: from where the press was. */
+  const panning = useRef<{ x0: number; y0: number; p0: { x: number; y: number } } | null>(null);
+  const [grabbing, setGrabbing] = useState(false);
+  const panMode = zoom > 1 && (tool === "pan" || spaceHeld);
+  function onStagePointerDownCapture(e: React.PointerEvent) {
+    // Over the tools or the notes: theirs.
+    if ((e.target as HTMLElement).closest("[data-overlay]")) return;
+    if (!(panMode || (e.button === 1 && zoom > 1))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    panning.current = { x0: e.clientX, y0: e.clientY, p0: panNow.current };
+    setGrabbing(true);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function onStagePointerMove(e: React.PointerEvent) {
+    const p = panning.current;
+    if (p) setPan({ x: p.p0.x + e.clientX - p.x0, y: p.p0.y + e.clientY - p.y0 });
+  }
+  function onStagePointerUp() {
+    if (!panning.current) return;
+    panning.current = null;
+    setGrabbing(false);
+  }
   const drag = useRef<Drag | null>(null);
   const last = useRef<{ key: string; at: number } | null>(null);
   // The page as it is this moment (state lags a render behind): kept with every change.
@@ -503,6 +559,17 @@ export function CanvasEditor({
     const t = e.target as HTMLElement;
     const inField = !!t.closest("input, textarea, select, [contenteditable]");
     const mod = e.ctrlKey || e.metaKey;
+    // Space held, zoomed in: pan while it's down.
+    if (e.key === " " && !inField && !t.closest("button")) {
+      e.preventDefault();
+      if (zoomNow.current > 1 && !spaceHeld) setSpaceHeld(true);
+      return;
+    }
+    // H: the hand; V: the arrow (as in design tools).
+    if (!inField && !mod && zoomNow.current > 1 && (e.key === "h" || e.key === "v")) {
+      setTool(e.key === "h" ? "pan" : "select");
+      return;
+    }
     // Zoom: Ctrl or Cmd with + and - (closer, further), 0 (fit).
     if (mod && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0")) {
       e.preventDefault();
@@ -633,12 +700,27 @@ export function CanvasEditor({
   const typedHtml = typing_?.type === "html" ? typing_ : undefined;
 
   return (
-    <div ref={root} role="region" aria-label="Design slide" tabIndex={-1} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col outline-none">
+    <div
+      ref={root}
+      role="region"
+      aria-label="Design slide"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      onKeyUp={(e) => e.key === " " && setSpaceHeld(false)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setSpaceHeld(false)}
+      className="flex min-h-0 flex-1 flex-col outline-none"
+    >
       <div className="flex min-h-0 flex-1 gap-4">
         {/* The canvas: the tools float at its top, the page in the middle, its notes at the bottom. */}
-        <div className="canvas-dots relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl p-3 ring-1 ring-line">
+        <div
+          className={`canvas-dots relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl p-3 ring-1 ring-line ${grabbing ? "cursor-grabbing" : panMode ? "cursor-grab" : ""}`}
+          onPointerDownCapture={onStagePointerDownCapture}
+          onPointerMove={onStagePointerMove}
+          onPointerUp={onStagePointerUp}
+          onPointerCancel={onStagePointerUp}
+        >
       {/* The toolbar */}
-      <div className="mx-auto flex max-w-full shrink-0 flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 py-1.5 shadow-[var(--shadow-overlay)]">
+      <div data-overlay className="relative z-10 mx-auto flex max-w-full shrink-0 cursor-auto flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 py-1.5 shadow-[var(--shadow-overlay)]">
         <Tool label="Text" onClick={addText}>
           <Type size={16} /> Text
         </Tool>
@@ -660,6 +742,14 @@ export function CanvasEditor({
         </Tool>
         <Tool label="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!future.length}>
           <Redo2 size={16} />
+        </Tool>
+        <span className="mx-1 h-6 w-px bg-line" />
+        {/* The arrow selects and moves things; the hand moves the page about (on as soon as it's zoomed in). */}
+        <Tool label="Select (V)" onClick={() => setTool("select")} pressed={!panMode} disabled={zoom <= 1}>
+          <MousePointer2 size={16} />
+        </Tool>
+        <Tool label={zoom > 1 ? "Pan: drag to move the page (H, or hold Space)" : "Pan: zoom in first"} onClick={() => setTool("pan")} pressed={panMode} disabled={zoom <= 1}>
+          <Hand size={16} />
         </Tool>
         <span className="mx-1 h-6 w-px bg-line" />
         <Tool label="Zoom out (Ctrl −)" onClick={() => zoomStep(-1)} disabled={zoom <= MIN_ZOOM}>
@@ -692,13 +782,14 @@ export function CanvasEditor({
       </div>
         <div
           ref={stage}
-          className="relative flex min-h-0 flex-1 overflow-auto p-4"
-          onPointerDown={(e) => e.target === e.currentTarget && (setSelected(null), setTyping(null))}
+          className="relative min-h-0 flex-1"
+          onPointerDown={(e) => (e.target === e.currentTarget || e.target === fitBox.current) && (setSelected(null), setTyping(null))}
         >
-          {/* As large as the zoom makes it: past the space, it scrolls (centred while it fits). */}
+          <div ref={fitBox} className="absolute inset-4" />
+          {/* As large as the zoom makes it, in the middle of its space and moved by the pan; past the space it reaches under the tools. */}
           <div
-            className="relative m-auto shrink-0 touch-none select-none"
-            style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}
+            className="absolute touch-none select-none"
+            style={{ width: `calc((100% - 2rem) * ${zoom})`, height: `calc((100% - 2rem) * ${zoom})`, left: "50%", top: "50%", transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))` }}
             onPointerDown={onPagePointerDown}
             onContextMenu={(e) => {
               const id = (e.target as HTMLElement).closest<HTMLElement>("[data-layer]")?.dataset.layer;
@@ -801,7 +892,12 @@ export function CanvasEditor({
         </div>
 
         {/* The slide's own actions, centred right under it */}
-        {footer && <div className="flex shrink-0 justify-center">{footer}</div>}
+        {footer && (
+          <div data-overlay className="pointer-events-none relative z-10 flex shrink-0 cursor-auto justify-center [&>*]:pointer-events-auto">
+            {footer}
+          </div>
+        )}
+      <div data-overlay className="relative z-10 cursor-auto">
       {/* Speaker notes: for whoever presents it, here in the console, never on a screen. */}
       <SpeakerNotes
         slide={slideNumber}
@@ -812,6 +908,7 @@ export function CanvasEditor({
           commit(next, "notes");
         }}
       />
+      </div>
         </div>
 
         {/* Settings (the selected layer's, or the page's), or the layers */}
@@ -1816,9 +1913,17 @@ const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
-function Tool({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+function Tool({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; /** An on/off tool: on. */ pressed?: boolean; children: ReactNode }) {
   return (
-    <button type="button" title={label} aria-label={label} onClick={onClick} disabled={disabled} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition hover:bg-surface-2 disabled:opacity-40">
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+      disabled={disabled}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition disabled:opacity-40 ${pressed && !disabled ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
+    >
       {children}
     </button>
   );
