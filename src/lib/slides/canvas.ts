@@ -36,6 +36,8 @@ interface Base {
   locked?: boolean;
   /** Not drawn, anywhere. */
   hidden?: boolean;
+  /** Grouped with the other layers that have the same: selected and moved together. */
+  group?: string;
   /** Comes onto the screen on a click, after the page is up (a build, as in PowerPoint). */
   build?: LayerBuild;
   /** Goes from the screen on this click (at once). */
@@ -283,6 +285,7 @@ function base(o: Record<string, unknown>): Base {
     opacity: num(o.opacity, 0, 1, 1),
     ...(o.locked === true && { locked: true }),
     ...(o.hidden === true && { hidden: true }),
+    ...(typeof o.group === "string" && ID.test(o.group) && { group: o.group }),
     ...cleanBuild(o.build),
     ...(typeof o.leave === "number" && Number.isInteger(o.leave) && o.leave >= 1 && o.leave <= MAX_STEPS && { leave: o.leave }),
   };
@@ -759,6 +762,119 @@ export function duplicateLayer(doc: CanvasDoc, id: string): { doc: CanvasDoc; id
   const layers = [...doc.layers];
   layers.splice(at + 1, 0, copy);
   return { doc: { ...doc, layers }, id: copy.id };
+}
+
+// ── Several layers at once ───────────────────────────────────────────────
+
+/** A layer and the rest of its group (just it, when it has none). */
+export function groupOf(doc: CanvasDoc, id: string): string[] {
+  const l = doc.layers.find((x) => x.id === id);
+  if (!l) return [];
+  return l.group ? doc.layers.filter((x) => x.group === l.group).map((x) => x.id) : [id];
+}
+
+/** The box around some layers (their boxes, as drawn before any rotation). */
+export function boundsOf(layers: Pick<Layer, "x" | "y" | "w" | "h">[]): { x: number; y: number; w: number; h: number } {
+  const x = Math.min(...layers.map((l) => l.x));
+  const y = Math.min(...layers.map((l) => l.y));
+  return { x, y, w: Math.max(...layers.map((l) => l.x + l.w)) - x, h: Math.max(...layers.map((l) => l.y + l.h)) - y };
+}
+
+/** Each of the layers moved by the same amount. */
+export function moveLayers(doc: CanvasDoc, ids: string[], dx: number, dy: number): CanvasDoc {
+  const set = new Set(ids);
+  return { ...doc, layers: doc.layers.map((l) => (set.has(l.id) ? { ...l, x: Math.round(l.x + dx), y: Math.round(l.y + dy) } : l)) };
+}
+
+export function removeLayers(doc: CanvasDoc, ids: string[]): CanvasDoc {
+  const set = new Set(ids);
+  return { ...doc, layers: doc.layers.filter((l) => !set.has(l.id)) };
+}
+
+/** Copies of the layers, each just above its original, nudged down and right; copies of a group form a group of their own. */
+export function duplicateLayers(doc: CanvasDoc, ids: string[]): { doc: CanvasDoc; ids: string[] } {
+  const set = new Set(ids);
+  if (doc.layers.length + set.size > MAX_LAYERS) return { doc, ids: [] };
+  const groups = new Map<string, string>();
+  const made: string[] = [];
+  const layers: Layer[] = [];
+  for (const l of doc.layers) {
+    layers.push(l);
+    if (!set.has(l.id)) continue;
+    const copy = { ...l, id: newId(), x: l.x + 40, y: l.y + 40 } as Layer;
+    delete copy.locked;
+    if (l.group) {
+      if (!groups.has(l.group)) groups.set(l.group, newId());
+      copy.group = groups.get(l.group);
+    }
+    layers.push(copy);
+    made.push(copy.id);
+  }
+  return { doc: { ...doc, layers }, ids: made };
+}
+
+export type Align = "left" | "center" | "right" | "top" | "middle" | "bottom";
+
+/** Lined up on the box around them; one layer alone (or one group) lines up on the page. */
+export function alignLayers(doc: CanvasDoc, ids: string[], how: Align): CanvasDoc {
+  const set = new Set(ids);
+  const picked = doc.layers.filter((l) => set.has(l.id));
+  if (!picked.length) return doc;
+  // One thing (a layer, or a whole group): to the page. Several: to each other.
+  const oneThing = picked.length === 1 || (!!picked[0].group && picked.every((l) => l.group === picked[0].group));
+  const box = oneThing && picked.length === 1 ? { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H } : boundsOf(picked);
+  if (oneThing && picked.length > 1) {
+    // A group moves as one, to the page.
+    const g = boundsOf(picked);
+    const dx = how === "left" ? -g.x : how === "center" ? (CANVAS_W - g.w) / 2 - g.x : how === "right" ? CANVAS_W - g.w - g.x : 0;
+    const dy = how === "top" ? -g.y : how === "middle" ? (CANVAS_H - g.h) / 2 - g.y : how === "bottom" ? CANVAS_H - g.h - g.y : 0;
+    return moveLayers(doc, ids, dx, dy);
+  }
+  return {
+    ...doc,
+    layers: doc.layers.map((l) => {
+      if (!set.has(l.id)) return l;
+      const x = how === "left" ? box.x : how === "center" ? box.x + (box.w - l.w) / 2 : how === "right" ? box.x + box.w - l.w : l.x;
+      const y = how === "top" ? box.y : how === "middle" ? box.y + (box.h - l.h) / 2 : how === "bottom" ? box.y + box.h - l.h : l.y;
+      return { ...l, x: Math.round(x), y: Math.round(y) };
+    }),
+  };
+}
+
+/** Even gaps between them, across (or down): the first and last stay where they are. */
+export function distributeLayers(doc: CanvasDoc, ids: string[], axis: "x" | "y"): CanvasDoc {
+  const set = new Set(ids);
+  const picked = doc.layers.filter((l) => set.has(l.id));
+  if (picked.length < 3) return doc;
+  const size = axis === "x" ? "w" : "h";
+  const sorted = [...picked].sort((a, b) => a[axis] - b[axis]);
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  const span = last[axis] + last[size] - first[axis];
+  const gap = (span - sorted.reduce((n, l) => n + l[size], 0)) / (sorted.length - 1);
+  const to = new Map<string, number>();
+  let at = first[axis];
+  for (const l of sorted) {
+    to.set(l.id, Math.round(at));
+    at += l[size] + gap;
+  }
+  return { ...doc, layers: doc.layers.map((l) => (to.has(l.id) ? { ...l, [axis]: to.get(l.id)! } : l)) };
+}
+
+/** The layers as one group (or no group at all). */
+export function groupLayers(doc: CanvasDoc, ids: string[], on: boolean): CanvasDoc {
+  const set = new Set(ids);
+  const group = newId();
+  return {
+    ...doc,
+    layers: doc.layers.map((l) => {
+      if (!set.has(l.id)) return l;
+      if (on) return { ...l, group };
+      const rest = { ...l };
+      delete rest.group;
+      return rest;
+    }),
+  };
 }
 
 export type Arrange = "front" | "forward" | "backward" | "back";

@@ -13,8 +13,19 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceAround,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceAround,
   Check,
   ChevronDown,
+  Group as GroupIcon,
+  Layers2,
+  Ungroup,
   Hand,
   MousePointer2,
   Circle,
@@ -47,6 +58,15 @@ import { ErrorToast } from "@/components/error-toast";
 import { FONTS } from "@/lib/display/theme";
 import {
   addLayer,
+  alignLayers,
+  boundsOf,
+  distributeLayers,
+  duplicateLayers,
+  groupLayers,
+  groupOf,
+  moveLayers,
+  removeLayers,
+  type Align,
   arrange,
   hasContent,
   titleAndText,
@@ -116,7 +136,9 @@ const MIN = 20;
 const COALESCE_MS = 700;
 
 type Drag =
-  | { kind: "move"; id: string; x0: number; y0: number; start: Layer; before: CanvasDoc; /** Past the few pixels a click wobbles. */ moved?: boolean }
+  | { kind: "move"; ids: string[]; starts: Layer[]; x0: number; y0: number; before: CanvasDoc; /** Past the few pixels a click wobbles. */ moved?: boolean }
+  /** A box dragged on the page: what it touches is picked (added to `base`, with Shift). */
+  | { kind: "marquee"; x0: number; y0: number; px: number; py: number; base: string[]; before: CanvasDoc; moved?: boolean }
   | { kind: "resize"; id: string; handle: Handle; x0: number; y0: number; start: Layer; before: CanvasDoc }
   | { kind: "rotate"; id: string; cx: number; cy: number; before: CanvasDoc };
 
@@ -163,7 +185,12 @@ export function CanvasEditor({
   const [title, setTitle] = useState(initialTitle);
   const [past, setPast] = useState<CanvasDoc[]>([]);
   const [future, setFuture] = useState<CanvasDoc[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  /** The layers picked: one, a group, or several (Shift-click, or a box dragged round them). */
+  const [picked, setPicked] = useState<string[]>([]);
+  /** The one layer picked, when it's one (its handles and settings show). */
+  const selected = picked.length === 1 ? picked[0] : null;
+  /** The box being dragged round layers, in page units. */
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
   const [busy, setBusy] = useState<"uploading" | null>(null);
@@ -285,6 +312,8 @@ export function CanvasEditor({
     docRef.current = next;
     setDoc(next);
   }, []);
+  /** Picks a layer (and the rest of its group), or nothing. */
+  const setSelected = useCallback((id: string | null) => setPicked(id ? groupOf(docRef.current, id) : []), []);
   /** Playing the page's clicks in the editor (Preview clicks): the click showing, null when not. */
   const [playing, setPlaying] = useState<number | null>(null);
   const playTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -382,7 +411,7 @@ export function CanvasEditor({
     e.preventDefault();
     const l = doc.layers.find((x) => x.id === id);
     if (!l) return setMenu(null);
-    setSelected(l.id);
+    if (!picked.includes(l.id)) setSelected(l.id);
     setTyping(null);
     setMenu({ x: e.clientX, y: e.clientY, id: l.id });
   }
@@ -413,14 +442,26 @@ export function CanvasEditor({
     if (t.closest("textarea")) return;
     const id = t.closest<HTMLElement>("[data-layer]")?.dataset.layer;
     const hit = doc.layers.find((l) => l.id === id && !l.locked);
+    const adding = e.shiftKey || e.metaKey || e.ctrlKey;
     setTyping(null);
     if (!hit) {
-      setSelected(null);
+      // On the page itself: a box dragged picks what it touches (Shift adds to what's picked).
+      e.preventDefault();
+      drag.current = { kind: "marquee", x0: e.clientX, y0: e.clientY, px: (e.clientX - r.left) / scale, py: (e.clientY - r.top) / scale, base: adding ? picked : [], before: doc };
+      if (!adding) setPicked([]);
       return;
     }
     e.preventDefault();
-    setSelected(hit.id);
-    drag.current = { kind: "move", id: hit.id, x0: e.clientX, y0: e.clientY, start: hit, before: doc };
+    const its = groupOf(doc, hit.id);
+    if (adding) {
+      // Shift-click: in or out of what's picked (a group as one).
+      setPicked((p) => (its.every((x) => p.includes(x)) ? p.filter((x) => !its.includes(x)) : [...p, ...its.filter((x) => !p.includes(x))]));
+      return;
+    }
+    // On one of several picked: they all move; otherwise it (and its group) is picked and moves.
+    const ids = picked.includes(hit.id) ? picked : its;
+    if (!picked.includes(hit.id)) setPicked(its);
+    drag.current = { kind: "move", ids, starts: doc.layers.filter((l) => ids.includes(l.id)), x0: e.clientX, y0: e.clientY, before: doc };
   }
 
   useEffect(() => {
@@ -428,22 +469,38 @@ export function CanvasEditor({
       const d = drag.current;
       if (!d || !page.current) return;
       // A click isn't a drag: a hand's jitter of a pixel or two doesn't move the layer.
-      if (d.kind === "move" && !d.moved) {
+      if ((d.kind === "move" || d.kind === "marquee") && !d.moved) {
         if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAG_START_PX) return;
         d.moved = true;
       }
-      const { scale } = toPage();
+      const { scale, r } = toPage();
       const cur = docRef.current;
+      if (d.kind === "marquee") {
+        const px = (e.clientX - r.left) / scale;
+        const py = (e.clientY - r.top) / scale;
+        const box = { x: Math.min(px, d.px), y: Math.min(py, d.py), w: Math.abs(px - d.px), h: Math.abs(py - d.py) };
+        setMarquee(box);
+        // Whatever it touches, groups whole.
+        const touched = cur.layers
+          .filter((l) => !l.locked && !l.hidden && l.x < box.x + box.w && l.x + l.w > box.x && l.y < box.y + box.h && l.y + l.h > box.y)
+          .flatMap((l) => groupOf(cur, l.id));
+        const next = [...new Set([...d.base, ...touched])];
+        setPicked((p) => (p.length === next.length && p.every((x, i) => x === next[i]) ? p : next));
+        return;
+      }
       if (d.kind === "move") {
-        let x = d.start.x + (e.clientX - d.x0) / scale;
-        let y = d.start.y + (e.clientY - d.y0) / scale;
+        // The box round everything moving is what snaps.
+        const b = boundsOf(d.starts);
+        let x = b.x + (e.clientX - d.x0) / scale;
+        let y = b.y + (e.clientY - d.y0) / scale;
         if (!e.altKey) {
-          const s = snapMove({ x, y, w: d.start.w, h: d.start.h }, cur.layers.filter((l) => l.id !== d.id && !l.hidden));
+          const s = snapMove({ x, y, w: b.w, h: b.h }, cur.layers.filter((l) => !d.ids.includes(l.id) && !l.hidden));
           x = s.x;
           y = s.y;
           setGuides(s.guides);
         } else setGuides({ v: [], h: [] });
-        put(updateLayer(cur, d.id, { x: Math.round(x), y: Math.round(y) }));
+        const start = new Map(d.starts.map((l) => [l.id, l]));
+        put({ ...cur, layers: cur.layers.map((l) => { const s0 = start.get(l.id); return s0 ? ({ ...l, x: Math.round(s0.x + x - b.x), y: Math.round(s0.y + y - b.y) } as Layer) : l; }) });
       } else if (d.kind === "resize") {
         const s = d.start;
         const rad = (s.rotation * Math.PI) / 180;
@@ -501,6 +558,7 @@ export function CanvasEditor({
       const d = drag.current;
       if (!d) return;
       drag.current = null;
+      if (d.kind === "marquee") setMarquee(null);
       // Only when there are guides to clear (a plain click draws nothing again).
       setGuides((g) => (g.v.length || g.h.length ? { v: [], h: [] } : g));
       // One undo step for the whole drag, if anything moved.
@@ -559,6 +617,26 @@ export function CanvasEditor({
   }
 
   // ── Keys ──
+  // ---- Several picked at once ----
+  const alignPicked = (how: Align) => commit(alignLayers(docRef.current, picked, how));
+  const distributePicked = (axis: "x" | "y") => commit(distributeLayers(docRef.current, picked, axis));
+  const groupPicked = (on: boolean) => commit(groupLayers(docRef.current, picked, on));
+  const duplicatePicked = () => {
+    const d = duplicateLayers(docRef.current, picked);
+    if (!d.ids.length) return;
+    commit(d.doc);
+    setPicked(d.ids);
+  };
+  const removePicked = () => {
+    commit(removeLayers(docRef.current, picked));
+    setPicked([]);
+  };
+  /** In or out of what's picked (a group as one): Shift-click in the layer list. */
+  const togglePick = (id: string) => {
+    const its = groupOf(docRef.current, id);
+    setPicked((p) => (its.every((x) => p.includes(x)) ? p.filter((x) => !its.includes(x)) : [...p, ...its.filter((x) => !p.includes(x))]));
+  };
+
   function onKeyDown(e: React.KeyboardEvent) {
     // Nothing here reaches the console behind (its keys put things on screen).
     e.stopPropagation();
@@ -597,10 +675,40 @@ export function CanvasEditor({
     if (e.key === "Escape") {
       e.preventDefault();
       if (typing) setTyping(null);
-      else if (selected) setSelected(null);
+      else if (picked.length) setPicked([]);
       return;
     }
-    if (inField || !layer) return;
+    if (inField) return;
+    // Ctrl A: everything on the page that can be picked.
+    if (mod && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      setPicked(doc.layers.filter((l) => !l.locked && !l.hidden).map((l) => l.id));
+      return;
+    }
+    // Ctrl G groups what's picked; Ctrl Shift G ungroups it.
+    if (mod && e.key.toLowerCase() === "g" && picked.length > 1) {
+      e.preventDefault();
+      groupPicked(!e.shiftKey);
+      return;
+    }
+    if (picked.length > 1) {
+      if (mod && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        duplicatePicked();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        removePicked();
+      } else {
+        const step = e.shiftKey ? 10 : 1;
+        const nudge: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+        if (nudge[e.key]) {
+          e.preventDefault();
+          commit(moveLayers(docRef.current, picked, ...nudge[e.key]), "nudge");
+        }
+      }
+      return;
+    }
+    if (!layer) return;
     if (mod && e.key.toLowerCase() === "d") {
       e.preventDefault();
       const d = duplicateLayer(doc, layer.id);
@@ -714,6 +822,12 @@ export function CanvasEditor({
       zoomStep,
       zoomTo,
       setSelected,
+      togglePick,
+      alignPicked,
+      distributePicked,
+      groupPicked,
+      duplicatePicked,
+      removePicked,
       setTyping,
       openMenu,
       change,
@@ -843,6 +957,33 @@ export function CanvasEditor({
                 />
               )}
               {typedHtml && <HtmlTypingBox layer={typedHtml} onDone={(html) => (html !== typedHtml.html && change(typedHtml.id, { html }), setTyping(null))} />}
+              {/* Several picked: each outlined, and the box round them all. */}
+              {picked.length > 1 && !typing && (
+                <>
+                  {doc.layers
+                    .filter((l) => picked.includes(l.id) && !l.hidden)
+                    .map((l) => (
+                      <div key={l.id} className="pointer-events-none absolute" style={layerStyle({ ...l, opacity: 1 })}>
+                        <div className="absolute inset-0 outline-1 outline-[#2f7cf6]" />
+                      </div>
+                    ))}
+                  {(() => {
+                    const b = boundsOf(doc.layers.filter((l) => picked.includes(l.id)));
+                    return (
+                      <div
+                        className="pointer-events-none absolute outline-2 outline-[#2f7cf6] outline-dashed"
+                        style={{ left: `${(b.x / CANVAS_W) * 100}%`, top: `${(b.y / CANVAS_H) * 100}%`, width: `${(b.w / CANVAS_W) * 100}%`, height: `${(b.h / CANVAS_H) * 100}%` }}
+                      />
+                    );
+                  })()}
+                </>
+              )}
+              {marquee && (
+                <div
+                  className="pointer-events-none absolute rounded-[2px] bg-[#2f7cf6]/10 ring-1 ring-[#2f7cf6]"
+                  style={{ left: `${(marquee.x / CANVAS_W) * 100}%`, top: `${(marquee.y / CANVAS_H) * 100}%`, width: `${(marquee.w / CANVAS_W) * 100}%`, height: `${(marquee.h / CANVAS_H) * 100}%` }}
+                />
+              )}
               {/* The selection, its handles, and the rotate handle above */}
               {layer && !layer.hidden && !typing && (
                 <div className="pointer-events-none absolute" style={layerStyle({ ...layer, opacity: 1 })}>
@@ -888,7 +1029,7 @@ export function CanvasEditor({
       </div>
         </div>
 
-        <SidePanel doc={doc} selected={selected} panel={panel} setPanel={setPanel} act={act} />
+        <SidePanel doc={doc} picked={picked} panel={panel} setPanel={setPanel} act={act} />
       </div>
 
 
@@ -904,11 +1045,13 @@ export function CanvasEditor({
           }}
           onArrange={(how) => commit(arrange(docRef.current, menu.id, how))}
           onDuplicate={() => {
+            if (picked.length > 1) return duplicatePicked();
             const d = duplicateLayer(docRef.current, menu.id);
             commit(d.doc);
             if (d.id) setSelected(d.id);
           }}
           onDelete={() => {
+            if (picked.length > 1) return removePicked();
             commit(removeLayer(docRef.current, menu.id));
             setSelected(null);
           }}
@@ -935,6 +1078,12 @@ interface EditorActions {
   zoomStep: (dir: 1 | -1) => void;
   zoomTo: (z: number) => void;
   setSelected: (id: string | null) => void;
+  togglePick: (id: string) => void;
+  alignPicked: (how: Align) => void;
+  distributePicked: (axis: "x" | "y") => void;
+  groupPicked: (on: boolean) => void;
+  duplicatePicked: () => void;
+  removePicked: () => void;
   setTyping: (id: string | null) => void;
   openMenu: (e: React.MouseEvent, id: string | undefined) => void;
   change: (id: string, c: Partial<Layer>, key?: string) => void;
@@ -1026,8 +1175,68 @@ const EditorTools = memo(function EditorTools({
   );
 });
 
+/** Several layers picked: line them up, space them out, group them, copy or delete them together. */
+function SeveralSettings({ doc, picked, act }: { doc: CanvasDoc; picked: string[]; act: Act }) {
+  const layers = doc.layers.filter((l) => picked.includes(l.id));
+  // All one group: Ungroup; otherwise Group.
+  const grouped = !!layers[0]?.group && layers.every((l) => l.group === layers[0].group);
+  const aligns: [Align, string, ReactNode][] = [
+    ["left", "Align left", <AlignStartVertical key="l" size={16} />],
+    ["center", "Align centres", <AlignCenterVertical key="c" size={16} />],
+    ["right", "Align right", <AlignEndVertical key="r" size={16} />],
+    ["top", "Align top", <AlignStartHorizontal key="t" size={16} />],
+    ["middle", "Align middles", <AlignCenterHorizontal key="m" size={16} />],
+    ["bottom", "Align bottom", <AlignEndHorizontal key="b" size={16} />],
+  ];
+  return (
+    <div className="divide-y divide-line">
+      <div className="flex items-center gap-2 pb-3">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-surface-2">
+          <Layers2 size={15} />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+          {picked.length} layers{grouped && <span className="ml-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-muted">Grouped</span>}
+        </span>
+        <IconAction label="Duplicate (Ctrl+D)" onClick={() => act.current?.duplicatePicked()}>
+          <Copy size={16} />
+        </IconAction>
+        <IconAction label="Delete (Delete)" onClick={() => act.current?.removePicked()} danger>
+          <Trash2 size={16} />
+        </IconAction>
+      </div>
+      <Group title={grouped ? "Align on the page" : "Align"}>
+        <div className="grid grid-cols-6 gap-1">
+          {aligns.map(([how, label, icon]) => (
+            <button key={how} type="button" title={label} aria-label={label} onClick={() => act.current?.alignPicked(how)} className={`${BOX} justify-center px-0 hover:bg-surface-3`}>
+              {icon}
+            </button>
+          ))}
+        </div>
+      </Group>
+      <Group title="Space evenly">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={picked.length < 3} title={picked.length < 3 ? "Pick three or more" : "Even gaps across"} onClick={() => act.current?.distributePicked("x")} className={`${BOX} justify-center gap-2 text-xs font-semibold hover:bg-surface-3 disabled:opacity-40`}>
+            <AlignHorizontalSpaceAround size={15} /> Across
+          </button>
+          <button type="button" disabled={picked.length < 3} title={picked.length < 3 ? "Pick three or more" : "Even gaps down"} onClick={() => act.current?.distributePicked("y")} className={`${BOX} justify-center gap-2 text-xs font-semibold hover:bg-surface-3 disabled:opacity-40`}>
+            <AlignVerticalSpaceAround size={15} /> Down
+          </button>
+        </div>
+      </Group>
+      <Group title="Group">
+        <button type="button" onClick={() => act.current?.groupPicked(!grouped)} className={`${BOX} w-full justify-center gap-2 text-xs font-semibold hover:bg-surface-3`}>
+          {grouped ? <Ungroup size={15} /> : <GroupIcon size={15} />} {grouped ? "Ungroup (Ctrl+Shift+G)" : "Group (Ctrl+G)"}
+        </button>
+        <p className="mt-2 text-[11px] leading-relaxed text-muted">{grouped ? "A click on any of them picks them all; they move together." : "Grouped layers are picked and moved together."}</p>
+      </Group>
+      <p className="pt-3.5 text-[11px] leading-relaxed text-muted">Shift-click to add or take one away, or drag a box round them on the page. Arrows nudge them; Esc lets them go.</p>
+    </div>
+  );
+}
+
 /** The settings (the selected layer's, or the page's) or the layers, beside the canvas. */
-const SidePanel = memo(function SidePanel({ doc, selected, panel, setPanel, act }: { doc: CanvasDoc; selected: string | null; panel: "settings" | "layers"; setPanel: (p: "settings" | "layers") => void; act: Act }) {
+const SidePanel = memo(function SidePanel({ doc, picked, panel, setPanel, act }: { doc: CanvasDoc; picked: string[]; panel: "settings" | "layers"; setPanel: (p: "settings" | "layers") => void; act: Act }) {
+  const selected = picked.length === 1 ? picked[0] : null;
   const layer = doc.layers.find((l) => l.id === selected) ?? null;
   // The settings follow a moment after the page: a click draws the selection at once, its settings next.
   const panelLayer = useDeferredValue(layer);
@@ -1037,7 +1246,7 @@ const SidePanel = memo(function SidePanel({ doc, selected, panel, setPanel, act 
       <div className="mb-3 flex rounded-full bg-surface-2 p-0.5">
         {(["settings", "layers"] as const).map((t) => (
           <button key={t} type="button" onClick={() => setPanel(t)} className={`h-8 flex-1 rounded-full text-xs font-bold ${panel === t ? "bg-bg shadow-card" : "text-muted hover:text-ink"}`}>
-            {t === "settings" ? (layer ? "Selected" : "Page") : `Layers${doc.layers.length ? ` · ${doc.layers.length}` : ""}`}
+            {t === "settings" ? (picked.length > 1 ? `Selected · ${picked.length}` : layer ? "Selected" : "Page") : `Layers${doc.layers.length ? ` · ${doc.layers.length}` : ""}`}
           </button>
         ))}
       </div>
@@ -1048,9 +1257,9 @@ const SidePanel = memo(function SidePanel({ doc, selected, panel, setPanel, act 
       {[...doc.layers].reverse().map((l) => (
         <div
           key={l.id}
-          className={`group flex h-9 items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm ${l.id === selected ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
+          className={`group flex h-9 items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm ${picked.includes(l.id) ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
         >
-          <button type="button" onClick={() => act.current?.setSelected(l.id)} onContextMenu={(e) => act.current?.openMenu(e, l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <button type="button" title="Shift-click to pick several" onClick={(e) => (e.shiftKey || e.metaKey || e.ctrlKey ? act.current?.togglePick(l.id) : act.current?.setSelected(l.id))} onContextMenu={(e) => act.current?.openMenu(e, l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
             <LayerIcon layer={l} />
             <span className={`truncate ${l.hidden ? "opacity-50" : ""}`}>{layerName(l)}</span>
             {/* Comes in on a click: which. */}
@@ -1069,6 +1278,8 @@ const SidePanel = memo(function SidePanel({ doc, selected, panel, setPanel, act 
         </div>
       ))}
         </div>
+      ) : picked.length > 1 ? (
+        <SeveralSettings doc={doc} picked={picked} act={act} />
       ) : panelLayer ? (
         <LayerSettings
           layer={panelLayer}
