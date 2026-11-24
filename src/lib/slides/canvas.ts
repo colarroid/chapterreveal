@@ -133,13 +133,21 @@ export interface TextMark {
 export type MarkStyle = Omit<TextMark, "start" | "end">;
 export const MAX_MARKS = 200;
 
+/**
+ * How a picture sits in its box (or on the page): filling it and cropping
+ * (cover), all of it inside (contain), stretched to the box (stretch),
+ * repeated at its own size (tile), or once at its own size, centred (actual).
+ * "Its own size" is its pixels as page units: a 1920-wide picture spans the page.
+ */
+export const FITS = ["cover", "contain", "stretch", "tile", "actual"] as const;
+export type Fit = (typeof FITS)[number];
+
 export interface ImageLayer extends Base {
   type: "image";
   src: string;
   /** Cloudinary's name for the file, to delete it with the slide. */
   public_id?: string;
-  /** Fill the box (cropping) or fit inside it. */
-  fit: "cover" | "contain";
+  fit: Fit;
   /** Corner rounding, page units. */
   radius: number;
 }
@@ -213,9 +221,26 @@ export interface Transition {
 /** A page with no transition of its own fades in, at medium speed. */
 export const DEFAULT_TRANSITION: Transition = { effect: "fade", speed: "medium" };
 
+/** The page behind its layers: a colour, and maybe a picture with its effects. */
+export interface PageBackground {
+  color: string;
+  image?: string;
+  public_id?: string;
+  /** How the picture covers the page (cover when not set). */
+  fit?: Fit;
+  /** The picture enlarged (or shrunk) about its centre: 1 is as fitted. */
+  scale?: number;
+  /** Blur, page pixels. */
+  blur?: number;
+  /** A colour laid over the picture (black when not set), as strong as `dim`. */
+  overlay?: string;
+  /** How strong the overlay is: 0 none, 1 solid. */
+  dim: number;
+}
+
 export interface CanvasDoc {
   v: 1;
-  background: { color: string; image?: string; public_id?: string; dim: number };
+  background: PageBackground;
   /** Bottom to top: the last is drawn over the rest. */
   layers: Layer[];
   /** How it comes onto the screen (DEFAULT_TRANSITION when not set). */
@@ -481,7 +506,7 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       type: "image",
       src: o.src as string,
       ...(typeof o.public_id === "string" && o.public_id.length < 300 && { public_id: o.public_id }),
-      fit: pick(o.fit, ["cover", "contain"] as const, "cover"),
+      fit: pick(o.fit, FITS, "cover"),
       radius: num(o.radius, 0, 1000, 0),
     };
   }
@@ -547,7 +572,11 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
       color: colour(bg.color, "#000000"),
       ...(image && { image }),
       ...(image && typeof bg.public_id === "string" && bg.public_id.length < 300 && { public_id: bg.public_id }),
-      dim: num(bg.dim, 0, 0.9, 0),
+      ...(image && FITS.includes(bg.fit as Fit) && bg.fit !== "cover" && { fit: bg.fit as Fit }),
+      ...(image && typeof bg.scale === "number" && bg.scale !== 1 && { scale: num(bg.scale, 0.1, 4, 1) }),
+      ...(image && typeof bg.blur === "number" && bg.blur > 0 && { blur: num(bg.blur, 0, 60, 0) }),
+      ...(typeof bg.overlay === "string" && HEX.test(bg.overlay) && bg.overlay.toLowerCase() !== "#000000" && { overlay: bg.overlay.toLowerCase() }),
+      dim: num(bg.dim, 0, 1, 0),
     },
     layers,
     ...(transition ? { transition } : {}),

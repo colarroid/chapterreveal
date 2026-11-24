@@ -1447,7 +1447,7 @@ html {
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.97);
+    transform: translateY(8px) scale(0.98);
   }
 }
 @keyframes dialog-backdrop-in {
@@ -1456,14 +1456,26 @@ html {
   }
 }
 dialog.dialog-in[open] {
-  animation: dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: dialog-in 280ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* Dropdowns open: down from their button, quickly. */
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.menu-in {
+  transform-origin: top;
+  animation: menu-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 dialog.dialog-in[open]::backdrop {
   animation: dialog-backdrop-in 180ms ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.dialog-in[open],
-  dialog.dialog-in[open]::backdrop {
+  dialog.dialog-in[open]::backdrop,
+  .menu-in {
     animation: none;
   }
 }

@@ -5,6 +5,15 @@ const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/
 const media = (u: unknown) => u === OWN;
 
 describe("a canvas from outside", () => {
+  it("keeps a picture's fit and effects, in range, and drops them with no picture", () => {
+    const pic = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/p.jpg";
+    const own = (u: unknown) => u === pic;
+    const bg = parseCanvas({ background: { color: "#000000", image: pic, fit: "tile", scale: 9, blur: -3, overlay: "#DD2121", dim: 0.5 } }, own).background;
+    expect(bg).toEqual({ color: "#000000", image: pic, fit: "tile", scale: 4, overlay: "#dd2121", dim: 0.5 });
+    expect(parseCanvas({ background: { color: "#000000", image: pic, fit: "sideways" } }, own).background.fit).toBeUndefined();
+    expect(parseCanvas({ background: { color: "#000000", fit: "tile", scale: 2, blur: 4 } }, own).background).toEqual({ color: "#000000", dim: 0 });
+    expect(parseCanvas({ layers: [{ type: "image", src: pic, fit: "actual" }] }, own).layers[0]).toMatchObject({ fit: "actual" });
+  });
   it("keeps what it knows, in range", () => {
     const doc = parseCanvas(
       {
@@ -17,7 +26,8 @@ describe("a canvas from outside", () => {
       },
       media,
     );
-    expect(doc.background).toEqual({ color: "#112233", dim: 0.9 });
+    // The overlay can be solid: up to 1.
+    expect(doc.background).toEqual({ color: "#112233", dim: 1 });
     expect(doc.layers).toHaveLength(2);
     const t = doc.layers[0];
     expect(t).toMatchObject({ type: "text", text: "Welcome", size: 600, weight: 700, color: "#ffffff", align: "right", rotation: 45, opacity: 1 });

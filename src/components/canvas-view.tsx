@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { cleanHtml } from "@/lib/slides/clean-html";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type CountdownLayer, type DeckFont, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
 
 // Draws a canvas slide (lib/slides/canvas.ts), the same everywhere: the
@@ -181,7 +181,6 @@ function useDeckFonts(fonts: DeckFont[] | undefined) {
 
 /** One layer, as it shows. */
 export function LayerBody({ layer: l }: { layer: Layer }) {
-  const still = useContext(Still);
   const { step, entering } = useContext(Steps);
   if (l.type === "countdown") return <CountdownBody layer={l} />;
   if (l.type === "html") return <HtmlBody layer={l} />;
@@ -235,8 +234,9 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
   }
   if (l.type === "image") {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- the church's own upload, drawn at whatever size the page is
-      <img src={still ? thumbUrl(l.src) : l.src} loading={still ? "lazy" : undefined} alt="" draggable={false} className="block h-full w-full select-none" style={{ objectFit: l.fit, borderRadius: scaled(l.radius) }} />
+      <div className="relative h-full w-full overflow-hidden" style={{ borderRadius: scaled(l.radius) }}>
+        <Picture src={l.src} fit={l.fit} />
+      </div>
     );
   }
   return (
@@ -251,17 +251,65 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
   );
 }
 
-/** The page's background: its colour, a picture filling it, and the picture dimmed. */
-function Background({ doc }: { doc: CanvasDoc }) {
+/** Pictures' own sizes, once known (for tile and actual size, which draw a picture at its pixels). */
+const natural = new Map<string, { w: number; h: number }>();
+
+/**
+ * A picture in its box, as `fit` says (lib/slides/canvas.ts FITS). Tile and
+ * actual size draw it at its own pixels as page units, so it looks the same
+ * on every screen; until its size is known it is drawn to cover.
+ */
+function Picture({ src, fit, scale = 1, blur = 0 }: { src: string; fit: Fit; scale?: number; blur?: number }) {
   const still = useContext(Still);
-  const { color, image, dim } = doc.background;
+  const own = fit === "tile" || fit === "actual";
+  const [size, setSize] = useState(() => natural.get(src) ?? null);
+  useEffect(() => {
+    if (!own || natural.has(src)) return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      natural.set(src, { w: img.naturalWidth, h: img.naturalHeight });
+      if (live) setSize(natural.get(src)!);
+    };
+    img.src = src;
+    return () => {
+      live = false;
+    };
+  }, [own, src]);
+  const known = own ? (natural.get(src) ?? size) : null;
+  const effects: CSSProperties = {
+    ...(scale !== 1 && { transform: `scale(${scale})` }),
+    ...(blur > 0 && { filter: `blur(${scaled(blur)})` }),
+  };
+  if (known) {
+    // Thumbnails draw the full picture here: its pixels are what size it is.
+    return (
+      <div
+        className="absolute inset-0"
+        style={{ backgroundImage: `url("${src}")`, backgroundSize: `${scaled(known.w)} ${scaled(known.h)}`, backgroundRepeat: fit === "tile" ? "repeat" : "no-repeat", backgroundPosition: "center", ...effects }}
+      />
+    );
+  }
   return (
-    <div className="absolute inset-0" style={{ background: color }}>
-      {image && (
-        // eslint-disable-next-line @next/next/no-img-element -- the church's own upload
-        <img src={still ? thumbUrl(image) : image} loading={still ? "lazy" : undefined} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover select-none" />
-      )}
-      {image && dim > 0 && <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${dim})` }} />}
+    // eslint-disable-next-line @next/next/no-img-element -- the church's own upload, drawn at whatever size the page is
+    <img
+      src={still ? thumbUrl(src) : src}
+      loading={still ? "lazy" : undefined}
+      alt=""
+      draggable={false}
+      className="absolute inset-0 h-full w-full select-none"
+      style={{ objectFit: fit === "stretch" ? "fill" : fit === "contain" ? "contain" : "cover", ...effects }}
+    />
+  );
+}
+
+/** The page's background: its colour, a picture with its fit and effects, and a colour laid over it. */
+function Background({ doc }: { doc: CanvasDoc }) {
+  const { color, image, dim, fit = "cover", scale, blur, overlay = "#000000" } = doc.background;
+  return (
+    <div className="absolute inset-0 overflow-hidden" style={{ background: color }}>
+      {image && <Picture src={image} fit={fit} scale={scale} blur={blur} />}
+      {image && dim > 0 && <div className="absolute inset-0" style={{ background: overlay, opacity: dim }} />}
     </div>
   );
 }

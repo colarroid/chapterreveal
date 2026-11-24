@@ -206,10 +206,9 @@ async function addSlides(
   size: { w: number; h: number } | null = null,
 ): Promise<{ slides: unknown[]; pages: number; capped: boolean } | { error: string }> {
   const count = Math.min(pages, MAX_PAGES);
-  // The page on ReedArk's 16:9 page: filling it, or (another shape) fitted in the middle.
+  // The page is the background: filling ReedArk's 16:9 page, or (another shape) all of it in the middle.
   const ratio = size ? size.w / size.h : CANVAS_W / CANVAS_H;
   const fills = Math.abs(ratio - CANVAS_W / CANVAS_H) < 0.02;
-  const fit = ratio > CANVAS_W / CANVAS_H ? { w: CANVAS_W, h: CANVAS_W / ratio } : { w: CANVAS_H * ratio, h: CANVAS_H };
   const { data: last } = await supabase.from("slides").select("position").eq("deck_id", deckId).order("position", { ascending: false }).limit(1).maybeSingle();
   const start = (last?.position ?? -1) + 1;
   const name = title.replace(/\.[a-z0-9]+$/i, "").trim().slice(0, 100) || "Imported";
@@ -221,8 +220,8 @@ async function addSlides(
     const canvas = parseCanvas(
       {
         v: 1,
-        background: { color: "#000000", ...(fills && { image: url, public_id: publicId }), dim: 0 },
-        layers: fills ? [] : [{ id: `page-${i + 1}`, type: "image", src: url, public_id: publicId, fit: "contain", radius: 0, x: (CANVAS_W - fit.w) / 2, y: (CANVAS_H - fit.h) / 2, w: fit.w, h: fit.h, rotation: 0, opacity: 1, locked: true }],
+        background: { color: "#000000", image: url, public_id: publicId, ...(!fills && { fit: "contain" }), dim: 0 },
+        layers: [],
         ...(info?.transition && { transition: info.transition }),
         ...(info?.notes && { notes: info.notes }),
       },

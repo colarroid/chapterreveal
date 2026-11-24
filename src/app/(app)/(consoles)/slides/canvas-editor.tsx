@@ -14,6 +14,7 @@ import {
   ArrowUp,
   ArrowUpToLine,
   Check,
+  ChevronDown,
   Circle,
   Copy,
   Eye,
@@ -80,6 +81,7 @@ import {
   WEIGHTS,
   type Arrange,
   type CanvasDoc,
+  type Fit,
   type CanvasFont,
   type Layer,
   type TextLayer,
@@ -862,28 +864,76 @@ export function CanvasEditor({
             />
           ) : (
             <div className="divide-y divide-line">
-              <Group title="Background">
-                <Field label="Colour">
+              <Group title="Canvas size">
+                {/* Every page is 16:9, drawn to fit each screen. */}
+                <div className="grid grid-cols-2 gap-2" title="Every page is 1920 × 1080 (16:9), fitted to each screen">
+                  {[
+                    ["W", CANVAS_W],
+                    ["H", CANVAS_H],
+                  ].map(([k, v]) => (
+                    <div key={k} className={`${BOX} gap-2 text-[13px]`}>
+                      <span className="text-[11px] font-semibold text-faint">{k}</span>
+                      <span className="tabular-nums">{v}</span>
+                    </div>
+                  ))}
+                </div>
+              </Group>
+              <Group title="Background type">
+                <Select
+                  label="Background type"
+                  value={doc.background.image ? "picture" : "colour"}
+                  options={[
+                    ["colour", "Colour"],
+                    ["picture", "Picture"],
+                  ]}
+                  onChange={(v) => {
+                    if (v === "picture") backgroundInput.current?.click();
+                    // Off the page; still undoable, and deleted from storage only once it's saved without it.
+                    else commit({ ...doc, background: { color: doc.background.color, dim: doc.background.dim, ...(doc.background.overlay && { overlay: doc.background.overlay }) } });
+                  }}
+                />
+                <Field label={doc.background.image ? "Colour around it" : "Colour"} className="mt-3">
                   <ColourField value={doc.background.color} onChange={(color) => commit({ ...doc, background: { ...doc.background, color } }, "bg-colour")} />
                 </Field>
-                <Field label="Picture" className="mt-2">
-                  <div className="flex gap-1.5">
-                    <button type="button" onClick={() => backgroundInput.current?.click()} className="h-8 flex-1 rounded-md bg-surface-2 px-3 text-xs font-semibold hover:bg-surface-3">
-                      {doc.background.image ? "Change picture" : "Add picture"}
-                    </button>
-                    {doc.background.image && (
-                      <button type="button" onClick={() => commit({ ...doc, background: { color: doc.background.color, dim: doc.background.dim } })} className="h-8 rounded-md px-3 text-xs font-semibold text-muted hover:bg-surface-2">
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                </Field>
                 {doc.background.image && (
-                  <Field label="Darken" aside={`${Math.round(doc.background.dim * 100)}%`} className="mt-2.5">
-                    <Slider value={doc.background.dim} min={0} max={0.9} step={0.05} onChange={(dim) => commit({ ...doc, background: { ...doc.background, dim } }, "bg-dim")} />
-                  </Field>
+                  <button type="button" onClick={() => backgroundInput.current?.click()} className={`${BOX} mt-2 w-full justify-center text-xs font-semibold hover:bg-surface-3`}>
+                    Change picture
+                  </button>
                 )}
               </Group>
+              {doc.background.image && (
+                <>
+                  <Group title="Image fit">
+                    <Select label="Image fit" value={doc.background.fit ?? "cover"} options={FIT_OPTIONS} onChange={(fit) => commit({ ...doc, background: { ...doc.background, fit } })} />
+                  </Group>
+                  <Group title="Effects">
+                    <Field label="Scale">
+                      <RulerSlider value={Math.round((doc.background.scale ?? 1) * 100)} min={10} max={400} step={5} suffix="%" onChange={(v) => commit({ ...doc, background: { ...doc.background, scale: v / 100 } }, "bg-scale")} />
+                    </Field>
+                    <Field label="Blur" className="mt-3">
+                      <RulerSlider value={doc.background.blur ?? 0} min={0} max={60} step={1} suffix="px" onChange={(blur) => commit({ ...doc, background: { ...doc.background, blur } }, "bg-blur")} />
+                    </Field>
+                  </Group>
+                  <Group title="Colour overlay">
+                    <div className={`${BOX} gap-2 pr-0`}>
+                      <label className="relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded-[5px] ring-1 ring-white/15" style={{ background: doc.background.overlay ?? "#000000" }}>
+                        <input
+                          type="color"
+                          aria-label="Overlay colour"
+                          value={doc.background.overlay ?? "#000000"}
+                          onChange={(e) => commit({ ...doc, background: { ...doc.background, overlay: e.target.value, dim: doc.background.dim || 0.4 } }, "bg-overlay")}
+                          className="absolute inset-0 cursor-pointer opacity-0"
+                        />
+                      </label>
+                      <span className="flex-1 font-mono text-[12px] uppercase">{doc.background.overlay ?? "#000000"}</span>
+                      <span className="h-full w-px bg-line" />
+                      <div className="w-[68px] shrink-0">
+                        <NumberField value={Math.round(doc.background.dim * 100)} min={0} max={100} suffix="%" bare onChange={(v) => commit({ ...doc, background: { ...doc.background, dim: v / 100 } }, "bg-dim")} />
+                      </div>
+                    </div>
+                  </Group>
+                </>
+              )}
               <Group title="Transition">
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="Effect">
@@ -1407,15 +1457,8 @@ function LayerSettings({
       {l.type === "image" && (
         <Group title="Picture">
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Fit">
-              <Segmented
-                value={l.fit}
-                options={[
-                  ["cover", "Fill"],
-                  ["contain", "Fit"],
-                ]}
-                onChange={(fit) => set({ fit })}
-              />
+            <Field label="Image fit">
+              <Select label="Image fit" value={l.fit} options={FIT_OPTIONS} onChange={(fit) => set({ fit })} />
             </Field>
             <Field label="Corners">
               <NumberField value={l.radius} min={0} max={1000} suffix="px" onChange={(radius) => set({ radius }, "radius")} />
@@ -1551,15 +1594,135 @@ function LayerSettings({
 }
 
 /** Every small input and select in the panel. */
-export const INPUT = "h-8 w-full min-w-0 rounded-md bg-surface-2 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-inset";
+export const INPUT = "h-9 w-full min-w-0 rounded-lg bg-surface-2 px-2.5 text-[13px] ring-1 ring-line ring-inset outline-none focus-visible:ring-2 focus-visible:ring-ink/70";
+/** A box in the panel's style, for a row of its own (a value, a button). */
+const BOX = "flex h-9 min-w-0 items-center rounded-lg bg-surface-2 px-3 ring-1 ring-line ring-inset transition-colors";
 
-/** A section of the panel: a small title, then its controls (sections are ruled apart). */
+/** The ways a picture can sit in its box, as the panel names them. */
+const FIT_OPTIONS: [Fit, string][] = [
+  ["cover", "Cover"],
+  ["contain", "Contain"],
+  ["stretch", "Stretch"],
+  ["tile", "Tile"],
+  ["actual", "Actual size"],
+];
+
+/** A section of the panel: its title, then its controls (sections are ruled apart). */
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="py-3.5">
-      <p className="mb-2.5 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</p>
+    <section className="py-4">
+      <p className="mb-2.5 text-[13px] font-semibold tracking-[-0.005em] text-ink">{title}</p>
       {children}
     </section>
+  );
+}
+
+/**
+ * A dropdown in the panel's style: the choice, and under it the list
+ * (arrows to move, Enter to choose, Esc or a click away to close).
+ */
+export function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, ReactNode][]; onChange: (v: T) => void }) {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const shown = options.find(([v]) => v === value)?.[1] ?? value;
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  const choose = (v: T) => {
+    setOpen(false);
+    button.current?.focus();
+    if (v !== value) onChange(v);
+  };
+  return (
+    <div ref={box} className="relative">
+      <button
+        ref={button}
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => {
+          setAt(Math.max(0, options.findIndex(([v]) => v === value)));
+          setOpen((o) => !o);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!open) {
+              setAt(Math.max(0, options.findIndex(([v]) => v === value)));
+              setOpen(true);
+            } else setAt((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+          } else if (open && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            e.stopPropagation();
+            choose(options[at][0]);
+          } else if (open && e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        className={`${BOX} w-full justify-between gap-2 text-left text-[13px] font-medium hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:outline-none`}
+      >
+        <span className="truncate">{shown}</span>
+        <ChevronDown size={15} className={`shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <ul role="listbox" aria-label={label} className="menu-in absolute inset-x-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-xl bg-menu p-1 shadow-[0_0_0_1px_var(--line),0_8px_28px_rgba(0,0,0,0.28)]">
+          {options.map(([v, name], i) => (
+            <li key={v} role="option" aria-selected={v === value}>
+              <button
+                type="button"
+                tabIndex={-1}
+                onPointerEnter={() => setAt(i)}
+                onClick={() => choose(v)}
+                className={`flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[13px] ${i === at ? "bg-surface-2" : ""}`}
+              >
+                <span className="truncate">{name}</span>
+                {v === value && <Check size={14} className="shrink-0 text-muted" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A slider drawn as a ruler: ticks along it, the part up to the value
+ * filled, the value on the right. Drag anywhere on it, or use the arrows.
+ */
+export function RulerSlider({ value, min, max, step, suffix = "", onChange }: { value: number; min: number; max: number; step: number; suffix?: string; onChange: (v: number) => void }) {
+  const share = Math.min(1, Math.max(0, (value - min) / (max - min)));
+  return (
+    <label className={`${BOX} relative overflow-hidden px-0 focus-within:ring-2 focus-within:ring-ink/70`}>
+      {/* The filled part, its edge a bright line. */}
+      <span className="pointer-events-none absolute inset-y-0 left-0 bg-surface-3" style={{ width: `${share * 100}%` }} />
+      <span className="pointer-events-none absolute inset-y-[9px] w-0.5 -translate-x-1/2 rounded-full bg-ink/80" style={{ left: `max(3px, min(calc(100% - 3px), ${share * 100}%))` }} />
+      <span className="pointer-events-none absolute inset-x-3 inset-y-[13px] [background:repeating-linear-gradient(90deg,var(--line-strong)_0_1px,transparent_1px_calc((100%-1px)/12))] [mask:linear-gradient(90deg,#000_0_calc(100%-56px),transparent_calc(100%-44px))]" />
+      <span className="pointer-events-none relative ml-auto pr-3 text-[13px] font-medium tabular-nums">
+        {value}
+        {suffix}
+      </span>
+      <input
+        type="range"
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="absolute inset-0 h-full w-full cursor-ew-resize appearance-none opacity-0"
+      />
+    </label>
   );
 }
 
@@ -1662,9 +1825,12 @@ function NumberField({
   step = 1,
   decimals = 0,
   suffix,
+  bare = false,
   onChange,
 }: {
   label?: string;
+  /** No box of its own (inside another). */
+  bare?: boolean;
   value: number;
   min: number;
   max: number;
@@ -1681,7 +1847,7 @@ function NumberField({
   const shown = focused ? text : fmt(value);
   const clamp = (n: number) => Math.min(max, Math.max(min, Number(n.toFixed(Math.max(decimals, 0)))));
   return (
-    <label className="flex h-8 min-w-0 items-center gap-1.5 rounded-md bg-surface-2 px-2.5 text-[13px] focus-within:ring-2 focus-within:ring-ink/70 focus-within:ring-inset">
+    <label className={bare ? "flex h-9 min-w-0 items-center gap-1 px-2.5 text-[13px] font-medium" : `${BOX} gap-1.5 px-2.5 text-[13px] focus-within:ring-2 focus-within:ring-ink/70`}>
       {label && <span className="w-3 shrink-0 text-[11px] font-semibold text-muted">{label}</span>}
       <input
         inputMode="decimal"
