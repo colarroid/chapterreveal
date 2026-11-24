@@ -61,7 +61,7 @@ export const BOOKS: BookDef[] = [
   { name: "Jonah", short: "Jonah", spoken: ["jonah"], abbr: ["jon", "jnh"] },
   { name: "Micah", short: "Mic", spoken: ["micah"], abbr: ["mic", "mc"] },
   { name: "Nahum", short: "Nah", spoken: ["nahum"], abbr: ["nah", "na"] },
-  { name: "Habakkuk", short: "Hab", spoken: ["habakkuk", "habakuk", "habbakuk", "habbakkuk"], abbr: ["hab", "hb"] },
+  { name: "Habakkuk", short: "Hab", spoken: ["habakkuk", "habakuk", "habbakuk", "habbakkuk", "habac", "habacuc", "habakuk's", "habbakuk's"], abbr: ["hab", "hb"] },
   { name: "Zephaniah", short: "Zeph", spoken: ["zephaniah"], abbr: ["zeph", "zep", "zp"] },
   { name: "Haggai", short: "Hag", spoken: ["haggai", "hagai"], abbr: ["hag", "hg"] },
   { name: "Zechariah", short: "Zech", spoken: ["zechariah", "zachariah", "zacharia", "zechariah's"], abbr: ["zech", "zec", "zc"] },
