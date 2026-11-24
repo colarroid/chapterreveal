@@ -29,6 +29,7 @@
   --info: #2a6fd6;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.06);
   --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.16);
+  --shadow-overlay: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04), 0 16px 40px -8px rgba(0, 0, 0, 0.22);
   --inset: 0 0 0 1px #cdcdcd inset;
   --inset-focus: 0 0 0 2px #121212 inset;
 }
@@ -53,6 +54,7 @@
   --info: #539df5;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
   --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-overlay: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 44px -8px rgba(0, 0, 0, 0.55);
   --inset: 0 1px 0 #121212, 0 0 0 1px #7c7c7c inset;
   --inset-focus: 0 0 0 2px #ffffff inset;
 }
@@ -78,6 +80,7 @@
     --info: #539df5;
     --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
     --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-overlay: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 44px -8px rgba(0, 0, 0, 0.55);
     --inset: 0 1px 0 #121212, 0 0 0 1px #7c7c7c inset;
     --inset-focus: 0 0 0 2px #ffffff inset;
   }
@@ -1443,6 +1446,17 @@ html {
   }
 }
 
+/* Every dialog's surface: one hairline edge and a soft lift, over a dimmed, softened page. */
+.modal-surface {
+  border-radius: 16px;
+  background: var(--menu);
+  color: var(--ink);
+  box-shadow: var(--shadow-overlay);
+}
+.modal-surface::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+}
 /* Dialogs ease in: a little smaller and clear, to their place (components/confirm.tsx). */
 @keyframes dialog-in {
   from {

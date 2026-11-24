@@ -87,7 +87,7 @@ export function ConsoleShortcuts() {
         // Esc closes the list; it never reaches the console (where it clears the screen).
         onKeyDown={(e) => e.stopPropagation()}
         onClick={(e) => e.target === dialog.current && setOpen(false)}
-        className="dialog-in m-auto w-[min(560px,calc(100vw-32px))] rounded-2xl bg-menu p-0 text-ink shadow-[0_24px_64px_-16px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-line backdrop:bg-black/40 backdrop:backdrop-blur-[3px]"
+        className="dialog-in m-auto w-[min(560px,calc(100vw-32px))] modal-surface p-0"
       >
         <div className="flex items-center gap-2 px-5 pt-4 pb-2">
           <Keyboard size={18} className="text-muted" />

@@ -45,9 +45,9 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** An answer button: compact, in normal case. */
+/** An answer button: a compact pill that gives a little as it's pressed. */
 const ANSWER =
-  "inline-flex h-9 items-center justify-center rounded-lg px-4 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-ink/60 focus-visible:ring-offset-2 focus-visible:ring-offset-menu active:scale-[0.98]";
+  "inline-flex h-9 items-center justify-center rounded-full px-4 text-[13px] font-semibold transition-[transform,background-color,opacity] duration-150 ease-out outline-none select-none focus-visible:ring-2 focus-visible:ring-ink/60 focus-visible:ring-offset-2 focus-visible:ring-offset-menu active:scale-[0.96]";
 
 export function ConfirmHost() {
   const pending = useSyncExternalStore(
@@ -72,6 +72,7 @@ export function ConfirmHost() {
     <dialog
       ref={dialog}
       aria-labelledby="confirm-title"
+      aria-describedby={shown?.body ? "confirm-body" : undefined}
       // Esc: the browser closes the dialog; count it as "no".
       onCancel={(e) => {
         e.preventDefault();
@@ -83,38 +84,42 @@ export function ConfirmHost() {
       onClick={(e) => {
         if (e.target === e.currentTarget) settle(false);
       }}
-      className="dialog-in m-auto w-[min(440px,calc(100vw-32px))] overflow-hidden rounded-2xl bg-menu p-0 text-ink shadow-[0_24px_64px_-16px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-line backdrop:bg-black/40 backdrop:backdrop-blur-[3px]"
+      className="dialog-in modal-surface m-auto w-[min(420px,calc(100vw-32px))] overflow-hidden p-0"
     >
       {shown && (
-        <>
-          <div className="flex items-start gap-3.5 px-6 pt-6 pb-5">
+        <div className="p-5">
+          <div className="flex items-start gap-3.5">
             {shown.danger && (
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-negative/10 text-negative ring-1 ring-negative/15">
-                <TriangleAlert size={17} strokeWidth={2.2} />
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-negative/12 text-negative">
+                <TriangleAlert size={18} strokeWidth={2.2} />
               </span>
             )}
             <div className="min-w-0 pt-0.5">
-              <h2 id="confirm-title" className="text-[17px] leading-snug font-semibold tracking-[-0.01em] break-words">
+              <h2 id="confirm-title" className="text-[15px] leading-snug font-semibold tracking-[-0.01em] break-words">
                 {shown.title}
               </h2>
-              {shown.body && <p className="mt-1.5 text-sm leading-relaxed text-muted">{shown.body}</p>}
+              {shown.body && (
+                <p id="confirm-body" className="mt-1 text-[13px] leading-relaxed text-muted">
+                  {shown.body}
+                </p>
+              )}
             </div>
           </div>
-          {/* The answers, in a quiet strip: stacked on a phone, side by side from a tablet up. */}
-          <div className="flex flex-col-reverse gap-2 border-t border-line bg-surface-2/60 px-6 py-4 sm:flex-row sm:justify-end">
-            <button type="button" autoFocus={shown.danger} onClick={() => settle(false)} className={`${ANSWER} bg-menu text-ink ring-1 ring-line-strong hover:bg-surface-2`}>
+          {/* The answers: stacked on a phone, side by side from a tablet up. */}
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" autoFocus={shown.danger} onClick={() => settle(false)} className={`${ANSWER} bg-surface-2 text-ink ring-1 ring-line hover:bg-surface-3`}>
               {shown.cancelLabel ?? "Cancel"}
             </button>
             <button
               type="button"
               autoFocus={!shown.danger}
               onClick={() => settle(true)}
-              className={`${ANSWER} ${shown.danger ? "bg-[#d23744] text-white hover:bg-[#bf2f3c]" : "bg-ink text-bg hover:opacity-90"}`}
+              className={`${ANSWER} ${shown.danger ? "bg-[#d23744] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-[#bf2f3c]" : "bg-ink text-bg hover:opacity-90"}`}
             >
               {shown.confirmLabel ?? "OK"}
             </button>
           </div>
-        </>
+        </div>
       )}
     </dialog>
   );
