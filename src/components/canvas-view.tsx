@@ -326,6 +326,26 @@ function Background({ doc }: { doc: CanvasDoc }) {
   );
 }
 
+/** One layer in its place: drawn again only when it (or the click on screen) changes, so moving one layer redraws just that one. */
+const PageLayer = memo(function PageLayer({ layer: l, step, entering }: { layer: Layer; step?: number; entering: number | null }) {
+  if (l.hidden) return null;
+  // Not in yet (or gone): drawn unseen, so a picture is loaded the moment it's needed.
+  const unseen = step !== undefined && !shownAt(l, step);
+  const byLine = !!l.build?.paragraphs && (l.type === "text" || !!l.build.lines);
+  const moving = step !== undefined && !unseen && !byLine && l.build && entering === l.build.step ? buildAnimation(l.build) : undefined;
+  return (
+    <div data-layer={l.id} style={unseen ? { ...layerStyle(l), visibility: "hidden" } : layerStyle(l)}>
+      {moving ? (
+        <div className="h-full w-full" style={moving}>
+          <LayerBody layer={l} />
+        </div>
+      ) : (
+        <LayerBody layer={l} />
+      )}
+    </div>
+  );
+});
+
 /**
  * The page's layers. Drawn again only when they, or the click on screen,
  * change: not when only what's drawn over them does (the editor's selection).
@@ -333,24 +353,9 @@ function Background({ doc }: { doc: CanvasDoc }) {
 const PageLayers = memo(function PageLayers({ layers, step, entering }: { layers: Layer[]; step?: number; entering: number | null }) {
   return (
     <>
-      {layers.map((l) => {
-        if (l.hidden) return null;
-        // Not in yet (or gone): drawn unseen, so a picture is loaded the moment it's needed.
-        const unseen = step !== undefined && !shownAt(l, step);
-        const byLine = !!l.build?.paragraphs && (l.type === "text" || !!l.build.lines);
-        const moving = step !== undefined && !unseen && !byLine && l.build && entering === l.build.step ? buildAnimation(l.build) : undefined;
-        return (
-          <div key={l.id} data-layer={l.id} style={unseen ? { ...layerStyle(l), visibility: "hidden" } : layerStyle(l)}>
-            {moving ? (
-              <div className="h-full w-full" style={moving}>
-                <LayerBody layer={l} />
-              </div>
-            ) : (
-              <LayerBody layer={l} />
-            )}
-          </div>
-        );
-      })}
+      {layers.map((l) => (
+        <PageLayer key={l.id} layer={l} step={step} entering={entering} />
+      ))}
     </>
   );
 });

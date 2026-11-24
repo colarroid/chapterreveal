@@ -306,8 +306,6 @@ export function CanvasEditor({
   };
 
   const layer = doc.layers.find((l) => l.id === selected) ?? null;
-  // The panel follows a moment after the page: a click draws the selection at once, its settings next.
-  const panelLayer = useDeferredValue(layer);
 
   /** A change, as one undo step (or folded into the last when it's the same setting, moments later). */
   const commit = useCallback(
@@ -692,6 +690,39 @@ export function CanvasEditor({
     setSelected(words.id);
   };
 
+  // What the toolbar and panel call, kept current (they read it when used, so they needn't draw again for it).
+  const act = useRef<EditorActions | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every render on purpose: it only stores the latest functions, calls nothing
+  useLayoutEffect(() => {
+    act.current = {
+      addText,
+      pickPicture: () => pictureInput.current?.click(),
+      pickBackground: () => backgroundInput.current?.click(),
+      addCountdown,
+      addShape: (kind) => add(newShape(kind)),
+      undo,
+      redo,
+      setTool,
+      zoomStep,
+      zoomTo,
+      setSelected,
+      setTyping,
+      openMenu,
+      change,
+      commit,
+      editWords,
+      playClicks,
+      replay: () => setReplay((n) => n + 1),
+      doc: () => docRef.current,
+    };
+  });
+
+  /** Speaker notes typed: kept with the page (a stable function, so the notes box isn't drawn again for nothing). */
+  const onNotes = useCallback((notes: string) => {
+    const next: CanvasDoc = { ...docRef.current, notes };
+    if (!notes) delete next.notes;
+    act.current?.commit(next, "notes");
+  }, []);
   // While words are being typed, the page draws them in the box being typed in, not under it.
   const shown = typing ? { ...doc, layers: doc.layers.map((l) => (l.id === typing ? { ...l, hidden: true } : l)) } : doc;
   const typing_ = typing ? doc.layers.find((l) => l.id === typing) : undefined;
@@ -719,67 +750,9 @@ export function CanvasEditor({
           onPointerUp={onStagePointerUp}
           onPointerCancel={onStagePointerUp}
         >
-      {/* The toolbar */}
-      <div data-overlay className="relative z-10 mx-auto flex max-w-full shrink-0 cursor-auto flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 py-1.5 shadow-[var(--shadow-overlay)]">
-        <Tool label="Text" onClick={addText}>
-          <Type size={16} /> Text
-        </Tool>
-        <Tool label="Picture" onClick={() => pictureInput.current?.click()} disabled={busy === "uploading"}>
-          <ImagePlus size={16} /> {busy === "uploading" ? "Uploading…" : "Picture"}
-        </Tool>
-        <Tool label="Countdown" onClick={addCountdown}>
-          <TimerIcon size={16} />
-        </Tool>
-        <Tool label="Rectangle" onClick={() => add(newShape("rect"))}>
-          <Square size={16} />
-        </Tool>
-        <Tool label="Circle" onClick={() => add(newShape("ellipse"))}>
-          <Circle size={16} />
-        </Tool>
-        <span className="mx-1 h-6 w-px bg-line" />
-        <Tool label="Undo (Ctrl+Z)" onClick={undo} disabled={!past.length}>
-          <Undo2 size={16} />
-        </Tool>
-        <Tool label="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!future.length}>
-          <Redo2 size={16} />
-        </Tool>
-        <span className="mx-1 h-6 w-px bg-line" />
-        {/* The arrow selects and moves things; the hand moves the page about (on as soon as it's zoomed in). */}
-        <Tool label="Select (V)" onClick={() => setTool("select")} pressed={!panMode} disabled={zoom <= 1}>
-          <MousePointer2 size={16} />
-        </Tool>
-        <Tool label={zoom > 1 ? "Pan: drag to move the page (H, or hold Space)" : "Pan: zoom in first"} onClick={() => setTool("pan")} pressed={panMode} disabled={zoom <= 1}>
-          <Hand size={16} />
-        </Tool>
-        <span className="mx-1 h-6 w-px bg-line" />
-        <Tool label="Zoom out (Ctrl −)" onClick={() => zoomStep(-1)} disabled={zoom <= MIN_ZOOM}>
-          <ZoomOut size={16} />
-        </Tool>
-        <button
-          type="button"
-          onClick={() => zoomTo(1)}
-          title="Fit the page (Ctrl 0). Ctrl or Cmd and scroll to zoom where the mouse is."
-          className="h-9 min-w-14 rounded-full px-2 text-xs font-semibold tabular-nums transition hover:bg-surface-2"
-        >
-          {zoom === 1 ? "Fit" : `${Math.round(zoom * 100)}%`}
-        </button>
-        <Tool label="Zoom in (Ctrl +)" onClick={() => zoomStep(1)} disabled={zoom >= MAX_ZOOM}>
-          <ZoomIn size={16} />
-        </Tool>
-        <div className="ml-1 flex min-w-0 items-center gap-2 border-l border-line px-2 text-xs empty:hidden">
-          {status === "failed" ? (
-            <span className="font-semibold text-negative">Not saved</span>
-          ) : status === "saving" ? (
-            <span className="text-muted">Saving…</span>
-          ) : status === "saved" ? (
-            <span className="inline-flex items-center gap-1 text-muted">
-              <Check size={13} /> Saved
-            </span>
-          ) : null}
-        </div>
+      <EditorTools act={act} uploading={busy === "uploading"} canUndo={past.length > 0} canRedo={future.length > 0} panMode={panMode} zoom={zoom} status={status} />
         <input ref={pictureInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "layer").finally(() => (e.target.value = ""))} />
         <input ref={backgroundInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "background").finally(() => (e.target.value = ""))} />
-      </div>
         <div
           ref={stage}
           className="relative min-h-0 flex-1"
@@ -902,190 +875,12 @@ export function CanvasEditor({
       <SpeakerNotes
         slide={slideNumber}
         value={doc.notes ?? ""}
-        onChange={(notes) => {
-          const next: CanvasDoc = { ...docRef.current, notes };
-          if (!notes) delete next.notes;
-          commit(next, "notes");
-        }}
+        onChange={onNotes}
       />
       </div>
         </div>
 
-        {/* Settings (the selected layer's, or the page's), or the layers */}
-        <aside className="flex w-72 shrink-0 flex-col overflow-hidden card p-3">
-          <div className="mb-3 flex rounded-full bg-surface-2 p-0.5">
-            {(["settings", "layers"] as const).map((t) => (
-              <button key={t} type="button" onClick={() => setPanel(t)} className={`h-8 flex-1 rounded-full text-xs font-bold ${panel === t ? "bg-bg shadow-card" : "text-muted hover:text-ink"}`}>
-                {t === "settings" ? (layer ? "Selected" : "Page") : `Layers${doc.layers.length ? ` · ${doc.layers.length}` : ""}`}
-              </button>
-            ))}
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          {panel === "layers" ? (
-            <div className="flex flex-col gap-1">
-          {doc.layers.length === 0 && <p className="px-1 text-sm text-faint">Nothing on the page yet.</p>}
-          {[...doc.layers].reverse().map((l) => (
-            <div
-              key={l.id}
-              className={`group flex h-9 items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm ${l.id === selected ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
-            >
-              <button type="button" onClick={() => setSelected(l.id)} onContextMenu={(e) => openMenu(e, l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                <LayerIcon layer={l} />
-                <span className={`truncate ${l.hidden ? "opacity-50" : ""}`}>{layerName(l)}</span>
-                {/* Comes in on a click: which. */}
-                {l.build && (
-                  <span title={`Comes in on click ${l.build.step}`} className="ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-accent-fill/15 px-1 text-[10px] font-bold text-accent tabular-nums">
-                    {l.build.step}
-                  </span>
-                )}
-              </button>
-              <button type="button" aria-label={l.hidden ? "Show" : "Hide"} title={l.hidden ? "Show" : "Hide"} onClick={() => change(l.id, { hidden: !l.hidden })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
-                {l.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-              <button type="button" aria-label={l.locked ? "Unlock" : "Lock"} title={l.locked ? "Unlock" : "Lock in place"} onClick={() => change(l.id, { locked: !l.locked })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
-                {l.locked ? <Lock size={14} /> : <Unlock size={14} />}
-              </button>
-            </div>
-          ))}
-            </div>
-          ) : panelLayer ? (
-            <LayerSettings
-              layer={panelLayer}
-              editWords={() => {
-                if (panelLayer.type === "text") void editWords(panelLayer, false);
-                else if (panelLayer.type === "html") {
-                  setSelected(panelLayer.id);
-                  setTyping(panelLayer.id);
-                }
-              }}
-              clicks={pageSteps(doc)}
-              onPlay={playClicks}
-              change={(c, key) => change(panelLayer.id, c, key)}
-              arrange={(how: Arrange) => commit(arrange(docRef.current, panelLayer.id, how))}
-              duplicate={() => {
-                const d = duplicateLayer(docRef.current, panelLayer.id);
-                commit(d.doc);
-                if (d.id) setSelected(d.id);
-              }}
-              remove={() => {
-                commit(removeLayer(docRef.current, panelLayer.id));
-                setSelected(null);
-              }}
-            />
-          ) : (
-            <div className="divide-y divide-line">
-              <Group title="Canvas size">
-                {/* Every page is 16:9, drawn to fit each screen. */}
-                <div className="grid grid-cols-2 gap-2" title="Every page is 1920 × 1080 (16:9), fitted to each screen">
-                  {[
-                    ["W", CANVAS_W],
-                    ["H", CANVAS_H],
-                  ].map(([k, v]) => (
-                    <div key={k} className={`${BOX} gap-2 text-[13px]`}>
-                      <span className="text-[11px] font-semibold text-faint">{k}</span>
-                      <span className="tabular-nums">{v}</span>
-                    </div>
-                  ))}
-                </div>
-              </Group>
-              <Group title="Background type">
-                <Select
-                  label="Background type"
-                  value={doc.background.image ? "picture" : "colour"}
-                  options={[
-                    ["colour", "Colour"],
-                    ["picture", "Picture"],
-                  ]}
-                  onChange={(v) => {
-                    if (v === "picture") backgroundInput.current?.click();
-                    // Off the page; still undoable, and deleted from storage only once it's saved without it.
-                    else commit({ ...doc, background: { color: doc.background.color, dim: doc.background.dim, ...(doc.background.overlay && { overlay: doc.background.overlay }) } });
-                  }}
-                />
-                <Field label={doc.background.image ? "Colour around it" : "Colour"} className="mt-3">
-                  <ColourField value={doc.background.color} onChange={(color) => commit({ ...doc, background: { ...doc.background, color } }, "bg-colour")} />
-                </Field>
-                {doc.background.image && (
-                  <button type="button" onClick={() => backgroundInput.current?.click()} className={`${BOX} mt-2 w-full justify-center text-xs font-semibold hover:bg-surface-3`}>
-                    Change picture
-                  </button>
-                )}
-              </Group>
-              {doc.background.image && (
-                <>
-                  <Group title="Image fit">
-                    <Select label="Image fit" value={doc.background.fit ?? "cover"} options={FIT_OPTIONS} onChange={(fit) => commit({ ...doc, background: { ...doc.background, fit } })} />
-                  </Group>
-                  <Group title="Effects">
-                    <Field label="Scale">
-                      <RulerSlider value={Math.round((doc.background.scale ?? 1) * 100)} min={10} max={400} step={5} suffix="%" onChange={(v) => commit({ ...doc, background: { ...doc.background, scale: v / 100 } }, "bg-scale")} />
-                    </Field>
-                    <Field label="Blur" className="mt-3">
-                      <RulerSlider value={doc.background.blur ?? 0} min={0} max={60} step={1} suffix="px" onChange={(blur) => commit({ ...doc, background: { ...doc.background, blur } }, "bg-blur")} />
-                    </Field>
-                  </Group>
-                  <Group title="Colour overlay">
-                    <div className={`${BOX} gap-2 pr-0`}>
-                      <label className="relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded-[5px] ring-1 ring-white/15" style={{ background: doc.background.overlay ?? "#000000" }}>
-                        <input
-                          type="color"
-                          aria-label="Overlay colour"
-                          value={doc.background.overlay ?? "#000000"}
-                          onChange={(e) => commit({ ...doc, background: { ...doc.background, overlay: e.target.value, dim: doc.background.dim || 0.4 } }, "bg-overlay")}
-                          className="absolute inset-0 cursor-pointer opacity-0"
-                        />
-                      </label>
-                      <span className="flex-1 font-mono text-[12px] uppercase">{doc.background.overlay ?? "#000000"}</span>
-                      <span className="h-full w-px bg-line" />
-                      <div className="w-[68px] shrink-0">
-                        <NumberField value={Math.round(doc.background.dim * 100)} min={0} max={100} suffix="%" bare onChange={(v) => commit({ ...doc, background: { ...doc.background, dim: v / 100 } }, "bg-dim")} />
-                      </div>
-                    </div>
-                  </Group>
-                </>
-              )}
-              <Group title="Transition">
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="Effect">
-                    <select
-                      value={(doc.transition ?? DEFAULT_TRANSITION).effect}
-                      onChange={(e) => commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), effect: e.target.value as TransitionEffect } })}
-                      className={INPUT}
-                    >
-                      {TRANSITIONS.map((t) => (
-                        <option key={t} value={t}>
-                          {{ none: "None", fade: "Fade", push: "Push", zoom: "Zoom", wipe: "Wipe" }[t]}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Speed">
-                    <select
-                      value={(doc.transition ?? DEFAULT_TRANSITION).speed}
-                      disabled={(doc.transition ?? DEFAULT_TRANSITION).effect === "none"}
-                      onChange={(e) => commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), speed: e.target.value as TransitionSpeed } })}
-                      className={`${INPUT} disabled:opacity-50`}
-                    >
-                      <option value="fast">Fast</option>
-                      <option value="medium">Medium</option>
-                      <option value="slow">Slow</option>
-                    </select>
-                  </Field>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReplay((n) => n + 1)}
-                  disabled={(doc.transition ?? DEFAULT_TRANSITION).effect === "none"}
-                  className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-surface-2 text-xs font-semibold hover:bg-surface-3 disabled:opacity-50"
-                >
-                  <Play size={12} className="fill-current" /> Preview
-                </button>
-              </Group>
-              <p className="pt-3.5 text-[11px] leading-relaxed text-muted">Select something on the page to change it. Drag to move, use the handles to resize and rotate, double-click words to change them, right-click for more. It saves as you go.</p>
-            </div>
-          )}
-          </div>
-        </aside>
+        <SidePanel doc={doc} selected={selected} panel={panel} setPanel={setPanel} act={act} />
       </div>
 
 
@@ -1114,6 +909,298 @@ export function CanvasEditor({
     </div>
   );
 }
+
+/**
+ * What the toolbar and panel do, read when they're used: the parts of the
+ * editor drawn apart (memo) take this one, never-changing reference, so they
+ * draw again only when what they show changes, not on every change to the page.
+ */
+interface EditorActions {
+  addText: () => void;
+  pickPicture: () => void;
+  pickBackground: () => void;
+  addCountdown: () => void;
+  addShape: (kind: "rect" | "ellipse") => void;
+  undo: () => void;
+  redo: () => void;
+  setTool: (t: "select" | "pan") => void;
+  zoomStep: (dir: 1 | -1) => void;
+  zoomTo: (z: number) => void;
+  setSelected: (id: string | null) => void;
+  setTyping: (id: string | null) => void;
+  openMenu: (e: React.MouseEvent, id: string | undefined) => void;
+  change: (id: string, c: Partial<Layer>, key?: string) => void;
+  commit: (next: CanvasDoc, key?: string) => void;
+  editWords: (l: TextLayer, type?: boolean) => Promise<boolean>;
+  playClicks: () => void;
+  replay: () => void;
+  doc: () => CanvasDoc;
+}
+type Act = React.RefObject<EditorActions | null>;
+
+/** The tools over the canvas. */
+const EditorTools = memo(function EditorTools({
+  act,
+  uploading,
+  canUndo,
+  canRedo,
+  panMode,
+  zoom,
+  status,
+}: {
+  act: Act;
+  uploading: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  panMode: boolean;
+  zoom: number;
+  status: "saved" | "saving" | "failed" | null;
+}) {
+  return (
+    <div data-overlay className="relative z-10 mx-auto flex max-w-full shrink-0 cursor-auto flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 py-1.5 shadow-[var(--shadow-overlay)]">
+      <Tool label="Text" onClick={() => act.current?.addText()}>
+        <Type size={16} /> Text
+      </Tool>
+      <Tool label="Picture" onClick={() => act.current?.pickPicture()} disabled={uploading}>
+        <ImagePlus size={16} /> {uploading ? "Uploading…" : "Picture"}
+      </Tool>
+      <Tool label="Countdown" onClick={() => act.current?.addCountdown()}>
+        <TimerIcon size={16} />
+      </Tool>
+      <Tool label="Rectangle" onClick={() => act.current?.addShape("rect")}>
+        <Square size={16} />
+      </Tool>
+      <Tool label="Circle" onClick={() => act.current?.addShape("ellipse")}>
+        <Circle size={16} />
+      </Tool>
+      <span className="mx-1 h-6 w-px bg-line" />
+      <Tool label="Undo (Ctrl+Z)" onClick={() => act.current?.undo()} disabled={!canUndo}>
+        <Undo2 size={16} />
+      </Tool>
+      <Tool label="Redo (Ctrl+Shift+Z)" onClick={() => act.current?.redo()} disabled={!canRedo}>
+        <Redo2 size={16} />
+      </Tool>
+      <span className="mx-1 h-6 w-px bg-line" />
+      {/* The arrow selects and moves things; the hand moves the page about (on as soon as it's zoomed in). */}
+      <Tool label="Select (V)" onClick={() => act.current?.setTool("select")} pressed={!panMode} disabled={zoom <= 1}>
+        <MousePointer2 size={16} />
+      </Tool>
+      <Tool label={zoom > 1 ? "Pan: drag to move the page (H, or hold Space)" : "Pan: zoom in first"} onClick={() => act.current?.setTool("pan")} pressed={panMode} disabled={zoom <= 1}>
+        <Hand size={16} />
+      </Tool>
+      <span className="mx-1 h-6 w-px bg-line" />
+      <Tool label="Zoom out (Ctrl −)" onClick={() => act.current?.zoomStep(-1)} disabled={zoom <= MIN_ZOOM}>
+        <ZoomOut size={16} />
+      </Tool>
+      <button
+        type="button"
+        onClick={() => act.current?.zoomTo(1)}
+        title="Fit the page (Ctrl 0). Ctrl or Cmd and scroll to zoom where the mouse is."
+        className="h-9 min-w-14 rounded-full px-2 text-xs font-semibold tabular-nums transition hover:bg-surface-2"
+      >
+        {zoom === 1 ? "Fit" : `${Math.round(zoom * 100)}%`}
+      </button>
+      <Tool label="Zoom in (Ctrl +)" onClick={() => act.current?.zoomStep(1)} disabled={zoom >= MAX_ZOOM}>
+        <ZoomIn size={16} />
+      </Tool>
+      <div className="ml-1 flex min-w-0 items-center gap-2 border-l border-line px-2 text-xs empty:hidden">
+        {status === "failed" ? (
+          <span className="font-semibold text-negative">Not saved</span>
+        ) : status === "saving" ? (
+          <span className="text-muted">Saving…</span>
+        ) : status === "saved" ? (
+          <span className="inline-flex items-center gap-1 text-muted">
+            <Check size={13} /> Saved
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+});
+
+/** The settings (the selected layer's, or the page's) or the layers, beside the canvas. */
+const SidePanel = memo(function SidePanel({ doc, selected, panel, setPanel, act }: { doc: CanvasDoc; selected: string | null; panel: "settings" | "layers"; setPanel: (p: "settings" | "layers") => void; act: Act }) {
+  const layer = doc.layers.find((l) => l.id === selected) ?? null;
+  // The settings follow a moment after the page: a click draws the selection at once, its settings next.
+  const panelLayer = useDeferredValue(layer);
+  const onPlay = useCallback(() => act.current?.playClicks(), [act]);
+  return (
+    <aside className="flex w-72 shrink-0 flex-col overflow-hidden card p-3">
+      <div className="mb-3 flex rounded-full bg-surface-2 p-0.5">
+        {(["settings", "layers"] as const).map((t) => (
+          <button key={t} type="button" onClick={() => setPanel(t)} className={`h-8 flex-1 rounded-full text-xs font-bold ${panel === t ? "bg-bg shadow-card" : "text-muted hover:text-ink"}`}>
+            {t === "settings" ? (layer ? "Selected" : "Page") : `Layers${doc.layers.length ? ` · ${doc.layers.length}` : ""}`}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+      {panel === "layers" ? (
+        <div className="flex flex-col gap-1">
+      {doc.layers.length === 0 && <p className="px-1 text-sm text-faint">Nothing on the page yet.</p>}
+      {[...doc.layers].reverse().map((l) => (
+        <div
+          key={l.id}
+          className={`group flex h-9 items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm ${l.id === selected ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
+        >
+          <button type="button" onClick={() => act.current?.setSelected(l.id)} onContextMenu={(e) => act.current?.openMenu(e, l.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+            <LayerIcon layer={l} />
+            <span className={`truncate ${l.hidden ? "opacity-50" : ""}`}>{layerName(l)}</span>
+            {/* Comes in on a click: which. */}
+            {l.build && (
+              <span title={`Comes in on click ${l.build.step}`} className="ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-accent-fill/15 px-1 text-[10px] font-bold text-accent tabular-nums">
+                {l.build.step}
+              </span>
+            )}
+          </button>
+          <button type="button" aria-label={l.hidden ? "Show" : "Hide"} title={l.hidden ? "Show" : "Hide"} onClick={() => act.current?.change(l.id, { hidden: !l.hidden })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
+            {l.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
+          </button>
+          <button type="button" aria-label={l.locked ? "Unlock" : "Lock"} title={l.locked ? "Unlock" : "Lock in place"} onClick={() => act.current?.change(l.id, { locked: !l.locked })} className="grid h-7 w-7 place-items-center rounded-md opacity-60 hover:opacity-100">
+            {l.locked ? <Lock size={14} /> : <Unlock size={14} />}
+          </button>
+        </div>
+      ))}
+        </div>
+      ) : panelLayer ? (
+        <LayerSettings
+          layer={panelLayer}
+          editWords={() => {
+            if (panelLayer.type === "text") void act.current?.editWords(panelLayer, false);
+            else if (panelLayer.type === "html") {
+              act.current?.setSelected(panelLayer.id);
+              act.current?.setTyping(panelLayer.id);
+            }
+          }}
+          clicks={pageSteps(doc)}
+          onPlay={onPlay}
+          change={(c, key) => act.current?.change(panelLayer.id, c, key)}
+          arrange={(how: Arrange) => act.current?.commit(arrange(act.current!.doc(), panelLayer.id, how))}
+          duplicate={() => {
+            const d = duplicateLayer(act.current!.doc(), panelLayer.id);
+            act.current?.commit(d.doc);
+            if (d.id) act.current?.setSelected(d.id);
+          }}
+          remove={() => {
+            act.current?.commit(removeLayer(act.current!.doc(), panelLayer.id));
+            act.current?.setSelected(null);
+          }}
+        />
+      ) : (
+        <div className="divide-y divide-line">
+          <Group title="Canvas size">
+            {/* Every page is 16:9, drawn to fit each screen. */}
+            <div className="grid grid-cols-2 gap-2" title="Every page is 1920 × 1080 (16:9), fitted to each screen">
+              {[
+                ["W", CANVAS_W],
+                ["H", CANVAS_H],
+              ].map(([k, v]) => (
+                <div key={k} className={`${BOX} gap-2 text-[13px]`}>
+                  <span className="text-[11px] font-semibold text-faint">{k}</span>
+                  <span className="tabular-nums">{v}</span>
+                </div>
+              ))}
+            </div>
+          </Group>
+          <Group title="Background type">
+            <Select
+              label="Background type"
+              value={doc.background.image ? "picture" : "colour"}
+              options={[
+                ["colour", "Colour"],
+                ["picture", "Picture"],
+              ]}
+              onChange={(v) => {
+                if (v === "picture") act.current?.pickBackground();
+                // Off the page; still undoable, and deleted from storage only once it's saved without it.
+                else act.current?.commit({ ...doc, background: { color: doc.background.color, dim: doc.background.dim, ...(doc.background.overlay && { overlay: doc.background.overlay }) } });
+              }}
+            />
+            <Field label={doc.background.image ? "Colour around it" : "Colour"} className="mt-3">
+              <ColourField value={doc.background.color} onChange={(color) => act.current?.commit({ ...doc, background: { ...doc.background, color } }, "bg-colour")} />
+            </Field>
+            {doc.background.image && (
+              <button type="button" onClick={() => act.current?.pickBackground()} className={`${BOX} mt-2 w-full justify-center text-xs font-semibold hover:bg-surface-3`}>
+                Change picture
+              </button>
+            )}
+          </Group>
+          {doc.background.image && (
+            <>
+              <Group title="Image fit">
+                <Select label="Image fit" value={doc.background.fit ?? "cover"} options={FIT_OPTIONS} onChange={(fit) => act.current?.commit({ ...doc, background: { ...doc.background, fit } })} />
+              </Group>
+              <Group title="Effects">
+                <Field label="Scale">
+                  <RulerSlider value={Math.round((doc.background.scale ?? 1) * 100)} min={10} max={400} step={5} suffix="%" onChange={(v) => act.current?.commit({ ...doc, background: { ...doc.background, scale: v / 100 } }, "bg-scale")} />
+                </Field>
+                <Field label="Blur" className="mt-3">
+                  <RulerSlider value={doc.background.blur ?? 0} min={0} max={60} step={1} suffix="px" onChange={(blur) => act.current?.commit({ ...doc, background: { ...doc.background, blur } }, "bg-blur")} />
+                </Field>
+              </Group>
+              <Group title="Colour overlay">
+                <div className={`${BOX} gap-2 pr-0`}>
+                  <label className="relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded-[5px] ring-1 ring-white/15" style={{ background: doc.background.overlay ?? "#000000" }}>
+                    <input
+                      type="color"
+                      aria-label="Overlay colour"
+                      value={doc.background.overlay ?? "#000000"}
+                      onChange={(e) => act.current?.commit({ ...doc, background: { ...doc.background, overlay: e.target.value, dim: doc.background.dim || 0.4 } }, "bg-overlay")}
+                      className="absolute inset-0 cursor-pointer opacity-0"
+                    />
+                  </label>
+                  <span className="flex-1 font-mono text-[12px] uppercase">{doc.background.overlay ?? "#000000"}</span>
+                  <span className="h-full w-px bg-line" />
+                  <div className="w-[68px] shrink-0">
+                    <NumberField value={Math.round(doc.background.dim * 100)} min={0} max={100} suffix="%" bare onChange={(v) => act.current?.commit({ ...doc, background: { ...doc.background, dim: v / 100 } }, "bg-dim")} />
+                  </div>
+                </div>
+              </Group>
+            </>
+          )}
+          <Group title="Transition">
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Effect">
+                <select
+                  value={(doc.transition ?? DEFAULT_TRANSITION).effect}
+                  onChange={(e) => act.current?.commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), effect: e.target.value as TransitionEffect } })}
+                  className={INPUT}
+                >
+                  {TRANSITIONS.map((t) => (
+                    <option key={t} value={t}>
+                      {{ none: "None", fade: "Fade", push: "Push", zoom: "Zoom", wipe: "Wipe" }[t]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Speed">
+                <select
+                  value={(doc.transition ?? DEFAULT_TRANSITION).speed}
+                  disabled={(doc.transition ?? DEFAULT_TRANSITION).effect === "none"}
+                  onChange={(e) => act.current?.commit({ ...doc, transition: { ...(doc.transition ?? DEFAULT_TRANSITION), speed: e.target.value as TransitionSpeed } })}
+                  className={`${INPUT} disabled:opacity-50`}
+                >
+                  <option value="fast">Fast</option>
+                  <option value="medium">Medium</option>
+                  <option value="slow">Slow</option>
+                </select>
+              </Field>
+            </div>
+            <button
+              type="button"
+              onClick={() => act.current?.replay()}
+              disabled={(doc.transition ?? DEFAULT_TRANSITION).effect === "none"}
+              className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-surface-2 text-xs font-semibold hover:bg-surface-3 disabled:opacity-50"
+            >
+              <Play size={12} className="fill-current" /> Preview
+            </button>
+          </Group>
+          <p className="pt-3.5 text-[11px] leading-relaxed text-muted">Select something on the page to change it. Drag to move, use the handles to resize and rotate, double-click words to change them, right-click for more. It saves as you go.</p>
+        </div>
+      )}
+      </div>
+    </aside>
+  );
+});
 
 /** A layer's right-click menu, where the click was (kept inside the window). */
 function LayerMenu({ x, y, onClose, onArrange, onDuplicate, onDelete }: { x: number; y: number; onClose: () => void; onArrange: (how: Arrange) => void; onDuplicate: () => void; onDelete: () => void }) {

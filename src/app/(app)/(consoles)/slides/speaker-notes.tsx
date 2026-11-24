@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { MAX_NOTES } from "@/lib/slides/canvas";
 
 /**
@@ -9,7 +9,7 @@ import { MAX_NOTES } from "@/lib/slides/canvas";
  * never on a screen. One slim line until it's opened (open from the start on
  * a slide that has some; closed, it shows them in a line).
  */
-export function SpeakerNotes({ value, onChange, slide, readOnly = false }: { value: string; onChange: (notes: string) => void; slide?: number; readOnly?: boolean }) {
+export const SpeakerNotes = memo(function SpeakerNotes({ value, onChange, slide, readOnly = false }: { value: string; onChange: (notes: string) => void; slide?: number; readOnly?: boolean }) {
   const [open, setOpen] = useState(() => !!value.trim());
   const line = value.replace(/\s+/g, " ").trim();
   return (
@@ -34,4 +34,4 @@ export function SpeakerNotes({ value, onChange, slide, readOnly = false }: { val
       )}
     </section>
   );
-}
+});
