@@ -44,7 +44,7 @@ import { SongIndex } from "@/lib/songs/matcher";
 import { titleTaken } from "@/lib/songs/same-title";
 import { cleanOrder, learnOrder, nextPosition, partStarts, positionOf, sameWords, writtenOrder, type Order, type OrderSource } from "@/lib/songs/order";
 import { MIN_SHOWN_MS, pickSounds, soundsBySong, type HeardLine } from "@/lib/songs/sounds";
-import { fetchAllSongs, keepSongs, songsAreFresh, songsInMemory, storedSongs, type FullSong } from "@/lib/songs/store";
+import { fetchAllSongs, fetchLibrarySong, keepSongs, songsAreFresh, songsInMemory, storedSongs, type FullSong } from "@/lib/songs/store";
 import { useLoaded } from "../load-steps";
 import { firstLine, songBody, textToSlides } from "@/lib/songs/songs";
 import { UnknownSinging, WEAK_SCORE } from "@/lib/songs/unknown";
@@ -1087,8 +1087,8 @@ export function Worship({
     setEditing(null);
     const id = data as string;
     // The same words were in the library already: it's that song, as the library has it.
-    const known = await supabase.from("songs").select("title, author, copyright, ccli_number, slides").eq("id", id).maybeSingle();
-    keep(known.data ? { id, ...(known.data as Omit<FullSong, "id">) } : { id, ...fields });
+    const known = await fetchLibrarySong(id);
+    keep(known ?? { id, ...fields });
     arrive(id);
   }
 
@@ -1096,11 +1096,11 @@ export function Worship({
   const copyFromPublic = useCallback(
     async (songId: string): Promise<string | void> => {
       const supabase = supabaseBrowser();
-      const { data: src } = await supabase.from("songs").select("title, author, copyright, ccli_number, slides").eq("id", songId).maybeSingle();
+      const src = await fetchLibrarySong(songId);
       if (!src) return "This song is no longer in the library.";
       const { error } = await supabase.from("church_songs").insert({ church_id: churchId, song_id: songId, added_by: userId });
       if (error && error.code !== "23505") return error.message;
-      keep({ id: songId, ...(src as Omit<FullSong, "id">) });
+      keep(src);
       arrive(songId);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keep/arrive read refs and setters only
@@ -1118,8 +1118,8 @@ export function Worship({
     const supabase = supabaseBrowser();
     const { error } = await supabase.rpc("reset_song", { p_song: song.id });
     if (error) return;
-    const { data } = await supabase.from("songs").select("title, author, copyright, ccli_number, slides").eq("id", song.id).maybeSingle();
-    if (data) keep({ id: song.id, ...(data as Omit<FullSong, "id">) });
+    const data = await fetchLibrarySong(song.id);
+    if (data) keep(data);
   }
 
 

@@ -1,14 +1,19 @@
 "use client";
 
-// The church's key for its licensed Bibles (see /api/bible). Fetched once
-// after sign-in and kept in this browser's IndexedDB as a key that can't be
-// exported, so the console can read the encrypted offline copy without the
-// internet, while copying the stored file gives nothing readable.
-import { supabaseBrowser } from "@/lib/supabase/client";
+// The church's key for its Bibles and songs (lib/library/server). It never
+// arrives in the open: this console makes a lock (an RSA-OAEP key pair whose
+// private half can't be exported), sends the open half to /api/library-key,
+// and the key comes back sealed to it, opened here straight into a key that
+// can't be exported either. Both are kept in this browser's IndexedDB, so the
+// console reads its encrypted offline copies without the internet, while
+// copying the stored files, or a download caught on the network, gives
+// nothing readable anywhere else.
 
 const DB = "reedark-keys";
 const STORE = "keys";
-const NAME = "bible";
+/** The church key, opened from its sealed copy. (Keys kept under the old name, fetched in the open, are dropped.) */
+const NAME = "library-v2";
+const LOCK = "lock";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -19,12 +24,12 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-async function stored(): Promise<CryptoKey | null> {
+async function stored<T>(name: string): Promise<T | null> {
   try {
     const db = await openDb();
     return await new Promise((resolve) => {
-      const get = db.transaction(STORE).objectStore(STORE).get(NAME);
-      get.onsuccess = () => resolve((get.result as CryptoKey | undefined) ?? null);
+      const get = db.transaction(STORE).objectStore(STORE).get(name);
+      get.onsuccess = () => resolve((get.result as T | undefined) ?? null);
       get.onerror = () => resolve(null);
     });
   } catch {
@@ -32,28 +37,48 @@ async function stored(): Promise<CryptoKey | null> {
   }
 }
 
-async function keep(key: CryptoKey) {
+async function keep(name: string, value: unknown) {
   try {
     const db = await openDb();
-    db.transaction(STORE, "readwrite").objectStore(STORE).put(key, NAME);
+    const store = db.transaction(STORE, "readwrite").objectStore(STORE);
+    store.put(value, name);
+    // The key that came in the open before sealing: gone.
+    if (name === NAME) store.delete("bible");
   } catch {
-    // Private mode or storage blocked: the key is fetched again next time.
+    // Private mode or storage blocked: fetched again next time.
   }
 }
 
+/** This console's lock: the private half can't leave this browser. */
+async function lock(): Promise<CryptoKeyPair> {
+  const kept = await stored<CryptoKeyPair>(LOCK);
+  if (kept?.privateKey && kept.publicKey) return kept;
+  const pair = await crypto.subtle.generateKey({ name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, false, ["wrapKey", "unwrapKey"]);
+  await keep(LOCK, pair);
+  return pair;
+}
+
+const base64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
+
 let current: Promise<CryptoKey> | null = null;
 
-/** This church's key: from this browser if kept, else from the server (then kept). */
+/** This church's key: kept in this browser, else sealed to this console by the server (then kept). */
 export function bibleKey(): Promise<CryptoKey> {
   current ??= (async () => {
-    const kept = await stored();
+    const kept = await stored<CryptoKey>(NAME);
     if (kept) return kept;
-    const { data, error } = await supabaseBrowser().rpc("bible_key");
-    if (error || typeof data !== "string") throw new Error("Couldn't get the key for this church's Bibles.");
-    const raw = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    // Not extractable: usable to decrypt here, never readable out.
-    const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
-    await keep(key);
+    const pair = await lock();
+    const res = await fetch("/api/library-key", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ publicKey: base64(await crypto.subtle.exportKey("spki", pair.publicKey)) }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { sealed?: string; error?: string };
+    if (!res.ok || typeof data.sealed !== "string") throw new Error(data.error ?? "Couldn't get the key for this church's Bibles and songs.");
+    const sealed = Uint8Array.from(atob(data.sealed), (c) => c.charCodeAt(0));
+    // Opened straight into a key that can't be exported: usable here, never readable out.
+    const key = await crypto.subtle.unwrapKey("raw", sealed, pair.privateKey, { name: "RSA-OAEP" }, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+    await keep(NAME, key);
     return key;
   })();
   current.catch(() => (current = null));
@@ -61,9 +86,9 @@ export function bibleKey(): Promise<CryptoKey> {
 }
 
 /**
- * Decrypts what /api/bible sent: 12-byte IV, then the ciphertext and tag.
- * `gzip`: it was compressed before it was encrypted (the X-Bible-Encoding
- * header); copies kept from before that aren't.
+ * Opens what the server sealed (a Bible, the songs): 12-byte IV, then the
+ * ciphertext and tag. `gzip`: it was compressed before it was encrypted
+ * (the X-Bible-Encoding header); copies kept from before that aren't.
  */
 export async function decryptBible(data: ArrayBuffer, gzip = false): Promise<string> {
   const key = await bibleKey();
@@ -72,7 +97,19 @@ export async function decryptBible(data: ArrayBuffer, gzip = false): Promise<str
   return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
 }
 
-/** On sign out: the key leaves this browser. */
+/** Seals text in this browser with the church's key, as the server does (for copies kept here). */
+export async function sealHere(text: string): Promise<ArrayBuffer> {
+  const key = await bibleKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const packed = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, packed);
+  const out = new Uint8Array(12 + sealed.byteLength);
+  out.set(iv, 0);
+  out.set(new Uint8Array(sealed), 12);
+  return out.buffer;
+}
+
+/** On sign out: the keys leave this browser. */
 export function forgetBibleKey() {
   current = null;
   try {

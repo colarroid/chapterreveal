@@ -22,34 +22,24 @@ export async function querySongs(supabase: SupabaseClient, churchId: string): Pr
     supabase.from("setlists").select("id, name, song_ids").eq("church_id", churchId).order("updated_at", { ascending: false }).limit(30),
   );
   // Titles only: the library songs the church is tagged on, its own version
-  // where it has one (the ReedArk library is searched separately). The
-  // words load in the browser. The first page also says how many there
-  // are; the rest come at once.
+  // where it has one (the ReedArk library is searched separately), with each
+  // one's first line, never its words (migration 0102: those reach only the
+  // console, encrypted). The first page also says how many there are; the
+  // rest come at once.
   const page = (p: number, count = false) =>
     Promise.resolve(
       supabase
-        .from("church_songs")
-        .select("song_id, title, author, slides, songs(title, author, first_line)", count ? { count: "exact" } : undefined)
-        .eq("church_id", churchId)
-        .order("song_id")
+        .rpc("church_song_list", { p_church: churchId }, count ? { count: "exact" } : undefined)
         .range(p * PAGE, p * PAGE + PAGE - 1),
     );
   const first = await page(0, true);
   const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil((first.count ?? 0) / PAGE) - 1) }, (_, i) => page(i + 1)));
   const library: LibrarySong[] = [];
-  type Row = { song_id: string; title: string | null; author: string | null; slides: { text: string }[] | null; songs: { title: string; author: string; first_line: string } | null };
+  type Row = { song_id: string; title: string; author: string; first_line: string | null; edited: boolean };
   for (const { data, error } of [first, ...rest]) {
     if (error) throw new Error(`Could not load songs: ${(error as { message?: string }).message}`);
     for (const r of (data ?? []) as unknown as Row[]) {
-      if (!r.songs) continue;
-      const own = r.slides?.map((x) => x.text).join("\n").split("\n").find((l) => l.trim())?.trim();
-      library.push({
-        id: r.song_id,
-        title: r.title ?? r.songs.title,
-        author: r.author ?? r.songs.author,
-        firstLine: own ?? r.songs.first_line,
-        edited: r.slides !== null || r.title !== null,
-      });
+      library.push({ id: r.song_id, title: r.title, author: r.author, firstLine: r.first_line ?? "", edited: r.edited });
     }
   }
   library.sort((a, b) => a.title.localeCompare(b.title));
