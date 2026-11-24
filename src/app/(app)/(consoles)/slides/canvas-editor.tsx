@@ -116,11 +116,13 @@ const MIN = 20;
 const COALESCE_MS = 700;
 
 type Drag =
-  | { kind: "move"; id: string; x0: number; y0: number; start: Layer; before: CanvasDoc }
+  | { kind: "move"; id: string; x0: number; y0: number; start: Layer; before: CanvasDoc; /** Past the few pixels a click wobbles. */ moved?: boolean }
   | { kind: "resize"; id: string; handle: Handle; x0: number; y0: number; start: Layer; before: CanvasDoc }
   | { kind: "rotate"; id: string; cx: number; cy: number; before: CanvasDoc };
 
 export type Uploaded = { url: string; public_id: string };
+/** How far the mouse goes before a press on a layer becomes a drag. */
+const DRAG_START_PX = 3;
 
 /** How long after the last change the page saves itself. */
 const AUTOSAVE_MS = 1000;
@@ -425,6 +427,11 @@ export function CanvasEditor({
     const move = (e: PointerEvent) => {
       const d = drag.current;
       if (!d || !page.current) return;
+      // A click isn't a drag: a hand's jitter of a pixel or two doesn't move the layer.
+      if (d.kind === "move" && !d.moved) {
+        if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAG_START_PX) return;
+        d.moved = true;
+      }
       const { scale } = toPage();
       const cur = docRef.current;
       if (d.kind === "move") {
@@ -494,7 +501,8 @@ export function CanvasEditor({
       const d = drag.current;
       if (!d) return;
       drag.current = null;
-      setGuides({ v: [], h: [] });
+      // Only when there are guides to clear (a plain click draws nothing again).
+      setGuides((g) => (g.v.length || g.h.length ? { v: [], h: [] } : g));
       // One undo step for the whole drag, if anything moved.
       if (docRef.current !== d.before) {
         setPast((p) => [...p.slice(-99), d.before]);
