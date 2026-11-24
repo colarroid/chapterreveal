@@ -511,7 +511,9 @@ export function Slides({
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (editing || e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, [contenteditable], [role=dialog], dialog, button[role=switch]")) return;
+      if (editing || e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, [contenteditable], [role=dialog], dialog")) return;
+      // On the Live switch (just clicked), Space and Enter are the switch's own; the rest still step the slides.
+      if (t.closest("button[role=switch]") && (e.key === " " || e.key === "Enter")) return;
       const i = slides.findIndex((s) => s.id === selected);
       // The same keys in every console (../shortcuts.tsx).
       const cur = currentRef.current;

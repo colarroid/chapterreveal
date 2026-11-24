@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createContext, memo, useContext, useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { cleanHtml } from "@/lib/slides/clean-html";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
@@ -129,6 +129,10 @@ function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
  * size it was drawn and scaled to the layer's box. Drawn in the browser
  * only (the cleaning needs it).
  */
+const noSubscribe = () => () => {};
+const inBrowser = () => true;
+const onServer = () => false;
+
 export function HtmlBody({ layer: l, editable }: { layer: HtmlLayer; editable?: React.Ref<HTMLDivElement> }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -141,9 +145,10 @@ export function HtmlBody({ layer: l, editable }: { layer: HtmlLayer; editable?: 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const [mounted, setMounted] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the cleaning needs the browser
-  useEffect(() => setMounted(true), []);
+  // The cleaning needs the browser: none on the server, and none in the first
+  // pass over server-drawn HTML; a slide arriving later (on a screen) is
+  // cleaned and drawn in its first pass, with no extra round.
+  const mounted = useSyncExternalStore(noSubscribe, inBrowser, onServer);
   const html = useMemo(() => (mounted ? cleanHtml(l.html) : ""), [mounted, l.html]);
   // A paragraph at a time (PowerPoint's "by paragraph"): one not in yet keeps its place, unseen.
   const { step, entering } = useContext(Steps);
