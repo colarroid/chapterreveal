@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { BAND, oneLine, SPEED, type TickerLook } from "@/lib/live/ticker";
+import { BAND, oneLine, paceRate, type TickerLook } from "@/lib/live/ticker";
 
 // An announcement crossing its band (lib/live/ticker.ts): the words enter on
 // the right and leave on the left, then come round again, at the same pace
@@ -22,14 +22,14 @@ export function TickerBand({ text, look, at = "position" }: { text: string; look
     const measure = () => {
       const width = b.clientWidth;
       if (!width) return;
-      setSeconds(Math.max(4, (width + w.scrollWidth) / (width * SPEED[look.speed])));
+      setSeconds(Math.max(4, (width + w.scrollWidth) / (width * paceRate(look.pace))));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(b);
     ro.observe(w);
     return () => ro.disconnect();
-  }, [line, look.speed, look.size]);
+  }, [line, look.pace, look.size]);
   const bottom = at === "bottom" || look.position === "bottom";
   return (
     <div

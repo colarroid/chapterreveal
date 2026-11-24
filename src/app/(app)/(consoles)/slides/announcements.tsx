@@ -1,14 +1,14 @@
 "use client";
 
-import { ChevronLeft, ImagePlus, Megaphone, Square, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, Copy, ImagePlus, Megaphone, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { TickerBand } from "@/components/ticker-band";
 import { Button, Chip, Notice } from "@/components/ui";
 import { isOwnMedia } from "@/lib/display/theme";
-import { cleanLook, DEFAULT_LOOK, MAX_TEXT, oneLine, shortTitle, type Ticker, type TickerLook } from "@/lib/live/ticker";
+import { cleanLook, DEFAULT_LOOK, MAX_PACE, MAX_TEXT, MIN_PACE, oneLine, paceName, shortTitle, type Ticker, type TickerLook } from "@/lib/live/ticker";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { ColourField, Field, Group, Segmented } from "./canvas-editor";
+import { ColourField, Field, Group, RulerSlider, Segmented } from "./canvas-editor";
 import { CardMenu } from "./card-menu";
 
 // Announcements (Slides → Announcements): long text that scrolls across a
@@ -44,6 +44,7 @@ export function Announcements({
   search,
   newSignal,
   timeAgo,
+  greenUrl,
 }: {
   churchId: string;
   userId: string;
@@ -60,6 +61,8 @@ export function Announcements({
   /** Goes up by one each time New announcement (above) is pressed. */
   newSignal: number;
   timeAgo: (at: number) => string;
+  /** The announcements-only output on chroma green, for vMix or OBS. */
+  greenUrl?: string;
 }) {
   const [list, setList] = useState<Announcement[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -301,10 +304,16 @@ export function Announcements({
                 <Field label="Livestream lower third" className="mt-2">
                   <Segmented value={current.look.lower ? "yes" : "no"} options={[["yes", "Show instead"], ["no", "Projector only"]]} onChange={(v) => change({ look: { lower: v === "yes" } })} />
                 </Field>
+                {greenUrl && <GreenLink url={greenUrl} />}
               </Group>
               <Group title="Movement">
-                <Field label="Speed">
-                  <Segmented value={current.look.speed} options={[["slow", "Slow"], ["medium", "Medium"], ["fast", "Fast"]]} onChange={(speed) => change({ look: { speed } })} />
+                {/* 1 to 10, the preview above moving at the pace as it's set. */}
+                <Field label="Speed" aside={paceName(current.look.pace)}>
+                  <RulerSlider value={current.look.pace} min={MIN_PACE} max={MAX_PACE} step={1} suffix=" / 10" onChange={(pace) => change({ look: { pace } })} />
+                  <div className="mt-1 flex justify-between text-[10px] text-faint">
+                    <span>Slower</span>
+                    <span>Faster</span>
+                  </div>
                 </Field>
                 <Field label="Size" className="mt-2">
                   <Segmented value={current.look.size} options={[["small", "Small"], ["medium", "Medium"], ["large", "Large"]]} onChange={(size) => change({ look: { size } })} />
@@ -409,5 +418,30 @@ export function Announcements({
         </div>
       )}
     </div>
+  );
+}
+
+/** The green-screen output's address, to paste into vMix or OBS as a browser input. */
+function GreenLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Field label="Green screen for vMix or OBS" className="mt-2">
+      <button
+        type="button"
+        title={url}
+        onClick={() =>
+          void navigator.clipboard?.writeText(url).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1800);
+          })
+        }
+        className="flex h-9 w-full items-center gap-2 rounded-lg bg-surface-2 px-3 text-left text-xs ring-1 ring-line ring-inset transition hover:bg-surface-3"
+      >
+        <span className="h-3.5 w-3.5 shrink-0 rounded-[3px] bg-[#00ff00] ring-1 ring-black/10" aria-hidden />
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted">{url.replace(/^https?:\/\//, "")}</span>
+        {copied ? <Check size={14} className="shrink-0 text-accent" /> : <Copy size={14} className="shrink-0 text-muted" />}
+      </button>
+      <p className="mt-1 text-[10px] leading-snug text-faint">Only the announcement, on green, set to 1920 × 1080. Key out the green.</p>
+    </Field>
   );
 }

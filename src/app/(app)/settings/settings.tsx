@@ -532,6 +532,11 @@ export function Settings(p: Props) {
                 <CopyRow label="Lower third, green background" value={`${out}/lyrics/lower`} />
               </div>
               <div className="space-y-3 border-t border-line pt-5">
+                <h3 className="text-sm font-bold">Announcements only</h3>
+                <CopyRow label="Along the bottom, green background" value={`${out}/announcements`} />
+                <CopyRow label="Along the top, green background" value={`${out}/announcements?at=top`} />
+              </div>
+              <div className="space-y-3 border-t border-line pt-5">
                 <h3 className="text-sm font-bold">Frames</h3>
                 <CopyRow label="Scripture and lyrics: green background, any size" value={`${out}/frame?bg=green`} />
                 <CopyRow label="All projections: projector look, any size" value={`${out}/frame`} />

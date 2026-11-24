@@ -22,10 +22,10 @@ import { supabaseScreen } from "@/lib/supabase/client";
 // most, not a verse. Each update it shows is acknowledged to the consoles.
 
 /** What this output is, for the console's list of screens. */
-function describe(layout: SlideLayout, online: boolean, only?: string): string {
+function describe(layout: SlideLayout, online: boolean, only?: string, tickerOnly = false): string {
   const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const app = /vMix/i.test(ua) ? "vMix" : /OBS/i.test(ua) ? "OBS" : "";
-  const kind = online ? "livestream" : only === "song" ? "lyrics" : only === "scripture" ? "scripture" : layout === "lower" ? "lower third" : layout === "frame" ? "frame" : "";
+  const kind = tickerOnly ? "announcements" : online ? "livestream" : only === "song" ? "lyrics" : only === "scripture" ? "scripture" : layout === "lower" ? "lower third" : layout === "frame" ? "frame" : "";
   if (app) return kind ? `${app} ${kind}` : app;
   return kind ? `Screen (${kind})` : "Projector";
 }
@@ -43,6 +43,8 @@ export function OutputScreen({
   noSlides = false,
   chroma,
   look = false,
+  tickerOnly = false,
+  tickerEdge = "bottom",
 }: {
   token: string;
   layout: SlideLayout;
@@ -61,6 +63,10 @@ export function OutputScreen({
   chroma?: string;
   /** Frame outputs: the projector's background and styling. */
   look?: boolean;
+  /** Only the announcement (/screen/<address>/announcements): nothing else is drawn. */
+  tickerOnly?: boolean;
+  /** Where it crosses there. */
+  tickerEdge?: "top" | "bottom";
 }) {
   const [slide, setSlide] = useState<Slide | null>(null);
   const [visible, setVisible] = useState(false);
@@ -337,7 +343,7 @@ export function OutputScreen({
     // so they get through even when the socket can't), and straight across
     // to a console in this same browser.
     const screenId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random());
-    const label = describe(layout, online, only);
+    const label = describe(layout, online, only, tickerOnly);
     const receipts = supabase.channel(receiptTopic(token), { config: { private: true } });
     const localReceipts = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localReceiptChannel(token));
     function receipt(id: string, via: ScreenReceipt["via"]) {
@@ -382,10 +388,11 @@ export function OutputScreen({
       if (channel) void supabase.removeChannel(channel);
       void supabase.removeChannel(receipts);
     };
-  }, [token, only, noSlides, layout, online]);
+  }, [token, only, noSlides, layout, online, tickerOnly]);
 
   return (
     <div className="fixed inset-0">
+      {!tickerOnly && (
       <SlideView
         slide={slide}
         layout={online ? (slide?.kind === "song" ? "lower" : "full") : layout}
@@ -396,10 +403,13 @@ export function OutputScreen({
         chroma={online ? CHROMA_GREEN : chroma}
         look={look}
       />
+      )}
       {/* An announcement crossing the screen: at its top or bottom on the
           projector, along the bottom of a livestream lower third if chosen;
           never in the words-in-a-box frame. */}
-      {ticker && layout !== "frame" && (online || layout === "lower" ? ticker.lower && <TickerBand text={ticker.text} look={ticker} at="bottom" /> : <TickerBand text={ticker.text} look={ticker} />)}
+      {/* The announcements-only output: always, wherever it was asked for. */}
+      {ticker && tickerOnly && <TickerBand text={ticker.text} look={{ ...ticker, position: tickerEdge }} />}
+      {ticker && !tickerOnly && layout !== "frame" && (online || layout === "lower" ? ticker.lower && <TickerBand text={ticker.text} look={ticker} at="bottom" /> : <TickerBand text={ticker.text} look={ticker} />)}
       {/* A dot the operator can see on the projector; invisible to the room from a distance. */}
       {lost && !replaced && <div className="absolute right-3 bottom-3 h-2 w-2 rounded-full bg-warning" title="Reconnecting" />}
       {needsClick && (

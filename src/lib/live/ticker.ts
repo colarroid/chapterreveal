@@ -12,7 +12,8 @@ export interface TickerLook {
   position: "top" | "bottom";
   /** Also on the livestream outputs, along the bottom in place of the lower third while it's up. */
   lower: boolean;
-  speed: "slow" | "medium" | "fast";
+  /** How fast the words cross, 1 (slowest) to 10 (paceRate). */
+  pace: number;
   size: "small" | "medium" | "large";
   /** The words. */
   color: string;
@@ -33,13 +34,24 @@ export interface Ticker extends TickerLook {
   at: number;
 }
 
-export const DEFAULT_LOOK: TickerLook = { position: "bottom", lower: true, speed: "medium", size: "medium", color: "#ffffff", background: "#111111" };
+export const DEFAULT_LOOK: TickerLook = { position: "bottom", lower: true, pace: 5, size: "medium", color: "#ffffff", background: "#111111" };
 
 /** The most an announcement says. */
 export const MAX_TEXT = 2000;
 
-/** How fast the words cross: a share of the screen's width each second. */
-export const SPEED: Record<TickerLook["speed"], number> = { slow: 0.07, medium: 0.11, fast: 0.17 };
+/**
+ * How fast the words cross at a pace, as a share of the screen's width each
+ * second (the same on any screen): each step a quarter faster than the one
+ * before. 5 crosses a 1920-wide screen at about 95 px a second, half what
+ * "medium" was (too quick to read in a room).
+ */
+export const paceRate = (pace: number) => 0.02 * 1.25 ** (Math.min(10, Math.max(1, pace)) - 1);
+export const MIN_PACE = 1;
+export const MAX_PACE = 10;
+/** What a pace feels like, for the console. */
+export const paceName = (pace: number) => (pace <= 2 ? "Very slow" : pace <= 4 ? "Slow" : pace <= 6 ? "Steady" : pace <= 8 ? "Brisk" : "Fast");
+/** Announcements saved before the pace (slow, medium, fast), on the new scale: slower, as asked. */
+const OLD_SPEED: Record<string, number> = { slow: 4, medium: 5, fast: 7 };
 /** The band's height, as a share of the screen's height. */
 export const BAND: Record<TickerLook["size"], number> = { small: 0.065, medium: 0.085, large: 0.11 };
 
@@ -54,7 +66,7 @@ export function cleanLook(raw: unknown, media: (url: unknown) => boolean): Ticke
   return {
     position: pick(o.position, ["top", "bottom"] as const, DEFAULT_LOOK.position),
     lower: typeof o.lower === "boolean" ? o.lower : DEFAULT_LOOK.lower,
-    speed: pick(o.speed, ["slow", "medium", "fast"] as const, DEFAULT_LOOK.speed),
+    pace: typeof o.pace === "number" && Number.isFinite(o.pace) ? Math.round(Math.min(MAX_PACE, Math.max(MIN_PACE, o.pace))) : typeof o.speed === "string" && o.speed in OLD_SPEED ? OLD_SPEED[o.speed] : DEFAULT_LOOK.pace,
     size: pick(o.size, ["small", "medium", "large"] as const, DEFAULT_LOOK.size),
     color: colour(o.color, DEFAULT_LOOK.color),
     background: colour(o.background, DEFAULT_LOOK.background),

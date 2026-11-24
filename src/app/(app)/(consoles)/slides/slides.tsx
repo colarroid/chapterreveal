@@ -1401,6 +1401,7 @@ export function Slides({
                 search={search}
                 newSignal={newAnnouncement}
                 timeAgo={timeAgo}
+                greenUrl={outputUrl ? `${outputUrl}/announcements` : undefined}
               />
             ) : shown.length ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
