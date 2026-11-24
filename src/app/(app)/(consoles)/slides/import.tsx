@@ -71,7 +71,9 @@ async function finishWords<S>(
   progress: (done: number, of: number) => void,
 ): Promise<{ slides: S[]; exact: number; of: number }> {
   const list = slides as unknown as ImportedSlide[];
-  const of = list.reduce((n, s) => n + (s.canvas?.layers ?? []).filter((l) => l.picture?.dark).length, 0);
+  // Counted by slide, as the church knows the deck (not by its many text boxes).
+  const of = list.filter((s) => s.canvas?.layers?.some((l) => l.picture?.dark)).length;
+  let words = 0;
   let done = 0;
   let exact = 0;
   const { supabaseBrowser } = await import("@/lib/supabase/client");
@@ -100,16 +102,17 @@ async function finishWords<S>(
         const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
         const up = blob ? await upload(new File([blob], "words.png", { type: "image/png" })) : { error: "no picture" };
         if ("url" in up) made.set(pic.key, { ...up, x: pic.x, y: pic.y, w: pic.w, h: pic.h });
-        progress(++done, of);
       }
     } catch {
       // This slide's words are drawn as text.
     }
+    progress(++done, of);
     // Where the slide is on the page (the whole page, or a 4:3 slide's picture in the middle), to place the words.
     const page = s.canvas?.background?.image ? { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H } : (layers.find((l) => l.type === "image" && l.locked && String(l.id).endsWith("-page")) ?? { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H });
     const scale = page.w / width;
     const next = layers.map((l) => {
       if (!l.picture?.dark) return l;
+      words++;
       const m = l.picture.key !== undefined ? made.get(l.picture.key) : undefined;
       if (!m) {
         // No picture of its words: drawn as text.
@@ -118,16 +121,22 @@ async function finishWords<S>(
         return rest;
       }
       exact++;
-      // Its picture's box on the page, as shares of the layer's box (so it moves and resizes with it).
-      const x = page.x + m.x * scale;
-      const y = page.y + m.y * scale;
-      return { ...l, picture: { src: m.url, public_id: m.public_id, dx: (x - l.x) / l.w, dy: (y - l.y) / l.h, dw: (m.w * scale) / l.w, dh: (m.h * scale) / l.h, ...(l.picture.same && { same: true }) } };
+      // The layer's box becomes exactly where its words are (PowerPoint's frame often isn't), so
+      // what's selected, moved and resized is the words themselves.
+      return {
+        ...l,
+        x: page.x + m.x * scale,
+        y: page.y + m.y * scale,
+        w: m.w * scale,
+        h: m.h * scale,
+        picture: { src: m.url, public_id: m.public_id, dx: 0, dy: 0, dw: 1, dh: 1, ...(l.picture.same && { same: true }) },
+      };
     });
     const canvas = { ...s.canvas, layers: next };
     await supabaseBrowser().from("slides").update({ canvas }).eq("id", s.id);
     finished.push({ ...s, canvas });
   }
-  return { slides: finished as unknown as S[], exact, of };
+  return { slides: finished as unknown as S[], exact, of: words };
 }
 
 async function post<T>(body: Record<string, unknown>): Promise<T> {
@@ -308,7 +317,7 @@ export function ImportPresentation<S>({
             {phase.kind === "reading"
               ? "Reading the slides"
               : phase.kind === "words"
-                ? `Keeping the text as designed${phase.of ? ` ${phase.done} of ${phase.of}` : ""}`
+                ? `Preparing the slides${phase.of ? `: ${Math.min(phase.done + 1, phase.of)} of ${phase.of}` : ""}`
               : phase.kind === "pictures"
                 ? `Uploading pictures ${phase.done + 1} of ${phase.of}`
                 : phase.kind === "uploading"
