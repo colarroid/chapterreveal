@@ -44,3 +44,25 @@ describe("layer builds", () => {
     expect(read.layers[2].leave).toBeUndefined();
   });
 });
+
+import { allMarked, markWords, rebaseMarks, styledRuns } from "./canvas";
+
+describe("styled words", () => {
+  const text = "God is good";
+  it("styles some words, and takes it off again", () => {
+    const marks = markWords(text, undefined, 7, 11, { bold: true });
+    expect(marks).toEqual([{ start: 7, end: 11, bold: true }]);
+    expect(allMarked(text, marks, 7, 11, "bold")).toBe(true);
+    expect(markWords(text, marks, 7, 11, { bold: undefined })).toBeUndefined();
+    expect(styledRuns(text, marks).map((r) => r.text)).toEqual(["God is ", "good"]);
+  });
+  it("moves with the words as they change", () => {
+    const marks = markWords(text, undefined, 7, 11, { color: "#ff0000" });
+    // Typed before it: it moves along.
+    expect(rebaseMarks(text, "Our God is good", marks)).toEqual([{ start: 11, end: 15, color: "#ff0000" }]);
+    // Typed inside it: it grows.
+    expect(rebaseMarks(text, "God is goood", marks)).toEqual([{ start: 7, end: 12, color: "#ff0000" }]);
+    // Deleted: it goes.
+    expect(rebaseMarks(text, "God is ", marks)).toBeUndefined();
+  });
+});

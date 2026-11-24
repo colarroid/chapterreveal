@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, type CanvasDoc, type CountdownLayer, type Layer, type LayerBuild, type TextLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type CountdownLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
 
 // Draws a canvas slide (lib/slides/canvas.ts), the same everywhere: the
@@ -73,6 +73,32 @@ export function buildAnimation(b: LayerBuild): CSSProperties | undefined {
   return { animation: `${name} ${BUILD_MS}ms cubic-bezier(0.2, 0.7, 0.2, 1) both` };
 }
 
+/** A run of words styled apart from the rest of their layer (its marks). */
+const markStyle = (s: MarkStyle): CSSProperties | undefined =>
+  Object.keys(s).length
+    ? {
+        ...(s.bold !== undefined && { fontWeight: s.bold ? 700 : 400 }),
+        ...(s.italic !== undefined && { fontStyle: s.italic ? "italic" : "normal" }),
+        ...(s.underline !== undefined && { textDecoration: s.underline ? "underline" : "none" }),
+        ...(s.color && { color: s.color }),
+        ...(s.size && { fontSize: scaled(s.size) }),
+      }
+    : undefined;
+
+/** Some of a layer's words, each run in its own style. */
+export function StyledWords({ layer: l, from = 0, to = l.text.length }: { layer: TextLayer; from?: number; to?: number }) {
+  if (!l.marks?.length) return <>{l.text.slice(from, to)}</>;
+  return (
+    <>
+      {styledRuns(l.text, l.marks, from, to).map((r, i) => (
+        <span key={i} style={markStyle(r.style)}>
+          {r.text}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** The time left, ticking on the second (so every screen's digits change together). */
 function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
   const still = useContext(Still);
@@ -107,11 +133,13 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
     if (step !== undefined && l.build?.paragraphs) {
       return (
         <div className="flex h-full w-full flex-col" style={wordsStyle(l)}>
-          {paragraphsOf(l.text).map((p, i) => {
+          {paragraphsOf(l.text).map((p, i, all) => {
             const at = paragraphStep(l, i);
+            // Where this line starts in the layer's words (each line before it, and its line break).
+            const from = all.slice(0, i).reduce((n, x) => n + x.length + 1, 0);
             return (
               <span key={i} className="block" style={{ visibility: step < at ? "hidden" : undefined, ...(entering === at && l.build ? buildAnimation(l.build) : undefined) }}>
-                {p || "\u00a0"}
+                {p ? <StyledWords layer={l} from={from} to={from + p.length} /> : "\u00a0"}
               </span>
             );
           })}
@@ -120,7 +148,14 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
     }
     return (
       <div className="flex h-full w-full flex-col" style={wordsStyle(l)}>
-        {l.text}
+        {/* A wrapper, so styled runs flow as one paragraph in the column. */}
+        {l.marks?.length ? (
+          <span>
+            <StyledWords layer={l} />
+          </span>
+        ) : (
+          l.text
+        )}
       </div>
     );
   }

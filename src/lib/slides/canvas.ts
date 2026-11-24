@@ -82,7 +82,27 @@ export interface TextLayer extends Base {
   italic: boolean;
   uppercase: boolean;
   shadow: boolean;
+  /** Some of the words styled apart from the rest: bold, a colour… (text layers). */
+  marks?: TextMark[];
 }
+
+/**
+ * Words styled apart from the rest of their layer, from `start` up to (not
+ * including) `end`, as places in the layer's text. Unset: as the layer is.
+ */
+export interface TextMark {
+  start: number;
+  end: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string;
+  /** Page units, like the layer's size. */
+  size?: number;
+}
+/** The styles a mark can set. */
+export type MarkStyle = Omit<TextMark, "start" | "end">;
+export const MAX_MARKS = 200;
 
 export interface ImageLayer extends Base {
   type: "image";
@@ -240,6 +260,102 @@ function textLook(o: Record<string, unknown>) {
   };
 }
 
+/** A text's marks from anywhere: in range, at most MAX_MARKS, only what each may set. */
+function cleanMarks(raw: unknown, length: number): TextMark[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: TextMark[] = [];
+  for (const m of raw.slice(0, MAX_MARKS)) {
+    if (!m || typeof m !== "object") continue;
+    const o = m as Record<string, unknown>;
+    const start = typeof o.start === "number" ? Math.max(0, Math.floor(o.start)) : -1;
+    const end = typeof o.end === "number" ? Math.min(length, Math.floor(o.end)) : -1;
+    if (start < 0 || end <= start) continue;
+    const style: MarkStyle = {
+      ...(typeof o.bold === "boolean" && { bold: o.bold }),
+      ...(typeof o.italic === "boolean" && { italic: o.italic }),
+      ...(typeof o.underline === "boolean" && { underline: o.underline }),
+      ...(typeof o.color === "string" && HEX.test(o.color) && { color: o.color.toLowerCase() }),
+      ...(typeof o.size === "number" && Number.isFinite(o.size) && { size: Math.min(600, Math.max(8, o.size)) }),
+    };
+    if (Object.keys(style).length) out.push({ start, end, ...style });
+  }
+  return out.length ? out : undefined;
+}
+
+// ── Styled words ─────────────────────────────────────────────────────────
+
+/** Each character's own style, from the marks (the later mark wins where two overlap). */
+function perCharacter(length: number, marks: TextMark[] | undefined): MarkStyle[] {
+  const out: MarkStyle[] = Array.from({ length }, () => ({}));
+  for (const m of marks ?? []) for (let i = Math.max(0, m.start); i < Math.min(length, m.end); i++) out[i] = { ...out[i], ...Object.fromEntries(Object.entries(m).filter(([k]) => k !== "start" && k !== "end")) };
+  return out;
+}
+
+const sameStyle = (a: MarkStyle, b: MarkStyle) => a.bold === b.bold && a.italic === b.italic && a.underline === b.underline && a.color === b.color && a.size === b.size;
+
+/** Characters' styles back into as few marks as there can be. */
+function toMarks(styles: MarkStyle[]): TextMark[] | undefined {
+  const out: TextMark[] = [];
+  for (let i = 0; i < styles.length; ) {
+    let j = i + 1;
+    while (j < styles.length && sameStyle(styles[j], styles[i])) j++;
+    const s = Object.fromEntries(Object.entries(styles[i]).filter(([, v]) => v !== undefined)) as MarkStyle;
+    if (Object.keys(s).length) out.push({ start: i, end: j, ...s });
+    i = j;
+  }
+  return out.length ? out.slice(0, MAX_MARKS) : undefined;
+}
+
+/** A text as runs of the same style, in order: what's drawn. */
+export function styledRuns(text: string, marks: TextMark[] | undefined, from = 0, to = text.length): { text: string; style: MarkStyle }[] {
+  if (!marks?.length) return [{ text: text.slice(from, to), style: {} }];
+  const styles = perCharacter(text.length, marks);
+  const out: { text: string; style: MarkStyle }[] = [];
+  for (let i = from; i < to; ) {
+    let j = i + 1;
+    while (j < to && sameStyle(styles[j], styles[i])) j++;
+    out.push({ text: text.slice(i, j), style: styles[i] });
+    i = j;
+  }
+  return out;
+}
+
+/**
+ * Styles some of the words: `style` set on them (a value of undefined takes
+ * that style off them). "clear": everything off them.
+ */
+export function markWords(text: string, marks: TextMark[] | undefined, start: number, end: number, style: Partial<MarkStyle> | "clear"): TextMark[] | undefined {
+  const styles = perCharacter(text.length, marks);
+  for (let i = Math.max(0, start); i < Math.min(text.length, end); i++) styles[i] = style === "clear" ? {} : { ...styles[i], ...style };
+  return toMarks(styles);
+}
+
+/** Whether every one of these characters has this style on (bold, italic, underline). */
+export function allMarked(text: string, marks: TextMark[] | undefined, start: number, end: number, key: "bold" | "italic" | "underline"): boolean {
+  if (end <= start) return false;
+  const styles = perCharacter(text.length, marks);
+  for (let i = start; i < end; i++) if (!styles[i]?.[key]) return false;
+  return true;
+}
+
+/**
+ * The marks of a text that's been changed: words typed into a styled stretch
+ * take its style, and everything after the change moves with it.
+ */
+export function rebaseMarks(before: string, after: string, marks: TextMark[] | undefined): TextMark[] | undefined {
+  if (!marks?.length || before === after) return marks;
+  let head = 0;
+  while (head < before.length && head < after.length && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  const oldStyles = perCharacter(before.length, marks);
+  // What was typed takes the style of the character before it (or after, at the very start).
+  const typed = after.length - head - tail;
+  const like = oldStyles[head - 1] ?? oldStyles[before.length - tail] ?? {};
+  const styles = [...oldStyles.slice(0, head), ...Array.from({ length: typed }, () => ({ ...like })), ...oldStyles.slice(before.length - tail)];
+  return toMarks(styles);
+}
+
 function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
@@ -273,6 +389,10 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       italic: o.italic === true,
       uppercase: o.uppercase === true,
       shadow: o.shadow === true,
+      ...((): { marks?: TextMark[] } => {
+        const marks = cleanMarks(o.marks, typeof o.text === "string" ? Math.min(o.text.length, MAX_TEXT) : 0);
+        return marks ? { marks } : {};
+      })(),
     };
   }
   if (o.type === "image") {

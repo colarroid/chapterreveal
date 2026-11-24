@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped } from "fflate";
-import { CANVAS_H, CANVAS_W, MAX_LAYERS, type CanvasDoc, type CanvasFont, type ImageLayer, type Layer, type LayerBuild, type ShapeLayer, type TextLayer, type Transition } from "./canvas";
+import { CANVAS_H, CANVAS_W, markWords, MAX_LAYERS, type MarkStyle, type TextMark, type CanvasDoc, type CanvasFont, type ImageLayer, type Layer, type LayerBuild, type ShapeLayer, type TextLayer, type Transition } from "./canvas";
 import { attr, buildsOf, decode, element, elements, notesOf, relationships, titleOf, transitionOf, type Build } from "./pptx";
 
 // A PowerPoint file made into designed (canvas) slides that can be changed in
@@ -218,14 +218,18 @@ function textLayer(shape: string, box: Box, ctx: TextContext, id: string): TextL
 
   // The words, a paragraph a line, with its bullet when it has one.
   const bulletInherited = isBody ? firstOf(inherited, /<a:buChar\b[^>]*char="([^"]*)"/) : null;
-  const lines = paras.map((p) => {
-    const words = [...p.matchAll(/<a:t>([^<]*)<\/a:t>|<a:br\/>/g)].map((m) => (m[0] === "<a:br/>" ? " " : decode(m[1]))).join("");
-    if (!words.trim()) return "";
+  // Each paragraph: its bullet and indent, then its runs of words (each run with its own style).
+  const parts = paras.map((p) => {
+    const runs = [...p.matchAll(/<a:(r|fld)\b[\s\S]*?<\/a:\1>|<a:br\b[^>]*\/>/g)].map((m) =>
+      m[0].startsWith("<a:br") ? { text: " ", rPr: "" } : { text: decode(m[0].match(/<a:t>([^<]*)<\/a:t>/)?.[1] ?? ""), rPr: m[0].match(/<a:rPr\b[^>]*\/>|<a:rPr\b[^>]*>[\s\S]*?<\/a:rPr>/)?.[0] ?? "" },
+    );
+    if (!runs.map((r) => r.text).join("").trim()) return { prefix: "", runs: [] as typeof runs };
     const pPr = p.match(/<a:pPr\b[^>]*\/>|<a:pPr\b[^>]*>[\s\S]*?<\/a:pPr>/)?.[0] ?? "";
     const level = Number(attr(pPr, "lvl") ?? 0);
     const bullet = /<a:buNone\/>/.test(pPr) ? null : (pPr.match(/<a:buChar\b[^>]*char="([^"]*)"/)?.[1] ?? (/<a:buAutoNum\b/.test(pPr) ? "•" : bulletInherited));
-    return `${"   ".repeat(level)}${bullet ? `${decode(bullet)} ` : ""}${words}`;
+    return { prefix: `${"   ".repeat(level)}${bullet ? `${decode(bullet)} ` : ""}`, runs };
   });
+  const lines = parts.map((p) => (p.runs.length ? p.prefix + p.runs.map((r) => r.text).join("") : ""));
   // Trailing empty paragraphs aren't seen.
   while (lines.length && !lines[lines.length - 1]) lines.pop();
   if (!lines.some((l) => l.trim())) return null;
@@ -271,6 +275,38 @@ function textLayer(shape: string, box: Box, ctx: TextContext, id: string): TextL
     rotation: box.rot,
     opacity: 1,
     text: lines.join("\n"),
+    ...((): { marks?: TextMark[] } => {
+      // Runs styled apart from the first (a bold word, a colour, a bigger size): marks on their words.
+      let text = "";
+      let marks: TextMark[] | undefined;
+      const baseBold = bold === "1" || bold === "true";
+      const baseItalic = italic === "1" || italic === "true";
+      lines.forEach((line, i) => {
+        if (i > 0) text += "\n";
+        const part = parts[i];
+        if (!part.runs.length) return;
+        text += part.prefix;
+        for (const r of part.runs) {
+          const at = text.length;
+          text += r.text;
+          if (!r.rPr || !r.text) continue;
+          const b = attr(r.rPr, "b");
+          const it = attr(r.rPr, "i");
+          const u = attr(r.rPr, "u");
+          const runSize = attr(r.rPr, "sz");
+          const runColour = solidFill(r.rPr, ctx.theme);
+          const style: MarkStyle = {
+            ...(b !== null && (b === "1" || b === "true") !== baseBold && { bold: b === "1" || b === "true" }),
+            ...(it !== null && (it === "1" || it === "true") !== baseItalic && { italic: it === "1" || it === "true" }),
+            ...(u !== null && u !== "none" && { underline: true }),
+            ...(runColour && runColour !== color && { color: runColour }),
+            ...(runSize && Math.abs(Number(runSize) - sz) >= 100 && { size: Math.min(600, Math.max(8, Math.round((Number(runSize) / 100) * fontScale * EMU_PER_PT * ctx.scale))) }),
+          };
+          if (Object.keys(style).length) marks = markWords(text, marks, at, at + r.text.length, style);
+        }
+      });
+      return marks ? { marks } : {};
+    })(),
     font: nearestFont(face === "+mj-lt" ? ctx.fonts.major : face === "+mn-lt" ? ctx.fonts.minor : face),
     size: Math.min(600, Math.max(8, Math.round(size))),
     weight: bold === "1" || bold === "true" ? 700 : 400,

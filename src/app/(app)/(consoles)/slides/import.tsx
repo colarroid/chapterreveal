@@ -263,17 +263,28 @@ export function ImportPresentation<S>({
             </Button>
           </form>
           {/* PowerPoint only: its words to change, or every slide as a picture. */}
-          <label className="flex items-start gap-2.5 rounded-lg bg-bg px-3 py-2.5 text-sm">
-            <input type="checkbox" checked={editable} onChange={(e) => setEditable(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent-fill)]" />
-            <span>
-              <span className="font-semibold">Editable text</span>
-              <span className="block text-xs text-muted">
-                PowerPoint (.pptx): the words come in as text you can change, with their animations, over a picture of the rest of each slide. Fonts become ReedArk&apos;s nearest. Off: each slide is a picture, exactly as designed.
-              </span>
-            </span>
-          </label>
+          <div role="radiogroup" aria-label="How a PowerPoint comes in" className="grid grid-cols-2 gap-2">
+            {(
+              [
+                [true, "Editable", "Closest to the original: change the words, keep the animations. Text uses ReedArk's fonts."],
+                [false, "As it is", "Every slide a picture, exactly as designed. The words can't be changed."],
+              ] as const
+            ).map(([value, title, about]) => (
+              <button
+                key={title}
+                type="button"
+                role="radio"
+                aria-checked={editable === value}
+                onClick={() => setEditable(value)}
+                className={`rounded-lg bg-bg px-3 py-2.5 text-left text-sm ring-1 transition ${editable === value ? "ring-2 ring-accent" : "ring-line hover:ring-line-strong"}`}
+              >
+                <span className="font-semibold">{title}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted">{about}</span>
+              </button>
+            ))}
+          </div>
           <p className="text-xs leading-snug text-muted">
-            Transitions and speaker notes come from PowerPoint either way. A PDF or Google Slides link comes in as pictures; a Google Slides link needs sharing set to
+            For PowerPoint (.pptx). Transitions and speaker notes come either way. A PDF or Google Slides link comes in as it is; a Google Slides link needs sharing set to
             &ldquo;Anyone with the link&rdquo;. From Keynote or Canva, export as PDF first.
           </p>
         </>
