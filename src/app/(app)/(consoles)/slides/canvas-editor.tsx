@@ -24,6 +24,7 @@ import {
   Check,
   ChevronDown,
   Group as GroupIcon,
+  PanelRight,
   Layers2,
   Ungroup,
   Hand,
@@ -407,6 +408,9 @@ export function CanvasEditor({
   // Right-click on a layer: its own menu (arrange, duplicate, delete), not the browser's.
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [panel, setPanel] = useState<"settings" | "layers">("settings");
+  /** Narrow screens (below 1280 px): the settings panel is a drawer over the canvas, open or not. */
+  const [drawer, setDrawer] = useState(false);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
   function openMenu(e: React.MouseEvent, id: string | undefined) {
     e.preventDefault();
     const l = doc.layers.find((x) => x.id === id);
@@ -674,7 +678,9 @@ export function CanvasEditor({
     }
     if (e.key === "Escape") {
       e.preventDefault();
-      if (typing) setTyping(null);
+      // The settings drawer (narrow screens) closes first.
+      if (drawer) setDrawer(false);
+      else if (typing) setTyping(null);
       else if (picked.length) setPicked([]);
       return;
     }
@@ -863,7 +869,7 @@ export function CanvasEditor({
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setSpaceHeld(false)}
       className="flex min-h-0 flex-1 flex-col outline-none"
     >
-      <div className="flex min-h-0 flex-1 gap-4">
+      <div className="relative flex min-h-0 flex-1 gap-4">
         {/* The canvas: the tools float at its top, the page in the middle, its notes at the bottom. */}
         <div
           className={`canvas-dots relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl p-3 ring-1 ring-line ${grabbing ? "cursor-grabbing" : panMode ? "cursor-grab" : ""}`}
@@ -872,7 +878,7 @@ export function CanvasEditor({
           onPointerUp={onStagePointerUp}
           onPointerCancel={onStagePointerUp}
         >
-      <EditorTools act={act} uploading={busy === "uploading"} canUndo={past.length > 0} canRedo={future.length > 0} panMode={panMode} zoom={zoom} status={status} />
+      <EditorTools act={act} uploading={busy === "uploading"} canUndo={past.length > 0} canRedo={future.length > 0} panMode={panMode} zoom={zoom} status={status} drawer={drawer} onDrawer={setDrawer} />
         <input ref={pictureInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "layer").finally(() => (e.target.value = ""))} />
         <input ref={backgroundInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "background").finally(() => (e.target.value = ""))} />
         <div
@@ -1029,7 +1035,7 @@ export function CanvasEditor({
       </div>
         </div>
 
-        <SidePanel doc={doc} picked={picked} panel={panel} setPanel={setPanel} act={act} />
+        <SidePanel doc={doc} picked={picked} panel={panel} setPanel={setPanel} act={act} drawer={drawer} onClose={closeDrawer} />
       </div>
 
 
@@ -1104,6 +1110,8 @@ const EditorTools = memo(function EditorTools({
   panMode,
   zoom,
   status,
+  drawer,
+  onDrawer,
 }: {
   act: Act;
   uploading: boolean;
@@ -1112,14 +1120,17 @@ const EditorTools = memo(function EditorTools({
   panMode: boolean;
   zoom: number;
   status: "saved" | "saving" | "failed" | null;
+  /** Narrow screens: the settings drawer, open or not, and opening or closing it. */
+  drawer: boolean;
+  onDrawer: (open: boolean) => void;
 }) {
   return (
     <div data-overlay className="relative z-10 mx-auto flex max-w-full shrink-0 cursor-auto flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 py-1.5 shadow-[var(--shadow-overlay)]">
       <Tool label="Text" onClick={() => act.current?.addText()}>
-        <Type size={16} /> Text
+        <Type size={16} /> <span className="max-xl:hidden">Text</span>
       </Tool>
       <Tool label="Picture" onClick={() => act.current?.pickPicture()} disabled={uploading}>
-        <ImagePlus size={16} /> {uploading ? "Uploading…" : "Picture"}
+        <ImagePlus size={16} /> <span className={uploading ? "" : "max-xl:hidden"}>{uploading ? "Uploading…" : "Picture"}</span>
       </Tool>
       <Tool label="Countdown" onClick={() => act.current?.addCountdown()}>
         <TimerIcon size={16} />
@@ -1160,6 +1171,13 @@ const EditorTools = memo(function EditorTools({
       <Tool label="Zoom in (Ctrl +)" onClick={() => act.current?.zoomStep(1)} disabled={zoom >= MAX_ZOOM}>
         <ZoomIn size={16} />
       </Tool>
+      {/* Narrow screens: the settings and layers, in a drawer over the canvas. */}
+      <span className="mx-1 h-6 w-px bg-line xl:hidden" />
+      <span className="xl:hidden">
+        <Tool label={drawer ? "Close settings" : "Settings and layers"} onClick={() => onDrawer(!drawer)} pressed={drawer}>
+          <PanelRight size={16} />
+        </Tool>
+      </span>
       <div className="ml-1 flex min-w-0 items-center gap-2 border-l border-line px-2 text-xs empty:hidden">
         {status === "failed" ? (
           <span className="font-semibold text-negative">Not saved</span>
@@ -1235,20 +1253,51 @@ function SeveralSettings({ doc, picked, act }: { doc: CanvasDoc; picked: string[
 }
 
 /** The settings (the selected layer's, or the page's) or the layers, beside the canvas. */
-const SidePanel = memo(function SidePanel({ doc, picked, panel, setPanel, act }: { doc: CanvasDoc; picked: string[]; panel: "settings" | "layers"; setPanel: (p: "settings" | "layers") => void; act: Act }) {
+const SidePanel = memo(function SidePanel({
+  doc,
+  picked,
+  panel,
+  setPanel,
+  act,
+  drawer,
+  onClose,
+}: {
+  doc: CanvasDoc;
+  picked: string[];
+  panel: "settings" | "layers";
+  setPanel: (p: "settings" | "layers") => void;
+  act: Act;
+  /** Below 1280 px it's a drawer over the canvas: open or not. */
+  drawer: boolean;
+  onClose: () => void;
+}) {
   const selected = picked.length === 1 ? picked[0] : null;
   const layer = doc.layers.find((l) => l.id === selected) ?? null;
   // The settings follow a moment after the page: a click draws the selection at once, its settings next.
   const panelLayer = useDeferredValue(layer);
   const onPlay = useCallback(() => act.current?.playClicks(), [act]);
   return (
-    <aside className="flex w-72 shrink-0 flex-col overflow-hidden card p-3">
-      <div className="mb-3 flex rounded-full bg-surface-2 p-0.5">
+    <aside
+      // Wide: beside the canvas. Narrow: a drawer over its right side, when opened from the toolbar (Esc closes it).
+      className={`w-72 shrink-0 flex-col overflow-hidden card p-3 xl:flex ${drawer ? "drawer-in flex max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-30 max-xl:shadow-[var(--shadow-overlay)]" : "hidden"}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && drawer) {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <div className="mb-3 flex items-center gap-1.5">
+      <div className="flex flex-1 rounded-full bg-surface-2 p-0.5">
         {(["settings", "layers"] as const).map((t) => (
           <button key={t} type="button" onClick={() => setPanel(t)} className={`h-8 flex-1 rounded-full text-xs font-bold ${panel === t ? "bg-bg shadow-card" : "text-muted hover:text-ink"}`}>
             {t === "settings" ? (picked.length > 1 ? `Selected · ${picked.length}` : layer ? "Selected" : "Page") : `Layers${doc.layers.length ? ` · ${doc.layers.length}` : ""}`}
           </button>
         ))}
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close settings" title="Close (Esc)" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink xl:hidden">
+        <X size={15} />
+      </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
       {panel === "layers" ? (

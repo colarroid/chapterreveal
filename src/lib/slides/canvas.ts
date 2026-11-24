@@ -225,8 +225,8 @@ export interface Transition {
   effect: TransitionEffect;
   speed: TransitionSpeed;
 }
-/** A page with no transition of its own fades in, at medium speed. */
-export const DEFAULT_TRANSITION: Transition = { effect: "fade", speed: "medium" };
+/** A page with no transition of its own fades in quickly (0.3 s): slower read as lag on the screens. */
+export const DEFAULT_TRANSITION: Transition = { effect: "fade", speed: "fast" };
 
 /** The page behind its layers: a colour, and maybe a picture with its effects. */
 export interface PageBackground {

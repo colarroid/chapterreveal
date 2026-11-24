@@ -1482,6 +1482,18 @@ dialog.dialog-in[open] {
 .toast-in {
   animation: toast-in 260ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+/* The slide editor's settings drawer on narrow screens: in from the right. */
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@media (max-width: 1279px) {
+  .drawer-in {
+    animation: drawer-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
 /* An Undo notice's time running out (components/error-toast.tsx). */
 @keyframes undo-time {
   to {
