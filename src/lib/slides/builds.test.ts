@@ -66,3 +66,20 @@ describe("styled words", () => {
     expect(rebaseMarks(text, "God is ", marks)).toBeUndefined();
   });
 });
+
+describe("an imported element built a paragraph at a time", () => {
+  const html = (lines: number[]) => parseCanvas({ layers: [{ type: "html", html: "<div>x</div>", nw: 100, nh: 50, build: { effect: "fade", step: 2, paragraphs: true, lines } }] }, () => false).layers[0];
+  it("brings each paragraph in on its own click, counted from the first", () => {
+    const l = html([0, 1, -1]);
+    expect(l.build?.lines).toEqual([0, 1, -1]);
+    expect([0, 1, 2].map((i) => paragraphStep(l, i))).toEqual([2, 3, 0]);
+    // A paragraph there from the start: the layer is on screen from the start.
+    expect(shownAt(l, 0)).toBe(true);
+    expect(pageSteps({ v: 1, background: { color: "#000000", dim: 0 }, layers: [l] })).toBe(3);
+  });
+  it("is hidden until its first paragraph comes in, and drops lines it can't read", () => {
+    expect(shownAt(html([0, 1]), 1)).toBe(false);
+    expect(shownAt(html([0, 1]), 2)).toBe(true);
+    expect(html([0, 1.5]).build?.lines).toBeUndefined();
+  });
+});

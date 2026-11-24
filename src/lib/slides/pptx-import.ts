@@ -159,10 +159,17 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
       node.style.backgroundImage = up ? `url("${up.url}")` : "none";
       if (up) files.push(up.public_id);
     }
+    // Its fonts by our names, and a font that ever fails to load falls back to a clean sans-serif, never the browser's Times.
+    for (const node of [el, ...el.querySelectorAll<HTMLElement>("[style]")]) {
+      const list = node.style?.fontFamily;
+      if (!list) continue;
+      const names = list.split(",").map((f) => f.trim()).filter(Boolean).map((f) => familyFor.get(f.replace(/^["']|["']$/g, "")) ?? familyFor.get(f) ?? f);
+      if (!/^(sans-serif|serif|monospace|system-ui)$/.test(names[names.length - 1] ?? "")) names.push("system-ui", "sans-serif");
+      node.style.fontFamily = names.join(", ");
+    }
     let html = el.outerHTML;
+    // Anywhere else a name is used (an SVG's text): ours.
     for (const [from, to] of familyFor) html = html.split(from).join(to);
-    // A font that ever fails to load falls back to a clean sans-serif, never the browser's Times.
-    html = html.replace(/font-family:\s*([^;"]+)/g, (whole, list: string) => (/\b(sans-serif|serif|monospace|system-ui)\s*$/.test(list.replace(/&quot;/g, "").trim()) ? whole : `font-family: ${list.trim()}, system-ui, sans-serif`));
     return { html, files: [...new Set(files)] };
   };
 
@@ -205,6 +212,12 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
         const h = parseFloat(el.style.height) || el.offsetHeight || 1;
         const copy = el.cloneNode(true) as HTMLElement;
         Object.assign(copy.style, { left: "0px", top: "0px" });
+        const anim = animationOf(builds, node.id);
+        // Built a paragraph at a time: each paragraph marked, and the click it comes in on.
+        if (anim.build?.paragraphs) {
+          const lines = paragraphClicks(copy, builds, node.id, anim.build.step);
+          if (lines) anim.build = { ...anim.build, lines };
+        }
         const kept = await keep(copy);
         if (kept.html.length > MAX_HTML) continue;
         layers.push({
@@ -221,7 +234,7 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
           opacity: 1,
           ...(el.textContent?.trim() && { words: true }),
           ...(kept.files.length && { files: kept.files }),
-          ...animationOf(builds, node.id),
+          ...anim,
         } satisfies HtmlLayer);
       }
       // Named while it's still drawn (sizes are read from the page).
@@ -275,5 +288,22 @@ function asPng(src: string): Promise<Blob> {
     };
     img.onerror = () => reject(new Error("didn't load"));
     img.src = src;
+  });
+}
+
+/**
+ * A text box built a paragraph at a time: its paragraphs (the drawing's
+ * column of lines) marked data-p, and each one's click counted from the
+ * box's first (-1: there from the start). Null when it has no such column.
+ */
+function paragraphClicks(box: HTMLElement, builds: ReturnType<typeof buildsOf>["builds"], spid: string, first: number): number[] | null {
+  const column = [...box.querySelectorAll<HTMLElement>("div")].find((d) => d.style.flexDirection === "column" && d.children.length > 0);
+  if (!column) return null;
+  const paragraphs = [...column.children] as HTMLElement[];
+  const ins = builds.filter((b) => b.spid === spid && b.kind === "in" && b.click > 0 && b.paragraphs);
+  paragraphs.forEach((p, i) => p.setAttribute("data-p", String(i)));
+  return paragraphs.map((_, i) => {
+    const b = ins.find((x) => i >= x.paragraphs![0] && i <= x.paragraphs![1]);
+    return b ? Math.max(0, b.click - first) : -1;
   });
 }

@@ -145,6 +145,18 @@ export function HtmlBody({ layer: l, editable }: { layer: HtmlLayer; editable?: 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the cleaning needs the browser
   useEffect(() => setMounted(true), []);
   const html = useMemo(() => (mounted ? cleanHtml(l.html) : ""), [mounted, l.html]);
+  // A paragraph at a time (PowerPoint's "by paragraph"): one not in yet keeps its place, unseen.
+  const { step, entering } = useContext(Steps);
+  const lines = l.build?.paragraphs ? l.build.lines : undefined;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !lines || !l.build) return;
+    for (const p of el.querySelectorAll<HTMLElement>("[data-p]")) {
+      const at = paragraphStep(l, Number(p.dataset.p));
+      p.style.visibility = step !== undefined && step < at ? "hidden" : "";
+      p.style.animation = step !== undefined && entering === at ? String(buildAnimation(l.build)?.animation ?? "") : "";
+    }
+  }, [html, size, step, entering, lines, l]);
   return (
     <div ref={box} className="relative h-full w-full">
       {size && (
@@ -360,7 +372,8 @@ export function CanvasView({
             if (l.hidden) return null;
             // Not in yet (or gone): drawn unseen, so a picture is loaded the moment it's needed.
             const unseen = step !== undefined && !shownAt(l, step);
-            const moving = step !== undefined && !unseen && !l.build?.paragraphs && l.build && entering === l.build.step ? buildAnimation(l.build) : undefined;
+            const byLine = !!l.build?.paragraphs && (l.type === "text" || !!l.build.lines);
+            const moving = step !== undefined && !unseen && !byLine && l.build && entering === l.build.step ? buildAnimation(l.build) : undefined;
             return (
               <div key={l.id} data-layer={l.id} style={unseen ? { ...layerStyle(l), visibility: "hidden" } : layerStyle(l)}>
                 {moving ? (

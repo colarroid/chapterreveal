@@ -59,6 +59,11 @@ export interface LayerBuild {
   from?: BuildFrom;
   /** A text layer: its first paragraph on `step`, each one after on the next click. */
   paragraphs?: boolean;
+  /**
+   * An imported element's paragraphs, as PowerPoint built them: each one's
+   * click counted from `step` (0 comes in on `step`), or -1: there from the start.
+   */
+  lines?: number[];
 }
 /** More clicks than any slide has. */
 export const MAX_STEPS = 60;
@@ -294,9 +299,16 @@ function cleanBuild(raw: unknown): { build?: LayerBuild } {
       step: b.step,
       ...(effect === "fly" && { from: pick(b.from, BUILD_FROM, "bottom") }),
       ...(b.paragraphs === true && { paragraphs: true }),
+      ...(b.paragraphs === true &&
+        Array.isArray(b.lines) &&
+        b.lines.length > 0 &&
+        b.lines.length <= MAX_LINES &&
+        b.lines.every((n) => Number.isInteger(n) && n >= -1 && n < MAX_STEPS) && { lines: (b.lines as number[]).map((n) => Math.min(n, MAX_STEPS - (b.step as number))) }),
     },
   };
 }
+/** The most paragraphs an imported element's builds name. */
+const MAX_LINES = 200;
 
 // ── Builds: what's on the screen at each click ───────────────────────────
 
@@ -306,13 +318,20 @@ export const paragraphsOf = (text: string) => text.split("\n");
 /** The click a paragraph of a layer comes in on (0: it's there from the start). */
 export function paragraphStep(l: Layer, i: number): number {
   if (!l.build) return 0;
+  if (l.build.lines) {
+    const d = l.build.lines[i];
+    return d === undefined || d < 0 ? 0 : l.build.step + d;
+  }
   return l.build.step + (l.build.paragraphs && l.type === "text" ? i : 0);
 }
+
+/** The first click anything of a layer is on screen at (0: from the start). */
+const firstStep = (b: LayerBuild) => (b.lines ? (b.lines.some((d) => d < 0) ? 0 : b.step + Math.min(...b.lines)) : b.step);
 
 /** The last click a layer's builds take. */
 function lastStep(l: Layer): number {
   if (l.hidden) return 0;
-  const inAt = l.build ? paragraphStep(l, l.type === "text" && l.build.paragraphs ? paragraphsOf(l.text).length - 1 : 0) : 0;
+  const inAt = !l.build ? 0 : l.build.lines ? l.build.step + Math.max(0, ...l.build.lines) : paragraphStep(l, l.type === "text" && l.build.paragraphs ? paragraphsOf(l.text).length - 1 : 0);
   return Math.max(inAt, l.leave ?? 0);
 }
 
@@ -320,7 +339,7 @@ function lastStep(l: Layer): number {
 export const pageSteps = (doc: CanvasDoc) => doc.layers.reduce((n, l) => Math.max(n, lastStep(l)), 0);
 
 /** Whether a layer is on the screen after `step` clicks (any paragraph of it). */
-export const shownAt = (l: Layer, step: number) => (!l.build || step >= l.build.step) && !(l.leave && step >= l.leave);
+export const shownAt = (l: Layer, step: number) => (!l.build || step >= firstStep(l.build)) && !(l.leave && step >= l.leave);
 
 /** The next click to give a layer that's given a build now: after every other. */
 export const nextStep = (doc: CanvasDoc) => Math.min(MAX_STEPS, pageSteps(doc) + 1);
