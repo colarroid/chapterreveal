@@ -78,3 +78,32 @@ describe("seeThroughPixels", () => {
     expect([...seeThroughPixels(black, white)]).toEqual([232, 185, 74, 255, 0, 0, 0, 0, 255, 255, 255, 128]);
   });
 });
+
+import { wordPictures } from "./word-pictures";
+import { WORD_COLOURS } from "./pptx-editable";
+
+describe("wordPictures", () => {
+  // A 6 × 1 strip: box 0's word at x 1, its shadow at x 2 (no colour of its own), box 1's word at x 4.
+  const page = (px: number[][]) => ({ width: 6, height: 1, data: new Uint8ClampedArray(px.flat()) });
+  const white = [255, 255, 255, 255];
+  const black = [0, 0, 0, 255];
+  const red = [200, 0, 0, 255];
+  const grey = [60, 60, 60, 255];
+  const c = (hex: string) => [...[0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)), 255];
+  const onBlack = page([black, red, black, black, red, black]);
+  // The shadow darkens white but not black: it's see-through.
+  const onWhite = page([white, red, grey, white, red, white]);
+  const byBox = page([white, c(WORD_COLOURS[0]), white, white, c(WORD_COLOURS[1]), white]);
+  const pics = wordPictures(onBlack, onWhite, byBox, WORD_COLOURS, [0, 1]);
+
+  it("gives each box only its own words, the shadow with the nearest", () => {
+    const [a, b] = pics;
+    expect(a).toMatchObject({ key: 0, x: 0, w: 4 });
+    expect(b).toMatchObject({ key: 1, x: 3, w: 3 });
+    // Box 0: its word solid red, its shadow partly see-through black; box 1's word isn't in it.
+    expect([...a.data.slice(4, 8)]).toEqual([200, 0, 0, 255]);
+    expect(a.data[11]).toBeGreaterThan(0);
+    expect(a.data[11]).toBeLessThan(255);
+    expect([...b.data.slice(4, 8)]).toEqual([200, 0, 0, 255]);
+  });
+});

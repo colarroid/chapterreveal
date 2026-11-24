@@ -6,7 +6,9 @@ import { Button, Dots, Notice } from "@/components/ui";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
 import { editablePptx, MEDIA } from "@/lib/slides/pptx-editable";
-import { seeThroughPixels } from "@/lib/slides/matte";
+import { CANVAS_H, CANVAS_W } from "@/lib/slides/canvas";
+import { WORD_COLOURS } from "@/lib/slides/pptx-editable";
+import { wordPictures } from "@/lib/slides/word-pictures";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
 // Importing a presentation into the open one: a PowerPoint
@@ -33,40 +35,9 @@ const PICTURE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jp
 
 const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
 
-/**
- * Whether a words picture came back see-through (its corners, which hold no
- * words, are clear). Null when it can't be told (it didn't load).
- */
-function seeThrough(src: string): Promise<boolean | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      try {
-        const c = document.createElement("canvas");
-        c.width = img.naturalWidth;
-        c.height = img.naturalHeight;
-        const g = c.getContext("2d");
-        if (!g || !c.width || !c.height) return resolve(null);
-        g.drawImage(img, 0, 0);
-        const corners = [
-          [0, 0],
-          [c.width - 1, 0],
-          [0, c.height - 1],
-          [c.width - 1, c.height - 1],
-        ].map(([x, y]) => g.getImageData(x, y, 1, 1).data[3]);
-        resolve(corners.some((a) => a < 255));
-      } catch {
-        resolve(null);
-      }
-    };
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
-
-type WordsPicture = { src: string; dark?: string; public_id?: string };
-type ImportedSlide = { id: string; canvas?: { layers?: ({ type: string; picture?: WordsPicture } & Record<string, unknown>)[] } & Record<string, unknown> };
+type WordsPicture = { src: string; dark?: string; ids?: string; key?: number; public_id?: string; same?: boolean; dx: number; dy: number; dw: number; dh: number };
+type ImportedLayer = { id: string; type: string; x: number; y: number; w: number; h: number; src?: string; locked?: boolean; picture?: WordsPicture } & Record<string, unknown>;
+type ImportedSlide = { id: string; canvas?: { background?: { image?: string }; layers?: ImportedLayer[] } & Record<string, unknown> };
 
 /** A picture's pixels (it must allow being read: the church's own Cloudinary does). */
 function pixels(src: string): Promise<ImageData> {
@@ -77,7 +48,7 @@ function pixels(src: string): Promise<ImageData> {
       const c = document.createElement("canvas");
       c.width = img.naturalWidth;
       c.height = img.naturalHeight;
-      const g = c.getContext("2d");
+      const g = c.getContext("2d", { willReadFrequently: true });
       if (!g || !c.width) return reject(new Error("unreadable"));
       g.drawImage(img, 0, 0);
       resolve(g.getImageData(0, 0, c.width, c.height));
@@ -88,11 +59,11 @@ function pixels(src: string): Promise<ImageData> {
 }
 
 /**
- * An editable import's words, made exactly as designed: each text box's words
- * came back on black and on white (lib/slides/pptx-editable.ts); from the two,
- * their see-through picture (lib/slides/matte.ts), uploaded and saved on the
- * slide. A text box whose picture can't be made is drawn as text instead
- * (ReedArk's nearest font). How many could be kept exactly.
+ * An editable import's words, made exactly as designed: each slide's words
+ * pages (on black, on white, by box) give each text box its see-through
+ * picture (lib/slides/word-pictures.ts), uploaded and placed where its words
+ * are on the slide, then saved. A text box whose picture can't be made is
+ * drawn as text (ReedArk's nearest font). How many were kept exactly.
  */
 async function finishWords<S>(
   slides: S[],
@@ -100,55 +71,63 @@ async function finishWords<S>(
   progress: (done: number, of: number) => void,
 ): Promise<{ slides: S[]; exact: number; of: number }> {
   const list = slides as unknown as ImportedSlide[];
-  const all = list.flatMap((s) => (s.canvas?.layers ?? []).filter((l) => l.type === "text" && l.picture?.dark));
-  // The converter kept the words page see-through: the pictures on white are the words alone already.
-  const already = all[0]?.picture ? (await seeThrough(all[0].picture.src)) === true : false;
+  const of = list.reduce((n, s) => n + (s.canvas?.layers ?? []).filter((l) => l.picture?.dark).length, 0);
   let done = 0;
   let exact = 0;
-  const finished = await Promise.all(
-    list.map(async (s) => {
-      const layers = s.canvas?.layers;
-      if (!layers?.some((l) => l.picture?.dark)) return s;
-      const next = [];
-      for (const l of layers) {
-        if (!l.picture?.dark) {
-          next.push(l);
-          continue;
-        }
-        const { dark, ...picture } = l.picture;
-        if (already) {
-          next.push({ ...l, picture });
-          exact++;
-          progress(++done, all.length);
-          continue;
-        }
-        try {
-          const [onBlack, onWhite] = await Promise.all([pixels(dark), pixels(picture.src)]);
-          if (onBlack.width !== onWhite.width || onBlack.height !== onWhite.height) throw new Error("mismatch");
-          const c = document.createElement("canvas");
-          c.width = onBlack.width;
-          c.height = onBlack.height;
-          c.getContext("2d")!.putImageData(new ImageData(seeThroughPixels(onBlack.data, onWhite.data), c.width, c.height), 0, 0);
-          const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
-          if (!blob) throw new Error("no picture");
-          const up = await upload(new File([blob], "words.png", { type: "image/png" }));
-          if ("error" in up) throw new Error(up.error);
-          next.push({ ...l, picture: { ...picture, src: up.url, public_id: up.public_id } });
-          exact++;
-        } catch {
-          // Drawn as text instead.
-          const rest = { ...l };
-          delete rest.picture;
-          next.push(rest);
-        }
-        progress(++done, all.length);
+  const { supabaseBrowser } = await import("@/lib/supabase/client");
+  const finished: ImportedSlide[] = [];
+  // A slide at a time: three full pages each, worked on in this browser.
+  for (const s of list) {
+    const layers = s.canvas?.layers ?? [];
+    const waiting = layers.filter((l) => l.picture?.dark && l.picture.ids && l.picture.key !== undefined);
+    if (!waiting.length) {
+      finished.push(s);
+      continue;
+    }
+    const made = new Map<number, { url: string; public_id: string; x: number; y: number; w: number; h: number }>();
+    let width = 1;
+    try {
+      const first = waiting[0].picture!;
+      const [onBlack, onWhite, byBox] = await Promise.all([pixels(first.dark!), pixels(first.src), pixels(first.ids!)]);
+      width = onWhite.width;
+      // The converter kept the page on white see-through: it's the words alone already.
+      const clear = onWhite.data[3] < 255 && onWhite.data[onWhite.data.length - 1] < 255;
+      for (const pic of wordPictures(onBlack, onWhite, byBox, WORD_COLOURS, waiting.map((l) => l.picture!.key!), clear)) {
+        const c = document.createElement("canvas");
+        c.width = pic.w;
+        c.height = pic.h;
+        c.getContext("2d")!.putImageData(new ImageData(pic.data, pic.w, pic.h), 0, 0);
+        const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+        const up = blob ? await upload(new File([blob], "words.png", { type: "image/png" })) : { error: "no picture" };
+        if ("url" in up) made.set(pic.key, { ...up, x: pic.x, y: pic.y, w: pic.w, h: pic.h });
+        progress(++done, of);
       }
-      const canvas = { ...s.canvas, layers: next };
-      await (await import("@/lib/supabase/client")).supabaseBrowser().from("slides").update({ canvas }).eq("id", s.id);
-      return { ...s, canvas };
-    }),
-  );
-  return { slides: finished as unknown as S[], exact, of: all.length };
+    } catch {
+      // This slide's words are drawn as text.
+    }
+    // Where the slide is on the page (the whole page, or a 4:3 slide's picture in the middle), to place the words.
+    const page = s.canvas?.background?.image ? { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H } : (layers.find((l) => l.type === "image" && l.locked && String(l.id).endsWith("-page")) ?? { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H });
+    const scale = page.w / width;
+    const next = layers.map((l) => {
+      if (!l.picture?.dark) return l;
+      const m = l.picture.key !== undefined ? made.get(l.picture.key) : undefined;
+      if (!m) {
+        // No picture of its words: drawn as text.
+        const rest = { ...l };
+        delete rest.picture;
+        return rest;
+      }
+      exact++;
+      // Its picture's box on the page, as shares of the layer's box (so it moves and resizes with it).
+      const x = page.x + m.x * scale;
+      const y = page.y + m.y * scale;
+      return { ...l, picture: { src: m.url, public_id: m.public_id, dx: (x - l.x) / l.w, dy: (y - l.y) / l.h, dw: (m.w * scale) / l.w, dh: (m.h * scale) / l.h, ...(l.picture.same && { same: true }) } };
+    });
+    const canvas = { ...s.canvas, layers: next };
+    await supabaseBrowser().from("slides").update({ canvas }).eq("id", s.id);
+    finished.push({ ...s, canvas });
+  }
+  return { slides: finished as unknown as S[], exact, of };
 }
 
 async function post<T>(body: Record<string, unknown>): Promise<T> {

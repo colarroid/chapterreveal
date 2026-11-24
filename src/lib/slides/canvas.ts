@@ -105,11 +105,14 @@ export interface WordsPicture {
   /** Cloudinary's name for the picture, to delete it with the slide. */
   public_id?: string;
   /**
-   * Just imported: the words on black (and `src` on white), until the import
-   * works out the see-through picture from the two. Until then the words are
-   * drawn as text.
+   * Just imported: the slide's words pages, on black (`dark`), on white
+   * (`src`) and by box (`ids`, this box's colour `key`), until the import
+   * makes this box's see-through picture from them (lib/slides/word-pictures.ts).
+   * Until then the words are drawn as text.
    */
   dark?: string;
+  ids?: string;
+  key?: number;
 }
 
 /**
@@ -433,6 +436,8 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
             ...(p.same === true && { same: true }),
             ...(typeof p.public_id === "string" && p.public_id.length < 300 && { public_id: p.public_id }),
             ...(media(p.dark) && { dark: p.dark as string }),
+            ...(media(p.ids) && { ids: p.ids as string }),
+            ...(typeof p.key === "number" && Number.isInteger(p.key) && p.key >= 0 && p.key < 100 && { key: p.key }),
           },
         };
       })(),

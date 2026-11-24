@@ -18,9 +18,9 @@ import { attr, buildsOf, decode, element, elements, notesOf, relationships, titl
 export const MEDIA = "media:";
 /** The layer that becomes the slide's picture (all but the words), once it's converted. */
 export const PAGE_PICTURE = "page:";
-/** A text layer's words picture, cut from the slide's words-only page once it's converted (crop: in pixels of WORDS_W). */
+/** A text layer whose words are shown as designed: its key (its colour on the words-by-box page) follows. */
 export const WORDS_PICTURE = "words:";
-/** The width the words-only pages are drawn at, to cut the words from (sharp at full screen). */
+/** The width the words-only pages are drawn at (sharp at full screen). */
 export const WORDS_W = 2400;
 
 export interface EditableSlide {
@@ -33,9 +33,10 @@ export interface EditableSlide {
 export interface EditablePptx {
   /**
    * The file to convert: each slide without its words (and without what
-   * became layers), then each slide again with only its words, on black, and
-   * again on white (to cut each text box's words from, as designed, and work
-   * out their see-through picture). Hidden slides left out.
+   * became layers); then each slide's words alone, on black; again on white;
+   * and again with each text box in its own colour (WORD_COLOURS). From these
+   * the import makes each text box's words, as designed, see-through
+   * (lib/slides/word-pictures.ts). Hidden slides left out.
    */
   bytes: Uint8Array;
   slides: EditableSlide[];
@@ -384,8 +385,8 @@ function withoutWords(shape: string): string {
 
 interface Found {
   layers: Layer[];
-  /** The text boxes whose words are cut from the words-only page. */
-  words: Set<string>;
+  /** The text boxes whose words are shown as designed, each with its key (its colour on the words-by-box page). */
+  words: Map<string, number>;
   /** The slide's XML with the words (and moving parts) taken out. */
   xml: string;
   media: { id: string; part: string }[];
@@ -402,28 +403,22 @@ function readShapes(
   parts: { layout: string | null; master: string | null },
   toPage: (b: Box) => Box,
   slideNo: number,
-  /** The slide on the page (page units), for cutting its words. */
-  frame: { x: number; y: number; w: number; h: number },
 ): Found {
   const builds = buildsOf(slideXml).builds;
-  const words = new Set<string>();
+  const words = new Map<string, number>();
   /**
-   * A text layer's words as designed: a picture cut from the words-only page
-   * around its box (a little more below, where words run over), in place of
-   * the text until it's edited. Not for turned text, or text that comes in a
-   * line at a time (a picture can't).
+   * A text layer's words as designed: a picture of them, made by the import
+   * from the slide's words-only pages, in place of the text until it's
+   * edited. Not for turned text, or text that comes in a line at a time (a
+   * picture can't).
    */
   const withPicture = ({ sameFont: same, ...t }: TextLayer & { sameFont?: boolean }, box: Box, spid: string): TextLayer => {
     if (box.rot || t.build?.paragraphs) return t;
-    const x0 = Math.max(frame.x, box.x - frame.w * 0.01);
-    const y0 = Math.max(frame.y, box.y - box.h * 0.1);
-    const x1 = Math.min(frame.x + frame.w, box.x + box.w + frame.w * 0.01);
-    const y1 = Math.min(frame.y + frame.h, box.y + box.h * 1.35);
-    if (x1 - x0 < 4 || y1 - y0 < 4) return t;
-    words.add(spid);
-    const px = WORDS_W / frame.w;
-    const crop = { x: Math.round((x0 - frame.x) * px), y: Math.round((y0 - frame.y) * px), w: Math.round((x1 - x0) * px), h: Math.round((y1 - y0) * px) };
-    return { ...t, picture: { src: `${WORDS_PICTURE}${crop.x},${crop.y},${crop.w},${crop.h}`, dx: (x0 - t.x) / t.w, dy: (y0 - t.y) / t.h, dw: (x1 - x0) / t.w, dh: (y1 - y0) / t.h, ...(same && { same: true }) } };
+    // Its colour on the slide's words-by-box page: which of the words are its own (lib/slides/word-pictures.ts).
+    const key = words.size;
+    if (key >= WORD_COLOURS.length) return t;
+    words.set(spid, key);
+    return { ...t, picture: { src: `${WORDS_PICTURE}${key}`, dx: 0, dy: 0, dw: 1, dh: 1, ...(same && { same: true }) } };
   };
   const rels = relationships(zip, slidePart);
   const layers: Layer[] = [];
@@ -524,6 +519,37 @@ function readShapes(
   return { layers, words, xml, media };
 }
 
+/**
+ * The colours text boxes are drawn in on the words-by-box page, one each, as
+ * far apart as can be (and from white, the page): which pixels are whose.
+ */
+export const WORD_COLOURS = Array.from({ length: 36 }, (_, i) => {
+  // Round the colour wheel by the golden angle, at two depths.
+  const h = (i * 137.508) % 360;
+  const v = i % 2 ? 0.62 : 0.88;
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (v - v * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return [f(5), f(3), f(1)].map((c) => c.toString(16).padStart(2, "0")).join("").toUpperCase();
+});
+
+/** A text box's words all in one flat colour (no outline, no shadow): its colour on the words-by-box page. */
+function inColour(shape: string, colour: string): string {
+  const fill = `<a:solidFill><a:srgbClr val="${colour}"/></a:solidFill>`;
+  return shape.replace(/<a:(r|fld)\b([^>]*)>([\s\S]*?)<\/a:\1>/g, (_w, tag: string, attrs: string, inner: string) => {
+    const rPr = inner.match(/<a:rPr\b[^>]*\/>|<a:rPr\b[^>]*>[\s\S]*?<\/a:rPr>/);
+    let props: string;
+    if (!rPr) props = `<a:rPr>${fill}</a:rPr>`;
+    else if (rPr[0].endsWith("/>")) props = `${rPr[0].slice(0, -2)}>${fill}</a:rPr>`;
+    else
+      props = rPr[0]
+        .replace(/<a:(solidFill|gradFill|pattFill|blipFill|effectLst|effectDag|highlight)\b[\s\S]*?<\/a:\1>|<a:(noFill|grpFill)\/>|<a:ln\b[\s\S]*?<\/a:ln>|<a:ln\b[^>]*\/>/g, "")
+        .replace(/(<a:rPr\b[^>]*>)/, `$1${fill}`);
+    return `<a:${tag}${attrs}>${rPr ? inner.replace(rPr[0], props) : props + inner}</a:${tag}>`;
+  });
+}
+
 /** A shape with nothing drawn but its words: no fill, no line, no shadow. */
 function wordsOnlyShape(shape: string): string {
   const pr = element(shape, "p:spPr");
@@ -548,7 +574,7 @@ function wordsOnlyShape(shape: string): string {
  * black and on white together give their see-through picture, whatever the
  * converter does with an empty background.
  */
-export function wordsOnlySlide(slideXml: string, keep: Set<string>, on: "000000" | "FFFFFF"): string {
+export function wordsOnlySlide(slideXml: string, keep: Map<string, number>, on: "000000" | "FFFFFF", byBox = false): string {
   const tree = element(slideXml, "p:spTree");
   if (!tree) return slideXml;
   const cuts: { start: number; end: number; replace: string }[] = [];
@@ -558,7 +584,8 @@ export function wordsOnlySlide(slideXml: string, keep: Set<string>, on: "000000"
       const end = tree.start + el.end;
       const shape = slideXml.slice(start, end);
       const spid = shape.match(/<p:cNvPr\b[^>]*\sid="(\d+)"/)?.[1] ?? "";
-      cuts.push({ start, end, replace: name === "p:sp" && keep.has(spid) ? wordsOnlyShape(shape) : "" });
+      const key = keep.get(spid);
+      cuts.push({ start, end, replace: name === "p:sp" && key !== undefined ? (byBox ? inColour(wordsOnlyShape(shape), WORD_COLOURS[key]) : wordsOnlyShape(shape)) : "" });
     }
   }
   let xml = slideXml;
@@ -598,6 +625,7 @@ export function editablePptx(bytes: Uint8Array): EditablePptx {
   /** Each slide's words-only copies (on black, then on white), added to the file after all the slides. */
   const dark: { from: string; xml: string }[] = [];
   const light: { from: string; xml: string }[] = [];
+  const byBox: { from: string; xml: string }[] = [];
   let n = 0;
   for (const id of ids) {
     const rel = presRels.get(id.rid);
@@ -625,12 +653,12 @@ export function editablePptx(bytes: Uint8Array): EditablePptx {
       { layout: layoutPart && zip[layoutPart] ? strFromU8(zip[layoutPart]) : null, master: masterPart && zip[masterPart] ? strFromU8(zip[masterPart]) : null },
       toPage,
       n,
-      { x: ox, y: oy, w: cx * scale, h: cy * scale },
     );
     zip[rel.target] = strToU8(found.xml);
     // Its words alone, on black and on white, for cutting each text box's words from (pages after all the slides).
     dark.push({ from: rel.target, xml: wordsOnlySlide(slideXml, found.words, "000000") });
     light.push({ from: rel.target, xml: wordsOnlySlide(slideXml, found.words, "FFFFFF") });
+    byBox.push({ from: rel.target, xml: wordsOnlySlide(slideXml, found.words, "FFFFFF", true) });
     for (const m of found.media) media[m.part] = zip[m.part];
 
     const transition: Transition = transitionOf(slideXml);
@@ -655,7 +683,7 @@ export function editablePptx(bytes: Uint8Array): EditablePptx {
   let nextRel = Math.max(0, ...[...presRelsXml.matchAll(/Id="rId(\d+)"/g)].map((m) => Number(m[1]))) + 1;
   let nextId = Math.max(255, ...ids.map((i) => Number(attr(i.tag, "id") ?? 0))) + 1;
   const list2 = [...kept];
-  for (const c of [...dark, ...light]) {
+  for (const c of [...dark, ...light, ...byBox]) {
     const part = `ppt/slides/slide${nextSlide}.xml`;
     zip[part] = strToU8(c.xml);
     // The same layout and pictures, but not the notes page (that stays the original's).
