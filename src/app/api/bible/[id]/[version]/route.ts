@@ -1,5 +1,6 @@
 import { createCipheriv, randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
+import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getSessionUser, supabaseServer } from "@/lib/supabase/server";
 import { BUILT_IN_TRANSLATIONS, BUILT_IN_VERSION, builtInBiblePath } from "@/lib/scripture/translations";
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
 // encrypted with the church's own key (AES-256-GCM): what crosses the
 // network, and the copy the console keeps for offline use, is unreadable
 // without it. The console decrypts it in memory (lib/scripture/bible-crypto).
-// The file itself is in a private bucket: nobody can download it directly.
+// The file itself is in a private bucket that only this server reads (with
+// the service key, after checking who's asking): no one can download it
+// from storage themselves, so every copy outside the server is encrypted.
 // It's compressed before it's encrypted (encrypted data doesn't compress):
 // about a third of the download, said by the X-Bible-Encoding header.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; version: string }> }) {
@@ -23,20 +26,23 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!builtIn && (!/^[a-z0-9][a-z0-9-]{1,15}$/.test(id) || !Number.isInteger(v) || v < 1)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const supabase = await supabaseServer();
-  const [{ data: key, error: keyError }, first] = await Promise.all([
-    supabase.rpc("bible_key"),
-    // Storage only gives a published translation's file, or a built-in one, to signed-in church members (migrations 0022, 0098).
-    supabase.storage.from("bibles").download(builtIn ? builtInBiblePath(id) : `${id}/v${v}.json`),
-  ]);
+  // The church's key: only a church member has one.
+  const { data: key, error: keyError } = await supabase.rpc("bible_key");
   if (keyError || typeof key !== "string") return NextResponse.json({ error: "No church" }, { status: 403 });
+  // The bucket, read by this server alone (storage itself lets no member
+  // read it: migration 0101). Without the service key (a local copy) it's
+  // read as the member, as before that migration.
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const reader = url && serviceKey ? createClient(url, serviceKey, { auth: { persistSession: false } }) : supabase;
+  // A licensed one only while it's published (the admin site); a built-in one always.
+  const { data: row } = builtIn ? { data: null } : await reader.from("translations").select("version").eq("id", id).eq("published", true).maybeSingle();
+  if (!builtIn && !row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  let file = await reader.storage.from("bibles").download(builtIn ? builtInBiblePath(id) : `${id}/v${v}.json`);
   // A version replaced on the admin site (its file is deleted then): the
   // current one instead, so a console opened before the upload still gets
   // the Bible rather than an error.
-  let file = first;
-  if (!builtIn && (file.error || !file.data)) {
-    const { data: row } = await supabase.from("translations").select("version").eq("id", id).eq("published", true).maybeSingle();
-    if (row && row.version !== v) file = await supabase.storage.from("bibles").download(`${id}/v${row.version}.json`);
-  }
+  if (!builtIn && (file.error || !file.data) && row && row.version !== v) file = await reader.storage.from("bibles").download(`${id}/v${row.version}.json`);
   if (file.error || !file.data) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const iv = randomBytes(12);
