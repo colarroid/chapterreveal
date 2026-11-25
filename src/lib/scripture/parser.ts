@@ -697,12 +697,16 @@ export function detect(
     // verse, in the book just named or the one in hand. It read as verse 7 of
     // the chapter last on screen (Isaiah 31:7, sure enough to go up). Not
     // after another number ("two three verse seven" is 2:3 and then verse 7),
-    // and not "verses", which is a count as often ("two verses").
+    // and not "verses", which is a count as often ("two verses"). Not right
+    // after a book's name either: the numbers are that book's, even when it
+    // couldn't be placed ("Nehemiah, Timothy six verse twelve. First" was
+    // First Timothy 6:12, not Nehemiah 6:12: Sons of God is Zion, 2026-11-15).
     if (
       mode === "speech" &&
       owner !== undefined &&
       num(tokens[i]) !== undefined &&
       num(tokens[i - 1]) === undefined &&
+      !BOOK_NAME_WORDS.has(tokens[i - 1]?.text ?? "") &&
       tokens[i + 1]?.text === "verse" &&
       num(tokens[i + 2]) !== undefined &&
       num(tokens[i])! >= 1 &&
@@ -833,6 +837,9 @@ export function detect(
 /** Said after a book's name while the chapter is coming: not the chapter, nor another book. */
 const ECHO_WORDS = new Set(["amen", "yes", "okay", "ok", "please", "the", "book", "of", "and", "oh"]);
 /** The words of a book's name ("chronicles" of 2 Chronicles), for its name said again. */
+/** The last word of every book's name, as said ("timothy", "kings", "john"): a number after one is that book's. */
+const BOOK_NAME_WORDS = new Set(BOOKS.flatMap((b) => [b.name, ...b.spoken].map((n) => n.toLowerCase().split(/\s+/).pop()!)));
+
 const bookWords = (book: number) => new Set(BOOKS[book].name.toLowerCase().split(/\s+/).filter((w) => !/^\d+$/.test(w)));
 
 /**

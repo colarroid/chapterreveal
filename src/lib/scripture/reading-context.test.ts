@@ -24,3 +24,16 @@ describe("a verse read word for word sets the chapter for follow-ups", () => {
     expect(contextAfterReading(named, null)).toBe(named);
   });
 });
+
+// Sons of God is Zion, 2026-11-15: "First Timothy six verse twelve", heard
+// with the "First" at the end of the line and Nehemiah named just before.
+describe("a chapter and verse right after a book's name are that book's", () => {
+  it("doesn't put them in the book named before it", () => {
+    const res = detectWithCarry("Last one, Nehemiah, Timothy six verse twelve. First", KJV_SHAPE, {}, null);
+    expect(res.detections.map((d) => formatRef(d.ref))).not.toContain("Nehemiah 6:12");
+  });
+  it("still reads '51 verse 7' in the book in hand", () => {
+    const ctx = detectWithCarry("Let's get back to the scripture there in Isaiah", KJV_SHAPE, {}, null).context;
+    expect(detectWithCarry("that we saw fifty-one verse seven", KJV_SHAPE, ctx, null).detections.map((d) => formatRef(d.ref))).toEqual(["Isaiah 51:7"]);
+  });
+});

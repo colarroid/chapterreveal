@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Translation } from "./bible";
 import { shapeOf } from "./bible";
-import { detectWithCarry, formatRef, unfinishedTail, type ParseContext } from "./parser";
+import { contextAfterReading, detectWithCarry, formatRef, unfinishedTail, type ParseContext } from "./parser";
 import { recogniseQuote, VerseTextIndex, withLineBefore } from "./verse-text";
 
 // Every real service, heard again: each saved transcript line read through
@@ -113,6 +113,8 @@ describe.skipIf(!URL_ || !KEY)("every real service, heard again", () => {
         if (f) {
           result = `quote ${formatRef({ book: f.hit.book, chapter: f.hit.chapter, verseStart: f.hit.verse })} ${f.confidence} ${f.translation}`;
           current = { book: f.hit.book, chapter: f.hit.chapter, verse: f.hit.verse };
+          // As the console: read word for word, follow-ups mean its chapter (lib/scripture/parser.ts contextAfterReading).
+          ctx = contextAfterReading(ctx, { ref: { book: f.hit.book, chapter: f.hit.chapter }, confidence: f.confidence });
         }
       }
       last = g.text;
