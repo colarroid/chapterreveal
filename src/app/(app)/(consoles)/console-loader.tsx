@@ -1,15 +1,16 @@
 "use client";
 
-import { Check, Minus } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { CircleCheck } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { offlineKit, type KitPart } from "@/lib/offline-kit";
 import type { ConsolePath } from "./active";
 import { ALL_STEPS, useStepsDone } from "./load-steps";
 
 // While the consoles open, the whole screen shows how far they've got: a
 // plain light background and, in dark, "LOADING" scrambling into place
-// (beui's "Scramble" loader) over a thin bar, and under it each thing being
-// got, ticked off as it's in: every console's own data (load-steps.ts) and
+// (beui's "Scramble" loader) over a thin bar, and under it what's being got
+// now, one line at a time, the old line rising away as the next comes in (as
+// the home page's "self-improves" card): every console's own data (load-steps.ts) and
 // what a service needs with the internet gone (lib/offline-kit.ts: the
 // Bibles, the verse finder, the offline listening model). It settles on
 // "READY" once everything is in, then fades: nothing of a console shows
@@ -26,6 +27,9 @@ const QUICK_MS = 350;
 /** Otherwise 100% stays this long before fading. */
 const READY_MS = 500;
 const FADE_MS = 400;
+/** A line rising away as the next comes in (line-in / line-out, globals.css). */
+const LINE_MS = 600;
+const SETTLE = "cubic-bezier(.16,.84,.24,1)";
 /** From here the operator may open the console before everything's in. */
 const CONTINUE_AFTER_MS = 20_000;
 /** The loader's scale: the word is 0.42 of it, less 30%, then 40% smaller again. */
@@ -149,11 +153,35 @@ export function ConsoleLoader() {
     return () => clearInterval(t);
   }, [phase]);
 
-  if (phase === "gone") return null;
   const finished = ready || phase !== "loading";
+  const now = rows.find((r) => r.state === "loading");
+  const label = finished ? "Ready" : (now?.label ?? "Loading");
+  // The line under the bar: a new part brings a new line, and the one
+  // before rises away for a moment (its numbers changing don't).
+  const [line, setLine] = useState(label);
+  const [previous, setPrevious] = useState<string | null>(null);
+  const [lines, setLines] = useState(0);
+  if (label !== line) {
+    setPrevious(line);
+    setLine(label);
+    setLines((n) => n + 1);
+  }
+  useEffect(() => {
+    if (!previous) return;
+    const t = setTimeout(() => setPrevious(null), LINE_MS);
+    return () => clearTimeout(t);
+  }, [previous]);
+
+  if (phase === "gone") return null;
   // Rounded up once it's finishing, so it lands on 100.
   const shown = Math.min(100, finished ? Math.ceil(p) : Math.round(p));
-  const label = finished ? "Ready" : (rows.find((r) => r.state === "loading")?.label ?? "Loading");
+  const detail = !finished && now?.detail;
+  const row = (text: string, key: string, motion: CSSProperties) => (
+    <span key={key} className="absolute inset-x-0 top-0 flex items-center justify-center gap-1.5" style={motion}>
+      <CircleCheck size={11} className={`shrink-0 transition-[opacity,transform] duration-[600ms] ${finished ? "scale-110 opacity-100" : "opacity-60"}`} />
+      <span className="text-sheen-dark text-[12px] leading-none tracking-[-0.02em] whitespace-nowrap tabular-nums">{text}</span>
+    </span>
+  );
 
   return (
     <div
@@ -168,18 +196,11 @@ export function ConsoleLoader() {
         <span className="w-full overflow-hidden rounded-full bg-current/15" style={{ height: Math.max(3, SIZE * 0.1) }}>
           <span className="block h-full rounded-full bg-current" style={{ width: `${shown}%`, transition: "width 120ms linear" }} />
         </span>
-        {/* What's being got, ticked off as it comes in. */}
-        <ul className="mt-3 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-1.5 text-[12px] leading-tight" aria-hidden>
-          {rows.map((r) => (
-            <li key={r.key} className={`flex items-center gap-2 transition-colors duration-300 ${r.state === "loading" ? "text-[#0a0a0a]" : r.state === "waiting" ? "text-[#0a0a0a]/30" : "text-[#0a0a0a]/50"}`}>
-              <span className="grid h-3.5 w-3.5 shrink-0 place-items-center">
-                {r.state === "done" ? <Check size={13} strokeWidth={2.5} /> : r.state === "failed" ? <Minus size={13} strokeWidth={2.5} /> : r.state === "loading" ? <span className="animate-dot h-1.5 w-1.5 rounded-full bg-current" /> : <span className="h-1 w-1 rounded-full bg-current" />}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{r.label}</span>
-              {r.detail && <span className="shrink-0 font-mono text-[11px] tabular-nums">{r.detail}</span>}
-            </li>
-          ))}
-        </ul>
+        {/* What's being got now, under the bar, centred. */}
+        <span className="relative mt-1 block h-3 w-[min(24rem,calc(100vw-2rem))] text-[#0a0a0a]">
+          {previous && row(previous, `out-${lines}`, { animation: `line-out 450ms ease both` })}
+          {row(detail ? `${line} · ${detail}` : line, `in-${lines}`, previous ? { animation: `line-in ${LINE_MS}ms ${SETTLE} both` } : {})}
+        </span>
         {canContinue && !finished && (
           <button
             type="button"
