@@ -15,6 +15,7 @@ import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, typ
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
+import { looseQuote, matchVerse, startVerseMatch } from "@/lib/scripture/verse-match";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
@@ -260,6 +261,8 @@ interface Options {
 const QUOTE_TRANSLATIONS = 5;
 /** At most one verse put in the preacher's own words asked about this often. */
 const PARAPHRASE_EVERY_MS = 6000;
+/** A verse found in the preacher's words in this browser (lib/scripture/verse-match): a "Likely" card, below what goes up by itself. */
+const LOCAL_PARAPHRASE_CONFIDENCE = 0.6;
 
 /** How long a verse named wrongly waits for the words that say which was meant. */
 const MISSPOKE_MS = 60_000;
@@ -471,8 +474,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   /**
    * A verse put in the preacher's own words: a finished line that sounds
    * like scripture ("the Bible says…", lib/live/paraphrase-cue.ts) but
-   * matched no verse's wording is asked about (api/sermons/paraphrase). The
-   * answer is a card, a second or two later, and with Auto on goes up by
+   * matched no verse's wording is looked up here first (lib/scripture/
+   * verse-match: instant, and with no internet too), a card for the
+   * operator; then, online, asked about (api/sermons/paraphrase). That
+   * answer is a card a second or two later, and with Auto on goes up by
    * itself (not over a verse being read).
    */
   const paraphraseAt = useRef(0);
@@ -487,10 +492,17 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       return;
     }
     if (!cueHere && !waiting) return;
+    const heard = waiting ? `${waiting} ${text}` : text;
+    void matchVerse(heard).then((hits) => {
+      const hit = looseQuote(hits);
+      const b = bibleRef.current;
+      if (!hit || !b || !b.books[hit.book]?.[hit.chapter - 1]?.[hit.verse - 1]) return;
+      const ref = { book: hit.book, chapter: hit.chapter, verseStart: hit.verse };
+      addSuggestionsRef.current([inPlannedTranslation({ ref, start: 0, end: heard.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? [])], seq);
+    });
     const now = Date.now();
     if (now - paraphraseAt.current < PARAPHRASE_EVERY_MS || !navigator.onLine) return;
     paraphraseAt.current = now;
-    const heard = waiting ? `${waiting} ${text}` : text;
     void fetch("/api/sermons/paraphrase", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ heard }) })
       .then((r) => (r.ok ? (r.json() as Promise<{ ref?: VerseRef | null }>) : null))
       .then((res) => {
@@ -1046,6 +1058,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setPartial({ text: "", detections: [] });
 
     downAt.current = null;
+    // Ready for verses put in the preacher's words (fetched once, then kept in this browser).
+    startVerseMatch();
     // Every word heard here goes to the consoles following too.
     const t = new Transcriber(
       {

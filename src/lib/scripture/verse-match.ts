@@ -1,0 +1,77 @@
+"use client";
+
+// Verses put in the preacher's own words, found in this browser: a small
+// open model (bge-small-en-v1.5) turns the line into numbers and the nearest
+// of every verse's numbers (worked out ahead, public/verse-match) is the
+// verse it sounds like. No internet once its files are kept (about 60 MB,
+// fetched once), an answer in well under a tenth of a second, in a worker so
+// the console and the projector never wait on it.
+//
+// It is right most of the time on lines that sound like scripture (the cue
+// in lib/live/paraphrase-cue.ts), not on everything a sermon says, so its
+// answers are cards for the operator, never put up by themselves.
+
+export interface VerseHit {
+  /** Book, from 0, as VerseRef. */
+  book: number;
+  chapter: number;
+  verse: number;
+  /** -1 to 1; real paraphrases scored 0.75 to 0.93 over past services. */
+  score: number;
+}
+
+/**
+ * From this close, the nearest verse is offered as a card. Over past
+ * services (2026-11), lines with a scripture cue that were a verse in the
+ * preacher's words scored 0.75-0.93 and 9 of 10 cleared this; lines with a
+ * cue that weren't a verse scored 0.62-0.79 and 2 of 18 did.
+ */
+export const CARD_SCORE = 0.77;
+
+type Reply = { type: "ready" } | { type: "failed"; error: string } | { type: "match"; id: number; hits: VerseHit[] | null };
+
+let worker: Worker | null = null;
+let ready = false;
+let nextId = 1;
+const waiting = new Map<number, (hits: VerseHit[] | null) => void>();
+
+/** Starts loading the model and the verses (the first time from the internet, then from this browser). */
+export function startVerseMatch() {
+  if (worker || typeof Worker === "undefined") return;
+  try {
+    worker = new Worker("/verse-match/worker.mjs", { type: "module" });
+  } catch {
+    return;
+  }
+  worker.onmessage = (e: MessageEvent<Reply>) => {
+    const msg = e.data;
+    if (msg.type === "ready") ready = true;
+    else if (msg.type === "failed") {
+      // Offline before it was ever kept, or blocked: tried again next time listening starts.
+      worker?.terminate();
+      worker = null;
+      for (const done of waiting.values()) done(null);
+      waiting.clear();
+    } else if (msg.type === "match") {
+      waiting.get(msg.id)?.(msg.hits);
+      waiting.delete(msg.id);
+    }
+  };
+  worker.postMessage({ type: "load" });
+}
+
+/** The verses `text` sounds like, nearest first; null while it is still loading or couldn't. */
+export function matchVerse(text: string, k = 3): Promise<VerseHit[] | null> {
+  if (!worker || !ready) return Promise.resolve(null);
+  const id = nextId++;
+  return new Promise((resolve) => {
+    waiting.set(id, resolve);
+    worker!.postMessage({ type: "match", id, text, k });
+  });
+}
+
+/** The verse worth a card, if the nearest is close enough. */
+export function looseQuote(hits: VerseHit[] | null): VerseHit | null {
+  const top = hits?.[0];
+  return top && top.score >= CARD_SCORE ? top : null;
+}
