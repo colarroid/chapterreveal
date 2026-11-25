@@ -284,19 +284,37 @@ describe("transcriber hearing on this computer while the connection is down", ()
     expect(local.stop).toHaveBeenCalled();
   });
 
-  it("a gap that began before the model was ready is caught up as before, not heard here partway", async () => {
+  it("ready only partway through a gap: it hears what was held so far too, so nothing is skipped", async () => {
     const local = ears(false);
     const t = new Transcriber({ ...events(), onLate: vi.fn() }, {}, local);
     await t.start();
     const live = FakeSocket.instances[0];
-    t.send(chunk(32000));
-    local.ready = true;
-    for (let i = 0; i < 29; i++) t.send(chunk(32000));
+    for (let i = 0; i < 5; i++) t.send(chunk(32000));
     expect(local.heard).toHaveLength(0);
+    local.ready = true;
+    for (let i = 0; i < 25; i++) t.send(chunk(32000));
+    expect(local.heard).toHaveLength(30);
     live.open();
-    expect(live.audioBytes).toBe(INLINE_TAIL_S * 32000);
     await vi.advanceTimersByTimeAsync(0);
-    expect(FakeSocket.instances).toHaveLength(2);
+    expect(FakeSocket.instances).toHaveLength(1);
     t.stop();
+  });
+
+  it("starts with no internet at all when it can listen here, and keeps trying", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    const ev = events();
+    const local = ears(true);
+    const t = new Transcriber(ev, {}, local);
+    await t.start();
+    expect(ev.onStatus).toHaveBeenCalledWith("reconnecting", expect.any(String));
+    t.send(chunk(32000));
+    expect(local.heard).toHaveLength(1);
+    t.stop();
+  });
+
+  it("without a way to listen here, no internet at the start still stops it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    const t = new Transcriber(events());
+    await expect(t.start()).rejects.toThrow();
   });
 });

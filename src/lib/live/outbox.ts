@@ -18,6 +18,8 @@ interface Entry {
   row: Record<string, unknown>;
   /** For "services": update the row with this id instead of inserting. */
   id?: string;
+  /** For "services": a service started with no internet, to create. */
+  create?: boolean;
   /** Failed sends while online. */
   tries?: number;
 }
@@ -68,6 +70,13 @@ export class Outbox {
     void this.flush();
   }
 
+  /** A service started with no internet: created once the connection allows, before its lines. */
+  createService(row: Record<string, unknown> & { id: string }) {
+    this.entries.push({ table: "services", id: row.id, row, create: true });
+    this.save();
+    void this.flush();
+  }
+
   /** Marks a service ended (or updates it) once the connection allows. */
   updateService(id: string, patch: Record<string, unknown>) {
     this.entries.push({ table: "services", id, row: patch });
@@ -95,6 +104,11 @@ export class Outbox {
           rows.map((e) => e.row),
           { onConflict: CONFLICT[table], ignoreDuplicates: true },
         );
+      // A service started offline first: its lines need it.
+      for (const e of batch.filter((x) => x.table === "services" && x.create)) {
+        const { error } = await this.supabase.from("services").upsert(e.row, { onConflict: "id", ignoreDuplicates: true });
+        if (error) fail(e, error.code);
+      }
       // Inserts first, so a service's last lines land before it is marked ended.
       for (const table of Object.keys(CONFLICT) as Table[]) {
         const rows = batch.filter((e) => e.table === table);
@@ -114,7 +128,7 @@ export class Outbox {
           for (const e of rows) fail(e, error.code);
         }
       }
-      for (const e of batch.filter((x) => x.table === "services")) {
+      for (const e of batch.filter((x) => x.table === "services" && !x.create)) {
         const { error } = await this.supabase.from("services").update(e.row).eq("id", e.id!);
         if (error) fail(e, error.code);
       }

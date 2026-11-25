@@ -954,6 +954,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       resumedSeq = taken.seq;
       resumedAudio = taken.audioSeconds;
     }
+    // No internet at all: the service starts on this computer (it listens
+    // for itself, lib/live/local-listen.ts) and its record goes up when the
+    // connection's back, the service created first (lib/live/outbox.ts).
+    // The checks below need the database, so they're skipped.
+    const offlineStart = !svc && typeof navigator !== "undefined" && navigator.onLine === false;
+    if (offlineStart) {
+      // Always a new one: carrying on an earlier one would need its line numbers from the database.
+      svc = { id: crypto.randomUUID(), started_at: new Date().toISOString() };
+      outbox(supabase).createService({ id: svc.id, church_id: churchId, started_by: userId, started_at: svc.started_at });
+    }
     // The one this browser was running (a refresh or crash cut it off), else
     // the church's latest.
     const mine = svc ? null : runningHere(churchId);
@@ -1027,7 +1037,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // console that closed (2026-11-01: a service "ran" for a day) ends when it
     // last heard anything, so History shows how long it really ran.
     // ("replaced" needs migration 0047; before it, "abandoned".)
-    const { data: open } = await supabase.from("services").select("id, started_at").eq("church_id", churchId).is("ended_at", null).neq("id", svc.id);
+    const { data: open } = offlineStart ? { data: [] } : await supabase.from("services").select("id, started_at").eq("church_id", churchId).is("ended_at", null).neq("id", svc.id);
     for (const o of open ?? []) {
       const { data: lastSeg } = await supabase.from("transcript_segments").select("created_at").eq("service_id", o.id).order("seq", { ascending: false }).limit(1).maybeSingle();
       const heard = new Date(lastSeg?.created_at ?? o.started_at).getTime();

@@ -182,7 +182,11 @@ export class Transcriber {
     try {
       info = await fetchSession(this.request);
     } catch (e) {
-      if (this.attempt === 0 && !this.ws) {
+      // No internet at all when listening starts: with this computer able to
+      // listen for itself, it starts anyway and the connection is tried again
+      // meanwhile. Any other refusal (the plan, the server) stops it here.
+      const offline = (typeof navigator !== "undefined" && navigator.onLine === false) || e instanceof TypeError;
+      if (this.attempt === 0 && !this.ws && !(offline && this.local)) {
         this.ev.onStatus("closed", (e as Error).message);
         throw e;
       }
@@ -422,13 +426,18 @@ export class Transcriber {
     // No socket yet, or reconnecting: hold it. Past the limit the oldest
     // audio goes, so a long outage can't fill memory or flood the socket.
     const at = Date.now() - (pcm.byteLength / 2 / this.sampleRate) * 1000;
-    // And transcribe it here meanwhile, when this computer can (from the gap's start, or not at all).
-    this.hearingHere ??= this.local?.ready ?? false;
-    if (this.hearingHere) this.local!.hear(pcm, at);
     this.backlog.push({ pcm, at });
     this.backlogBytes += pcm.byteLength;
     while (this.backlogBytes > BACKLOG_MAX_BYTES && this.backlog.length) {
       this.backlogBytes -= this.backlog.shift()!.pcm.byteLength;
+    }
+    // And transcribe it here meanwhile, when this computer can. Ready only
+    // partway through the gap (the model was still loading when the internet
+    // went): it starts with what's been held so far, so nothing is skipped.
+    if (this.hearingHere) this.local!.hear(pcm, at);
+    else if (this.local?.ready) {
+      this.hearingHere = true;
+      for (const c of this.backlog) this.local.hear(c.pcm, c.at);
     }
   }
 
