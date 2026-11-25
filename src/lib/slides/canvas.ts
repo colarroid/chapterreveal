@@ -9,6 +9,8 @@
 // through parseCanvas, which keeps only what it knows: numbers in range,
 // plain colours, and pictures from this app's own storage.
 
+import { CHART_KINDS, CHART_PALETTE, MAX_POINTS, type ChartKind, type ChartPoint } from "./chart";
+
 export const CANVAS_W = 1920;
 export const CANVAS_H = 1080;
 /** More than any slide needs; a pasted runaway can't fill the database. */
@@ -205,6 +207,26 @@ export interface HtmlLayer extends Base {
   files?: string[];
 }
 
+/**
+ * A chart (lib/slides/chart.ts): the church's figures as columns, bars, a
+ * line, a pie or doughnut, or progress towards a goal, edited as a small
+ * table and drawn sharp at any size.
+ */
+export interface ChartLayer extends Base {
+  type: "chart";
+  kind: ChartKind;
+  points: ChartPoint[];
+  title: string;
+  font: CanvasFont;
+  /** The words' colour. */
+  color: string;
+  /** The columns', bars' or slices' colours, in turn. */
+  palette: string[];
+  showValues: boolean;
+  prefix: string;
+  suffix: string;
+}
+
 /** A font an imported presentation brought with it, kept in this app's storage and loaded by every screen. */
 export interface DeckFont {
   /** The name its layers use (rdkf-…). */
@@ -214,7 +236,7 @@ export interface DeckFont {
   style: "normal" | "italic";
 }
 
-export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer | HtmlLayer;
+export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer | HtmlLayer | ChartLayer;
 
 /** How a page comes onto the screen: the effect, and how quickly. */
 export const TRANSITIONS = ["none", "fade", "push", "zoom", "wipe"] as const;
@@ -548,6 +570,26 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       })(),
     };
   }
+  if (o.type === "chart") {
+    const points = (Array.isArray(o.points) ? o.points : [])
+      .slice(0, MAX_POINTS)
+      .map((p) => (p && typeof p === "object" ? (p as Record<string, unknown>) : {}))
+      .map((p) => ({ label: typeof p.label === "string" ? p.label.slice(0, 60) : "", value: num(p.value, -1e12, 1e12, 0) }));
+    const palette = (Array.isArray(o.palette) ? o.palette : []).slice(0, MAX_POINTS).map((c) => colour(c, "")).filter(Boolean);
+    return {
+      ...base(o),
+      type: "chart",
+      kind: pick(o.kind, CHART_KINDS, "column"),
+      points,
+      title: typeof o.title === "string" ? o.title.slice(0, 120) : "",
+      font: pick(o.font, CANVAS_FONTS, "inter"),
+      color: colour(o.color, "#ffffff"),
+      palette: palette.length ? palette : [...CHART_PALETTE],
+      showValues: o.showValues !== false,
+      prefix: typeof o.prefix === "string" ? o.prefix.slice(0, 8) : "",
+      suffix: typeof o.suffix === "string" ? o.suffix.slice(0, 16) : "",
+    };
+  }
   if (o.type === "shape") {
     return {
       ...base(o),
@@ -731,6 +773,37 @@ export function countdownWithWords(): [TextLayer, CountdownLayer] {
 export function resolveCountdowns(doc: CanvasDoc, now: number, until: (l: CountdownLayer, now: number) => number): CanvasDoc {
   if (!doc.layers.some((l) => l.type === "countdown")) return doc;
   return { ...doc, layers: doc.layers.map((l) => (l.type === "countdown" ? { ...l, until: until(l, now) } : l)) };
+}
+
+/** A chart to start from: a giving column chart a church can type its own figures over. */
+export function newChart(over: Partial<ChartLayer> = {}): ChartLayer {
+  const w = 1400;
+  const h = 760;
+  return {
+    id: newId(),
+    type: "chart",
+    x: (CANVAS_W - w) / 2,
+    y: (CANVAS_H - h) / 2,
+    w,
+    h,
+    rotation: 0,
+    opacity: 1,
+    kind: "column",
+    points: [
+      { label: "Jan", value: 120 },
+      { label: "Feb", value: 150 },
+      { label: "Mar", value: 135 },
+      { label: "Apr", value: 180 },
+    ],
+    title: "Attendance",
+    font: "inter",
+    color: "#ffffff",
+    palette: [...CHART_PALETTE],
+    showValues: true,
+    prefix: "",
+    suffix: "",
+    ...over,
+  };
 }
 
 export function newShape(shape: ShapeLayer["shape"]): ShapeLayer {

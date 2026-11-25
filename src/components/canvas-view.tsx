@@ -4,7 +4,8 @@ import { createContext, memo, useContext, useSyncExternalStore, useEffect, useLa
 import { cleanHtml } from "@/lib/slides/clean-html";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
+import { drawChart } from "@/lib/slides/chart";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
 
 // Draws a canvas slide (lib/slides/canvas.ts), the same everywhere: the
@@ -125,6 +126,34 @@ function CountdownBody({ layer: l }: { layer: CountdownLayer }) {
 }
 
 /**
+ * A chart (lib/slides/chart.ts), drawn in the layer's own page units: the
+ * SVG scales with the page, so it's sharp on every screen.
+ */
+function ChartBody({ layer: l }: { layer: ChartLayer }) {
+  const family = (FONTS.find((f) => f.key === l.font) ?? FONTS[0]).family;
+  const shapes = drawChart({ ...l, family }, l.w, l.h);
+  return (
+    <svg viewBox={`0 0 ${l.w} ${l.h}`} width="100%" height="100%" className="block overflow-visible" role="img" aria-label={l.title || "Chart"} style={{ fontFamily: family }}>
+      {shapes.map((c, i) =>
+        c.k === "rect" ? (
+          <rect key={i} x={c.x} y={c.y} width={Math.max(0, c.w)} height={Math.max(0, c.h)} rx={c.r} fill={c.fill} opacity={c.opacity} />
+        ) : c.k === "path" ? (
+          <path key={i} d={c.d} fill={c.fill ?? "none"} stroke={c.stroke} strokeWidth={c.sw} strokeLinejoin="round" strokeLinecap="round" />
+        ) : c.k === "circle" ? (
+          <circle key={i} cx={c.cx} cy={c.cy} r={c.r} fill={c.fill} />
+        ) : c.k === "line" ? (
+          <line key={i} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={c.stroke} strokeWidth={c.sw} opacity={c.opacity} />
+        ) : (
+          <text key={i} x={c.x} y={c.y} fontSize={c.size} textAnchor={c.anchor} fill={c.color} fontWeight={c.weight} opacity={c.opacity}>
+            {c.text}
+          </text>
+        ),
+      )}
+    </svg>
+  );
+}
+
+/**
  * An imported element (canvas.ts HtmlLayer): its drawing, cleaned, at the
  * size it was drawn and scaled to the layer's box. Drawn in the browser
  * only (the cleaning needs it).
@@ -200,6 +229,7 @@ function useDeckFonts(fonts: DeckFont[] | undefined) {
 export function LayerBody({ layer: l }: { layer: Layer }) {
   const { step, entering } = useContext(Steps);
   if (l.type === "countdown") return <CountdownBody layer={l} />;
+  if (l.type === "chart") return <ChartBody layer={l} />;
   if (l.type === "html") return <HtmlBody layer={l} />;
   if (l.type === "text") {
     // An imported text box's words as designed (its own font): a picture until they're edited.

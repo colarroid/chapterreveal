@@ -42,6 +42,8 @@ import {
   Redo2,
   Square,
   TimerIcon,
+  ChartColumnBig,
+  Plus,
   Trash2,
   Type,
   Undo2,
@@ -54,6 +56,7 @@ import {
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CanvasView, HtmlBody, layerStyle, StyledWords } from "@/components/canvas-view";
 import { SpeakerNotes } from "./speaker-notes";
+import { CHART_KINDS, CHART_PALETTE, MAX_POINTS, type ChartKind, type ChartPoint } from "@/lib/slides/chart";
 import { confirmDialog } from "@/components/confirm";
 import { ErrorToast } from "@/components/error-toast";
 import { FONTS } from "@/lib/display/theme";
@@ -85,6 +88,8 @@ import {
   duplicateLayer,
   newImage,
   newShape,
+  newChart,
+  type ChartLayer,
   BUILD_EFFECTS,
   BUILD_FROM,
   MAX_STEPS,
@@ -822,6 +827,7 @@ export function CanvasEditor({
       pickBackground: () => backgroundInput.current?.click(),
       addCountdown,
       addShape: (kind) => add(newShape(kind)),
+      addChart: () => add(newChart()),
       undo,
       redo,
       setTool,
@@ -941,6 +947,9 @@ export function CanvasEditor({
                     )}
                     <EmptyAction label="Countdown" onClick={addCountdown}>
                       <TimerIcon size={22} />
+                    </EmptyAction>
+                    <EmptyAction label="Chart" onClick={() => add(newChart())}>
+                      <ChartColumnBig size={22} />
                     </EmptyAction>
                   </div>
                 </div>
@@ -1078,6 +1087,7 @@ interface EditorActions {
   pickBackground: () => void;
   addCountdown: () => void;
   addShape: (kind: "rect" | "ellipse") => void;
+  addChart: () => void;
   undo: () => void;
   redo: () => void;
   setTool: (t: "select" | "pan") => void;
@@ -1140,6 +1150,9 @@ const EditorTools = memo(function EditorTools({
       </Tool>
       <Tool label="Circle" onClick={() => act.current?.addShape("ellipse")}>
         <Circle size={16} />
+      </Tool>
+      <Tool label="Chart" onClick={() => act.current?.addChart()}>
+        <ChartColumnBig size={16} />
       </Tool>
       <span className="mx-1 h-6 w-px bg-line" />
       <Tool label="Undo (Ctrl+Z)" onClick={() => act.current?.undo()} disabled={!canUndo}>
@@ -1928,6 +1941,8 @@ function LayerSettingsPanel({
         </Group>
       )}
 
+      {l.type === "chart" && <ChartSettings layer={l} set={set} />}
+
       {l.type === "shape" && (
         <Group title={l.shape === "ellipse" ? "Circle" : "Rectangle"}>
           <Field label="Fill">
@@ -2233,11 +2248,13 @@ function layerName(l: Layer): string {
   if (l.type === "countdown") return l.mode === "at" ? `Countdown to ${l.time}` : `Countdown, ${l.minutes} min`;
   if (l.type === "image") return "Picture";
   if (l.type === "html") return (l.words && htmlWords(l.html).split("\n")[0]) || "Shape";
+  if (l.type === "chart") return l.title.trim() || "Chart";
   return l.shape === "ellipse" ? "Circle" : "Rectangle";
 }
 
 function LayerIcon({ layer: l }: { layer: Layer }) {
-  const Icon = l.type === "text" || (l.type === "html" && l.words) ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.type === "html" ? Shapes : l.shape === "ellipse" ? Circle : Square;
+  const Icon =
+    l.type === "text" || (l.type === "html" && l.words) ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.type === "html" ? Shapes : l.type === "chart" ? ChartColumnBig : l.shape === "ellipse" ? Circle : Square;
   return <Icon size={14} className="shrink-0 opacity-70" />;
 }
 
@@ -2342,6 +2359,110 @@ function NumberField({
       />
       {suffix && <span className="shrink-0 text-[11px] text-faint">{suffix}</span>}
     </label>
+  );
+}
+
+const CHART_NAMES: Record<ChartKind, string> = { column: "Columns", bar: "Bars", line: "Line", pie: "Pie", doughnut: "Doughnut", progress: "Progress to a goal" };
+
+/**
+ * A chart's settings: what kind, its figures as a small table (a label and a
+ * number a row, each in its own colour), how the numbers are written and the
+ * words' look. Progress to a goal has just two rows: so far, and the goal.
+ */
+function ChartSettings({ layer: l, set }: { layer: ChartLayer; set: (c: Record<string, unknown>, key?: string) => void }) {
+  const progress = l.kind === "progress";
+  const rows = progress ? [l.points[0] ?? { label: "Raised", value: 0 }, l.points[1] ?? { label: "Goal", value: 100 }] : l.points;
+  const setPoint = (i: number, change: Partial<ChartPoint>, key: string) => set({ points: rows.map((p, j) => (j === i ? { ...p, ...change } : p)) }, `${key}${i}`);
+  const setColour = (i: number, c: string) => set({ palette: Array.from({ length: Math.max(l.palette.length, i + 1) }, (_, j) => (j === i ? c : (l.palette[j] ?? CHART_PALETTE[j % CHART_PALETTE.length]))) }, `colour${i}`);
+  return (
+    <>
+      <Group title="Chart">
+        <select
+          value={l.kind}
+          onChange={(e) => {
+            const kind = e.target.value as ChartKind;
+            // To progress: the first figure is so far, and a goal is added if there's only one.
+            const points = kind === "progress" && l.points.length < 2 ? [...l.points, { label: "Goal", value: Math.max(1, (l.points[0]?.value ?? 0) * 2) }] : l.points;
+            set({ kind, points });
+          }}
+          aria-label="Kind of chart"
+          className={INPUT}
+        >
+          {CHART_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {CHART_NAMES[k]}
+            </option>
+          ))}
+        </select>
+        <Field label="Title" className="mt-2">
+          <input value={l.title} placeholder="No title" onChange={(e) => set({ title: e.target.value.slice(0, 120) }, "title")} className={INPUT} />
+        </Field>
+      </Group>
+
+      <Group title="Figures">
+        <div className="flex flex-col gap-1.5">
+          {rows.map((p, i) => (
+            <div key={i} className="flex items-center gap-1.5">
+              {!(progress && i === 1) && (
+                <label className="relative h-7 w-7 shrink-0 cursor-pointer overflow-hidden rounded-md ring-1 ring-line" style={{ background: l.palette[i % Math.max(1, l.palette.length)] ?? CHART_PALETTE[i % CHART_PALETTE.length] }}>
+                  <input type="color" value={l.palette[i % Math.max(1, l.palette.length)] ?? CHART_PALETTE[i % CHART_PALETTE.length]} onChange={(e) => setColour(i, e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label={`Colour of ${p.label || `row ${i + 1}`}`} />
+                </label>
+              )}
+              {progress && i === 1 && <span className="w-7 shrink-0" />}
+              <input value={p.label} placeholder={progress ? (i ? "Goal" : "Raised") : `Label ${i + 1}`} onChange={(e) => setPoint(i, { label: e.target.value.slice(0, 60) }, "label")} aria-label={`Label ${i + 1}`} className={`${INPUT} flex-[3]`} />
+              <div className="min-w-0 flex-[2]">
+                <NumberField value={p.value} min={-1e12} max={1e12} decimals={2} onChange={(value) => setPoint(i, { value }, "value")} />
+              </div>
+              {!progress && (
+                <button
+                  type="button"
+                  disabled={rows.length <= 1}
+                  onClick={() => set({ points: rows.filter((_, j) => j !== i), palette: l.palette.filter((_, j) => j !== i) })}
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 disabled:opacity-30"
+                  aria-label={`Remove ${p.label || `row ${i + 1}`}`}
+                  title="Remove"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        {!progress && rows.length < MAX_POINTS && (
+          <button type="button" onClick={() => set({ points: [...rows, { label: "", value: 0 }] })} className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-md text-xs font-semibold text-muted ring-1 ring-line ring-inset hover:text-ink">
+            <Plus size={14} /> Add a row
+          </button>
+        )}
+      </Group>
+
+      <Group title="Numbers">
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Before">
+            <input value={l.prefix} placeholder="₦, $, £" onChange={(e) => set({ prefix: e.target.value.slice(0, 8) }, "prefix")} className={INPUT} />
+          </Field>
+          <Field label="After">
+            <input value={l.suffix} placeholder="%, people" onChange={(e) => set({ suffix: e.target.value.slice(0, 16) }, "suffix")} className={INPUT} />
+          </Field>
+        </div>
+        <label className="mt-2.5 flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={l.showValues} onChange={(e) => set({ showValues: e.target.checked })} className="h-4 w-4 accent-[var(--accent-fill)]" />
+          Show the numbers on the chart
+        </label>
+      </Group>
+
+      <Group title="Words">
+        <select value={l.font} onChange={(e) => set({ font: e.target.value as CanvasFont })} aria-label="Font" className={INPUT}>
+          {CANVAS_FONTS.map((k) => (
+            <option key={k} value={k}>
+              {FONTS.find((f) => f.key === k)?.label ?? k}
+            </option>
+          ))}
+        </select>
+        <Field label="Colour" className="mt-2">
+          <ColourField value={l.color} onChange={(color) => set({ color }, "color")} />
+        </Field>
+      </Group>
+    </>
   );
 }
 
