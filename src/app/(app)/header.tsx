@@ -1,6 +1,7 @@
 "use client";
 
-import { BookOpen, Church, History, LoaderCircle, LogOut, Music, Presentation, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, MusicNotes, Presentation, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { Church, History, LoaderCircle, LogOut, Settings } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -34,7 +35,7 @@ export function SideLabel({ icon, label, danger = false }: { icon: ReactNode; la
     <span
       aria-hidden
       className={`absolute top-0 left-0 z-10 flex h-11 cursor-pointer items-center gap-3 rounded-full pr-6 pl-[13px] text-base font-semibold whitespace-nowrap text-white opacity-0 shadow-pop [clip-path:inset(0_calc(100%-44px)_0_0_round_22px)] [transition:clip-path_220ms_cubic-bezier(0.4,0,0.2,1),opacity_90ms_linear_200ms] group-hover:opacity-100 group-hover:[clip-path:inset(0_0_0_0_round_22px)] group-hover:[transition:clip-path_220ms_cubic-bezier(0.2,0,0,1),opacity_0ms] group-focus-visible:opacity-100 group-focus-visible:[clip-path:inset(0_0_0_0_round_22px)] group-focus-visible:[transition:clip-path_220ms_cubic-bezier(0.2,0,0,1),opacity_0ms] motion-reduce:transition-none ${
-        danger ? "bg-negative" : "bg-ink"
+        danger ? "bg-negative" : "bg-bg !text-ink ring-1 ring-line"
       }`}
     >
       {icon}
@@ -45,14 +46,11 @@ export function SideLabel({ icon, label, danger = false }: { icon: ReactNode; la
 
 /** A round sidebar button: white on the page, the open console filled black. */
 export const SIDE_BUTTON = "group relative grid h-11 w-11 place-items-center rounded-full transition active:scale-[0.95]";
-export const SIDE_IDLE = "bg-bg text-ink shadow-card ring-1 ring-line hover:bg-surface-2";
-
-/** From one console button to the next: its height (44) and the gap (10). */
-const NAV_STEP = 54;
+export const SIDE_IDLE = "bg-bg text-ink shadow-card ring-1 ring-line hover:shadow-pop";
 
 const NAV = [
   { href: "/scriptures", label: "Scriptures", icon: BookOpen },
-  { href: "/songs", label: "Song Lyrics", icon: Music },
+  { href: "/songs", label: "Song Lyrics", icon: MusicNotes },
   { href: "/slides", label: "Slides", icon: Presentation },
 ];
 
@@ -64,9 +62,10 @@ const MENU = [
 
 // Swaps the tab's icon for a spinner from the moment it's clicked until the
 // page is ready, so a click never looks ignored. Must sit inside the Link.
-function NavIcon({ icon: Icon, size = 16 }: { icon: LucideIcon; size?: number }) {
+/** A console's icon: solid green when it's the one open, an outline otherwise. */
+function NavIcon({ icon: Icon, size = 16, active = false }: { icon: PhosphorIcon; size?: number; active?: boolean }) {
   const { pending } = useLinkStatus();
-  return pending ? <LoaderCircle size={size} className="animate-spin" /> : <Icon size={size} />;
+  return pending ? <LoaderCircle size={size} className="animate-spin" /> : <Icon size={size} weight={active ? "fill" : "bold"} className={active ? "text-accent-fill" : ""} />;
 }
 
 interface Person {
@@ -219,18 +218,7 @@ export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: 
         <BrandLogo className="h-[26px]" mark />
       </Link>
 
-      <nav aria-label="Consoles" className="relative my-auto flex flex-col items-center gap-2.5 py-6">
-        {/* The open console's highlight: one dark pill that glides to the button chosen, over the others. */}
-        {(() => {
-          const at = NAV.findIndex(({ href }) => path === href || path.startsWith(`${href}/`));
-          return (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute top-6 left-1/2 z-10 h-11 w-11 rounded-full bg-ink shadow-card transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
-              style={{ transform: `translate(-50%, ${Math.max(0, at) * NAV_STEP}px)`, opacity: at < 0 ? 0 : 1 }}
-            />
-          );
-        })()}
+      <nav aria-label="Consoles" className="my-auto flex flex-col items-center gap-2.5 py-6">
         {NAV.map(({ href, label, icon }) => {
           const active = path === href || path.startsWith(`${href}/`);
           return (
@@ -247,13 +235,11 @@ export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: 
                   if (path !== href) window.history.pushState(null, "", href);
                 }
               }}
-              // The open one is see-through over the gliding pill; its icon turns light as the pill arrives.
-              className={`${SIDE_BUTTON} duration-300 ${active ? "z-20 bg-transparent text-bg" : SIDE_IDLE}`}
-              // Its background changes at once (the pill does the moving); only the icon's colour fades.
-              style={{ transitionProperty: "color, transform" }}
+              // White, open or not: the open one's icon is solid green.
+              className={`${SIDE_BUTTON} ${SIDE_IDLE}`}
             >
-              <NavIcon icon={icon} size={18} />
-              <SideLabel icon={<NavIcon icon={icon} size={18} />} label={label} />
+              <NavIcon icon={icon} size={18} active={active} />
+              <SideLabel icon={<NavIcon icon={icon} size={18} active={active} />} label={label} />
             </Link>
           );
         })}
