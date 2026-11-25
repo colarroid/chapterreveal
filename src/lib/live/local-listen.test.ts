@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PIECE_S, MIN_PIECE_S, Pieces } from "./local-listen";
+import { LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces } from "./local-listen";
 
 const SR = 16000;
 /** 100 ms of 16-bit audio: speech (a tone) or near silence. */
@@ -32,12 +32,26 @@ describe("Pieces", () => {
     expect(p.pendingBytes).toBe(11 * (SR / 10) * 2);
   });
 
-  it("cuts long unbroken speech anyway", () => {
+  it("cuts long unbroken speech anyway, by MAX_PIECE_S", () => {
     const p = new Pieces();
     const out = [];
     for (let i = 0; i < MAX_PIECE_S * 10; i++) out.push(...p.push(frame(true), 0));
     expect(out).toHaveLength(1);
-    expect(out[0].audio.length).toBe(MAX_PIECE_S * SR);
+    expect(out[0].audio.length).toBeGreaterThanOrEqual((LONG_PIECE_S - 0.2) * SR);
+    expect(out[0].audio.length).toBeLessThanOrEqual(MAX_PIECE_S * SR);
+  });
+
+  it("with no pause, a long line is cut at its quietest moment, not mid-word", () => {
+    const p = new Pieces();
+    const out = [];
+    // 5 s of speech, a gap of 200 ms (between two words), then speech on past LONG_PIECE_S.
+    for (let i = 0; i < 50; i++) out.push(...p.push(frame(true), i * 100));
+    out.push(...p.push(frame(false), 5000), ...p.push(frame(false), 5100));
+    for (let i = 0; i < 50; i++) out.push(...p.push(frame(true), 5200 + i * 100));
+    expect(out).toHaveLength(1);
+    expect(out[0].audio.length).toBe(52 * (SR / 10));
+    // What came after the gap starts the next piece.
+    expect(p.pendingBytes).toBe(50 * (SR / 10) * 2);
   });
 
   it("silence isn't sent to the model", () => {
@@ -45,7 +59,7 @@ describe("Pieces", () => {
     const out = [];
     for (let i = 0; i < MAX_PIECE_S * 10; i++) out.push(...p.push(frame(false), 0));
     expect(out).toHaveLength(0);
-    expect(p.pendingBytes).toBe(0);
+    expect(p.pendingBytes).toBeLessThan(MAX_PIECE_S * SR * 2);
   });
 
   it("when the connection is back, what's gathered is a piece now, less the moment being spoken", () => {

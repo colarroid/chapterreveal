@@ -13,6 +13,7 @@
 // files (about 80 MB) are fetched when the consoles open (lib/offline-kit.ts) and kept in
 // this browser.
 
+import { fixHeard } from "./offline-words";
 import type { LocalEars } from "./transcriber";
 
 /** Speech cut out for the model, with when it was said (ms since 1970). */
@@ -24,8 +25,17 @@ export interface Piece {
 
 /** A piece is cut at the first pause after this much speech... */
 export const MIN_PIECE_S = 2;
-/** ...or here, pause or not (the model is best on short pieces). */
-export const MAX_PIECE_S = 10;
+/**
+ * ...and with no pause by here, at the quietest moment since MIN_PIECE_S
+ * (between two words, most likely), not mid-word: a word cut in two was
+ * lost, and the words around it often with it ("Deuteronomy chapter 32
+ * verse 13" gone at Pastor Poju Oyemade's 2026-11-22 service).
+ */
+export const LONG_PIECE_S = 9;
+/** Never longer than this (the model is best on short pieces). */
+export const MAX_PIECE_S = 15;
+/** Between words: quiet at least this long counts as a gap to cut at, past LONG_PIECE_S. */
+const GAP_S = 0.2;
 /** Quiet this long is a pause. */
 export const PAUSE_S = 0.4;
 /** Of a piece this quiet throughout, nothing is said: it isn't transcribed. */
@@ -37,11 +47,10 @@ const SILENT_RMS = 0.004;
  * just before it, so a desk feed with hiss and a quiet microphone both work.
  */
 export class Pieces {
-  private parts: Float32Array[] = [];
+  /** The audio gathered, as it came (about 100 ms each), with each one's loudness. */
+  private parts: { f: Float32Array; rms: number; at: number }[] = [];
   private length = 0;
-  private from = 0;
   private quietFor = 0;
-  private loud = 0;
   private floor = Infinity;
   /** The loudest recent moment, fading: speech is near it, a pause far below. */
   private peak = 0;
@@ -60,35 +69,69 @@ export class Pieces {
     const rms = Math.sqrt(sum / Math.max(1, ints.length));
     // The floor follows the quietest moments down at once and creeps up slowly.
     this.floor = Math.min(rms, this.floor === Infinity ? rms : this.floor * 1.002 + 0.00002);
-    if (!this.length) this.from = at;
-    this.parts.push(f);
+    this.parts.push({ f, rms, at });
     this.length += f.length;
     this.peak = Math.max(rms, this.peak * 0.97);
     // Quiet for the room, and well below the speech just before (so a line that
     // started the listening, when the floor is still the speech, isn't all "pause").
     const quiet = rms < Math.max(this.floor * 2.5, 0.002) && rms < this.peak * 0.25;
     this.quietFor = quiet ? this.quietFor + f.length : 0;
-    this.loud = Math.max(this.loud, rms);
     const seconds = this.length / this.sampleRate;
-    if ((seconds >= MIN_PIECE_S && this.quietFor >= PAUSE_S * this.sampleRate) || seconds >= MAX_PIECE_S) {
-      const piece = this.take();
+    if (seconds >= MIN_PIECE_S && this.quietFor >= PAUSE_S * this.sampleRate) {
+      const piece = this.take(this.parts.length);
       return piece ? [piece] : [];
+    }
+    if (seconds >= LONG_PIECE_S) {
+      // No pause: a short gap between words (GAP_S, quiet), else, out of
+      // time, the quietest moment since MIN_PIECE_S. The rest starts the next piece.
+      const gap = Math.max(1, Math.round((GAP_S * this.sampleRate) / f.length));
+      let cut = -1;
+      let low = Infinity;
+      let run = 0;
+      let into = 0;
+      for (let i = 0; i < this.parts.length - 1; i++) {
+        into += this.parts[i].f.length;
+        const dip = this.parts[i].rms < Math.max(this.floor * 3, this.peak * 0.2);
+        run = dip ? run + 1 : 0;
+        if (into < MIN_PIECE_S * this.sampleRate) continue;
+        if (run >= gap) cut = i + 1;
+      }
+      if (cut < 0 && seconds >= MAX_PIECE_S) {
+        into = 0;
+        for (let i = 0; i < this.parts.length - 1; i++) {
+          into += this.parts[i].f.length;
+          // The latest of equally quiet moments: the piece as long as it can be.
+          if (into >= MIN_PIECE_S * this.sampleRate && this.parts[i].rms <= low) {
+            low = this.parts[i].rms;
+            cut = i + 1;
+          }
+        }
+      }
+      if (cut > 0) {
+        const piece = this.take(cut);
+        return piece ? [piece] : [];
+      }
     }
     return [];
   }
 
-  /** The piece so far, if anything was said in it; it starts afresh. */
-  private take(): Piece | null {
-    const audio = new Float32Array(this.length);
+  /** The first `count` parts as a piece, if anything was said in them; the rest stay. */
+  private take(count: number): Piece | null {
+    const taken = this.parts.slice(0, count);
+    this.parts = this.parts.slice(count);
+    const n = taken.reduce((x, p) => x + p.f.length, 0);
+    this.length -= n;
+    this.quietFor = Math.min(this.quietFor, this.length);
+    if (!taken.length) return null;
+    const audio = new Float32Array(n);
     let o = 0;
-    for (const p of this.parts) {
-      audio.set(p, o);
-      o += p.length;
+    for (const p of taken) {
+      audio.set(p.f, o);
+      o += p.f.length;
     }
-    const said = this.loud >= SILENT_RMS;
-    const from = this.from;
-    const to = from + (this.length / this.sampleRate) * 1000;
-    this.drop();
+    const said = taken.some((p) => p.rms >= SILENT_RMS);
+    const from = taken[0].at;
+    const to = from + (n / this.sampleRate) * 1000;
     return said ? { audio, from, to } : null;
   }
 
@@ -97,15 +140,16 @@ export class Pieces {
    * last `tailSamples` (the moment being spoken, which the connection takes).
    */
   finish(tailSamples: number): Piece | null {
-    const keep = this.length - tailSamples;
+    let keep = this.length - tailSamples;
     if (keep < this.sampleRate * 0.3) {
       this.drop();
       return null;
     }
-    const piece = this.take();
-    if (!piece) return null;
-    const audio = piece.audio.slice(0, keep);
-    return { audio, from: piece.from, to: piece.from + (keep / this.sampleRate) * 1000 };
+    let count = 0;
+    while (count < this.parts.length && keep > 0) keep -= this.parts[count++].f.length;
+    const piece = this.take(count);
+    this.drop();
+    return piece;
   }
 
   /** Bytes (16-bit) held that aren't in a piece yet. */
@@ -117,7 +161,6 @@ export class Pieces {
     this.parts = [];
     this.length = 0;
     this.quietFor = 0;
-    this.loud = 0;
   }
 }
 
@@ -174,7 +217,8 @@ export class LocalListener implements LocalEars {
         const piece = this.sent.get(msg.id);
         this.sent.delete(msg.id);
         this.busy = false;
-        if (piece && msg.text) this.onHeard?.(msg.text, piece.from, piece.to);
+        // Its usual slips over references put right first ("look 179": Luke 1:79).
+        if (piece && msg.text) this.onHeard?.(fixHeard(msg.text), piece.from, piece.to);
         this.next();
       }
     };

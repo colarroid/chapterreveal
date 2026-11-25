@@ -797,7 +797,10 @@ html[data-intro="hold"] .animate-promo-in {
     transform: none;
   }
 }
-@keyframes line-in {
+/* A rule drawing itself in from the left (reveal-line). Its own name: the
+   cards' status lines below use line-in, and the later of two @keyframes of
+   one name replaces the other everywhere. */
+@keyframes rule-draw {
   from {
     transform: scaleX(0);
   }
@@ -846,7 +849,7 @@ html[data-intro="hold"] .animate-promo-in {
 .reveal .reveal-cascade > :nth-child(8) { --i: 7; }
 .reveal .reveal-line {
   transform-origin: 0 50%;
-  animation-name: line-in;
+  animation-name: rule-draw;
   animation-duration: var(--speed-reveal);
   animation-delay: var(--delay, 0.1s);
 }
