@@ -1,0 +1,163 @@
+"use client";
+
+// Everything a console needs to run a service with the internet gone,
+// downloaded when the consoles open (the loading screen waits for it and
+// shows each part: console-loader.tsx): the church's Bibles and the word
+// study, the verse finder (lib/scripture/verse-match.ts) and the offline
+// listening model (lib/live/local-listen.ts). Each part is kept in this
+// browser, so after the first time it's only checked, which takes a moment.
+// The songs and slides are each console's own steps (load-steps.ts).
+
+import { warmTranslation } from "@/lib/scripture/bible";
+import type { TranslationInfo } from "@/lib/scripture/translations";
+import { warmWordStudy } from "@/lib/scripture/words";
+
+export type KitKey = "bibles" | "verses" | "listening";
+
+export interface KitPart {
+  key: KitKey;
+  label: string;
+  state: "waiting" | "loading" | "done" | "failed";
+  /** How far: Bibles counted, models in bytes. */
+  done: number;
+  total: number;
+  unit: "count" | "bytes";
+}
+
+/**
+ * The caches the workers read, by the same names and addresses
+ * (public/verse-match/worker.mjs, scripts/listen-offline/worker.src.mjs):
+ * bump these with their VERSION.
+ */
+const VERSE_CACHE = "reedark-verse-match-v1";
+const LISTEN_CACHE = "reedark-listen-offline-v1";
+const MOONSHINE = "/listen-offline/models/onnx-community/moonshine-base-ONNX/";
+const RUNTIME = "/verse-match/ort-wasm-simd-threaded.wasm";
+const VERSE_FILES = [RUNTIME, "/verse-match/model.onnx", "/verse-match/vocab.txt", "/verse-match/verses.i8", "/verse-match/verses.refs"];
+const LISTEN_FILES = [
+  RUNTIME,
+  ...["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => MOONSHINE + f),
+];
+/**
+ * Each file's size, for the progress when the server sends one compressed
+ * and doesn't say (only an estimate then: the bytes counted are uncompressed).
+ */
+const SIZES: Record<string, number> = {
+  "/verse-match/ort-wasm-simd-threaded.wasm": 14848852,
+  "/verse-match/model.onnx": 34014426,
+  "/verse-match/vocab.txt": 231508,
+  "/verse-match/verses.i8": 11943168,
+  "/verse-match/verses.refs": 93306,
+  "/listen-offline/models/onnx-community/moonshine-base-ONNX/config.json": 922,
+  "/listen-offline/models/onnx-community/moonshine-base-ONNX/generation_config.json": 147,
+  "/listen-offline/models/onnx-community/moonshine-base-ONNX/preprocessor_config.json": 128,
+  "/listen-offline/models/onnx-community/moonshine-base-ONNX/tokenizer.json": 3761754,
+  "/listen-offline/models/onnx-community/moonshine-base-ONNX/tokenizer_config.json": 135735,
+  "/listen-offline/models/onnx-community/moonshine-base-ONNX/onnx/encoder_model_quantized.onnx": 20513063,
+  "/listen-offline/models/onnx-community/moonshine-base-ONNX/onnx/decoder_model_merged_quantized.onnx": 42498870,
+};
+/** Bibles fetched ahead, besides the starred and the church's own: the first of the admin's list (as the console did). */
+const FIRST_BIBLES = 10;
+
+let parts: KitPart[] = [
+  { key: "bibles", label: "Fetching Bible translations", state: "waiting", done: 0, total: 0, unit: "count" },
+  { key: "verses", label: "Downloading the verse finder", state: "waiting", done: 0, total: 0, unit: "bytes" },
+  { key: "listening", label: "Downloading the offline listening model", state: "waiting", done: 0, total: 0, unit: "bytes" },
+];
+const watchers = new Set<() => void>();
+
+function set(key: KitKey, change: Partial<KitPart>) {
+  parts = parts.map((p) => (p.key === key ? { ...p, ...change } : p));
+  for (const w of watchers) w();
+}
+
+export const offlineKit = {
+  get: () => parts,
+  subscribe(fn: () => void) {
+    watchers.add(fn);
+    return () => void watchers.delete(fn);
+  },
+};
+
+const absolute = (path: string) => new URL(path, location.origin).href;
+
+/**
+ * Files into a cache, those not there already, with their bytes counted as
+ * they come. All started together, so the total is known from the first
+ * answers. Also into `also` (another cache sharing a file).
+ */
+async function cacheFiles(key: KitKey, cacheName: string, paths: string[], also?: { cacheName: string; paths: string[] }) {
+  set(key, { state: "loading" });
+  const cache = await caches.open(cacheName);
+  const other = also ? await caches.open(also.cacheName) : null;
+  const missing: string[] = [];
+  for (const p of paths) if (!(await cache.match(absolute(p)))) missing.push(p);
+  if (!missing.length) return set(key, { state: "done" });
+  const responses = await Promise.all(missing.map((p) => fetch(absolute(p))));
+  const bad = responses.findIndex((r) => !r.ok);
+  if (bad >= 0) throw new Error(`${missing[bad]}: ${responses[bad].status}`);
+  let done = 0;
+  const total = responses.reduce((n, r, i) => n + (Number(r.headers.get("content-length")) || SIZES[missing[i]] || 0), 0);
+  set(key, { done, total });
+  await Promise.all(
+    responses.map(async (res, i) => {
+      const reader = res.body!.getReader();
+      const chunks: Uint8Array[] = [];
+      for (;;) {
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        chunks.push(value);
+        done += value.byteLength;
+        set(key, { done, total: Math.max(total, done) });
+      }
+      const body = new Blob(chunks as BlobPart[]);
+      const headers = { "Content-Type": res.headers.get("content-type") ?? "application/octet-stream", "Content-Length": String(body.size) };
+      const url = absolute(missing[i]);
+      await cache.put(url, new Response(body, { headers }));
+      if (other && also!.paths.includes(missing[i]) && !(await other.match(url))) await other.put(url, new Response(body, { headers }));
+    }),
+  );
+  set(key, { state: "done", done: total, total });
+}
+
+async function fetchBibles(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }) {
+  const ids = [...info.starred, info.translationId, ...info.translations.slice(0, FIRST_BIBLES).map((t) => t.id)].filter((id, i, all) => all.indexOf(id) === i);
+  const list = ids.map((id) => info.translations.find((t) => t.id === id)).filter((t): t is TranslationInfo => !!t);
+  // The Hebrew and Greek for word study count as one more.
+  set("bibles", { state: "loading", done: 0, total: list.length + 1 });
+  let done = 0;
+  let failed = false;
+  // A few at a time: quicker than one by one, without crowding a slow line.
+  const queue = [...list];
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      for (let t = queue.shift(); t; t = queue.shift()) {
+        await warmTranslation(t).catch(() => (failed = true));
+        set("bibles", { done: ++done });
+      }
+    }),
+  );
+  await warmWordStudy().catch(() => (failed = true));
+  set("bibles", { done: ++done, state: failed ? "failed" : "done" });
+}
+
+let started: Promise<void> | null = null;
+
+/** Starts getting everything (once a page); resolves when each part is in or has failed. */
+export function prepareOfflineKit(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }): Promise<void> {
+  started ??= (async () => {
+    if (typeof caches === "undefined") {
+      for (const p of parts) set(p.key, { state: "failed" });
+      return;
+    }
+    const run = (key: KitKey, job: () => Promise<void>) => job().catch((e) => {
+      console.warn("Couldn't download", key, e);
+      set(key, { state: "failed" });
+    });
+    // The models after the Bibles: the console needs a Bible first.
+    await run("bibles", () => fetchBibles(info));
+    await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
+    await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
+  })();
+  return started;
+}

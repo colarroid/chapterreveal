@@ -10,7 +10,7 @@
 //
 // The speech is cut at pauses into pieces of a few seconds, transcribed in a
 // worker one at a time; each piece's words arrive as a finished line. The
-// files (about 65 MB) are fetched once when listening starts and kept in
+// files (about 80 MB) are fetched when the consoles open (lib/offline-kit.ts) and kept in
 // this browser.
 
 import type { LocalEars } from "./transcriber";

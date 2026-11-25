@@ -15,10 +15,22 @@ export const STEPS: Record<ConsolePath, { key: string; label: string }[]> = {
   ],
   "/songs": [
     { key: "list", label: "Loading your song list" },
-    { key: "words", label: "Loading the lyrics" },
+    { key: "words", label: "Loading the song library" },
   ],
-  "/slides": [{ key: "slides", label: "Loading your slides" }],
+  "/slides": [{ key: "slides", label: "Loading your slides and announcements" }],
 };
+
+/** Every console's steps, the order the loading screen lists them in. */
+export const ALL_STEPS: { path: ConsolePath; key: string; label: string }[] = (["/scriptures", "/songs", "/slides"] as const).flatMap((path) => STEPS[path].map((s) => ({ path, ...s })));
+
+/** Whether every step of every console is done. */
+export function useAllStepsDone(): boolean {
+  const a = useStepsDone("/scriptures");
+  const b = useStepsDone("/songs");
+  const c = useStepsDone("/slides");
+  const done: Record<ConsolePath, ReadonlySet<string>> = { "/scriptures": a, "/songs": b, "/slides": c };
+  return ALL_STEPS.every((s) => done[s.path].has(s.key));
+}
 
 const done = new Map<ConsolePath, ReadonlySet<string>>();
 const listeners = new Set<() => void>();

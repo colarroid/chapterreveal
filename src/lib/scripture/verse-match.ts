@@ -4,7 +4,7 @@
 // open model (bge-small-en-v1.5) turns the line into numbers and the nearest
 // of every verse's numbers (worked out ahead, public/verse-match) is the
 // verse it sounds like. No internet once its files are kept (about 60 MB,
-// fetched once), an answer in well under a tenth of a second, in a worker so
+// fetched with the consoles, lib/offline-kit.ts), an answer in well under a tenth of a second, in a worker so
 // the console and the projector never wait on it.
 //
 // It is right most of the time on lines that sound like scripture (the cue

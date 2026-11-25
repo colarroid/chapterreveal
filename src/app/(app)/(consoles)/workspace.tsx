@@ -12,7 +12,8 @@ import { querySlides, querySongs } from "./lists";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Console } from "./scriptures/console";
 import { ConsoleLoader } from "./console-loader";
-import { STEPS, useLoaded, useStepsDone } from "./load-steps";
+import { useLoaded } from "./load-steps";
+import { prepareOfflineKit } from "@/lib/offline-kit";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
 import { runningConsole } from "./scriptures/use-live-service";
@@ -24,9 +25,6 @@ import { ConsoleShortcuts } from "./shortcuts";
 // stay mounted: switching is instant and nothing is lost (the open chapter,
 // the song and slide, the search, Live). The header switches tabs without asking
 // the server (history.pushState; Next keeps usePathname in step).
-
-/** Between one console finishing loading and the next starting, out of sight. */
-const PRELOAD_PAUSE_MS = 1500;
 
 const TITLES: Record<ConsolePath, string> = { "/scriptures": "Scriptures", "/songs": "Song Lyrics", "/slides": "Slides" };
 
@@ -73,20 +71,16 @@ export function Workspace({
     if (running) setOpened((o) => (o.includes(running) ? o : [...o, running]));
   }, [deskOnly, churchId]);
 
-  // Once the console opened last has everything it needs, the next one not
-  // yet opened loads behind it, out of sight, one after another: switching
-  // tabs is then instant, with no loader, the first time too. A moment's
-  // pause between them, so the console in use stays quick.
-  const last = opened[opened.length - 1] ?? "/scriptures";
-  const lastDone = useStepsDone(last);
-  const lastReady = STEPS[last].every((step) => lastDone.has(step.key));
+  // Everything loads while the loading screen is up (console-loader.tsx):
+  // every console at once, out of sight, and what a service needs with the
+  // internet gone (lib/offline-kit.ts). Switching tabs is then instant, with
+  // no loader, the first time too.
   useEffect(() => {
-    if (deskOnly !== false || !lastReady) return;
-    const next = CONSOLE_PATHS.find((p) => !opened.includes(p));
-    if (!next) return;
-    const t = setTimeout(() => setOpened((o) => (o.includes(next) ? o : [...o, next])), PRELOAD_PAUSE_MS);
-    return () => clearTimeout(t);
-  }, [deskOnly, lastReady, opened]);
+    if (deskOnly !== false) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the other consoles, once the width says this is a desk
+    setOpened((o) => [...o, ...CONSOLE_PATHS.filter((p) => !o.includes(p))]);
+    void scripture.then(prepareOfflineKit, () => prepareOfflineKit({ translationId: "", translations: [], starred: [] }));
+  }, [deskOnly, scripture]);
 
   // A tab switch doesn't load a page, so the title follows here.
   useEffect(() => {
@@ -108,7 +102,7 @@ export function Workspace({
     return (
       <>
         <ConsoleSkeleton />
-        {active && <ConsoleLoader key={active} path={active} />}
+        {active && <ConsoleLoader />}
       </>
     );
   if (deskOnly) return <DeskOnly />;
@@ -124,7 +118,7 @@ export function Workspace({
         {panel("/slides", <SlidesPanel base={base} data={slides} />)}
       </div>
       {/* While the open console gets what it needs: the loader, if it takes a moment. */}
-      {active && <ConsoleLoader key={active} path={active} />}
+      {active && <ConsoleLoader />}
     </MemberCardProvider>
   );
 }
