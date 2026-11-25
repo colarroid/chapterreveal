@@ -96,7 +96,8 @@ export function Workspace({
   const panel = (p: ConsolePath, el: ReactNode) =>
     opened.includes(p) && (
       <ConsoleActive.Provider key={p} value={active === p}>
-        <div className={active === p ? "contents" : "hidden"}>
+        {/* Shown, it fades in (console-in, globals.css): quickly, and only its opacity, so nothing in it moves. */}
+        <div className={active === p ? "console-in contents" : "hidden"}>
           <Suspense fallback={<ConsoleSkeleton />}>{el}</Suspense>
         </div>
       </ConsoleActive.Provider>

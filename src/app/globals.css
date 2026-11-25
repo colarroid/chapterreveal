@@ -1482,6 +1482,22 @@ dialog.dialog-in[open] {
 .toast-in {
   animation: toast-in 260ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+/* A console coming into view (workspace.tsx): a quick fade, opacity only (a
+   transform would move its pop-ups and notices while it plays). It plays each
+   time a console is shown again, as it goes from hidden to shown. */
+@keyframes console-in {
+  from {
+    opacity: 0;
+  }
+}
+.console-in > * {
+  animation: console-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .console-in > * {
+    animation: none;
+  }
+}
 /* The slide editor's settings drawer on narrow screens: in from the right. */
 @keyframes drawer-in {
   from {

@@ -47,6 +47,9 @@ export function SideLabel({ icon, label, danger = false }: { icon: ReactNode; la
 export const SIDE_BUTTON = "group relative grid h-11 w-11 place-items-center rounded-full transition active:scale-[0.95]";
 export const SIDE_IDLE = "bg-bg text-ink shadow-card ring-1 ring-line hover:bg-surface-2";
 
+/** From one console button to the next: its height (44) and the gap (10). */
+const NAV_STEP = 54;
+
 const NAV = [
   { href: "/scriptures", label: "Scriptures", icon: BookOpen },
   { href: "/songs", label: "Song Lyrics", icon: Music },
@@ -216,7 +219,18 @@ export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: 
         <BrandLogo className="h-[26px]" mark />
       </Link>
 
-      <nav aria-label="Consoles" className="my-auto flex flex-col items-center gap-2.5 py-6">
+      <nav aria-label="Consoles" className="relative my-auto flex flex-col items-center gap-2.5 py-6">
+        {/* The open console's highlight: one dark pill that glides to the button chosen, over the others. */}
+        {(() => {
+          const at = NAV.findIndex(({ href }) => path === href || path.startsWith(`${href}/`));
+          return (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-6 left-1/2 z-10 h-11 w-11 rounded-full bg-ink shadow-card transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+              style={{ transform: `translate(-50%, ${Math.max(0, at) * NAV_STEP}px)`, opacity: at < 0 ? 0 : 1 }}
+            />
+          );
+        })()}
         {NAV.map(({ href, label, icon }) => {
           const active = path === href || path.startsWith(`${href}/`);
           return (
@@ -233,7 +247,10 @@ export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: 
                   if (path !== href) window.history.pushState(null, "", href);
                 }
               }}
-              className={`${SIDE_BUTTON} ${active ? "bg-ink text-bg shadow-card" : SIDE_IDLE}`}
+              // The open one is see-through over the gliding pill; its icon turns light as the pill arrives.
+              className={`${SIDE_BUTTON} duration-300 ${active ? "z-20 bg-transparent text-bg" : SIDE_IDLE}`}
+              // Its background changes at once (the pill does the moving); only the icon's colour fades.
+              style={{ transitionProperty: "color, transform" }}
             >
               <NavIcon icon={icon} size={18} />
               <SideLabel icon={<NavIcon icon={icon} size={18} />} label={label} />
