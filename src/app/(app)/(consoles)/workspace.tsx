@@ -13,7 +13,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { Console } from "./scriptures/console";
 import { ConsoleLoader } from "./console-loader";
 import { useLoaded } from "./load-steps";
-import { prepareOfflineKit } from "@/lib/offline-kit";
+import { pictureUrls, prepareOfflineKit } from "@/lib/offline-kit";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
 import { runningConsole } from "./scriptures/use-live-service";
@@ -64,6 +64,7 @@ export function Workspace({
   // Reloaded while another console had the service running: that one opens
   // too, behind this one, and picks it back up.
   const churchId = base.churchId;
+  const display = base.display;
   useEffect(() => {
     if (deskOnly !== false) return;
     const running = runningConsole(churchId);
@@ -79,8 +80,13 @@ export function Workspace({
     if (deskOnly !== false) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the other consoles, once the width says this is a desk
     setOpened((o) => [...o, ...CONSOLE_PATHS.filter((p) => !o.includes(p))]);
-    void scripture.then(prepareOfflineKit, () => prepareOfflineKit({ translationId: "", translations: [], starred: [] }));
-  }, [deskOnly, scripture]);
+    // The pictures the slides, songs and themes use, saved for a quick reload and for the screens offline.
+    const pictures = Promise.all([slides, songs].map((p) => p.catch(() => null))).then((lists) => pictureUrls([lists, display]));
+    void scripture.then(
+      (d) => prepareOfflineKit(d, pictures),
+      () => prepareOfflineKit({ translationId: "", translations: [], starred: [] }, pictures),
+    );
+  }, [deskOnly, scripture, slides, songs, display]);
 
   // A tab switch doesn't load a page, so the title follows here.
   useEffect(() => {

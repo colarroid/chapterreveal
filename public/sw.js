@@ -8,6 +8,12 @@
 //    background (bible.ts), so they're here even from before this worker.
 //  - The app's code (/_next/static): never changes under the same name, so
 //    the stored copy is always right.
+//  - Pictures (slides, backgrounds, on Cloudinary, whose addresses change
+//    with the picture): the kept copy, else fetched and kept. The loading
+//    screen saves the church's ahead (src/lib/offline-kit.ts), so a reload,
+//    or the screens with the internet gone, show them at once.
+//  - Fonts, the logo and the audio worklet: the kept copy at once, a fresh
+//    one fetched behind it for next time.
 //  - The console pages and the projector page: from the network when it
 //    answers within a few seconds, otherwise the last copy. A reload during
 //    an outage still opens the console with the Bible ready.
@@ -16,7 +22,10 @@
 const BIBLES = "scripture-bibles"; // Same name as BIBLE_CACHE in src/lib/scripture/bible.ts.
 const STATIC = "scripture-static-v1";
 const PAGES = "scripture-pages-v1";
-const KEEP = [BIBLES, STATIC, PAGES];
+const MEDIA = "scripture-media-v1"; // Same name as MEDIA_CACHE in src/lib/offline-kit.ts.
+const FILES = "scripture-files-v1";
+const KEEP = [BIBLES, STATIC, PAGES, MEDIA, FILES];
+const MEDIA_MAX = 600;
 const PAGE_WAIT_MS = 4000;
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -36,9 +45,10 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Signing out clears the stored pages: they hold the church's details.
+// Signing out clears the stored pages and pictures: they hold the church's details.
 self.addEventListener("message", (event) => {
-  if (event.data === "sign-out") event.waitUntil(caches.delete(PAGES));
+  // The pictures are the church's too.
+  if (event.data === "sign-out") event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(MEDIA)]));
 });
 
 // Bibles (/api/bible: encrypted for the church, so they're safe to keep)
@@ -58,8 +68,42 @@ self.addEventListener("fetch", (event) => {
 
   if (isBible(url)) return event.respondWith(keptFirst(BIBLES, req.url));
   if (url.origin === self.location.origin && url.pathname.startsWith("/_next/static/")) return event.respondWith(cacheFirst(STATIC, req));
+  if (url.hostname === "res.cloudinary.com" && url.pathname.includes("/image/upload/")) return event.respondWith(picture(req));
+  if (url.origin === self.location.origin && /^\/(fonts|brand|worklets)\//.test(url.pathname)) return event.respondWith(keptThenRefresh(FILES, req));
   if (req.mode === "navigate" && isOfflinePage(url)) return event.respondWith(networkThenCache(PAGES, req, url.origin + url.pathname));
 });
+
+// A picture: kept, else fetched with CORS (readable, so it can be kept
+// without counting as an opaque file's padded size) and kept. Cloudinary
+// picks the format from what's accepted, which may differ between requests:
+// any kept copy of the address will do.
+async function picture(req) {
+  const cache = await caches.open(MEDIA);
+  const hit = await cache.match(req.url, { ignoreVary: true });
+  if (hit) return hit;
+  try {
+    const res = await fetch(req.url, { mode: "cors", credentials: "omit", headers: { Accept: req.headers.get("Accept") || "image/*" } });
+    if (res.ok) void cache.put(req.url, res.clone()).then(() => trim(cache, MEDIA_MAX));
+    return res;
+  } catch {
+    // No CORS from this host, or offline: as the page asked.
+    return fetch(req);
+  }
+}
+
+async function keptThenRefresh(cacheName, req) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(req);
+  const fresh = fetch(req).then((res) => {
+    if (res.ok) void cache.put(req, res.clone());
+    return res;
+  });
+  if (hit) {
+    fresh.catch(() => {});
+    return hit;
+  }
+  return fresh;
+}
 
 async function keptFirst(cacheName, key) {
   const cache = await caches.open(cacheName);

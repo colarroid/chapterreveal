@@ -15,8 +15,10 @@ export function OfflineSupport() {
   return null;
 }
 
-/** Signing out: the stored console pages hold the church's details. */
+/** Signing out: the stored console pages and the church's pictures go. */
 export function forgetOfflinePages() {
   navigator.serviceWorker?.controller?.postMessage("sign-out");
+  // Directly too, for when the offline worker isn't running (public/sw.js: MEDIA).
+  void globalThis.caches?.delete("scripture-media-v1").catch(() => {});
 }
 

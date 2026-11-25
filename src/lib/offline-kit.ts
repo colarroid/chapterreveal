@@ -12,7 +12,7 @@ import { warmTranslation } from "@/lib/scripture/bible";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { warmWordStudy } from "@/lib/scripture/words";
 
-export type KitKey = "bibles" | "verses" | "listening";
+export type KitKey = "bibles" | "pictures" | "verses" | "listening";
 
 export interface KitPart {
   key: KitKey;
@@ -61,6 +61,7 @@ const FIRST_BIBLES = 10;
 
 let parts: KitPart[] = [
   { key: "bibles", label: "Fetching Bible translations", state: "waiting", done: 0, total: 0, unit: "count" },
+  { key: "pictures", label: "Saving slide pictures and backgrounds", state: "waiting", done: 0, total: 0, unit: "count" },
   { key: "verses", label: "Downloading the verse finder", state: "waiting", done: 0, total: 0, unit: "bytes" },
   { key: "listening", label: "Downloading the offline listening model", state: "waiting", done: 0, total: 0, unit: "bytes" },
 ];
@@ -141,10 +142,56 @@ async function fetchBibles(info: { translationId: string; translations: Translat
   set("bibles", { done: ++done, state: failed ? "failed" : "done" });
 }
 
+/** Where the offline worker keeps pictures (public/sw.js, MEDIA): it answers the screens and consoles from here. */
+export const MEDIA_CACHE = "scripture-media-v1";
+/** At most this many pictures saved ahead (the newest slides' first). */
+const MAX_PICTURES = 400;
+
+/** Every picture on Cloudinary that `data` (slides, songs, themes) mentions: images only, not videos. */
+export function pictureUrls(data: unknown): string[] {
+  const text = JSON.stringify(data ?? null).replace(/\\\//g, "/");
+  const found = text.match(/https:\/\/res\.cloudinary\.com\/[^"\s)\\]+?\/image\/upload\/[^"\s)\\]+/g) ?? [];
+  return [...new Set(found)].slice(0, MAX_PICTURES);
+}
+
+/**
+ * The pictures into the offline worker's store, as it would keep them on
+ * first use (fetched with CORS so they're readable, asking for the formats
+ * this browser takes, as an <img> does).
+ */
+async function savePictures(urls: string[]) {
+  set("pictures", { state: "loading", done: 0, total: urls.length });
+  const cache = await caches.open(MEDIA_CACHE);
+  let done = 0;
+  let failed = 0;
+  const queue = [...urls];
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      for (let url = queue.shift(); url; url = queue.shift()) {
+        try {
+          if (!(await cache.match(url, { ignoreVary: true }))) {
+            const res = await fetch(url, { mode: "cors", credentials: "omit", headers: { Accept: PICTURE_ACCEPT } });
+            if (res.ok) await cache.put(url, res);
+            else failed++;
+          }
+        } catch {
+          failed++;
+        }
+        set("pictures", { done: ++done });
+      }
+    }),
+  );
+  // A few missing (a picture deleted since) is fine; most missing means no internet.
+  set("pictures", { state: failed > urls.length / 2 ? "failed" : "done" });
+}
+
+/** What Chrome asks for with an <img>: Cloudinary's f_auto answers in the best of them. */
+const PICTURE_ACCEPT = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
+
 let started: Promise<void> | null = null;
 
 /** Starts getting everything (once a page); resolves when each part is in or has failed. */
-export function prepareOfflineKit(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }): Promise<void> {
+export function prepareOfflineKit(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }, pictures: Promise<string[]>): Promise<void> {
   started ??= (async () => {
     if (typeof caches === "undefined") {
       for (const p of parts) set(p.key, { state: "failed" });
@@ -156,6 +203,7 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
     });
     // The models after the Bibles: the console needs a Bible first.
     await run("bibles", () => fetchBibles(info));
+    await run("pictures", async () => savePictures(await pictures));
     await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
     await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
   })();

@@ -59,6 +59,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // The slide fonts never change under the same name.
+        source: "/fonts/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         // The word study never changes under the same name.
         source: "/bibles/:file*",
         headers: [
