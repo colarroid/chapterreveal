@@ -52,3 +52,21 @@ describe("cuesIn, on a real sermon (Hope Nation, 8 November 2026)", () => {
     expect(cuesIn("Next verse, because I'm going to thirty four.")).toEqual([]);
   });
 });
+
+describe("next verse as the transcriber mishears it", () => {
+  // The Habitat Church, 2026-11-25: "the next fast", four times, and the screen didn't move.
+  it("acts on 'next fast' and 'next bus' as they're heard", () => {
+    expect(commandsIn("The next fast.")).toEqual(["next"]);
+    expect(commandsIn("and took a lamb out of the flock, the next fast.")).toEqual(["next"]);
+    expect(commandsIn("Next bus, please.")).toEqual(["next"]);
+  });
+  it("doesn't act on them a second time from the finished line", () => {
+    expect(cuesIn("The next fast.")).toEqual([]);
+    expect(cuesIn("Next bus.")).toEqual([]);
+  });
+  it("leaves fasting alone", () => {
+    expect(commandsIn("Our next fasting programme starts on Monday.")).toEqual([]);
+    expect(commandsIn("the next first fruits")).toEqual([]);
+  });
+});
+

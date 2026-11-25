@@ -14,7 +14,13 @@ import { tokenize } from "@/lib/scripture/tokenize";
 /** Move one verse on or back, or to a verse of the passage being read. */
 export type VoiceCommand = "next" | "prev" | { verse: number };
 
-const COMMAND_RE = /\b(next|previous|prev)\s+verse\b/gi;
+/**
+ * "Verse" as the transcriber hears it after "next" or "previous": "the next
+ * fast" (The Habitat Church, 2026-11-25, four times, so the screen stayed
+ * where it was), "next bus". Never anything else in any service so far.
+ */
+const VERSE_WORD = String.raw`(?:verse|fast|bus|vast|vest)`;
+const COMMAND_RE = new RegExp(String.raw`\b(next|previous|prev)\s+${VERSE_WORD}\b`, "gi");
 
 /** "Next verse", "previous verse": from the words as they're heard. */
 export function commandsIn(text: string): VoiceCommand[] {
@@ -53,7 +59,8 @@ function verseNumber(sentence: string): number | null {
 export function cuesIn(text: string): VoiceCommand[] {
   const out: VoiceCommand[] = [];
   for (const s of sentences(text)) {
-    if (/\bverse\b/i.test(s) && !/^\W*verse\b/i.test(s)) continue; // "next verse": already acted on as it was heard
+    if (new RegExp(String.raw`\b(?:next|previous|prev)\s+${VERSE_WORD}\b`, "i").test(s)) continue; // "next verse": already acted on as it was heard
+    if (/\bverse\b/i.test(s) && !/^\W*verse\b/i.test(s)) continue;
     if (NEXT.test(s)) out.push("next");
     else if (PREV.test(s) || BACK.test(s)) out.push("prev");
     else {

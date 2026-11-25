@@ -96,6 +96,12 @@ const DECIDED_AGAIN_MS = 30_000;
 /** The AI's yes to a Likely verse later than this after asking: the moment has passed, it stays a card. */
 const VERIFY_LATE_MS = 6000;
 /**
+ * A spoken "next" or "back" this soon after the operator moved the verse by
+ * hand is what they just did: it isn't done again. The words reach the
+ * console a second or two after they're said, often just after the click.
+ */
+const VOICE_AFTER_HAND_MS = 4000;
+/**
  * Whether the AI's yes puts a Likely verse up by itself. On since its
  * replay over past services (2026-11-19, the first 40 of 285): all 26 of its
  * yes were the verse the preacher was on, and its no kept the chance
@@ -1288,13 +1294,24 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // Voice commands step through verses, only while Auto is on.
   const stepRef = useRef(step);
+  /** When a spoken "next" or "back" last moved the screen (it counts as by hand too, in handAt). */
+  const voiceStepAt = useRef(0);
   useEffect(() => {
     stepRef.current = step;
   }, [step]);
   useEffect(() => {
     commandRef.current = (cmd) => {
       if (!autoRef.current || !actsAlone()) return;
-      if (cmd === "next" || cmd === "prev") return stepRef.current(cmd === "next" ? 1 : -1);
+      if (cmd === "next" || cmd === "prev") {
+        // The operator moved it by hand just now: that was the preacher's
+        // "next", already done. Stepping as well skipped a verse at The
+        // Habitat Church (2026-11-25: 42 clicked to 43 as "Next" was said,
+        // and the screen went on to 44, twice). Its own step isn't the hand.
+        const byHand = handAt.current - voiceStepAt.current > 500;
+        if (byHand && Date.now() - handAt.current < VOICE_AFTER_HAND_MS) return;
+        voiceStepAt.current = Date.now();
+        return stepRef.current(cmd === "next" ? 1 : -1);
+      }
       // A verse named on its own ("Twenty six."): only within the passage being read.
       const sel = selectionRef.current;
       if (!sel?.oneByOne) return;
