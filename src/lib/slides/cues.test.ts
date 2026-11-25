@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASK_EVERY_MS, ASK_WINDOW_MS, HeardWindow, MIN_NEW_WORDS, cleanWhat, readCueAnswer } from "./cues";
+import { ASK_EVERY_MS, ASK_WINDOW_MS, HeardWindow, MIN_NEW_WORDS, cleanWhat, closestCue } from "./cues";
 
 describe("HeardWindow", () => {
   it("keeps the last words and says when to ask", () => {
@@ -30,12 +30,27 @@ describe("HeardWindow", () => {
   });
 });
 
-describe("readCueAnswer", () => {
-  it("takes only a cue it was given", () => {
-    expect(readCueAnswer({ moment: "a", sure: true, why: "offering" }, ["a"])).toEqual({ cue: "a", sure: true, why: "offering" });
-    expect(readCueAnswer({ moment: "zzz", sure: true }, ["a"]).cue).toBeNull();
-    expect(readCueAnswer({ moment: null, sure: true }, ["a"])).toEqual({ cue: null, sure: false, why: "" });
-    expect(readCueAnswer("nonsense", ["a"]).cue).toBeNull();
+describe("closestCue", () => {
+  const v = (...xs: number[]) => {
+    const a = Float32Array.from(xs);
+    const n = Math.hypot(...xs);
+    return a.map((x) => x / n);
+  };
+  const giving = { slideId: "giving", vectors: [v(1, 0.1, 0), v(0.9, 0.2, 0.1)] };
+  const welcome = { slideId: "welcome", vectors: [v(0, 1, 0)] };
+
+  it("picks the slide whose earlier moment is closest, when it's close and clear", () => {
+    expect(closestCue(v(1, 0.15, 0.02), [giving, welcome], null)).toMatchObject({ slideId: "giving" });
+  });
+  it("nothing when nothing is close", () => {
+    expect(closestCue(v(0, 0, 1), [giving, welcome], null)).toBeNull();
+  });
+  it("nothing when two slides are as close as each other", () => {
+    // A second slide that went up after the same words (two Giving slides, say).
+    expect(closestCue(v(1, 0.15, 0.02), [giving, { slideId: "giving-2", vectors: giving.vectors }], null)).toBeNull();
+  });
+  it("leaves out the slide that's up already", () => {
+    expect(closestCue(v(1, 0.15, 0.02), [giving, welcome], "giving")).toBeNull();
   });
 });
 

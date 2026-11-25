@@ -28,12 +28,17 @@ export interface VerseHit {
  */
 export const CARD_SCORE = 0.77;
 
-type Reply = { type: "ready" } | { type: "failed"; error: string } | { type: "match"; id: number; hits: VerseHit[] | null };
+type Reply =
+  | { type: "ready" }
+  | { type: "failed"; error: string }
+  | { type: "match"; id: number; hits: VerseHit[] | null }
+  | { type: "embedded"; id: number; vectors: Float32Array[] | null };
 
 let worker: Worker | null = null;
 let ready = false;
 let nextId = 1;
 const waiting = new Map<number, (hits: VerseHit[] | null) => void>();
+const embedding = new Map<number, (vectors: Float32Array[] | null) => void>();
 
 /** Starts loading the model and the verses (the first time from the internet, then from this browser). */
 export function startVerseMatch() {
@@ -52,9 +57,14 @@ export function startVerseMatch() {
       worker = null;
       for (const done of waiting.values()) done(null);
       waiting.clear();
+      for (const done of embedding.values()) done(null);
+      embedding.clear();
     } else if (msg.type === "match") {
       waiting.get(msg.id)?.(msg.hits);
       waiting.delete(msg.id);
+    } else if (msg.type === "embedded") {
+      embedding.get(msg.id)?.(msg.vectors);
+      embedding.delete(msg.id);
     }
   };
   worker.postMessage({ type: "load" });
@@ -67,6 +77,20 @@ export function matchVerse(text: string, k = 3): Promise<VerseHit[] | null> {
   return new Promise((resolve) => {
     waiting.set(id, resolve);
     worker!.postMessage({ type: "match", id, text, k });
+  });
+}
+
+/**
+ * Texts as the model's numbers (length 1, so two compare by their dot
+ * product: 1 the same, near 0 unrelated); null while it is still loading or
+ * couldn't. The same model as for verses, so it's loaded once.
+ */
+export function embedTexts(texts: string[]): Promise<Float32Array[] | null> {
+  if (!worker || !ready || !texts.length) return Promise.resolve(texts.length ? null : []);
+  const id = nextId++;
+  return new Promise((resolve) => {
+    embedding.set(id, resolve);
+    worker!.postMessage({ type: "embed", id, texts });
   });
 }
 

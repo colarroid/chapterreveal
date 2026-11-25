@@ -118,6 +118,19 @@ self.onmessage = async (e) => {
     }
     return;
   }
+  // Any texts as numbers (the Slides console's cues compare what's said now
+  // with what was said before a slide went up: lib/slides/cues.ts).
+  if (msg.type === "embed") {
+    try {
+      const m = await load();
+      const vectors = [];
+      for (const text of msg.texts) vectors.push(await embed(m, text));
+      self.postMessage({ type: "embedded", id: msg.id, vectors }, vectors.map((v) => v.buffer));
+    } catch (err) {
+      self.postMessage({ type: "embedded", id: msg.id, vectors: null, error: String(err?.message ?? err) });
+    }
+    return;
+  }
   if (msg.type === "match") {
     try {
       const m = await load();
