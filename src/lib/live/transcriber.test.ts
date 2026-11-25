@@ -245,3 +245,58 @@ describe("transcriber on a bad line", () => {
   });
 });
 
+describe("transcriber hearing on this computer while the connection is down", () => {
+  beforeEach(() => {
+    FakeSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ url: "wss://x", protocols: [], sampleRate: 16000 }) })));
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const ears = (ready = true, pending = 0) => {
+    const e = { ready, heard: [] as ArrayBuffer[], onHeard: null as ((text: string, saidTo: number) => void) | null, stopHearing: vi.fn(() => pending), start: vi.fn(), stop: vi.fn() };
+    return Object.assign(e, { hear: (pcm: ArrayBuffer) => void e.heard.push(pcm) });
+  };
+
+  it("its words are live; only what it hadn't got to goes up when the connection is back, and nothing to catch up", async () => {
+    const ev = { ...events(), onLate: vi.fn() };
+    const local = ears(true, 32000); // 1 s not yet heard here
+    const t = new Transcriber(ev, {}, local);
+    await t.start();
+    expect(local.start).toHaveBeenCalled();
+    const live = FakeSocket.instances[0];
+    for (let i = 0; i < 30; i++) t.send(chunk(32000)); // 30 s offline
+    expect(local.heard).toHaveLength(30);
+    expect(t.listeningHere).toBe(true);
+    local.onHeard?.("turn to John three sixteen", Date.now() - 500);
+    expect(ev.onFinal).toHaveBeenCalledWith("turn to John three sixteen", expect.any(Number));
+    live.open();
+    expect(local.stopHearing).toHaveBeenCalled();
+    expect(live.audioBytes).toBe(32000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(t.listeningHere).toBe(false);
+    t.stop();
+    expect(local.stop).toHaveBeenCalled();
+  });
+
+  it("a gap that began before the model was ready is caught up as before, not heard here partway", async () => {
+    const local = ears(false);
+    const t = new Transcriber({ ...events(), onLate: vi.fn() }, {}, local);
+    await t.start();
+    const live = FakeSocket.instances[0];
+    t.send(chunk(32000));
+    local.ready = true;
+    for (let i = 0; i < 29; i++) t.send(chunk(32000));
+    expect(local.heard).toHaveLength(0);
+    live.open();
+    expect(live.audioBytes).toBe(INLINE_TAIL_S * 32000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.instances).toHaveLength(2);
+    t.stop();
+  });
+});

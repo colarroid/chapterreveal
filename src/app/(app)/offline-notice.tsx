@@ -1,7 +1,8 @@
 "use client";
 
 import { Wifi, WifiOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { listeningHere } from "@/lib/live/local-listen";
 
 // The one thing worth telling the operator about the connection: that it's
 // gone. Same pill as the update notice. The service record keeps saving to
@@ -13,6 +14,8 @@ const BACK_FOR_MS = 4000;
 
 export function OfflineNotice() {
   const [state, setState] = useState<"online" | "offline" | "back">("online");
+  // A service being listened to: the words are heard on this computer meanwhile (lib/live/local-listen.ts).
+  const hearing = useSyncExternalStore(listeningHere.subscribe, listeningHere.get, () => false);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -52,7 +55,9 @@ export function OfflineNotice() {
         <span>
           {back
             ? "Back online."
-            : "You're offline. Listening pauses; search still works from the saved Bible. Everything saves when you're back."}
+            : hearing
+              ? "You're offline. Still listening on this computer; search works from the saved Bible. Everything saves when you're back."
+              : "You're offline. Listening pauses; search still works from the saved Bible. Everything saves when you're back."}
         </span>
       </div>
     </div>

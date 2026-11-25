@@ -83,6 +83,6 @@ function shareSignIn(request: NextRequest, response: NextResponse) {
 }
 
 export const config = {
-  // Skip static files, the Bible data, the verse matcher's model and index, and the output screen (it has no login).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|sw.js|bibles/|worklets/|verse-match/|screen/).*)"],
+  // Skip static files, the Bible data, the verse matcher's and offline listening's models, and the output screen (it has no login).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|sw.js|bibles/|worklets/|verse-match/|listen-offline/|screen/).*)"],
 };

@@ -37,6 +37,24 @@ interface SessionInfo {
   sampleRate: number;
 }
 
+/**
+ * Something that can transcribe on this computer while the connection is
+ * down (lib/live/local-listen.ts). Its words count as heard live: verses are
+ * found in them, and they're the record of the gap.
+ */
+export interface LocalEars {
+  readonly ready: boolean;
+  /** Audio said while the connection is down (`at`: when, ms since 1970). */
+  hear(pcm: ArrayBuffer, at: number): void;
+  /** The connection is back: what it hadn't started on is dropped, and its length in bytes returned. */
+  stopHearing(): number;
+  /** Words heard, and when the speech they're from ended. */
+  onHeard: ((text: string, saidTo: number) => void) | null;
+  /** Gets ready (when listening starts) and lets go (when it ends). */
+  start?(): void;
+  stop?(): void;
+}
+
 /** What the session is for: sermons get Bible book names as hints, worship gets the setlist's words. */
 export interface SessionRequest {
   mode?: "sermon" | "worship";
@@ -121,6 +139,8 @@ export class Transcriber {
   /** How far the live transcript trailed the audio at its last answer, and how many checks in a row it was too far. */
   private lag = 0;
   private behind = 0;
+  /** This gap's audio is being transcribed here (decided when the gap starts: the model ready then or not). */
+  private hearingHere: boolean | null = null;
   /** When this connection's audio started (ms since 1970): its timestamps count from here. */
   private connStart = 0;
   private backlogBytes = 0;
@@ -129,10 +149,30 @@ export class Transcriber {
   constructor(
     private ev: TranscriberEvents,
     private request: SessionRequest = {},
-  ) {}
+    private local?: LocalEars,
+  ) {
+    if (local)
+      local.onHeard = (text, saidTo) => {
+        if (!this.closing) this.ev.onFinal(text, Math.max(0, Date.now() - saidTo));
+      };
+  }
+
+  /**
+   * The computer says it's offline: the socket can't be heard any more, so
+   * it's given up now rather than after SILENT_SOCKET_MS of speech sent into
+   * it and lost. What's said from now waits in the backlog (and is heard here).
+   */
+  private wentOffline = () => {
+    const ws = this.ws;
+    if (!ws || this.closing) return;
+    this.failed("the computer was offline");
+    this.abandon(ws, "lost the network");
+  };
 
   async start(): Promise<void> {
     this.closing = false;
+    if (typeof window !== "undefined") window.addEventListener("offline", this.wentOffline);
+    this.local?.start?.();
     this.ev.onStatus("connecting");
     await this.connect();
   }
@@ -181,13 +221,22 @@ export class Transcriber {
       const bytesPerS = 2 * this.sampleRate;
       const total = held.reduce((n, c) => n + c.pcm.byteLength, 0);
       let inline = held;
-      if (total > INLINE_BACKLOG_S * bytesPerS) {
+      if (this.hearingHere) {
+        // Heard on this computer meanwhile: only what it hadn't got to goes
+        // up (the moments just before now); the rest is already words.
+        const pending = this.local!.stopHearing();
+        let tail = 0;
+        let cut = held.length;
+        while (cut > 0 && tail < pending) tail += held[--cut].pcm.byteLength;
+        inline = held.slice(cut);
+      } else if (total > INLINE_BACKLOG_S * bytesPerS) {
         let tail = 0;
         let cut = held.length;
         while (cut > 0 && tail < INLINE_TAIL_S * bytesPerS) tail += held[--cut].pcm.byteLength;
         inline = held.slice(cut);
         void this.catchUp(held.slice(0, cut));
       }
+      this.hearingHere = null;
       this.connStart = inline[0]?.at ?? Date.now();
       for (const c of inline) this.push(ws, c.pcm);
       // Deepgram closes a socket that hears nothing for about 10 s. When no
@@ -372,7 +421,11 @@ export class Transcriber {
     if (this.closing) return;
     // No socket yet, or reconnecting: hold it. Past the limit the oldest
     // audio goes, so a long outage can't fill memory or flood the socket.
-    this.backlog.push({ pcm, at: Date.now() - (pcm.byteLength / 2 / this.sampleRate) * 1000 });
+    const at = Date.now() - (pcm.byteLength / 2 / this.sampleRate) * 1000;
+    // And transcribe it here meanwhile, when this computer can (from the gap's start, or not at all).
+    this.hearingHere ??= this.local?.ready ?? false;
+    if (this.hearingHere) this.local!.hear(pcm, at);
+    this.backlog.push({ pcm, at });
     this.backlogBytes += pcm.byteLength;
     while (this.backlogBytes > BACKLOG_MAX_BYTES && this.backlog.length) {
       this.backlogBytes -= this.backlog.shift()!.pcm.byteLength;
@@ -396,8 +449,16 @@ export class Transcriber {
     return this.bytesSent / 2 / this.sampleRate;
   }
 
+  /** Whether this computer is transcribing for itself now (the connection is down). */
+  get listeningHere(): boolean {
+    return this.hearingHere === true;
+  }
+
   stop() {
     this.closing = true;
+    if (typeof window !== "undefined") window.removeEventListener("offline", this.wentOffline);
+    this.local?.stop?.();
+    this.hearingHere = null;
     this.backlog = [];
     this.backlogBytes = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);

@@ -32,7 +32,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { confirmDialog } from "@/components/confirm";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
@@ -77,6 +77,7 @@ import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
 import { NotHearingNotice, SoundNotice } from "./sound-notice";
+import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
 
 /**
@@ -1717,6 +1718,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const previewSlide = qr ?? pointOnAir ?? pointWaiting ?? selectedSlide;
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
 
+  const hearingHere = useSyncExternalStore(listeningHere.subscribe, listeningHere.get, () => false);
   const warnings: { icon: typeof TriangleAlert; text: string }[] = [];
   if (studyOn && studyError) warnings.push({ icon: TriangleAlert, text: "Could not load word study. Check the connection and try Words again." });
   if (presentBlocked)
@@ -1726,7 +1728,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     });
   if (live.error) warnings.push({ icon: TriangleAlert, text: live.error });
   // Offline: the notice at the bottom of the page says so (../../offline-notice.tsx).
-  if (live.phase === "live" && live.status === "reconnecting" && !live.warnings.offline) warnings.push({ icon: WifiOff, text: "Transcription connection dropped. Reconnecting." });
+  if (live.phase === "live" && live.status === "reconnecting" && !live.warnings.offline)
+    warnings.push({ icon: WifiOff, text: hearingHere ? "Transcription connection dropped. Listening on this computer until it's back." : "Transcription connection dropped. Reconnecting." });
   if (live.phase === "live" && live.warnings.silent) warnings.push({ icon: TriangleAlert, text: "No sound on the selected input for 10 seconds. Check the desk feed." });
   if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "The input is clipping. Turn the feed down at the desk." });
 

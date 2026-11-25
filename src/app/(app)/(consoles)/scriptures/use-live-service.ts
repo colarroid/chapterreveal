@@ -10,6 +10,7 @@ import { commandsIn, cuesIn, type VoiceCommand } from "@/lib/live/spoken-command
 import { SoundCheck } from "@/lib/live/sound-check";
 import { soundsLikeScripture, wordsAfterCue } from "@/lib/live/paraphrase-cue";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
+import { LocalListener } from "@/lib/live/local-listen";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
@@ -1093,6 +1094,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         },
       },
       sessionNow(),
+      // With the internet down, the words are heard on this computer meanwhile.
+      new LocalListener(),
     );
     transcriber.current = t;
     try {
