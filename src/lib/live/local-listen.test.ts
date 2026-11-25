@@ -47,4 +47,15 @@ describe("Pieces", () => {
     expect(out).toHaveLength(0);
     expect(p.pendingBytes).toBe(0);
   });
+
+  it("when the connection is back, what's gathered is a piece now, less the moment being spoken", () => {
+    const p = new Pieces();
+    for (let i = 0; i < 30; i++) p.push(frame(true), 1000 + i * 100); // 3 s, no pause yet
+    const piece = p.finish(SR); // the last second goes to the connection
+    expect(piece!.audio.length).toBe(2 * SR);
+    expect(piece!.from).toBe(1000);
+    expect(piece!.to).toBe(3000);
+    expect(p.pendingBytes).toBe(0);
+    expect(new Pieces().finish(SR)).toBeNull();
+  });
 });

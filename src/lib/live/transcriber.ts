@@ -46,10 +46,13 @@ export interface LocalEars {
   readonly ready: boolean;
   /** Audio said while the connection is down (`at`: when, ms since 1970). */
   hear(pcm: ArrayBuffer, at: number): void;
-  /** The connection is back: what it hadn't started on is dropped, and its length in bytes returned. */
-  stopHearing(): number;
-  /** Words heard, and when the speech they're from ended. */
-  onHeard: ((text: string, saidTo: number) => void) | null;
+  /**
+   * The connection is back: what it has gathered is heard now, except the
+   * last `tailBytes` (the moment being spoken), which the connection takes.
+   */
+  stopHearing(tailBytes: number): void;
+  /** Words heard, and when the speech they're from began and ended (ms since 1970). */
+  onHeard: ((text: string, from: number, to: number) => void) | null;
   /** Gets ready (when listening starts) and lets go (when it ends). */
   start?(): void;
   stop?(): void;
@@ -99,6 +102,8 @@ export const INLINE_BACKLOG_S = 5;
 export const INLINE_TAIL_S = 2;
 /** The live transcript this far behind the audio, twice running, and its socket is swapped for a fresh one. */
 export const FALLEN_BEHIND_MS = 8000;
+/** With the connection back, words heard on this computer still count as live only if said within this long. */
+export const FRESH_AFTER_BACK_MS = 4000;
 
 interface DeepgramResult {
   type: string;
@@ -152,8 +157,13 @@ export class Transcriber {
     private local?: LocalEars,
   ) {
     if (local)
-      local.onHeard = (text, saidTo) => {
-        if (!this.closing) this.ev.onFinal(text, Math.max(0, Date.now() - saidTo));
+      local.onHeard = (text, from, to) => {
+        if (this.closing) return;
+        // With the connection back, the live transcript is what's being said
+        // now: words heard here that are older than a moment (it was behind)
+        // go to the record only.
+        if (!this.hearingHere && Date.now() - to > FRESH_AFTER_BACK_MS) this.ev.onLate?.(text, from);
+        else this.ev.onFinal(text, Math.max(0, Date.now() - to));
       };
   }
 
@@ -226,13 +236,14 @@ export class Transcriber {
       const total = held.reduce((n, c) => n + c.pcm.byteLength, 0);
       let inline = held;
       if (this.hearingHere) {
-        // Heard on this computer meanwhile: only what it hadn't got to goes
-        // up (the moments just before now); the rest is already words.
-        const pending = this.local!.stopHearing();
+        // Heard on this computer meanwhile: the connection takes up from the
+        // moment being spoken (the last INLINE_TAIL_S), so its words are the
+        // ones said now; this computer finishes everything before that.
         let tail = 0;
         let cut = held.length;
-        while (cut > 0 && tail < pending) tail += held[--cut].pcm.byteLength;
+        while (cut > 0 && tail < INLINE_TAIL_S * bytesPerS) tail += held[--cut].pcm.byteLength;
         inline = held.slice(cut);
+        this.local!.stopHearing(tail);
       } else if (total > INLINE_BACKLOG_S * bytesPerS) {
         let tail = 0;
         let cut = held.length;

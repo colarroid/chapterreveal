@@ -15,6 +15,13 @@
 
 import type { LocalEars } from "./transcriber";
 
+/** Speech cut out for the model, with when it was said (ms since 1970). */
+export interface Piece {
+  audio: Float32Array;
+  from: number;
+  to: number;
+}
+
 /** A piece is cut at the first pause after this much speech... */
 export const MIN_PIECE_S = 2;
 /** ...or here, pause or not (the model is best on short pieces). */
@@ -42,7 +49,7 @@ export class Pieces {
   constructor(private sampleRate = 16000) {}
 
   /** Audio captured at `at` (ms since 1970, its start); the pieces it completes. */
-  push(pcm: ArrayBuffer, at: number): { audio: Float32Array; to: number }[] {
+  push(pcm: ArrayBuffer, at: number): Piece[] {
     const ints = new Int16Array(pcm);
     const f = new Float32Array(ints.length);
     let sum = 0;
@@ -71,7 +78,7 @@ export class Pieces {
   }
 
   /** The piece so far, if anything was said in it; it starts afresh. */
-  private take(): { audio: Float32Array; to: number } | null {
+  private take(): Piece | null {
     const audio = new Float32Array(this.length);
     let o = 0;
     for (const p of this.parts) {
@@ -79,9 +86,26 @@ export class Pieces {
       o += p.length;
     }
     const said = this.loud >= SILENT_RMS;
-    const to = this.from + (this.length / this.sampleRate) * 1000;
+    const from = this.from;
+    const to = from + (this.length / this.sampleRate) * 1000;
     this.drop();
-    return said ? { audio, to } : null;
+    return said ? { audio, from, to } : null;
+  }
+
+  /**
+   * The connection is back: what's gathered becomes a piece now, less its
+   * last `tailSamples` (the moment being spoken, which the connection takes).
+   */
+  finish(tailSamples: number): Piece | null {
+    const keep = this.length - tailSamples;
+    if (keep < this.sampleRate * 0.3) {
+      this.drop();
+      return null;
+    }
+    const piece = this.take();
+    if (!piece) return null;
+    const audio = piece.audio.slice(0, keep);
+    return { audio, from: piece.from, to: piece.from + (keep / this.sampleRate) * 1000 };
   }
 
   /** Bytes (16-bit) held that aren't in a piece yet. */
@@ -122,10 +146,10 @@ export class LocalListener implements LocalEars {
   private pieces = new Pieces();
   private nextId = 1;
   /** Pieces waiting for the model, oldest first; one is with it at a time. */
-  private queue: { audio: Float32Array; to: number }[] = [];
+  private queue: Piece[] = [];
   private busy = false;
-  private sent = new Map<number, number>();
-  onHeard: ((text: string, saidTo: number) => void) | null = null;
+  private sent = new Map<number, Piece>();
+  onHeard: ((text: string, from: number, to: number) => void) | null = null;
 
   get ready() {
     return this.loaded;
@@ -147,10 +171,10 @@ export class LocalListener implements LocalEars {
         this.worker?.terminate();
         this.worker = null;
       } else if (msg.type === "heard") {
-        const to = this.sent.get(msg.id);
+        const piece = this.sent.get(msg.id);
         this.sent.delete(msg.id);
         this.busy = false;
-        if (to !== undefined && msg.text) this.onHeard?.(msg.text, to);
+        if (piece && msg.text) this.onHeard?.(msg.text, piece.from, piece.to);
         this.next();
       }
     };
@@ -170,17 +194,17 @@ export class LocalListener implements LocalEars {
     if (!piece) return;
     this.busy = true;
     const id = this.nextId++;
-    this.sent.set(id, piece.to);
+    this.sent.set(id, { ...piece, audio: new Float32Array(0) });
     this.worker.postMessage({ type: "hear", id, audio: piece.audio }, [piece.audio.buffer]);
   }
 
-  stopHearing(): number {
-    // Pieces already cut are finished (their words are on their way); the
-    // one still being gathered goes to the connection that's back.
-    const pending = this.pieces.pendingBytes;
-    this.pieces.drop();
+  stopHearing(tailBytes: number) {
+    // What's gathered is heard now, up to the moment being spoken (the
+    // connection that's back takes that); pieces already cut are finished.
+    const last = this.pieces.finish(tailBytes / 2);
+    if (last) this.queue.push(last);
+    this.next();
     setHearing(false);
-    return pending;
   }
 
   stop() {

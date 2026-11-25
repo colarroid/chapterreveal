@@ -257,14 +257,14 @@ describe("transcriber hearing on this computer while the connection is down", ()
     vi.unstubAllGlobals();
   });
 
-  const ears = (ready = true, pending = 0) => {
-    const e = { ready, heard: [] as ArrayBuffer[], onHeard: null as ((text: string, saidTo: number) => void) | null, stopHearing: vi.fn(() => pending), start: vi.fn(), stop: vi.fn() };
+  const ears = (ready = true) => {
+    const e = { ready, heard: [] as ArrayBuffer[], onHeard: null as ((text: string, from: number, to: number) => void) | null, stopHearing: vi.fn(), start: vi.fn(), stop: vi.fn() };
     return Object.assign(e, { hear: (pcm: ArrayBuffer) => void e.heard.push(pcm) });
   };
 
-  it("its words are live; only what it hadn't got to goes up when the connection is back, and nothing to catch up", async () => {
+  it("its words are live; when the connection is back it takes up from the moment being spoken, and nothing to catch up", async () => {
     const ev = { ...events(), onLate: vi.fn() };
-    const local = ears(true, 32000); // 1 s not yet heard here
+    const local = ears(true);
     const t = new Transcriber(ev, {}, local);
     await t.start();
     expect(local.start).toHaveBeenCalled();
@@ -272,14 +272,21 @@ describe("transcriber hearing on this computer while the connection is down", ()
     for (let i = 0; i < 30; i++) t.send(chunk(32000)); // 30 s offline
     expect(local.heard).toHaveLength(30);
     expect(t.listeningHere).toBe(true);
-    local.onHeard?.("turn to John three sixteen", Date.now() - 500);
+    local.onHeard?.("turn to John three sixteen", Date.now() - 3000, Date.now() - 500);
     expect(ev.onFinal).toHaveBeenCalledWith("turn to John three sixteen", expect.any(Number));
     live.open();
-    expect(local.stopHearing).toHaveBeenCalled();
-    expect(live.audioBytes).toBe(32000);
+    // Only the last moments go up; this computer finishes the rest.
+    expect(live.audioBytes).toBe(INLINE_TAIL_S * 32000);
+    expect(local.stopHearing).toHaveBeenCalledWith(INLINE_TAIL_S * 32000);
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.instances).toHaveLength(1);
     expect(t.listeningHere).toBe(false);
+    // Back online: what this computer finishes just now is live; what it was behind on is for the record.
+    local.onHeard?.("and verse seventeen", Date.now() - 5000, Date.now() - 2000);
+    expect(ev.onFinal).toHaveBeenCalledWith("and verse seventeen", expect.any(Number));
+    local.onHeard?.("said a while ago", Date.now() - 20000, Date.now() - 15000);
+    expect(ev.onLate).toHaveBeenCalledWith("said a while ago", expect.any(Number));
+    expect(ev.onFinal).not.toHaveBeenCalledWith("said a while ago", expect.any(Number));
     t.stop();
     expect(local.stop).toHaveBeenCalled();
   });
