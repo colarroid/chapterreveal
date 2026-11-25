@@ -12,7 +12,7 @@ import { soundsLikeScripture, wordsAfterCue } from "@/lib/live/paraphrase-cue";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { LocalListener } from "@/lib/live/local-listen";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
-import { detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
+import { contextAfterReading, detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
@@ -806,6 +806,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       if (b && !res.detections.length) {
         const quote = quoteDetection(text, true);
         if (quote) res.detections = [quote];
+        // Read word for word: "verse seven" next means this chapter, even if the one named was misheard.
+        res.context = contextAfterReading(res.context, quote);
         // Found the verse meant: no need to say the one named doesn't exist.
         if (quote && wrong && quote.ref.book === wrong.book && quote.ref.verseStart === wrong.verse) res.missing = res.missing.filter((m) => m !== wrong);
       }

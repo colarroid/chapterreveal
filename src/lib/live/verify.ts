@@ -17,8 +17,14 @@ Answer false when the words only share a common phrase with it ("God is good", "
 
 Answer in JSON only: {"verse_now": true} or {"verse_now": false}.`;
 
-/** The AI has this long: a check that comes later than this isn't worth waiting for. */
-export const VERIFY_TIMEOUT_MS = 4000;
+/**
+ * The AI has this long: a check that comes later than this isn't worth
+ * waiting for. Just under the console's own limit (VERIFY_LATE_MS, 6 s, in
+ * scriptures/console.tsx), with room for the trip there and back: at 4 s, about
+ * 4 in 10 checks over two weeks of services (2026-11-12 to 25) ended "AI
+ * didn't answer", answers the console would still have used.
+ */
+export const VERIFY_TIMEOUT_MS = 5500;
 
 export async function verifyVerse(input: { heard: string; ref: string; text: string }, timeoutMs = VERIFY_TIMEOUT_MS): Promise<{ ok: true; yes: boolean } | { ok: false; why: string }> {
   const answer = await askKimi(SYSTEM, JSON.stringify({ heard: input.heard, verse: `${input.ref}: ${input.text}` }), { timeoutMs, think: false });

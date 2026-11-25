@@ -1,6 +1,6 @@
 import { soundsLikeScripture } from "@/lib/live/paraphrase-cue";
 import { BOOKS } from "./books";
-import { detectWithCarry, formatRef, unfinishedTail, type BibleShape, type ParseContext } from "./parser";
+import { contextAfterReading, detectWithCarry, formatRef, unfinishedTail, type BibleShape, type ParseContext } from "./parser";
 import { recogniseQuote, withLineBefore, type VerseTextIndex } from "./verse-text";
 
 // A sermon's transcript from a text file (one sermon per file), to check
@@ -135,6 +135,8 @@ export function checkSermon(sermon: SermonFile, shape: BibleShape, indexes: { in
         placed = true;
         found.push({ at: l.start_ms, text: l.text, kind: "quote", label: formatRef({ book: q.hit.book, chapter: q.hit.chapter, verseStart: q.hit.verse }), confidence: q.confidence });
         current = { book: q.hit.book, chapter: q.hit.chapter, verse: q.hit.verse };
+        // As the console: read word for word, follow-ups mean its chapter.
+        ctx = contextAfterReading(ctx, { ref: { book: q.hit.book, chapter: q.hit.chapter }, confidence: q.confidence });
       }
     }
     if (!placed) {

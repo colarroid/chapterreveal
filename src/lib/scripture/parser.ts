@@ -68,6 +68,19 @@ export interface ParseContext {
   pendingBook?: number;
 }
 
+/**
+ * A verse recognised from its words as it's read: follow-ups ("verse
+ * seven") now mean its chapter, over the one last named, which may have been
+ * misheard. At The Habitat Church (2026-11-25) "Genesis twenty six twenty
+ * two, five, six" was heard for Genesis 22:6; Genesis 22:6 was read word for
+ * word, and "Verse seven" still put up Genesis 26:7.
+ */
+export const READING_SETS_CHAPTER = 0.85;
+export function contextAfterReading(ctx: ParseContext, read: { ref: VerseRef; confidence: number } | null | undefined): ParseContext {
+  if (!read || read.confidence < READING_SETS_CHAPTER) return ctx;
+  return { ...ctx, book: read.ref.book, chapter: read.ref.chapter };
+}
+
 /** Chapter and verse counts, read from whichever translation is loaded. */
 export interface BibleShape {
   chapters(book: number): number;
