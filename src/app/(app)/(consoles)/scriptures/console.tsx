@@ -1729,7 +1729,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   if (live.error) warnings.push({ icon: TriangleAlert, text: live.error });
   // Offline: the notice at the bottom of the page says so (../../offline-notice.tsx).
   if (live.phase === "live" && live.status === "reconnecting" && !live.warnings.offline)
-    warnings.push({ icon: WifiOff, text: hearingHere ? "Transcription connection dropped. Listening on this computer until it's back." : "Transcription connection dropped. Reconnecting." });
+    warnings.push({ icon: WifiOff, text: hearingHere ? "Offline · still listening" : "Reconnecting…" });
   if (live.phase === "live" && live.warnings.silent) warnings.push({ icon: TriangleAlert, text: "No sound on the selected input for 10 seconds. Check the desk feed." });
   if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "The input is clipping. Turn the feed down at the desk." });
 

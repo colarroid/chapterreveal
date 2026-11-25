@@ -44,21 +44,15 @@ export function OfflineNotice() {
     };
   }, []);
 
-  if (state === "online") return null;
+  // Listening on this computer: the console's own pill says so (scriptures/sound-notice.tsx), in the same place.
+  if (state === "online" || (state === "offline" && hearing)) return null;
   const back = state === "back";
   return (
-    <div role="status" className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
-      <div className="flex items-center gap-2.5 rounded-full bg-ink py-2 pr-5 pl-3 text-sm text-bg shadow-pop">
-        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${back ? "bg-accent-fill text-on-accent" : "bg-bg/15"}`}>
-          {back ? <Wifi size={15} /> : <WifiOff size={15} />}
-        </span>
-        <span>
-          {back
-            ? "Back online."
-            : hearing
-              ? "You're offline. Still listening on this computer; search works from the saved Bible. Everything saves when you're back."
-              : "You're offline. Listening pauses; search still works from the saved Bible. Everything saves when you're back."}
-        </span>
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+      {/* A word or two, small: it's only to know. */}
+      <div className="flex items-center gap-1.5 rounded-full bg-ink py-1 pr-3 pl-2 text-xs font-medium text-bg shadow-pop">
+        {back ? <Wifi size={12} aria-hidden className="text-accent" /> : <WifiOff size={12} aria-hidden />}
+        <span>{back ? "Back online" : "Offline"}</span>
       </div>
     </div>
   );

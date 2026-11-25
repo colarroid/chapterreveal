@@ -1,7 +1,8 @@
 "use client";
 
 import { Mic, WifiOff, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { listeningHere } from "@/lib/live/local-listen";
 import { createPortal } from "react-dom";
 
 // Told after minutes of low or unclear sound (lib/live/sound-check.ts), never
@@ -40,6 +41,8 @@ export const NOT_HEARING_AFTER_MS = 20_000;
  */
 export function NotHearingNotice({ since }: { since: number | null }) {
   const [now, setNow] = useState(() => Date.now());
+  // Heard on this computer meanwhile (lib/live/local-listen.ts): nothing's missed.
+  const hearing = useSyncExternalStore(listeningHere.subscribe, listeningHere.get, () => false);
   useEffect(() => {
     if (since === null) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -47,16 +50,13 @@ export function NotHearingNotice({ since }: { since: number | null }) {
   }, [since]);
   if (since === null || now - since < NOT_HEARING_AFTER_MS) return null;
   const secs = Math.floor((now - since) / 1000);
-  const took = secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${String(secs % 60).padStart(2, "0")} s`;
+  const took = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
   return createPortal(
     <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
-      <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-negative py-2 pr-4 pl-3 text-sm font-semibold text-white shadow-pop">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/15">
-          <WifiOff size={15} />
-        </span>
-        <span>
-          Not hearing the service for {took}: the connection dropped. Still trying. Check the internet; verses and slides can be put up by hand meanwhile.
-        </span>
+      {/* Kept to a word or two: the operator has a service to run. */}
+      <div className={`pointer-events-auto flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2 text-xs font-medium text-white shadow-pop ${hearing ? "bg-ink" : "bg-negative"}`}>
+        <WifiOff size={12} aria-hidden />
+        <span>{hearing ? "Offline · still listening" : `Offline · not listening ${took}`}</span>
       </div>
     </div>,
     document.body,

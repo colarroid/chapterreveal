@@ -74,20 +74,13 @@ interface Row {
   key: string;
   label: string;
   state: KitPart["state"];
-  /** "4 of 12", "23 of 65 MB". */
-  detail?: string;
   /** 0 to 1 of this row. */
   share: number;
 }
 
-const mb = (n: number) => (n / 1e6).toFixed(n < 10e6 ? 1 : 0);
-
 function kitRow(k: KitPart): Row {
   const share = k.state === "done" || k.state === "failed" ? 1 : k.total ? k.done / k.total : 0;
-  let detail: string | undefined;
-  if (k.state === "failed") detail = "Will try again later";
-  else if (k.state === "loading" && k.total) detail = k.unit === "bytes" ? `${mb(k.done)} of ${mb(k.total)} MB` : `${k.done} of ${k.total}`;
-  return { key: k.key, label: k.label, state: k.state, detail, share };
+  return { key: k.key, label: k.label, state: k.state, share };
 }
 
 /** Everything the screen waits for, in order: each console's data, with the downloads after the Bible. */
@@ -175,7 +168,6 @@ export function ConsoleLoader() {
   if (phase === "gone") return null;
   // Rounded up once it's finishing, so it lands on 100.
   const shown = Math.min(100, finished ? Math.ceil(p) : Math.round(p));
-  const detail = !finished && now?.detail;
   const row = (text: string, key: string, motion: CSSProperties) => (
     <span key={key} className="absolute inset-x-0 top-0 flex items-center justify-center gap-1.5" style={motion}>
       <CircleCheck size={11} className={`shrink-0 transition-[opacity,transform] duration-[600ms] ${finished ? "scale-110 opacity-100" : "opacity-60"}`} />
@@ -199,7 +191,7 @@ export function ConsoleLoader() {
         {/* What's being got now, under the bar, centred. */}
         <span className="relative mt-1 block h-3 w-[min(24rem,calc(100vw-2rem))] text-[#0a0a0a]">
           {previous && row(previous, `out-${lines}`, { animation: `line-out 450ms ease both` })}
-          {row(detail ? `${line} · ${detail}` : line, `in-${lines}`, previous ? { animation: `line-in ${LINE_MS}ms ${SETTLE} both` } : {})}
+          {row(line, `in-${lines}`, previous ? { animation: `line-in ${LINE_MS}ms ${SETTLE} both` } : {})}
         </span>
         {canContinue && !finished && (
           <button
