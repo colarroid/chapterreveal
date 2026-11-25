@@ -1415,8 +1415,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ heard: recentWords.current.slice(-70).join(" "), ref: label, text }),
         }).catch(() => null);
-        const data = (res?.ok ? await res.json().catch(() => null) : null) as { yes?: boolean } | null;
-        if (data?.yes !== true) return logDecision(label, "card", { kind: d.kind, confidence: d.confidence, reason: data ? "AI said no" : "AI didn't answer" });
+        const body = (res ? await res.json().catch(() => null) : null) as { yes?: boolean; error?: string } | null;
+        const data = res?.ok ? body : null;
+        if (data?.yes !== true) {
+          // Why there was no answer, for History and for tuning: too slow, an
+          // error from the AI or our server, or no connection (about 4 in 10
+          // checks over 2026-11-12 to 25 had none, reason unknown).
+          const took = `${((Date.now() - now) / 1000).toFixed(1)} s`;
+          const why = !res ? (navigator.onLine ? "the request failed" : "offline") : !res.ok ? `${res.status}${body?.error ? ` ${body.error}` : ""}` : !body ? "unreadable reply" : "";
+          return logDecision(label, "card", { kind: d.kind, confidence: d.confidence, reason: data ? "AI said no" : `AI didn't answer: ${why}, ${took}`.slice(0, 200) });
+        }
         if (Date.now() - now > VERIFY_LATE_MS) return logDecision(label, "card", { kind: d.kind, confidence: d.confidence, reason: "AI said yes, too late" });
         // Recorded only, until its replay over past services (api/sermons/verify/replay) shows its yes can be trusted.
         if (!SECOND_LOOK_SHOWS) return logDecision(label, "card", { kind: d.kind, confidence: d.confidence, reason: "AI said yes (not shown yet)" });
