@@ -23,6 +23,18 @@ import { animationOf, buildsOf, notesOf, slidesInOrder, titleOf, transitionOf } 
 export interface ImportedPage {
   title: string;
   doc: CanvasDoc;
+  /** Videos or sounds on the slide that couldn't come in (the screens can't play them from the file). */
+  media?: number;
+}
+
+/**
+ * Numbers in a drawing's tags to two decimal places: the renderer writes
+ * "10.197333333333333", and a slide of decorative shapes came to 236 KB
+ * that way (The Hope Nation Church, 2026-11-29), over what a slide may be.
+ * A hundredth of a pixel is finer than any screen.
+ */
+export function compactNumbers(html: string): string {
+  return html.replace(/<[^>]+>/g, (tag) => tag.replace(/(-?\d+\.\d)\d{2,}/g, (n) => String(Math.round(parseFloat(n) * 100) / 100)));
 }
 
 export interface ImportTools {
@@ -33,6 +45,30 @@ export interface ImportTools {
   uploadFont: (path: string, data: Uint8Array) => Promise<string | null>;
   /** Slides prepared so far, of how many. */
   progress: (done: number, of: number) => void;
+}
+
+/** Editable pages saved at once (the server takes a few at a time)… */
+const SAVE_AT_ONCE = 8;
+/** …and no more than this much in one request (the host refuses over 4.5 MB). */
+const SAVE_BYTES = 3_000_000;
+
+/** Pages in groups to save: up to SAVE_AT_ONCE, and SAVE_BYTES, each (a bigger page alone). */
+export function saveGroups<T>(pages: T[]): T[][] {
+  const groups: T[][] = [];
+  let group: T[] = [];
+  let bytes = 0;
+  for (const p of pages) {
+    const size = JSON.stringify(p).length;
+    if (group.length && (group.length >= SAVE_AT_ONCE || bytes + size > SAVE_BYTES)) {
+      groups.push(group);
+      group = [];
+      bytes = 0;
+    }
+    group.push(p);
+    bytes += size;
+  }
+  if (group.length) groups.push(group);
+  return groups;
 }
 
 const hex = async (data: BufferSource) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -116,8 +152,16 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
    * storage (a chart drawn into one), its fonts under our names, placed at
    * its own top-left. With the names of the pictures it holds.
    */
-  const keep = async (el: HTMLElement): Promise<{ html: string; files: string[] }> => {
+  const keep = async (el: HTMLElement): Promise<{ html: string; files: string[]; media: number }> => {
     const files: string[] = [];
+    // Videos and sounds: the file's own (an AVI, a WAV…) live only while it's
+    // being read, so they'd be a blank on the screens. Left out, and counted
+    // so the operator is told to add them as video slides.
+    let media = 0;
+    for (const m of [...el.querySelectorAll("video, audio")]) {
+      m.remove();
+      media++;
+    }
     // Charts (drawn on a canvas): into pictures.
     for (const canvas of [...el.querySelectorAll("canvas")]) {
       try {
@@ -167,10 +211,10 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
       if (!/^(sans-serif|serif|monospace|system-ui)$/.test(names[names.length - 1] ?? "")) names.push("system-ui", "sans-serif");
       node.style.fontFamily = names.join(", ");
     }
-    let html = el.outerHTML;
+    let html = compactNumbers(el.outerHTML);
     // Anywhere else a name is used (an SVG's text): ours.
     for (const [from, to] of familyFor) html = html.split(from).join(to);
-    return { html, files: [...new Set(files)] };
+    return { html, files: [...new Set(files)], media };
   };
 
   const pages: ImportedPage[] = [];
@@ -201,6 +245,7 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
       [...page.children].forEach((child, i) => ownIndex.has(i) && child.remove());
       Object.assign(page.style, { transform: "none", position: "relative", left: "0", top: "0" });
       const back = await keep(page);
+      let media = back.media;
       layers.push({ id: `p${n}`, type: "html", html: back.html, nw: W, nh: H, x: ox, y: oy, w: W * scale, h: H * scale, rotation: 0, opacity: 1, locked: true, ...(back.files.length && { files: back.files }) } satisfies HtmlLayer);
 
       // Each of its own shapes, text boxes and groups.
@@ -219,6 +264,7 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
           if (lines) anim.build = { ...anim.build, lines };
         }
         const kept = await keep(copy);
+        media += kept.media;
         if (kept.html.length > MAX_HTML) continue;
         layers.push({
           id: `s${n}-${node.id}`.slice(0, 40),
@@ -245,7 +291,7 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
       const doc: CanvasDoc = { v: 1, background: { color: "#000000", dim: 0 }, layers: layers.slice(0, MAX_LAYERS), transition: transitionOf(xml), ...(fonts.length && { fonts }) };
       const notes = part ? notesOf(zip, part) : "";
       if (notes) doc.notes = notes;
-      pages.push({ title, doc });
+      pages.push({ title, doc, ...(media && { media }) });
     }
     tools.progress(shown.length, shown.length);
   } finally {

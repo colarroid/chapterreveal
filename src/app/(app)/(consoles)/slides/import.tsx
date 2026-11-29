@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { ErrorToast } from "@/components/error-toast";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
-import { importPptx } from "@/lib/slides/pptx-import";
+import { importPptx, saveGroups } from "@/lib/slides/pptx-import";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
@@ -33,8 +33,8 @@ type Phase = { kind: "idle" } | { kind: "fetching" } | { kind: "words"; done: nu
 
 const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
 
-/** Editable pages saved at once (the server takes a few at a time). */
-const SAVE_AT_ONCE = 8;
+/** Read into pages, but they couldn't be saved: said as it is, not tried another way. */
+class SaveFailed extends Error {}
 
 /** A font a presentation brought, into this app's deck-fonts storage (kept once: its name is its contents): its address. */
 async function uploadFont(path: string, data: Uint8Array): Promise<string | null> {
@@ -102,18 +102,29 @@ export function ImportPresentation<S>({
           : undefined,
     );
 
-  /** A PowerPoint, read here: every slide a page of layers, saved a few at a time. */
-  async function importEditable(bytes: Uint8Array): Promise<S[]> {
+  /** A PowerPoint, read here: every slide a page of layers, saved a few at a time. With what to tell the operator. */
+  async function importEditable(bytes: Uint8Array): Promise<{ slides: S[]; note?: string }> {
     setPhase({ kind: "words", done: 0, of: 0 });
     const made = await importPptx(bytes, { churchId, uploadPicture, uploadFont, progress: (d, of) => setPhase({ kind: "words", done: d, of }) });
     if (!made.length) throw new Error("No slides");
     setPhase({ kind: "adding" });
     const added: S[] = [];
-    for (let i = 0; i < made.length; i += SAVE_AT_ONCE) {
-      const r = await post<{ slides: S[] }>({ action: "designed", deck_id: deckId, designed: made.slice(i, i + SAVE_AT_ONCE) });
-      added.push(...r.slides);
+    for (const group of saveGroups(made.map(({ title, doc }) => ({ title, doc })))) {
+      try {
+        const r = await post<{ slides: S[] }>({ action: "designed", deck_id: deckId, designed: group });
+        added.push(...r.slides);
+      } catch (e) {
+        // Some saved: those stay, and the operator hears how far it got.
+        if (added.length) return { slides: added, note: `${added.length} of its ${made.length} slides were imported; the rest couldn't be saved (${(e as Error).message}). Try importing again.` };
+        throw new SaveFailed(`The slides were read but couldn't be saved: ${(e as Error).message}`);
+      }
     }
-    return added;
+    const media = made.reduce((n, p) => n + (p.media ?? 0), 0);
+    const count = `${added.length} slide${added.length === 1 ? "" : "s"} imported.`;
+    return {
+      slides: added,
+      note: media ? `${count} ${media === 1 ? "A video in it" : `${media} videos in it`} couldn't come in: add ${media === 1 ? "it" : "them"} as a video slide (MP4).` : undefined,
+    };
   }
 
   async function importFile(file: File) {
@@ -126,8 +137,13 @@ export function ImportPresentation<S>({
       let fellBack = false;
       if (extOf(file.name) === "pptx") {
         try {
-          return imported(await importEditable(new Uint8Array(await file.arrayBuffer())));
-        } catch {
+          const r = await importEditable(new Uint8Array(await file.arrayBuffer()));
+          return imported(r.slides, r.note);
+        } catch (e) {
+          // Read, but not saved: the reason, not a second try as pictures
+          // (a big file with a video in it then failed at Cloudinary with
+          // nothing said: The Hope Nation Church, 2026-11-29).
+          if (e instanceof SaveFailed) throw e;
           // Not readable that way: as it is, below.
           fellBack = true;
         }
@@ -199,10 +215,10 @@ export function ImportPresentation<S>({
       const res = await fetch(copy.url);
       if (!res.ok) throw new Error("Couldn't read it");
       const added = await importEditable(new Uint8Array(await res.arrayBuffer()));
-      return imported(added);
+      return imported(added.slides, added.note);
     } catch (e) {
-      // Not shared: no way in either way. Say how.
-      if (!copy && e instanceof Error && /share|Paste the link/i.test(e.message)) {
+      // Not shared: no way in either way. Say how. (Read but not saved: the reason.)
+      if (e instanceof SaveFailed || (!copy && e instanceof Error && /share|Paste the link/i.test(e.message))) {
         setPhase({ kind: "idle" });
         return setError(e.message);
       }

@@ -113,7 +113,11 @@ export async function POST(req: Request) {
       };
     });
     const { data, error } = await supabase.from("slides").insert(rows).select(COLUMNS).order("position");
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error)
+      return NextResponse.json(
+        { error: /slides_canvas_size/.test(error.message) ? "A slide in it has too much on it to save. Simplify that slide in PowerPoint, or save the file as a PDF and import that." : error.message },
+        { status: 400 },
+      );
     return NextResponse.json({ slides: data ?? [] });
   }
 
