@@ -479,3 +479,45 @@ describe("counting up in one sentence, once a point is done", () => {
     expect(findCue("Number one, faith. Number two, hope.", "point", 1)?.number).toBe(2);
   });
 });
+
+// The Hope Nation Church, 2026-11-29: five points. "o point five billion" in
+// a story came out as Point 5, "take the first step" made "Number four" Step
+// 4, and "The last one is…" (point five) wasn't heard as a point.
+describe("PointTracker on The Hope Nation Church, 2026-11-29", () => {
+  it("hears points one to five, as points", () => {
+    const got: string[] = [];
+    const t = new PointTracker((p) => got.push(p.label));
+    let now = 0;
+    const say = (text: string, gap = 4000) => {
+      now += gap;
+      t.heard(text, now);
+      for (let i = 0; i < 30; i++) t.tick(now + i * 1000);
+      now += 30_000;
+    };
+    say("You ready for the five things?");
+    say("Number one, the bible says a secure identity.");
+    say("Write it down. Number one is secure identity. When you are loved by God, these five marks follow.");
+    say("Number two, humility by choice. Now the Bible says in Jesus, he humbled himself.");
+    say("they have left millions oh, now you are hearing o point five billion. They they want to enter that billion by all means.");
+    say("Number three, obedience to the father. Bible says, he humbled himself in obedience.");
+    say("without bother. Okay now, spirit has now said, oh yeah, take the first step.");
+    say("Because you don't want to take a step of faith.");
+    say("Number four, others first. Others first. Part of the mind of Christ is that he puts others first.");
+    say("Four, okay, let me just give you the last one. Do you want the last one?");
+    say("The last one is, put your eyes on the finish line. Jesus endured the cross for the joy set before him.");
+    expect(got).toEqual(["Point 1", "Point 2", "Point 3", "Point 4", "Point 5"]);
+  });
+
+  it("'point five billion' is an amount, not a point", () => {
+    expect(findCue("now you are hearing o point five billion", "point", 2)).toBeNull();
+    expect(findCue("we raised point five million naira", "point", 2)).toBeNull();
+  });
+
+  it("'the last one is' is the point after the last", () => {
+    expect(findCue("The last one is, put your eyes on the finish line.", "point", 4)).toMatchObject({ series: "point", number: 5 });
+    expect(findCue("And my last point is this: pray.", "point", 2)).toMatchObject({ number: 3 });
+    expect(findCue("Last but not least, give.", "point", 6)).toMatchObject({ number: 7 });
+    // Not before any points.
+    expect(findCue("The last one is mine.", null, 0)).toBeNull();
+  });
+});

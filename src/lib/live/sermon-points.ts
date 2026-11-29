@@ -30,8 +30,10 @@ const ADVERBS: Record<string, number> = { firstly: 1, secondly: 2, thirdly: 3, f
 const NOUN = `(${[...new Set(NOUNS)].join("|")})s?`;
 /** One noun, not several: "the first step", never "taking first steps". */
 const NOUN_ONE = `(${[...new Set(NOUNS)].join("|")})`;
-/** Number words, for "five point two" (a decimal, not a point). */
-const NUMBER_WORD = String.raw`(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+/** Number words, for "five point two" (a decimal, not a point); "o point five" too ("zero" as heard). */
+const NUMBER_WORD = String.raw`(?:\d+|zero|o|oh|nought|naught|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+/** After the number, an amount: "point five billion" is a sum (The Hope Nation Church, 2026-11-29, "o point five billion"). */
+const AMOUNT = String.raw`(?:billion|million|thousand|hundred|percent|per\s+cent|naira|dollars?|pounds?|kilos?|litres?|liters?)`;
 const NUM = `(${Object.keys(NUMBERS).join("|")}|\\d{1,2})`;
 const ORD = `(${Object.keys(ORDINALS).join("|")})`;
 /** The start of a sentence, or of the stretch heard. */
@@ -43,7 +45,7 @@ const START = String.raw`(?:^|[.!?:;]\s+)`;
  * (setup sessions at Grace Assembly and Habitat).
  */
 const NAMED = new RegExp(
-  `(?<!\\b(?:this|that|a|which|what|some|any|every|no|turning|boiling|main)\\s+)(?<!\\b${NUMBER_WORD}\\s+)\\b${NOUN}\\s+(?:number\\s+|no\\.?\\s+)?${NUM}\\b(?!\\s+point\\b)`,
+  `(?<!\\b(?:this|that|a|which|what|some|any|every|no|turning|boiling|main)\\s+)(?<!\\b${NUMBER_WORD}\\s+)\\b${NOUN}\\s+(?:number\\s+|no\\.?\\s+)?${NUM}\\b(?!\\s+point\\b)(?!\\s+${AMOUNT}\\b)`,
   "gi",
 );
 /**
@@ -79,8 +81,16 @@ const ORDINAL_ONE = new RegExp(`\\bthe\\s+${ORD}\\s+one\\s*(?:[,:]|(?=\\s+(?:whi
  * giving ("The first one is for your tithe").
  */
 const FIRST_ONE = new RegExp(`${START}(?:(?:and|so|now)\\s+)?the\\s+first\\s+one\\s+is\\b`, "gi");
-/** "Lastly…", "Finally…", starting a sentence, once a series has started: the point after the last one. */
-const LAST = new RegExp(`${START}(lastly|finally)\\b`, "gi");
+/**
+ * "Lastly…", "Finally…", "The last one is…", "My last point is…", "Last but
+ * not least…", starting a sentence, once a series has started: the point
+ * after the last one. ("The last one is, put your eyes on the finish line":
+ * point five, The Hope Nation Church, 2026-11-29.)
+ */
+const LAST = new RegExp(
+  `${START}(?:(?:and|so|now|okay|alright)[,\\s]+)?(lastly|finally|last but not least|the (?:last|final) one is|(?:my|the|our) (?:last|final) (?:point|one|thing|step|key|lesson|principle) (?:is|for today)|(?:the )?(?:last|final) (?:point|one|thing)[,:])`,
+  "gi",
+);
 
 /**
  * The next point named straight after the first: "Second one is…",
@@ -299,6 +309,17 @@ export class PointTracker {
     // reason why", "point number three… the third pillar" (Habitat,
     // 2026-11-08). Not a new series.
     if (cue && this.series && cue.series !== this.series && cue.number !== 1 && cue.number <= this.lastNumber) cue = null;
+    // A "first" of another word in the middle of a series: "take the first
+    // step", three points in (The Hope Nation Church, 2026-11-29). It made
+    // "Number four" Step 4. Kept, as a "first" said again is, until a
+    // "second" of it shows it's a new set.
+    const otherFirst = !!cue && cue.number === 1 && !!this.series && cue.series !== this.series && this.lastNumber >= 2 && !this.open && !this.maybe;
+    if (otherFirst) {
+      this.maybe = { point: null, at: now, open: null };
+      this.maybe.open = this.opened(cue!, text, now);
+      this.tickMaybe(now);
+      return;
+    }
     if (cue) {
       const key = `${cue.series}|${cue.number}`;
       const again = cue.number === 1 && this.done.has(key) && !this.open && this.last && now - this.last.at > RESTART_MS;
