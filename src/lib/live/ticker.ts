@@ -37,7 +37,7 @@ export interface Ticker extends TickerLook {
 export const DEFAULT_LOOK: TickerLook = { position: "bottom", lower: true, pace: 5, size: "medium", color: "#ffffff", background: "#111111" };
 
 /** The most an announcement says. */
-export const MAX_TEXT = 2000;
+export const MAX_TEXT = 5000;
 
 /**
  * How fast the words cross at a pace, as a share of the screen's width each
