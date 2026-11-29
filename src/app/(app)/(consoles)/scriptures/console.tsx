@@ -1348,7 +1348,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // reference counts as finished.
 
   const [auto, setAuto] = useState(true);
-  const [autoKey, setAutoKey] = useState<string | null>(null);
   /**
    * Last measured time from the words being spoken to the verse being sent
    * to the screens, shown on the preview beside LIVE.
@@ -1410,7 +1409,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         toScreenMs.current = null;
         if (!shown) return false;
         if (liveRef.current) setSpeechToScreen(ms);
-        setAutoKey(key);
         return true;
       },
     });
@@ -2108,16 +2106,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       <span className={BUTTON_LABEL}>{studyOn ? "Hebrew/Greek on" : "Hebrew/Greek"}</span>
                     </button>
                   </Tooltip>
-                  )}
-                  {autoKey !== null && autoKey === onAirKey && (
-                    // Put up by Auto, not by a click. (A "Wrong verse" button stood here: pressed
-                    // 0 times in 438 verses, 2026-11-22 to 29; a verse cleared or replaced is
-                    // noted for the service report all the same, and Backspace goes back.)
-                    <Tooltip label="Auto put this verse up when it heard it. Clear it or pick another if it's wrong.">
-                      <span className="inline-flex h-8 shrink-0 items-center gap-1 px-1 text-xs font-semibold text-muted">
-                        <Zap size={12} className="fill-current" /> Put up by Auto
-                      </span>
-                    </Tooltip>
                   )}
                   {selection && selection.slides.length > 1 && (
                     <ol className="flex shrink-0 gap-1.5">
