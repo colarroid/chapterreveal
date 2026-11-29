@@ -108,7 +108,14 @@ export interface Slide {
    * over its words, with space between them. `lines` holds the same words,
    * for whatever reads a slide's lines.
    */
-  points?: { label: string; text: string }[];
+  points?: { label: string; text: string; scripture?: string }[];
+  /**
+   * Sermon points: every point of the sermon so far, as one list (the
+   * console's Show all): `heading` over numbered points, each point's
+   * `scripture` (the verse up when it was heard) a small line above it when
+   * it changes.
+   */
+  list?: boolean;
   /** QR slides: a small line in capitals between the heading and the code. */
   caption?: string;
   /** Countdown slides: the instant counted down to (ms since the epoch). */

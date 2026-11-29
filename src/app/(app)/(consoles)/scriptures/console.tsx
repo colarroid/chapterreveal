@@ -24,6 +24,7 @@ import {
   Pencil,
   Pin,
   Play,
+  Plus,
   Square,
   Timer,
   TriangleAlert,
@@ -67,6 +68,7 @@ import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
 import { FollowReading } from "@/lib/live/read-along";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { readTo } from "@/lib/live/read-to";
+import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -175,7 +177,14 @@ interface SermonPoint {
    * up together on one slide. `title` then holds them joined, for the card.
    */
   points?: { label: string; title: string }[];
+  /** The verse up when it was heard ("Philippians 2:3"), for the list of all points. */
+  scripture?: string;
+  /** Added or edited by the operator: the AI hearing the same label again doesn't replace it. */
+  byHand?: boolean;
 }
+
+/** `pointUp` while every point is up together (Show all). */
+const ALL_POINTS = "\u0000all";
 
 /** Between the points of a run-through, in its card's title and its edit box. */
 const POINTS_JOIN = " / ";
@@ -185,6 +194,9 @@ const pointSlideOf = (p: SermonPoint): Slide =>
   p.points?.length
     ? { kind: "text", point: true, label: p.label, points: p.points.map((x) => ({ label: x.label, text: x.title })), lines: p.points.map((x) => ({ verse: 0, text: x.title })), translation: "" }
     : { kind: "text", point: true, label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
+
+/** A verse up for less than this when a point is heard is the point's verse, in the list of all points. */
+const POINT_SCRIPTURE_MS = 5 * 60_000;
 
 /** Since a verse was last heard being read: a point heard now waits rather than cut the reading off. */
 const POINT_AFTER_READING_MS = 8_000;
@@ -852,7 +864,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // service (sermon_point_events), for its History page and for checking how
   // well points are heard. Through the outbox, like verses shown.
   const logPoint = useCallback(
-    (kind: "heard" | "titled" | "shown" | "edited" | "dismissed" | "taken_back", label: string, more: { strong?: boolean; heard?: string; title?: string | null; sure?: boolean; why?: string; how?: string } = {}) => {
+    (kind: "heard" | "titled" | "shown" | "edited" | "added" | "dismissed" | "taken_back", label: string, more: { strong?: boolean; heard?: string; title?: string | null; sure?: boolean; why?: string; how?: string } = {}) => {
       const serviceId = serviceIdRef.current;
       if (!serviceId) return;
       outbox(supabaseBrowser()).add("sermon_point_events", {
@@ -891,6 +903,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         const before = at > 0 ? all.slice(Math.max(0, at - 500), at).trim() : "";
         const up = shownRef.current && selectionRef.current?.slides[selectionRef.current.index];
         const verse = up ? `${up.label}: ${up.lines.map((l) => l.text).join(" ")}`.slice(0, 400) : "";
+        // The verse it came with, for the list of all points: one put up in the last few minutes.
+        const scripture = up && !up.kind && Date.now() - onScreen.current.since < POINT_SCRIPTURE_MS ? up.label.replace(/\s*\(\d+\/\d+\)$/, "") : "";
         void (async () => {
           const asked = Date.now();
           const res = await fetch("/api/sermons/point", {
@@ -914,8 +928,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             logPointRef.current("titled", p.label, { title: null, sure: false, why });
             const heard = pointWords(p.said);
             if (!heard) return;
-            const untitled = { label: p.label, title: heard, untitled: why };
-            change((list) => (list.some((x) => x.label === untitled.label) ? list.map((x) => (x.label === untitled.label ? untitled : x)) : [...list, untitled]));
+            const untitled: SermonPoint = { label: p.label, title: heard, untitled: why, ...(scripture && { scripture }) };
+            change((list) => (list.some((x) => x.label === untitled.label) ? list.map((x) => (x.label === untitled.label && !x.byHand ? untitled : x)) : [...list, untitled]));
             return;
           }
           // A new set of points, confirmed as a point: the earlier ones were the last speaker's.
@@ -946,9 +960,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   ? "Held while a verse was read. Show it when ready"
                   : undefined;
           const point: SermonPoint = named
-            ? { label: `${p.series[0].toUpperCase()}${p.series.slice(1)}s ${p.number}–${p.number + named.length - 1}`, title: named.map((x) => x.title).join(POINTS_JOIN), points: named, ...(waiting && { waiting }) }
-            : { label: p.label, title: data.title, ...(waiting && { waiting }) };
-          // Every point of the sermon, in the order heard; one said again replaces its title.
+            ? { label: `${p.series[0].toUpperCase()}${p.series.slice(1)}s ${p.number}–${p.number + named.length - 1}`, title: named.map((x) => x.title).join(POINTS_JOIN), points: named, ...(waiting && { waiting }), ...(scripture && { scripture }) }
+            : { label: p.label, title: data.title, ...(waiting && { waiting }), ...(scripture && { scripture }) };
+          // Every point of the sermon, in the order heard; one said again replaces its title
+          // (not one the operator added or edited: theirs stands, and isn't put up over).
+          const mine = pointsRef.current.find((x) => x.label === point.label && x.byHand);
+          if (mine) return;
           change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? point : x)) : [...list, point]));
           if (!goes) return;
           if (!liveRef.current) setPointNext(point);
@@ -957,7 +974,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       },
       (label) => {
         logPointRef.current("taken_back", label);
-        change((list) => list.filter((x) => x.label !== label));
+        change((list) => list.filter((x) => x.label !== label || x.byHand));
       },
       // A new set of points (a second speaker) clears the list once its first is titled (p.restart, above).
     );
@@ -983,7 +1000,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     logPoint("shown", p.label, { title: p.title, how });
     // Shown: no longer waiting.
     if (pointsRef.current.some((x) => x.label === p.label && x.waiting)) {
-      pointsRef.current = pointsRef.current.map((x) => (x.label === p.label ? { label: x.label, title: x.title, ...(x.untitled && { untitled: x.untitled }), ...(x.points && { points: x.points }) } : x));
+      pointsRef.current = pointsRef.current.map((x) => {
+        if (x.label !== p.label) return x;
+        const rest = { ...x };
+        delete rest.waiting;
+        return rest;
+      });
       setPoints(pointsRef.current);
     }
     const slide = pointSlideOf(p);
@@ -998,27 +1020,58 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     showPointRef.current = showPoint;
   });
-  // Editing a point's title on its card (like a song's lyrics); one on screen changes there too.
-  const [editingPoint, setEditingPoint] = useState<{ label: string; title: string } | null>(null);
+  // Every point so far, up together as one list (Show all).
+  const showAllPoints = () => {
+    if (!liveRef.current || !pointsRef.current.length) return;
+    logPoint("shown", "All points", { how: "operator" });
+    const slide = allPointsSlide(pointsRef.current);
+    void screen.current?.show(slide);
+    markCleared(false);
+    shownRef.current = null;
+    setPointUp(ALL_POINTS);
+    wentUp(slide);
+    // The list stays until the operator moves on: not taken down when the preacher talks of something else.
+    setKept(true);
+  };
+  // Adding a point by hand, or editing one on its card: its label ("Point 4",
+  // renamed from "Step 4") and its words. One on screen changes there too.
+  // `key`: the point's label before the edit; null while adding a new one.
+  const [editingPoint, setEditingPointState] = useState<{ key: string | null; label: string; title: string } | null>(null);
+  // Read by savePoint, not the render's copy: Esc, then the box's blur as it goes, mustn't save what was left.
+  const editingPointRef = useRef<{ key: string | null; label: string; title: string } | null>(null);
+  const setEditingPoint = (e: { key: string | null; label: string; title: string } | null) => {
+    editingPointRef.current = e;
+    setEditingPointState(e);
+  };
+  const addPoint = () => setEditingPoint({ key: null, label: nextLabel(pointsRef.current), title: "" });
   const savePoint = () => {
-    const e = editingPoint;
+    const e = editingPointRef.current;
     setEditingPoint(null);
-    const title = e?.title.trim();
+    const title = e?.title.replace(/\s+/g, " ").trim();
     if (!e || !title) return;
-    // Checked and edited by the operator: no longer marked as not titled or waiting.
+    const was = e.key === null ? undefined : pointsRef.current.find((x) => x.label === e.key);
+    if (e.key !== null && !was) return;
+    // A label another point has already: this one keeps its own (a new one, the next free).
+    const wanted = e.label.replace(/\s+/g, " ").trim().slice(0, 40);
+    const clash = (l: string) => pointsRef.current.some((x) => x !== was && x.label.toLowerCase() === l.toLowerCase());
+    const label = wanted && !clash(wanted) ? wanted : (was?.label ?? nextLabel(pointsRef.current));
     // A run-through keeps one point per part between the slashes.
-    const was = pointsRef.current.find((x) => x.label === e.label);
     const parts = was?.points ? title.split("/").map((t) => t.trim()).filter(Boolean) : [];
     const edited: SermonPoint = was?.points && parts.length
-      ? { label: e.label, title: parts.join(POINTS_JOIN), points: parts.map((t, i) => ({ label: was.points![i]?.label ?? `${was.points![0].label.replace(/\d+$/, "")}${Number(was.points![0].label.match(/\d+$/)?.[0] ?? 1) + i}`, title: t })) }
-      : { label: e.label, title };
-    pointsRef.current = pointsRef.current.map((x) => (x.label === e.label ? edited : x));
+      ? { label, title: parts.join(POINTS_JOIN), points: parts.map((t, i) => ({ label: was.points![i]?.label ?? `${was.points![0].label.replace(/\d+$/, "")}${Number(was.points![0].label.match(/\d+$/)?.[0] ?? 1) + i}`, title: t })), byHand: true, ...(was.scripture && { scripture: was.scripture }) }
+      : { label, title, byHand: true, ...(was?.scripture && { scripture: was.scripture }) };
+    pointsRef.current = was ? pointsRef.current.map((x) => (x === was ? edited : x)) : [...pointsRef.current, edited];
     setPoints(pointsRef.current);
-    if (edited.points) for (const x of edited.points) titled.current = titled.current.map((t) => (t.startsWith(`${x.label}: `) ? `${x.label}: ${x.title}` : t));
-    else titled.current = titled.current.map((t) => (t.startsWith(`${e.label}: `) ? `${e.label}: ${title}` : t));
-    logPoint("edited", e.label, { title: edited.title });
-    if (pointUp === e.label) showPoint(edited, "edited");
-    if (pointNextRef.current?.label === e.label) setPointNext(edited);
+    // The AI's memory of the sermon's points, for its wording: this one as it now is.
+    const old = was?.label;
+    titled.current = old ? titled.current.filter((t) => !t.startsWith(`${old}: `)) : titled.current;
+    if (edited.points) for (const x of edited.points) titled.current = [...titled.current.filter((t) => !t.startsWith(`${x.label}: `)), `${x.label}: ${x.title}`];
+    else titled.current = [...titled.current, `${label}: ${title}`];
+    titled.current = titled.current.slice(-12);
+    logPoint(was ? "edited" : "added", label, { title: edited.title, ...(old && old !== label && { why: `was ${old}`.slice(0, 40) }) });
+    if (old && pointUp === old) showPoint(edited, "edited");
+    else if (pointUp === ALL_POINTS) showAllPoints();
+    if (old && pointNextRef.current?.label === old) setPointNext(edited);
   };
   useEffect(() => {
     showRefLatest.current = showRef;
@@ -1756,7 +1809,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const onAirKey = selection && onAir ? refKey(selection.ref) : null;
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
-  const pointOnAir = isLive && !cleared && pointShown ? pointSlideOf(pointShown) : null;
+  const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(points) : pointShown ? pointSlideOf(pointShown) : null;
   const pointWaiting = !isLive && pointNext ? pointSlideOf(pointNext) : null;
   const previewSlide = qr ?? pointOnAir ?? pointWaiting ?? selectedSlide;
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
@@ -1842,79 +1895,133 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           <section className="flex min-h-0 flex-col card">
             <PanelTitle title="Heard references" right={<span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>} />
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
-              {/* The sermon's points, in the order heard: any can go up, edited first if need be. */}
-              {points.length > 0 && (
+              {/* The sermon's points, in the order heard: any can go up, edited or renamed first if need be,
+                  or all of them at once; and the operator can add one the console missed. During a
+                  service always there, so one can be added before any is heard. */}
+              {(points.length > 0 || editingPoint?.key === null || live.phase === "live") && (
                 <div className="overflow-hidden rounded-lg bg-accent-fill/10">
-                  <p className="flex items-center gap-2 px-3 pt-2.5 pb-1 text-xs font-bold text-accent">
-                    <ListOrdered size={14} aria-hidden /> Sermon points
-                    <span className="font-semibold text-faint tabular-nums">{points.length}</span>
-                  </p>
-                  <ol className="divide-y divide-accent-fill/15 pb-1">
-                    {points.map((p) => (
-                    <li key={p.label} className={`flex items-center gap-2 py-1.5 pr-1 pl-3 text-sm ${pointUp === p.label ? "bg-accent-fill/15" : ""}`}>
-                      {editingPoint?.label === p.label ? (
-                        <input
-                          autoFocus
-                          aria-label={`${p.label} title`}
-                          value={editingPoint.title}
-                          maxLength={p.points ? 400 : 90}
-                          title={p.points ? "One point between each slash" : undefined}
-                          onChange={(e) => setEditingPoint({ label: p.label, title: e.target.value })}
-                          onKeyDown={(e) => {
-                            e.stopPropagation();
-                            if (e.key === "Enter") savePoint();
-                            if (e.key === "Escape") setEditingPoint(null);
-                          }}
-                          onBlur={savePoint}
-                          className="h-8 min-w-0 flex-1 rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none focus:ring-accent"
-                        />
-                      ) : (
-                        <span className="min-w-0 flex-1 leading-snug">
-                          <b>{p.label}</b>
-                          {" · "}
-                          {p.title}
-                          {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
-                          {!p.untitled && p.waiting && <span className="mt-0.5 block text-xs font-semibold text-accent">{p.waiting}.</span>}
-                        </span>
-                      )}
-                      {editingPoint?.label !== p.label && (
-                        <IconButton label={`Edit ${p.label}`} onClick={() => setEditingPoint({ label: p.label, title: p.title })}>
-                          <Pencil size={13} />
-                        </IconButton>
-                      )}
-                      {pointUp === p.label ? (
-                        <button
-                          type="button"
-                          onClick={clear}
-                          title="Take it off the screen (Esc)"
-                          className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15"
-                        >
-                          Take off
+                  <div className="flex items-center gap-1 pt-1.5 pr-1 pb-0.5 pl-3">
+                    <p className="flex min-w-0 flex-1 items-center gap-2 text-xs font-bold text-accent">
+                      <ListOrdered size={14} aria-hidden /> Sermon points
+                      {points.length > 0 && <span className="font-semibold text-faint tabular-nums">{points.length}</span>}
+                    </p>
+                    {points.length > 1 &&
+                      (pointUp === ALL_POINTS ? (
+                        <button type="button" onClick={clear} title="Take the list off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15">
+                          Take off all
                         </button>
                       ) : (
                         <button
                           type="button"
                           disabled={!isLive}
-                          title={isLive ? undefined : "Turn on Live to show it"}
-                          onClick={() => showPoint(p)}
+                          title={isLive ? "Every point so far on the screen, as a list" : "Turn on Live to show them"}
+                          onClick={showAllPoints}
                           className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
                         >
-                          Show
+                          Show all
                         </button>
-                      )}
-                      <IconButton
-                        label={`Dismiss ${p.label}`}
-                        onClick={() => {
-                          logPoint("dismissed", p.label, { title: p.title });
-                          pointsRef.current = pointsRef.current.filter((x) => x.label !== p.label);
-                          setPoints(pointsRef.current);
-                          if (pointNextRef.current?.label === p.label) setPointNext(null);
-                        }}
-                      >
-                        <X size={14} />
-                      </IconButton>
-                    </li>
-                    ))}
+                      ))}
+                    <button
+                      type="button"
+                      onClick={addPoint}
+                      disabled={editingPoint?.key === null}
+                      title="Add a point the console didn't hear"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40"
+                    >
+                      <Plus size={13} /> Add
+                    </button>
+                  </div>
+                  <ol className="divide-y divide-accent-fill/15 pb-1">
+                    {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p) => {
+                      const editing = editingPoint && (p ? editingPoint.key === p.label : editingPoint.key === null) ? editingPoint : null;
+                      const isUp = !!p && pointUp === p.label;
+                      return (
+                        <li key={p?.label ?? "\u0000new"} className={`flex items-center gap-2 py-1.5 pr-1 pl-3 text-sm ${isUp ? "bg-accent-fill/15" : ""}`}>
+                          {editing ? (
+                            // The label (rename it: "Step 4" to "Point 4") and the words. Enter saves, Esc leaves it as it was.
+                            <div
+                              className="flex min-w-0 flex-1 gap-1.5"
+                              onBlur={(e) => {
+                                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) savePoint();
+                              }}
+                            >
+                              <input
+                                aria-label="Point label"
+                                value={editing.label}
+                                maxLength={40}
+                                placeholder="Point 1"
+                                onChange={(e) => setEditingPoint({ ...editing, label: e.target.value })}
+                                onKeyDown={(e) => {
+                                  e.stopPropagation();
+                                  if (e.key === "Enter") savePoint();
+                                  if (e.key === "Escape") setEditingPoint(null);
+                                }}
+                                className="h-8 w-24 shrink-0 rounded-md bg-bg px-2 text-sm font-bold ring-1 ring-line outline-none focus:ring-accent"
+                              />
+                              <input
+                                autoFocus
+                                aria-label="Point words"
+                                value={editing.title}
+                                maxLength={p?.points ? 400 : 120}
+                                placeholder="What the point says"
+                                title={p?.points ? "One point between each slash" : undefined}
+                                onChange={(e) => setEditingPoint({ ...editing, title: e.target.value })}
+                                onKeyDown={(e) => {
+                                  e.stopPropagation();
+                                  if (e.key === "Enter") savePoint();
+                                  if (e.key === "Escape") setEditingPoint(null);
+                                }}
+                                className="h-8 min-w-0 flex-1 rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none focus:ring-accent"
+                              />
+                            </div>
+                          ) : (
+                            p && (
+                              <span className="min-w-0 flex-1 leading-snug">
+                                <b>{p.label}</b>
+                                {" · "}
+                                {p.title}
+                                {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
+                                {!p.untitled && p.waiting && <span className="mt-0.5 block text-xs font-semibold text-accent">{p.waiting}.</span>}
+                              </span>
+                            )
+                          )}
+                          {p && !editing && (
+                            <>
+                              <IconButton label={`Edit or rename ${p.label}`} onClick={() => setEditingPoint({ key: p.label, label: p.label, title: p.title })}>
+                                <Pencil size={13} />
+                              </IconButton>
+                              {isUp ? (
+                                <button type="button" onClick={clear} title="Take it off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15">
+                                  Take off
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!isLive}
+                                  title={isLive ? undefined : "Turn on Live to show it"}
+                                  onClick={() => showPoint(p)}
+                                  className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
+                                >
+                                  Show
+                                </button>
+                              )}
+                              <IconButton
+                                label={`Dismiss ${p.label}`}
+                                onClick={() => {
+                                  logPoint("dismissed", p.label, { title: p.title });
+                                  pointsRef.current = pointsRef.current.filter((x) => x.label !== p.label);
+                                  setPoints(pointsRef.current);
+                                  if (pointNextRef.current?.label === p.label) setPointNext(null);
+                                }}
+                              >
+                                <X size={14} />
+                              </IconButton>
+                            </>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {points.length === 0 && editingPoint?.key !== null && <li className="px-3 py-1.5 text-xs text-muted">Points appear here as the preacher numbers them. Add one by hand anytime.</li>}
                   </ol>
                 </div>
               )}

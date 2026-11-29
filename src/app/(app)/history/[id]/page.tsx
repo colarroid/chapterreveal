@@ -37,7 +37,7 @@ interface Gap {
 interface PointEvent {
   id: number;
   at: string;
-  kind: "heard" | "titled" | "shown" | "edited" | "dismissed" | "taken_back";
+  kind: "heard" | "titled" | "shown" | "edited" | "added" | "dismissed" | "taken_back";
   label: string;
   strong: boolean | null;
   heard: string | null;
@@ -73,9 +73,22 @@ function pointRows(events: PointEvent[]): PointRow[] {
       by.set(e.label, row);
       continue;
     }
+    // Added by the operator: a row of its own, its words as they typed them.
+    if (e.kind === "added") {
+      const row: PointRow = { key: e.id, at: e.at, label: e.label, heard: "Added by the operator", title: null, edited: e.title, sure: true, why: null, shown: null, dismissed: false };
+      rows.push(row);
+      by.set(e.label, row);
+      continue;
+    }
+    // Renamed ("Step 4" to "Point 4", why "was Step 4"): the same row, under its new label from here on.
+    const renamed = e.kind === "edited" && e.why?.startsWith("was ") ? e.why.slice(4) : null;
     // A run-through's card is "Points 1–3": its first point's row ("Point 1").
-    const row = by.get(e.label) ?? by.get(e.label.replace(/^(\S+?)s (\d+)–\d+$/, "$1 $2"));
+    const row = (renamed && by.get(renamed)) || by.get(e.label) || by.get(e.label.replace(/^(\S+?)s (\d+)–\d+$/, "$1 $2"));
     if (!row) continue;
+    if (renamed) {
+      row.label = e.label;
+      by.set(e.label, row);
+    }
     if (e.kind === "titled") {
       row.title = e.title;
       row.sure = !!e.sure;

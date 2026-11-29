@@ -300,7 +300,7 @@ export const SlideView = memo(function SlideView({
   // off the bottom.
   const full = layout === "full";
   const box = useRef<HTMLDivElement>(null);
-  const fitKey = (lower || full) && slide ? `${slide.label}|${slide.heading ?? ""}|${slide.lines.map((l) => l.text).join("|")}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}|${t.style ?? ""}` : "";
+  const fitKey = (lower || full) && slide ? `${slide.label}|${slide.heading ?? ""}|${slide.lines.map((l) => l.text).join("|")}|${slide.points ? JSON.stringify(slide.points) : ""}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}|${t.style ?? ""}` : "";
   useLayoutEffect(() => {
     const el = box.current;
     if (!(lower || full) || !el) return;
@@ -410,6 +410,15 @@ export const SlideView = memo(function SlideView({
   // A sermon point or a text slide, full screen, wears the QR slide's type:
   // large tight words under a small line in spaced capitals.
   const pointLook = slide?.kind === "text" && full;
+  // A sermon point's few words, full screen: big, not the whole screen
+  // (4.8, as a text slide's, blew "Be confident in yourself" up across it).
+  const pointSize = slide?.point ? 3.4 : 4.8;
+  // A point in the lower third or a frame: its words as a line of text, the
+  // size of a verse's in the lower third; in a frame (the scripture, lyrics
+  // and slides outputs) no bigger than that either, whatever the frame's
+  // size (a frame's words otherwise grow to fill it, and a point's few words
+  // filled the screen).
+  const pointLine = frame ? `calc(min(12cqh, ${(LOWER_MAX * 0.9).toFixed(2)}cqw) * ${scale.toFixed(3)} * var(--fit, 1))` : sized(LOWER_MAX * scale);
   // A song in the lower third: two rows at most (lowerRows).
   // Each row stays on one line, the words shrinking to fit across instead.
   const paired = slide?.kind === "song" && layout === "lower";
@@ -510,6 +519,19 @@ export const SlideView = memo(function SlideView({
           );
         })}
       </div>
+    ) : slide?.kind === "text" && slide.point && slide.list && slide.points?.length && full ? (
+      <PointList slide={slide} words={words} accent={accent} sized={sized} scale={scale} chroma={chroma} chromaEdge={chromaEdge} />
+    ) : slide?.kind === "text" && slide.point && !full ? (
+      // A sermon point in the lower third or a frame: just the words, a line
+      // each ("POINT 1: BE CONFIDENT IN YOURSELF"), as plain as a verse there.
+      <div className="leading-[1.25] text-balance" style={{ ...words, textTransform: "uppercase", fontSize: pointLine }}>
+        {(slide.points?.length ? slide.points : [{ label: slide.heading ?? slide.label, text: slide.lines[0]?.text ?? "" }]).map((p, i) => (
+          <span key={i} className="block">
+            {p.label ? `${p.label}: ` : ""}
+            {p.text}
+          </span>
+        ))}
+      </div>
     ) : slide?.kind === "text" && slide.points?.length ? (
       // Sermon points named in one breath: each label over its words, with
       // room between them. Full screen, in the point's own look; in the
@@ -521,7 +543,7 @@ export const SlideView = memo(function SlideView({
               <p className="mb-[0.9cqw] font-sans tracking-[0.2em] uppercase" style={{ fontSize: sized(1.15), opacity: chroma ? 1 : 0.7, textShadow: chroma ? chromaEdge : "none" }}>
                 {p.label}
               </p>
-              <p className="leading-[1.08] text-balance" style={{ ...words, fontSize: sized((slide.points!.length > 3 ? 2.8 : 3.6) * scale) }}>
+              <p className="leading-[1.08] text-balance" style={{ ...words, fontSize: sized((slide.points!.length > 3 ? 2.4 : 3) * scale) }}>
                 {p.text}
               </p>
             </div>
@@ -565,7 +587,7 @@ export const SlideView = memo(function SlideView({
           // is half see-through, and would key out as a green haze.
           key={moving ? slide.lines.map((l) => l.text).join("|") : undefined}
           className={`${pointLook ? "leading-[1.08]" : "leading-[1.25]"} text-balance ${moving ? `${lyricMotion} motion-reduce:animate-none` : ""}`}
-          style={{ ...words, ...motionOrigin, fontSize: sized((pointLook ? 4.8 : songSize(chars, slide.lines.length, layout)) * scale) }}
+          style={{ ...words, ...motionOrigin, fontSize: sized((pointLook ? pointSize : songSize(chars, slide.lines.length, layout)) * scale) }}
         >
           {rows.map((text, i) => (
             // A paired row is measured at its own width, with a little room at the
@@ -988,3 +1010,74 @@ function LocalVideo({ id, playing, preview, soundOff, end }: { id: string; playi
     />
   );
 }
+
+/**
+ * Every sermon point so far, as one list on the full screen (the console's
+ * Show all), set like a printed sheet of prayer points: the heading, then the
+ * points numbered, each verse they came with a small line above the first
+ * of them. Landscape: two columns once there are more than seven. Sized by
+ * how many there are; the slide's fitting (--fit) finishes the job.
+ */
+function PointList({
+  slide,
+  words,
+  accent,
+  sized,
+  scale,
+  chroma,
+  chromaEdge,
+}: {
+  slide: Slide;
+  words: CSSProperties;
+  accent: string;
+  sized: (cqw: number) => string;
+  scale: number;
+  chroma?: string;
+  chromaEdge: string;
+}) {
+  const points = slide.points ?? [];
+  const n = points.length;
+  const size = (n <= 3 ? 3 : n <= 5 ? 2.5 : n <= 7 ? 2.1 : n <= 10 ? 1.9 : 1.6) * scale;
+  const columns = n > 7 ? [points.slice(0, Math.ceil(n / 2)), points.slice(Math.ceil(n / 2))] : [points];
+  const number = (label: string, i: number) => label.match(/(\d+)\s*$/)?.[1] ?? String(i + 1);
+  let at = 0;
+  return (
+    <div className="flex w-full max-w-[86cqw] flex-col items-center">
+      {slide.heading && (
+        <p className="mb-[2.4cqw] font-sans font-bold tracking-[0.12em] uppercase" style={{ ...words, fontSize: sized(2.2 * scale) }}>
+          {slide.heading}
+        </p>
+      )}
+      <div className={`grid w-full gap-x-[5cqw] ${columns.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+        {columns.map((col, c) => {
+          const from = at;
+          at += col.length;
+          return (
+            <ol key={c} className="grid grid-cols-[auto_1fr] content-start items-baseline gap-x-[0.7em] gap-y-[0.5em] text-left" style={{ ...words, fontSize: sized(size) }}>
+              {col.map((p, k) => {
+                const i = from + k;
+                const scripture = p.scripture && p.scripture !== points[i - 1]?.scripture ? p.scripture : null;
+                return (
+                  <Fragment key={i}>
+                    {scripture && (
+                      <li className="col-span-2 mt-[0.3em] font-sans font-bold tracking-wide" style={{ color: accent, fontSize: "0.62em", textShadow: chroma ? chromaEdge : words.textShadow }}>
+                        {scripture}
+                      </li>
+                    )}
+                    <li className="contents">
+                      <span className="text-right font-sans font-bold tabular-nums" style={{ color: accent, textShadow: chroma ? chromaEdge : words.textShadow }}>
+                        {number(p.label, i)}.
+                      </span>
+                      <span className="leading-[1.15] text-balance">{p.text}</span>
+                    </li>
+                  </Fragment>
+                );
+              })}
+            </ol>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
