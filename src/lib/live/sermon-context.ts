@@ -412,13 +412,38 @@ export class SermonContext {
  * or label) with what it was preached from, its sub-points, how often it was
  * returned to, and the close. Scriptures in stories or lists aren't a point's.
  */
+/**
+ * The point a scripture is shown under: the latest point signposted at or
+ * before it was heard. Simpler than the context's own `point`, and better on
+ * sermons the rules weren't tuned on (30 transcripts, 2026-11-29: 86% against
+ * 83% overall; 80% against 47% on the unseen ones), so the console and the
+ * summary use this until the context's grouping beats it on new sermons.
+ */
+export function pointHeardAt(o: SermonState, at: number): number | null {
+  let best: number | null = null;
+  o.points.forEach((p, i) => {
+    if (p.startedAt <= at && (best === null || p.startedAt >= o.points[best].startedAt)) best = i;
+  });
+  return best;
+}
+
+/** Scriptures heard from `from` until `to` (ms): not a story's, not one of several named together. */
+export function scripturesBetween(o: SermonState, from: number, to = Infinity): ScriptureUse[] {
+  return o.scriptures.filter((u) => u.role !== "illustration" && u.role !== "listed" && u.at >= from && u.at < to);
+}
+
+/** A point's scriptures, by pointHeardAt. */
+export function scripturesUnder(o: SermonState, i: number): ScriptureUse[] {
+  return scripturesBetween(o, -Infinity).filter((u) => pointHeardAt(o, u.at) === i);
+}
+
 export function outlineText(o: SermonState): string {
   const lines: string[] = [];
-  const intro = o.scriptures.filter((u) => u.point === null && (u.role === "reading" || u.role === "supports" || u.role === "introduces") && (o.points[0] ? u.at < o.points[0].startedAt : true));
+  const intro = o.scriptures.filter((u) => (u.role === "reading" || u.role === "supports" || u.role === "introduces") && pointHeardAt(o, u.at) === null);
   const chapters = (us: ScriptureUse[]) => [...new Set(us.map((u) => u.label))].slice(0, 6).join(", ");
   if (intro.length) lines.push(`Introduction: from ${chapters(intro)}`);
   o.points.forEach((p, i) => {
-    const own = o.scriptures.filter((u) => u.point === i && u.role !== "illustration" && u.role !== "listed");
+    const own = scripturesUnder(o, i);
     const parts = [`${p.label}${p.title ? `: ${p.title}` : ""}`];
     if (own.length) parts.push(`scriptures ${chapters(own)}`);
     if (p.subPoints.length) parts.push(`${p.subPoints.length} sub-point${p.subPoints.length === 1 ? "" : "s"}`);

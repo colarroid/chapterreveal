@@ -69,7 +69,7 @@ import { FollowReading } from "@/lib/live/read-along";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { readTo } from "@/lib/live/read-to";
 import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
-import { SermonContext, type SermonState } from "@/lib/live/sermon-context";
+import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -182,6 +182,8 @@ interface SermonPoint {
   scripture?: string;
   /** Added or edited by the operator: the AI hearing the same label again doesn't replace it. */
   byHand?: boolean;
+  /** When the preacher signposted it (ms): the scriptures from then until the next point are its. */
+  heardAt?: number;
 }
 
 /** `pointUp` while every point is up together (Show all). */
@@ -911,7 +913,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       (p) => {
         const earlier = titled.current;
         logPointRef.current("heard", p.label, { strong: p.strong, heard: p.text });
-        sermon.current.point({ label: p.label, number: p.number, restart: p.restart }, p.at ?? Date.now());
+        const heardAt = p.at ?? Date.now();
+        sermon.current.point({ label: p.label, number: p.number, restart: p.restart }, heardAt);
         outlineChanged();
         // What came just before the signpost, and the verse up, for the AI to read the point by.
         const all = recentWords.current.join(" ");
@@ -944,8 +947,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             logPointRef.current("titled", p.label, { title: null, sure: false, why });
             const heard = pointWords(p.said);
             if (!heard) return;
-            const untitled: SermonPoint = { label: p.label, title: heard, untitled: why, ...(scripture && { scripture }) };
-            change((list) => (list.some((x) => x.label === untitled.label) ? list.map((x) => (x.label === untitled.label && !x.byHand ? untitled : x)) : [...list, untitled]));
+            const untitled: SermonPoint = { label: p.label, title: heard, untitled: why, heardAt, ...(scripture && { scripture }) };
+            change((list) => (list.some((x) => x.label === untitled.label) ? list.map((x) => (x.label === untitled.label && !x.byHand ? { ...untitled, heardAt: x.heardAt ?? heardAt } : x)) : [...list, untitled]));
             return;
           }
           // A new set of points, confirmed as a point: the earlier ones were the last speaker's.
@@ -976,15 +979,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   ? "Held while a verse was read. Show it when ready"
                   : undefined;
           const point: SermonPoint = named
-            ? { label: `${p.series[0].toUpperCase()}${p.series.slice(1)}s ${p.number}–${p.number + named.length - 1}`, title: named.map((x) => x.title).join(POINTS_JOIN), points: named, ...(waiting && { waiting }), ...(scripture && { scripture }) }
-            : { label: p.label, title: data.title, ...(waiting && { waiting }), ...(scripture && { scripture }) };
+            ? { label: `${p.series[0].toUpperCase()}${p.series.slice(1)}s ${p.number}–${p.number + named.length - 1}`, title: named.map((x) => x.title).join(POINTS_JOIN), points: named, heardAt, ...(waiting && { waiting }), ...(scripture && { scripture }) }
+            : { label: p.label, title: data.title, heardAt, ...(waiting && { waiting }), ...(scripture && { scripture }) };
           // Every point of the sermon, in the order heard; one said again replaces its title
           // (not one the operator added or edited: theirs stands, and isn't put up over).
           const mine = pointsRef.current.find((x) => x.label === point.label && x.byHand);
           if (mine) return;
           sermon.current.titled(p.label, point.title);
           outlineChanged();
-          change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? point : x)) : [...list, point]));
+          change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? { ...point, heardAt: x.heardAt ?? heardAt } : x)) : [...list, point]));
           if (!goes) return;
           if (!liveRef.current) setPointNext(point);
           else if (!reading) showPointRef.current(point, "auto");
@@ -1084,17 +1087,23 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     showPointRef.current = showPoint;
   });
-  /** A point's scriptures from the outline (one per chapter, its text first): what it was preached from. */
-  const scripturesOf = (o: SermonState | null, label: string): string[] => {
-    const i = o ? o.points.findIndex((x) => x.label === label) : -1;
-    if (!o || i < 0) return [];
-    const uses = o.scriptures.filter((u) => u.point === i && (u.role === "introduces" || u.role === "supports" || u.role === "reading"));
+  /**
+   * A point's scriptures from the outline (one per chapter, its text first):
+   * those heard from its signpost until the next point in the list. Simpler
+   * than the outline's own grouping, and better on sermons the context's
+   * rules weren't tuned on (30 transcripts, 2026-11-29).
+   */
+  const scripturesOf = (o: SermonState | null, list: SermonPoint[], label: string): string[] => {
+    const from = list.find((x) => x.label === label)?.heardAt;
+    if (!o || from === undefined) return [];
+    const to = Math.min(...list.map((x) => x.heardAt ?? -1).filter((t) => t > from));
+    const uses = scripturesBetween(o, from, to);
     const first = [...uses.filter((u) => u.role === "introduces"), ...uses];
     const seen = new Set<string>();
     return first.filter((u) => !seen.has(`${u.book}:${u.chapter}`) && seen.add(`${u.book}:${u.chapter}`)).map((u) => u.label).slice(0, 4);
   };
   /** The points with the scripture each went with, for the list of all points: the outline's, else the verse up when heard. */
-  const withScriptures = (list: SermonPoint[], o: SermonState | null) => list.map((p) => ({ ...p, scripture: scripturesOf(o, p.label)[0] ?? p.scripture }));
+  const withScriptures = (list: SermonPoint[], o: SermonState | null) => list.map((p) => ({ ...p, scripture: scripturesOf(o, list, p.label)[0] ?? p.scripture }));
   // Every point so far, up together as one list (Show all).
   const showAllPoints = () => {
     if (!liveRef.current || !pointsRef.current.length) return;
@@ -2072,7 +2081,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 {" · "}
                                 {p.title}
                                 {/* What it's being preached from, as the outline has it. */}
-                                {scripturesOf(outline, p.label).length > 0 && <span className="mt-0.5 block text-xs text-muted">{scripturesOf(outline, p.label).join(" · ")}</span>}
+                                {scripturesOf(outline, points, p.label).length > 0 && <span className="mt-0.5 block text-xs text-muted">{scripturesOf(outline, points, p.label).join(" · ")}</span>}
                                 {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
                                 {!p.untitled && p.waiting && <span className="mt-0.5 block text-xs font-semibold text-accent">{p.waiting}.</span>}
                               </span>

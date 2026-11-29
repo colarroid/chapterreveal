@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outlineText, SermonContext } from "./sermon-context";
+import { outlineText, pointHeardAt, scripturesBetween, scripturesUnder, SermonContext } from "./sermon-context";
 import { PointTracker } from "./sermon-points";
 
 const s = (n: number) => n * 1000;
@@ -172,5 +172,28 @@ describe("SermonContext: the sermon as it unfolds", () => {
     expect(JSON.stringify(o).length).toBeLessThan(90_000);
     expect(o.theme).toContain("grace");
     expect(outlineText(o)).toContain("Point 1");
+  });
+});
+
+describe("the point a scripture is shown under", () => {
+  it("is the latest point signposted before it, whatever the context made of it", () => {
+    const x = sermon();
+    x.say("Number one, launch out into the deep.");
+    x.done();
+    x.say("I remember when I was a boy in the village.", 200);
+    x.ref(LUKE, 5, 4, "Luke 5:4", "quoted");
+    x.ref(JAMES, 1, 22, "James 1:22");
+    x.done();
+    x.say("Number two, obey the word even when it makes no sense.", 300);
+    x.ref(LUKE, 5, 5, "Luke 5:5");
+    // Named before the tracker had heard the point out: under it once it has.
+    x.done();
+    const o = x.ctx.state();
+    expect(pointHeardAt(o, 0)).toBeNull();
+    expect(scripturesUnder(o, 0).map((u) => u.label)).toEqual(["James 1:22"]);
+    expect(scripturesUnder(o, 1).map((u) => u.label)).toEqual(["Luke 5:5"]);
+    expect(outlineText(o)).toContain("Point 1 · scriptures James 1:22");
+    // The console's list: from a point's signpost to the next point's.
+    expect(scripturesBetween(o, o.points[0].startedAt, o.points[1].startedAt).map((u) => u.label)).toEqual(["James 1:22"]);
   });
 });
