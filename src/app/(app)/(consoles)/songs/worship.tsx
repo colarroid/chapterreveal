@@ -860,10 +860,11 @@ export function Worship({
   const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, name: "/songs", ready: true });
   // Not started yet: the Design button sits on the mic row (below the preview once started).
   const notStarted = live.phase === "idle" || live.phase === "starting";
-  // During worship, a calmer console: the library's editing (edit, delete, the lyrics editor,
-  // Arrange, forgetting a song's sounds) is put away until End, so nothing is changed by a
-  // misclick mid-song. Adding a song not yet in the library, and changing a slide's words for
-  // today (double-click), stay: they're for the service.
+  // During worship, a calmer console: what changes the library at a click (delete, putting a
+  // song back to the library's version, Arrange, forgetting a song's sounds) is put away until
+  // End, so nothing is changed by a misclick mid-song. Editing a song's lyrics stays, in full,
+  // on the right (nothing changes until Save: churches fix a song's words mid-service), as do
+  // adding a song not yet in the library and changing a slide's words for today (double-click).
   const inService = live.phase === "live" || live.phase === "ending";
   const backLive = useLiveAfterReload("/songs", isLive, live.reconnected);
   useEffect(() => {
@@ -1422,6 +1423,7 @@ export function Worship({
                     arranging={arranging}
                     canArrange={/^[0-9a-f-]{36}$/i.test(currentSong.id) && !inService}
                     onArrange={() => setArranging(true)}
+                    onEditLyrics={original ? () => setEditing(original) : undefined}
                   />
                 )}
                 {currentSong && arranging ? (
@@ -1451,7 +1453,7 @@ export function Worship({
                     onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
                     onEdit={(i, text) => editSlide(currentSong.id, i, text)}
                     // The song's own words, not today's changes, open in the editor on the right.
-                    onEditSong={inService ? undefined : () => original && setEditing(original)}
+                    onEditSong={() => original && setEditing(original)}
                   />
                 ) : (
                   <div className="grid flex-1 place-items-center px-6 text-center">
@@ -1642,7 +1644,7 @@ export function Worship({
                 active={s.id === current?.id}
                 inSetlist={!!activeSetlist?.song_ids.includes(s.id)}
                 onAdd={activeSetlist ? addToSetlist : undefined}
-                onEdit={songs && !inService ? editRow : undefined}
+                onEdit={songs ? editRow : undefined}
                 onRemove={songs && !inService ? removeRow : undefined}
                 onReset={songs && !inService ? resetRow : undefined}
                 onOpen={() => {
@@ -1771,17 +1773,30 @@ function OrderBar({
   arranging,
   canArrange,
   onArrange,
+  onEditLyrics,
 }: {
   source: OrderSource;
   arranging: boolean;
   canArrange: boolean;
   onArrange: () => void;
+  /** The whole song's lyrics, in the editor on the right. */
+  onEditLyrics?: () => void;
 }) {
   const note = source === "arranged" ? "As you arranged it" : "";
   if (arranging) return null;
   return (
     <div className="mx-3 mb-2 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5">
       <span className="min-w-0 flex-1 truncate text-xs text-muted">{note}</span>
+      {onEditLyrics && (
+        <button
+          type="button"
+          onClick={onEditLyrics}
+          title="Edit the whole song's lyrics, on the right"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-surface-3 hover:text-ink active:scale-[0.97]"
+        >
+          <Pencil size={13} /> Edit lyrics
+        </button>
+      )}
       {canArrange && (
         <button
           type="button"
