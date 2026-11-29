@@ -48,6 +48,16 @@ export const HAND_HOLD_MS = 10_000;
  * drops nine in ten of the rest (2026-11-19).
  */
 export const SUGGEST_MIN = 3;
+/**
+ * Another song is offered as a card only from this score. Over two weeks of
+ * services (2026-11-15 to 29), of 2,532 offers scoring under 3 the operator
+ * used 17, and of 169 from 3 to 4, 7; from 4 to 6 it was one in five, from 6
+ * one in three. Under it, it was mostly the sermon: at Harvesting Faith
+ * (2026-11-29) 11 to 16 cards a minute while the pastor spoke, each a song
+ * "clearly ahead" of the others at 2 against nothing. The song that's up
+ * still offers its lines at any score (following it by hand).
+ */
+export const OFFER_MIN = 4;
 /** A song from beyond the church's library must score this much more than its best own song to be taken instead. */
 export const OWN_LEAD = 1.25;
 
@@ -201,9 +211,9 @@ export class FollowEngine {
 
     // Other songs it could be, for the operator to pick from: only those
     // that score like singing, not talk.
-    const others = (m?.candidates ?? []).filter((c) => (c.id !== chosen?.id || !chosen?.confident) && c.score >= SUGGEST_MIN);
+    const others = (m?.candidates ?? []).filter((c) => (c.id !== chosen?.id || !chosen?.confident) && c.score >= OFFER_MIN);
     const offer = (c: { id: string; slide: number; score: number; confident: boolean }) =>
-      [...(c.confident || c.score >= SUGGEST_MIN ? [{ id: c.id, slide: c.slide, score: c.score }] : []), ...others.filter((o) => o.id !== c.id)].slice(0, 3);
+      [...((c.confident && c.id === current?.id) || c.score >= OFFER_MIN ? [{ id: c.id, slide: c.slide, score: c.score }] : []), ...others.filter((o) => o.id !== c.id)].slice(0, 3);
     // Nothing clear. Following a locked song, nothing to suggest either.
     if (!chosen) return out("none", f.lock ? [] : others);
     if (!chosen.confident || !follow) {

@@ -209,6 +209,41 @@ export interface OnScreen {
  */
 export const HAND_HOLD_MS = 10_000;
 
+/**
+ * A verse recognised from its words (a quote, or one in the preacher's own
+ * words) that the operator took down this soon after Auto put it up: they
+ * didn't want it on the screen.
+ */
+export const QUICK_TAKEDOWN_MS = 15_000;
+/**
+ * After this many quick take-downs in a service, quotes and paraphrases stay
+ * cards for the rest of it: the church shows verses when they're named, not
+ * every one the preacher quotes in passing. At The Hope Nation Church
+ * (2026-11-29) 13 of 27 went up and were taken down within 5 to 7 seconds,
+ * nearly all the right verse; other churches kept theirs.
+ */
+export const TAKEDOWNS_BEFORE_CARDS = 2;
+
+/** Counts the operator's quick take-downs of recognised verses, for one service. */
+export class TakeDowns {
+  private count = 0;
+  private service: string | null = null;
+
+  /** Auto's pick (`kind`, up for `upMs`) replaced or cleared by the operator. */
+  record(service: string | null, kind: Detection["kind"] | undefined, upMs: number) {
+    if (service !== this.service) {
+      this.service = service;
+      this.count = 0;
+    }
+    if ((kind === "quote" || kind === "paraphrase") && upMs <= QUICK_TAKEDOWN_MS) this.count++;
+  }
+
+  /** Whether quotes and paraphrases are cards for the rest of `service`. */
+  cardsOnly(service: string | null): boolean {
+    return service === this.service && this.count >= TAKEDOWNS_BEFORE_CARDS;
+  }
+}
+
 export interface AutoShowOptions {
   /** What is on screen now, as the console knows it (by any route). */
   current: () => OnScreen | null;
@@ -218,6 +253,8 @@ export interface AutoShowOptions {
   reading?: () => boolean;
   /** The verse on screen is being read right now (its words heard in the last few seconds). */
   readingNow?: () => boolean;
+  /** Quotes and paraphrases stay cards: the operator has been taking them down (TakeDowns). */
+  quotesAsCards?: () => boolean;
   /**
    * What Auto did with a reference, for the service's record
    * (auto_decisions): shown, held (and why), or left as a card (not sure
@@ -349,6 +386,7 @@ export class AutoShow {
     this.waiting = null;
     const held = (reason: string) => this.opts.onDecision?.(d, "held", reason);
     if ((d.kind === "quote" || d.kind === "paraphrase" || d.checked) && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return held("operator just picked one");
+    if ((d.kind === "quote" || d.kind === "paraphrase") && this.opts.quotesAsCards?.()) return held("operator takes these down");
     // Less than clear: not over the verse on screen while it's still being read.
     if ((d.confidence < AUTO_MIN_CONFIDENCE || d.checked) && this.opts.readingNow?.()) return held("a verse is being read");
     const key = refKey(d.ref);

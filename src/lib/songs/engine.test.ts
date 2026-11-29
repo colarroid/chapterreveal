@@ -246,3 +246,17 @@ describe("FollowEngine, a slide the operator put up", () => {
     expect(e.hear(sung("take my love my lord i pour at thy feet", 1000)).show).toMatchObject({ id: "hymn", slide: 2 });
   });
 });
+
+// Harvesting Faith, 2026-11-29: the sermon kept offering songs, 11 to 16 cards
+// a minute, each a few words it shared with some song ("clearly ahead" at 2).
+describe("FollowEngine, talk that shares a few words with a song", () => {
+  it("offers no other song for a sermon line", () => {
+    // Scores 3.9 for River of Mercy, "clearly ahead": a card until now.
+    const o = engine().hear(heard("when i came to church i lay my burdens down and went home", { follow: false }));
+    expect(o.suggestions).toEqual([]);
+  });
+  it("still offers the next line of the song that's up, however faintly heard", () => {
+    const o = engine().hear(heard("every morning brand new", { follow: false, current: { id: "river", slide: 0 } }));
+    expect(o.suggestions[0]).toMatchObject({ id: "river", slide: 1 });
+  });
+});

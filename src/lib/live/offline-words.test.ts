@@ -16,6 +16,13 @@ describe("fixHeard", () => {
     expect(fixHeard("Romans eight for twenty-eight")).toBe("Romans eight verse twenty-eight");
   });
 
+  // The Habitat Church, 2026-11-29: a whole service heard on the computer.
+  it("puts right Hosea and Luke as it heard them there", () => {
+    expect(fixHeard("based on the word of god in osseus chapter 10 verse 12 you see")).toBe("based on the word of god in Hosea chapter 10 verse 12 you see");
+    expect(fixHeard("breaking up the hardened heart after october about osia 10 12")).toBe("breaking up the hardened heart after october about Hosea 10 12");
+    expect(fixHeard("Luch after 8 was 14 talking about")).toBe("Luke chapter 8 verse 14 talking about");
+  });
+
   it("leaves ordinary words alone", () => {
     for (const t of [
       "look at verse 4 and the journey it",
@@ -24,6 +31,9 @@ describe("fixHeard", () => {
       "some 20 people came for 3 days",
       "we waited for 20 minutes",
       "I'll look for 2 more",
+      "he looked after 8 children",
+      "it was 10 to 12 when we started",
+      "after 2 years in chapter 3 was the hardest",
     ])
       expect(fixHeard(t)).toBe(t);
   });

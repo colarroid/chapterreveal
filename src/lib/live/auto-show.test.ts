@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, QUICK_TAKEDOWN_MS, TakeDowns, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -482,5 +482,44 @@ describe("AutoShow, a Likely verse the AI confirmed", () => {
     vi.advanceTimersByTime(HOLD_NUMBER_MS);
     expect(shown).toEqual(["John 12:25", "Luke 9:20"]);
     vi.useRealTimers();
+  });
+});
+
+// The Hope Nation Church, 2026-11-29: quotes and paraphrases put up by Auto,
+// nearly all the right verse, taken down within seconds, again and again.
+describe("a church that takes recognised verses down", () => {
+  const verse = (v: number, confidence: number, kind: Detection["kind"]): Detection => ({ ref: { book: 42, chapter: 3, verseStart: v }, start: 0, end: 10, confidence, kind });
+
+  it("after two quick take-downs, quotes and paraphrases stay cards for the rest of the service", () => {
+    const t = new TakeDowns();
+    t.record("svc", "quote", 6000);
+    expect(t.cardsOnly("svc")).toBe(false);
+    t.record("svc", "paraphrase", 7000);
+    expect(t.cardsOnly("svc")).toBe(true);
+    // A new service starts afresh.
+    expect(t.cardsOnly("next")).toBe(false);
+  });
+
+  it("only counts quick ones, and only quotes and paraphrases", () => {
+    const t = new TakeDowns();
+    t.record("svc", "quote", QUICK_TAKEDOWN_MS + 1000);
+    t.record("svc", "explicit", 3000);
+    t.record("svc", "followup", 3000);
+    expect(t.cardsOnly("svc")).toBe(false);
+  });
+
+  it("references named still go up; quotes are held", () => {
+    let current: OnScreen | null = null;
+    const log: string[] = [];
+    const a = new AutoShow(bible, {
+      current: () => current,
+      show: (d) => void (current = { key: refKey(d.ref), ref: d.ref }),
+      quotesAsCards: () => true,
+      onDecision: (d, outcome, reason) => void log.push(`${formatRef(d.ref)} ${outcome}${reason ? ` (${reason})` : ""}`),
+    });
+    a.heard([verse(16, 0.95, "explicit")], "John 3:16", true, 0, 0);
+    a.heard([verse(17, 0.9, "quote")], "words of verse 17", true, 0, 0);
+    a.heard([verse(18, 0.7, "paraphrase")], "the Bible says", true, 0, 0);
+    expect(log).toEqual(["John 3:16 shown", "John 3:17 held (operator takes these down)", "John 3:18 held (operator takes these down)"]);
   });
 });

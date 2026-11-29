@@ -42,7 +42,7 @@ import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, Dots, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
-import { AUTO_MIN_CONFIDENCE, AutoShow, eligible, HAND_HOLD_MS, LATE_MS } from "@/lib/live/auto-show";
+import { AUTO_MIN_CONFIDENCE, AutoShow, eligible, HAND_HOLD_MS, LATE_MS, TakeDowns } from "@/lib/live/auto-show";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
@@ -707,7 +707,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     [churchId],
   );
   /** Auto's last pick on the screen: replaced or cleared by the operator soon after, it's a correction. */
-  const lastAuto = useRef<{ key: string; label: string; at: number } | null>(null);
+  const lastAuto = useRef<{ key: string; label: string; at: number; kind?: Detection["kind"] } | null>(null);
+  /** The operator's quick take-downs of recognised verses: two, and they stay cards (lib/live/auto-show.ts). */
+  const takeDowns = useRef(new TakeDowns());
   /** A card clicked: the operator's choice, though it goes up as "detected". */
   const byOperator = useRef(false);
   /** A verse Auto put in the preview while Live was off: the operator is told. */
@@ -723,6 +725,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const auto0 = lastAuto.current;
       if (auto0 && (source !== "detected" || byOperator.current) && Date.now() - auto0.at < CORRECTED_MS && refKey(sel.ref) !== auto0.key) {
         logDecision(auto0.label, "corrected", { reason: formatRef(sel.ref) });
+        takeDowns.current.record(serviceIdRef.current, auto0.kind, Date.now() - auto0.at);
         lastAuto.current = null;
       }
       const was = selectionRef.current;
@@ -1180,6 +1183,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const auto0 = lastAuto.current;
     if (auto0 && Date.now() - auto0.at < CORRECTED_MS) {
       logDecision(auto0.label, "corrected", { reason: "cleared" });
+      takeDowns.current.record(serviceIdRef.current, auto0.kind, Date.now() - auto0.at);
       lastAuto.current = null;
     }
     void screen.current?.clearWords();
@@ -1357,6 +1361,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (!bible) return;
     const a = new AutoShow(shapeOf(bible), {
       handAt: () => handAt.current,
+      quotesAsCards: () => takeDowns.current.cardsOnly(serviceIdRef.current),
       current: () => shownRef.current,
       // The verse up is being read: heard since it went up (take-down's reading check).
       reading: () => onScreen.current.readAt > onScreen.current.since,
@@ -1375,7 +1380,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         }
         logDecision(label, "shown", more);
         const sel = selectionRef.current;
-        lastAuto.current = { key: refKey(sel?.ref ?? d.ref), label, at: Date.now() };
+        lastAuto.current = { key: refKey(sel?.ref ?? d.ref), label, at: Date.now(), kind: d.kind };
       },
       show: (d, lagMs, heardAt) => {
         const key = refKey(d.ref);
@@ -1754,7 +1759,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   if (live.error) warnings.push({ icon: TriangleAlert, text: live.error });
   // Offline: the notice at the bottom of the page says so (../../offline-notice.tsx).
   if (live.phase === "live" && live.status === "reconnecting" && !live.warnings.offline)
-    warnings.push({ icon: WifiOff, text: hearingHere ? "Offline · still listening" : "Reconnecting…" });
+    warnings.push({ icon: WifiOff, text: hearingHere ? (navigator.onLine ? "Can't reach the transcriber · listening on this computer" : "Offline · still listening") : "Reconnecting…" });
   if (live.phase === "live" && live.warnings.silent) warnings.push({ icon: TriangleAlert, text: "No sound on the selected input for 10 seconds. Check the desk feed." });
   if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "The input is clipping. Turn the feed down at the desk." });
 

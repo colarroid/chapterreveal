@@ -75,6 +75,8 @@ const WARN_AFTER_MS = 10_000;
 const RESUME_WITHIN_MS = 20 * 60_000;
 /** A gap in listening shorter than this isn't worth a line in History. */
 const GAP_MIN_MS = 5000;
+/** A connection still down after this long is recorded so far, and again after each as long. */
+const GAP_CHUNK_MS = 5 * 60_000;
 const DEVICE_KEY = "scripture.inputDevice";
 
 // The service this browser is running, so Start after a refresh or a crash
@@ -891,6 +893,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   );
   /** Why the connection is down, as the transcriber last said (for the gap it makes). */
   const downWhy = useRef("");
+  /** The gap's reason, and whether this computer heard the service meanwhile (lib/live/local-listen.ts). */
+  const gapDetail = useCallback(() => `${downWhy.current}${transcriber.current?.listeningHere ? " (heard on this computer meanwhile)" : ""}`, []);
   const onStatusChange = useCallback(
     (st: TranscriberStatus, detail?: string) => {
       setStatus(st);
@@ -901,7 +905,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         downAt.current ??= now;
         setDownSince((d) => d ?? now);
       } else if (st === "live" && downAt.current !== null) {
-        logGap(serviceRef.current, downAt.current, now, "connection", downWhy.current);
+        logGap(serviceRef.current, downAt.current, now, "connection", gapDetail());
         downAt.current = null;
         downWhy.current = "";
         // The silence that ends a service counts from now: nothing could be heard while it was down.
@@ -909,8 +913,24 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }
       if (st !== "reconnecting") setDownSince(null);
     },
-    [logGap],
+    [logGap, gapDetail],
   );
+
+  // A connection that stays down is recorded as it goes, a stretch every few
+  // minutes, not only once it's back: at The Habitat Church (2026-11-29) it
+  // never came back in two hours (the service was heard on the computer) and
+  // nothing said so, or why.
+  useEffect(() => {
+    if (status !== "reconnecting") return;
+    const t = setInterval(() => {
+      const from = downAt.current;
+      const now = Date.now();
+      if (from === null || now - from < GAP_CHUNK_MS) return;
+      logGap(serviceRef.current, from, now, "connection", gapDetail());
+      downAt.current = now;
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [status, logGap, gapDetail]);
 
   // ---- Start and end -------------------------------------------------------
 

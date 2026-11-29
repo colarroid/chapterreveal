@@ -56,7 +56,8 @@ export function NotHearingNotice({ since }: { since: number | null }) {
       {/* Kept to a word or two: the operator has a service to run. */}
       <div className={`pointer-events-auto flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2 text-xs font-medium text-white shadow-pop ${hearing ? "bg-ink" : "bg-negative"}`}>
         <WifiOff size={12} aria-hidden />
-        <span>{hearing ? "Offline · still listening" : `Offline · not listening ${took}`}</span>
+        {/* The internet up, the transcriber not answering (a church network blocking it, say): not "offline". */}
+        <span>{hearing ? (navigator.onLine ? "Transcriber unreachable · still listening" : "Offline · still listening") : `${navigator.onLine ? "Transcriber unreachable" : "Offline"} · not listening ${took}`}</span>
       </div>
     </div>,
     document.body,
