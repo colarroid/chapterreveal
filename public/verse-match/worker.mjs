@@ -107,6 +107,29 @@ function nearest({ verses, refs }, q, k) {
   return top.map(({ i, d }) => ({ book: refs[i * 3], chapter: refs[i * 3 + 1], verse: refs[i * 3 + 2], score: d / SCALE }));
 }
 
+/**
+ * The verses of one book (or one chapter of it) that some lines describe:
+ * each verse scored by its closest line, the best `k`. For a passage named
+ * and then described ("Philippians two… people should treat others first").
+ */
+function within({ verses, refs }, qs, scope, k) {
+  const count = refs.length / 3;
+  const scored = [];
+  for (let i = 0; i < count; i++) {
+    if (refs[i * 3] !== scope.book || (scope.chapter !== undefined && refs[i * 3 + 1] !== scope.chapter)) continue;
+    const at = i * DIMS;
+    let best = -Infinity;
+    for (const q of qs) {
+      let d = 0;
+      for (let j = 0; j < DIMS; j++) d += q[j] * verses[at + j];
+      if (d > best) best = d;
+    }
+    scored.push({ i, d: best });
+  }
+  scored.sort((a, b) => b.d - a.d);
+  return scored.slice(0, k).map(({ i, d }) => ({ book: refs[i * 3], chapter: refs[i * 3 + 1], verse: refs[i * 3 + 2], score: d / SCALE }));
+}
+
 self.onmessage = async (e) => {
   const msg = e.data;
   if (msg.type === "load") {
@@ -128,6 +151,17 @@ self.onmessage = async (e) => {
       self.postMessage({ type: "embedded", id: msg.id, vectors }, vectors.map((v) => v.buffer));
     } catch (err) {
       self.postMessage({ type: "embedded", id: msg.id, vectors: null, error: String(err?.message ?? err) });
+    }
+    return;
+  }
+  if (msg.type === "within") {
+    try {
+      const m = await load();
+      const qs = [];
+      for (const line of msg.lines) qs.push(await embed(m, line));
+      self.postMessage({ type: "match", id: msg.id, hits: within(m, qs, msg.scope, msg.k ?? 5) });
+    } catch (err) {
+      self.postMessage({ type: "match", id: msg.id, hits: null, error: String(err?.message ?? err) });
     }
     return;
   }

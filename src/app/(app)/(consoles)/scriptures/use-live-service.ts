@@ -17,7 +17,7 @@ import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
 import { looseQuote, matchVerse, startVerseMatch } from "@/lib/scripture/verse-match";
-import { CHAPTER_FIND_MS, CHAPTER_FIND_WORDS, findInChapter } from "@/lib/scripture/chapter-find";
+import { bookLookedIn, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
@@ -485,8 +485,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
    * itself (not over a verse being read).
    */
   const paraphraseAt = useRef(0);
-  /** A chapter named on its own lately, and what's been said since (lib/scripture/chapter-find.ts). */
-  const chapterAsk = useRef<{ book: number; chapter: number; at: number; said: string[] } | null>(null);
+  /** A book or chapter named without its verse lately, and what's been said since (lib/scripture/chapter-find.ts). */
+  const passageAsk = useRef<{ book: number; chapter?: number; at: number; said: string[] } | null>(null);
   const cueLine = useRef<string | null>(null);
   const askParaphrase = useCallback((text: string, seq: number) => {
     // The cue said at the end of a line ("The Bible says"): the words come in the next one.
@@ -816,25 +816,37 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         // Found the verse meant: no need to say the one named doesn't exist.
         if (quote && wrong && quote.ref.book === wrong.book && quote.ref.verseStart === wrong.verse) res.missing = res.missing.filter((m) => m !== wrong);
       }
-      // A chapter named on its own ("Philippians two"): what's said next may
-      // describe the verse meant, found in that chapter (lib/scripture/chapter-find.ts).
-      const asked = chapterAsk.current;
-      // The same chapter named again while describing the verse ("…further down in that same Philippians two"): it keeps what was said.
-      if (named && named.ref.verseStart === undefined && asked && asked.book === named.ref.book && asked.chapter === named.ref.chapter && now - asked.at < CHAPTER_FIND_MS) {
-        asked.said.push(text);
-        asked.at = now;
-      } else if (named && named.ref.verseStart === undefined) chapterAsk.current = { book: named.ref.book, chapter: named.ref.chapter, at: now, said: [text] };
-      else if (asked && res.detections.some((d) => d.ref.verseStart !== undefined && d.ref.book === asked.book && d.ref.chapter === asked.chapter)) chapterAsk.current = null;
-      else if (asked && now - asked.at < CHAPTER_FIND_MS) asked.said.push(text);
-      else chapterAsk.current = null;
-      const find = chapterAsk.current;
-      if (b && find && find.said.join(" ").split(/\s+/).length >= CHAPTER_FIND_WORDS) {
-        const verses = b.books[find.book]?.[find.chapter - 1] ?? [];
-        void findInChapter(`${b.id}:${find.book}:${find.chapter}`, verses, find.said).then((hits) => {
-          // Found by now, or another chapter named meanwhile: nothing to offer.
-          if (!hits?.length || chapterAsk.current !== find) return;
-          const dets = hits.map((h) => inPlannedTranslation({ ref: { book: find.book, chapter: find.chapter, verseStart: h.verse }, start: 0, end: text.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? []));
-          addSuggestionsRef.current(dets, seq);
+      // A book or chapter named without its verse ("Philippians two", "I think
+      // it's in Philippians"): what's said next may describe the verse meant,
+      // found there (lib/scripture/chapter-find.ts). Any book, any chapter.
+      const asked = passageAsk.current;
+      const fresh = asked && now - asked.at < PASSAGE_FIND_MS;
+      const lookedIn = !res.detections.length ? bookLookedIn(text) : null;
+      if (named && named.ref.verseStart === undefined) {
+        // The same book or chapter again, while describing the verse ("…further down in that same Philippians two"): it keeps what was said.
+        if (fresh && asked.book === named.ref.book && (asked.chapter === undefined || asked.chapter === named.ref.chapter)) {
+          asked.chapter = named.ref.chapter;
+          asked.said.push(text);
+          asked.at = now;
+        } else passageAsk.current = { book: named.ref.book, chapter: named.ref.chapter, at: now, said: [text] };
+      } else if (lookedIn !== null) {
+        if (fresh && asked.book === lookedIn) {
+          asked.said.push(text);
+          asked.at = now;
+        } else passageAsk.current = { book: lookedIn, at: now, said: [text] };
+      } else if (asked && res.detections.some((d) => d.ref.verseStart !== undefined && d.ref.book === asked.book && (asked.chapter === undefined || d.ref.chapter === asked.chapter))) passageAsk.current = null;
+      else if (fresh) asked.said.push(text);
+      else passageAsk.current = null;
+      const find = passageAsk.current;
+      if (b && find && find.said.join(" ").split(/\s+/).length >= PASSAGE_FIND_WORDS) {
+        void findInPassage({ book: find.book, chapter: find.chapter }, [...find.said]).then((hits) => {
+          // Found by now, or another passage named meanwhile: nothing to offer.
+          if (!hits?.length || passageAsk.current !== find) return;
+          // Only verses this Bible has (a book outside it, or numbered differently, is left).
+          const dets = hits
+            .filter((h) => b.books[h.book]?.[h.chapter - 1]?.[h.verse - 1])
+            .map((h) => inPlannedTranslation({ ref: { book: h.book, chapter: h.chapter, verseStart: h.verse }, start: 0, end: text.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? []));
+          if (dets.length) addSuggestionsRef.current(dets, seq);
         });
       }
       // Nothing named or quoted word for word: maybe a verse in the preacher's own words.

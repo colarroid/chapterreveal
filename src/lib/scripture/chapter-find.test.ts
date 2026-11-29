@@ -1,26 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { bestInChapter, CHAPTER_FIND_SCORE } from "./chapter-find";
+import { bookLookedIn, pickNear, PASSAGE_FIND_SCORE } from "./chapter-find";
+import { BOOKS } from "./books";
 
-describe("bestInChapter", () => {
-  // Philippians 2 against the pastor's lines (The Hope Nation Church, 2026-11-29):
-  // 2:5 0.740, 2:3 0.710, 2:16 0.678.
+const hit = (verse: number, score: number) => ({ book: 49, chapter: 2, verse, score });
+const book = (name: string) => BOOKS.findIndex((b) => b.name === name);
+
+describe("pickNear", () => {
+  // Philippians 2 against the pastor's lines (The Hope Nation Church, 2026-11-29).
   it("offers the verses as near as the nearest", () => {
-    const scores = Array.from({ length: 30 }, () => 0.5);
-    scores[4] = 0.74;
-    scores[2] = 0.71;
-    scores[15] = 0.678;
-    expect(bestInChapter(scores).map((h) => h.verse)).toEqual([5, 3]);
-  });
-  it("at most three", () => {
-    expect(bestInChapter([0.8, 0.79, 0.79, 0.78, 0.78])).toHaveLength(3);
+    expect(pickNear([hit(5, 0.74), hit(3, 0.71), hit(16, 0.678)]).map((h) => h.verse)).toEqual([5, 3]);
   });
   it("one verse when it's clearly the one", () => {
-    const scores = Array.from({ length: 36 }, () => 0.6);
-    scores[15] = 0.889;
-    scores[34] = 0.768;
-    expect(bestInChapter(scores).map((h) => h.verse)).toEqual([16]);
+    expect(pickNear([hit(16, 0.889), hit(35, 0.768)]).map((h) => h.verse)).toEqual([16]);
+  });
+  it("at most three", () => {
+    expect(pickNear([hit(1, 0.8), hit(2, 0.79), hit(3, 0.79), hit(4, 0.78)])).toHaveLength(3);
   });
   it("nothing when no verse is near what was said", () => {
-    expect(bestInChapter([CHAPTER_FIND_SCORE - 0.1, 0.4, 0.3])).toEqual([]);
+    expect(pickNear([hit(1, PASSAGE_FIND_SCORE - 0.1)])).toEqual([]);
+  });
+});
+
+describe("bookLookedIn", () => {
+  it("hears a verse being looked for in a book, any book", () => {
+    expect(bookLookedIn("It was Paul that was preaching and I think it's in Philippians.")).toBe(book("Philippians"));
+    expect(bookLookedIn("It's somewhere in Proverbs, help me find it")).toBe(book("Proverbs"));
+    expect(bookLookedIn("Is it not in Second Corinthians?")).toBe(book("2 Corinthians"));
+    expect(bookLookedIn("I think it's in the book of Isaiah")).toBe(book("Isaiah"));
+  });
+  it("not a book named in passing", () => {
+    expect(bookLookedIn("As Paul wrote to the Philippians, we press on.")).toBeNull();
+    expect(bookLookedIn("I think it's in your heart")).toBeNull();
+    // First or second? Not known.
+    expect(bookLookedIn("I think it's in Corinthians")).toBeNull();
   });
 });

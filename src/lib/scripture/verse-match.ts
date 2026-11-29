@@ -81,6 +81,20 @@ export function matchVerse(text: string, k = 3): Promise<VerseHit[] | null> {
 }
 
 /**
+ * The verses of a book, or of one chapter of it, that `lines` describe: each
+ * verse scored by its closest line (KJV and BSB wording, as the index has
+ * them), best first; null while it is still loading or couldn't.
+ */
+export function matchWithin(lines: string[], scope: { book: number; chapter?: number }, k = 5): Promise<VerseHit[] | null> {
+  if (!worker || !ready || !lines.length) return Promise.resolve(null);
+  const id = nextId++;
+  return new Promise((resolve) => {
+    waiting.set(id, resolve);
+    worker!.postMessage({ type: "within", id, lines, scope, k });
+  });
+}
+
+/**
  * Texts as the model's numbers (length 1, so two compare by their dot
  * product: 1 the same, near 0 unrelated); null while it is still loading or
  * couldn't. The same model as for verses, so it's loaded once.
