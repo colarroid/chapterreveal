@@ -113,3 +113,35 @@ export function looseQuote(hits: VerseHit[] | null): VerseHit | null {
   const top = hits?.[0];
   return top && top.score >= CARD_SCORE ? top : null;
 }
+
+/** Without words that say it's scripture ("the Bible says…"), the nearest verse must be this close for a card. */
+export const CARD_SCORE_NO_CUE = 0.86;
+/** A verse of a passage in view (up, named, or shown lately) counts this much nearer; one of its book, this much. */
+export const IN_VIEW_BOOST = 0.03;
+export const SAME_BOOK_BOOST = 0.01;
+/** Other verses as near as the nearest (after the boost), offered with it, up to CARDS_MOST. */
+export const CARDS_NEAR = 0.03;
+export const CARDS_MOST = 3;
+
+/**
+ * The verses to offer as cards for a line in the preacher's own words, best
+ * first. Hand-labelling every candidate in eight sermons (2026-11-29): with
+ * a scripture cue, 78% were scripture but the whole Bible's nearest verse was
+ * the right one only 44% of the time; several of the wrong ones were in the
+ * chapter being preached ("launch into the deep" in a sermon on Luke 5 is
+ * Luke 5:4, not Matthew 15:15). So verses of the passages in view rank
+ * higher, and up to three as near as each other are offered. Without a cue
+ * only 0.86 and up (two in three right; below, mostly worship words that
+ * sound like a psalm).
+ */
+export function paraphraseCards(hits: VerseHit[] | null, cue: boolean, inView: { book: number; chapter: number }[] = []): VerseHit[] {
+  if (!hits?.length) return [];
+  const min = cue ? CARD_SCORE : CARD_SCORE_NO_CUE;
+  const ranked = hits
+    .filter((h) => h.score >= min - (inView.some((p) => p.book === h.book && p.chapter === h.chapter) ? IN_VIEW_BOOST : 0))
+    .map((h) => ({ h, s: h.score + (inView.some((p) => p.book === h.book && p.chapter === h.chapter) ? IN_VIEW_BOOST : inView.some((p) => p.book === h.book) ? SAME_BOOK_BOOST : 0) }))
+    .sort((a, b) => b.s - a.s);
+  if (!ranked.length) return [];
+  return ranked.filter((x) => ranked[0].s - x.s <= CARDS_NEAR).slice(0, CARDS_MOST).map((x) => x.h);
+}
+

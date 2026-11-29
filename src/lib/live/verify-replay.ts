@@ -40,7 +40,7 @@ export function likelyVerses(segments: { start_ms: number; text: string }[], bib
     if (first?.ref.verseStart !== undefined) current = { book: first.ref.book, chapter: first.ref.chapter, verse: first.ref.verseStart };
     if (!res.detections.length) {
       const places = { current, named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null, recent: [], misspoke: null };
-      const f0 = recogniseQuote([{ index, id: bible.id }], withLineBefore(last, g.text), places);
+      const f0 = recogniseQuote([{ index, id: bible.id }], withLineBefore(last, g.text), places, g.text);
       const f = f0 ? { hit: f0.hit } : null;
       const c = f0?.confidence ?? null;
       if (f && c !== null) {

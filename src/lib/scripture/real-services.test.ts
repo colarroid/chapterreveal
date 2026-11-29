@@ -109,7 +109,7 @@ describe.skipIf(!URL_ || !KEY)("every real service, heard again", () => {
       if (first?.ref.verseStart !== undefined) current = { book: first.ref.book, chapter: first.ref.chapter, verse: first.ref.verseStart };
       if (!res.detections.length) {
         const places = { current, named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null, recent: [], misspoke: null };
-        const f = recogniseQuote(indexes, withLineBefore(last, g.text), places);
+        const f = recogniseQuote(indexes, withLineBefore(last, g.text), places, g.text);
         if (f) {
           result = `quote ${formatRef({ book: f.hit.book, chapter: f.hit.chapter, verseStart: f.hit.verse })} ${f.confidence} ${f.translation}`;
           current = { book: f.hit.book, chapter: f.hit.chapter, verse: f.hit.verse };

@@ -309,6 +309,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const lastLine = useRef("");
   /** Whether the service is in prayer (lib/live/prayer.ts): verses heard then stay cards. */
   const prayerWatch = useRef(new PrayerWatch());
+  const isPraying = useCallback(() => prayerWatch.current.praying(Date.now()), []);
   const [praying, setPraying] = useState(false);
   // The prayer label goes once the prayer is over, even with nothing more heard.
   useEffect(() => {
@@ -381,7 +382,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       ),
     [plannedIds, kjvInfo, initialStars, translations, translationId],
   );
-  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, planned, plannedTranslations, session, quoteIn, name: "/scriptures", ready: !!bible });
+  const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, praying: isPraying, planned, plannedTranslations, session, quoteIn, name: "/scriptures", ready: !!bible });
   // Not started yet: the Design button sits on the mic row (below the preview once started).
   const notStarted = live.phase === "idle" || live.phase === "starting";
   const backLive = useLiveAfterReload("/scriptures", isLive, live.reconnected);

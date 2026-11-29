@@ -130,7 +130,7 @@ export function checkSermon(sermon: SermonFile, shape: BibleShape, indexes: { in
     let placed = res.detections.length > 0;
     if (!placed && indexes.length) {
       const places = { current, named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null, recent: [], misspoke: null };
-      const q = recogniseQuote(indexes, withLineBefore(last, l.text), places);
+      const q = recogniseQuote(indexes, withLineBefore(last, l.text), places, l.text);
       if (q) {
         placed = true;
         found.push({ at: l.start_ms, text: l.text, kind: "quote", label: formatRef({ book: q.hit.book, chapter: q.hit.chapter, verseStart: q.hit.verse }), confidence: q.confidence });

@@ -16,7 +16,7 @@ import { contextAfterReading, detectWithCarry, formatRef, refKey, unfinishedTail
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
-import { looseQuote, matchVerse, startVerseMatch } from "@/lib/scripture/verse-match";
+import { matchVerse, paraphraseCards, startVerseMatch } from "@/lib/scripture/verse-match";
 import { bookLookedIn, chapterAsked, clearOne, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
@@ -251,6 +251,8 @@ interface Options {
   quoteIn?: TranslationInfo[];
   /** Chapters on screen in the last few minutes, latest first: a reading can go back to one. */
   recentPassages?: () => { book: number; chapter: number }[];
+  /** The service is in prayer now (lib/live/prayer.ts): no cards from a line's likeness to a verse alone. */
+  praying?: () => boolean;
   /** The day's scriptures (lib/scripture/plan.ts): a Likely reference to them, or their words read, is clear. */
   planned?: () => VerseRef[];
   /** …and the translation chosen for each: a reference to one shows in it. */
@@ -276,7 +278,7 @@ function sameDetections(a: Detection[], b: Detection[]): boolean {
   return a.length === b.length && a.every((d, i) => refKey(d.ref) === refKey(b[i].ref) && d.kind === b[i].kind && d.confidence === b[i].confidence && d.translation === b[i].translation);
 }
 
-export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned, plannedTranslations, quoteIn, name, ready }: Options) {
+export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, praying, planned, plannedTranslations, quoteIn, name, ready }: Options) {
   // This computer, as services.listening_on names the one listening (migration 0078).
   const [listenerId] = useState(thisComputer);
   // Start found the service running on another computer: asked before taking it over.
@@ -341,6 +343,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const chaptersHeard = useRef<ChaptersNamed | null>(null);
   const currentVerseRef = useRef(currentVerse);
   const recentPassagesRef = useRef(recentPassages);
+  const prayingRef = useRef(praying);
   const plannedRef = useRef(planned);
   const plannedTranslationsRef = useRef(plannedTranslations);
   // Audio seconds from earlier parts of a reopened service.
@@ -391,13 +394,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     bibleRef.current = bible;
     currentVerseRef.current = currentVerse;
     recentPassagesRef.current = recentPassages;
+    prayingRef.current = praying;
     plannedRef.current = planned;
     plannedTranslationsRef.current = plannedTranslations;
     onHeardRef.current = onHeard;
     onCommandRef.current = onCommand;
     onTextRef.current = onText;
     sessionRef.current = session;
-  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages, planned, plannedTranslations]);
+  }, [bible, onHeard, onCommand, onText, session, currentVerse, recentPassages, praying, planned, plannedTranslations]);
 
   // Index the translation's words for recognising verses from what's said,
   // then the other translations a verse is likely quoted in (the KJV first),
@@ -457,7 +461,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       planned: plannedRef.current?.() ?? [],
     };
     const heard = withLineBefore(lastFinal.current, text);
-    const found = recogniseQuote(verseIndexes.current.map((x) => ({ index: x.index, id: x.bible.id })), heard, places);
+    const found = recogniseQuote(verseIndexes.current.map((x) => ({ index: x.index, id: x.bible.id })), heard, places, text);
     if (!found) return null;
     const { hit, confidence } = found;
     const other = found.translation !== verseIndexes.current[0]?.bible.id ? found.translation : undefined;
@@ -498,15 +502,25 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       cueLine.current = text;
       return;
     }
-    if (!cueHere && !waiting) return;
+    const cue = cueHere || !!waiting;
+    // No words saying it's scripture: only a line very near a verse, and never in prayer
+    // (prayer and worship sound like the psalms: "Mighty God, we give you praise").
+    if (!cue && (prayingRef.current?.() || text.split(/\s+/).length < 6)) return;
     const heard = waiting ? `${waiting} ${text}` : text;
-    void matchVerse(heard).then((hits) => {
-      const hit = looseQuote(hits);
+    // The passages in view rank first: the verse up, the chapter named, those shown lately.
+    const ctx = ctxRef.current;
+    const up = currentVerseRef.current?.() ?? null;
+    const inView = [...(up ? [up] : []), ...(ctx.book !== undefined && ctx.chapter !== undefined ? [{ book: ctx.book, chapter: ctx.chapter }] : []), ...(recentPassagesRef.current?.() ?? [])];
+    void matchVerse(heard, 8).then((hits) => {
       const b = bibleRef.current;
-      if (!hit || !b || !b.books[hit.book]?.[hit.chapter - 1]?.[hit.verse - 1]) return;
-      const ref = { book: hit.book, chapter: hit.chapter, verseStart: hit.verse };
-      addSuggestionsRef.current([inPlannedTranslation({ ref, start: 0, end: heard.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? [])], seq);
+      if (!b) return;
+      const dets = paraphraseCards(hits, cue, inView)
+        .filter((h) => b.books[h.book]?.[h.chapter - 1]?.[h.verse - 1])
+        .map((h) => inPlannedTranslation({ ref: { book: h.book, chapter: h.chapter, verseStart: h.verse }, start: 0, end: heard.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? []));
+      if (dets.length) addSuggestionsRef.current(dets, seq);
     });
+    // The AI only for lines that say they're scripture.
+    if (!cue) return;
     const now = Date.now();
     if (now - paraphraseAt.current < PARAPHRASE_EVERY_MS || !navigator.onLine) return;
     paraphraseAt.current = now;

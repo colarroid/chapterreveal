@@ -277,6 +277,31 @@ export class VerseTextIndex {
     const confident = count >= 3 && best.s >= 1.2 && best.s >= runnerUp * 1.5;
     return { ...at, score: Math.round(best.s * 100) / 100, phrases: count, plain: plains.get(best.id) ?? 0, confident };
   }
+
+  /**
+   * How many of `text`'s own three-word phrases are in one verse (two in a
+   * row: four of its words in a row). For telling a line that quotes a verse
+   * from one that only follows a line that did (recogniseQuote).
+   */
+  phrasesIn(text: string, verse: { book: number; chapter: number; verse: number }): number {
+    const w = verseWords(text);
+    const want = (verse.book << 16) | (verse.chapter << 8) | verse.verse;
+    let n = 0;
+    const seen = new Set<number>();
+    for (let t = 0; t + 2 < w.length; t++) {
+      const h = hash(`${w[t]} ${w[t + 1]} ${w[t + 2]}`);
+      if (seen.has(h)) continue;
+      seen.add(h);
+      const to = this.lowerBound((h + 1) * ID_SPACE);
+      for (let e = this.lowerBound(h * ID_SPACE); e < to; e++) {
+        if (this.refs[this.entries[e] - h * ID_SPACE] === want) {
+          n++;
+          break;
+        }
+      }
+    }
+    return n;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -401,15 +426,47 @@ export function withLineBefore(before: string, now: string): string {
  * the NLT, "I will overdo it" 1 Samuel 20:4 in the NIV, replaying every
  * church's services on 2026-11-20).
  */
-export function recogniseQuote(indexes: { index: VerseTextIndex; id: string }[], heard: string, places: QuotePlaces): { hit: VerseHit; translation: string; confidence: 0.9 | 0.75 | 0.7 } | null {
+export function recogniseQuote(
+  indexes: { index: VerseTextIndex; id: string }[],
+  heard: string,
+  places: QuotePlaces,
+  line?: string,
+): { hit: VerseHit; translation: string; confidence: 0.9 | 0.75 | 0.7 } | null {
   const found = bestQuote(indexes, heard, places);
   if (!found) return null;
   const confidence = quoteConfidence(found.hit, places);
-  if (found.translation === indexes[0]?.id || confidence === 0.9) return confidence === null ? null : { ...found, confidence };
-  // Another translation's match, not Clear: the one on screen's own, if it has one.
+  const result = found.translation === indexes[0]?.id || confidence === 0.9 ? (confidence === null ? null : { ...found, confidence }) : otherWording(indexes, heard, places);
+  return result && line !== undefined ? ownWords(indexes, result, line, places) : result;
+}
+
+/** Another translation's match, not Clear: the one on screen's own, if it has one. */
+function otherWording(indexes: { index: VerseTextIndex; id: string }[], heard: string, places: QuotePlaces) {
   const own = indexes.length > 1 ? bestQuote(indexes.slice(0, 1), heard, places) : null;
   const ownConfidence = own ? quoteConfidence(own.hit, places) : null;
   return own && ownConfidence !== null ? { ...own, confidence: ownConfidence } : null;
+}
+
+/** The line's own words in a row (as phrases) that a quote needs: 4 words; 5 for Clear, unless it's the verse already up read on. */
+export const QUOTE_OWN_PHRASES = 2;
+export const QUOTE_CLEAR_OWN_PHRASES = 3;
+
+/**
+ * A verse matched with the end of the line before needs the line itself to
+ * carry it. Replaying 30 sermons from YouTube (2026-11-29), 511 of 799
+ * "Likely" quotes were the next line after a real one ("Come on now.", "What
+ * does that mean?") matching through the words carried over; four of the
+ * verse's words in a row in the line itself removed 479 of them. Clear also
+ * needs five, unless the verse is the one up (a verse read across two
+ * captions: "The Lord is my shepherd." | "I shall not want.").
+ */
+function ownWords<T extends { hit: VerseHit; translation: string; confidence: 0.9 | 0.75 | 0.7 }>(indexes: { index: VerseTextIndex; id: string }[], q: T, line: string, places: QuotePlaces): T | null {
+  const index = indexes.find((x) => x.id === q.translation)?.index ?? indexes[0]?.index;
+  if (!index) return q;
+  const own = index.phrasesIn(line, q.hit);
+  if (own < QUOTE_OWN_PHRASES) return null;
+  const up = places.current && samePlace(places.current, q.hit) && q.hit.verse === places.current.verse;
+  if (q.confidence === 0.9 && own < QUOTE_CLEAR_OWN_PHRASES && !up) return { ...q, confidence: 0.75 };
+  return q;
 }
 
 /**

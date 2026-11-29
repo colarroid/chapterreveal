@@ -32,7 +32,7 @@ export function paraphraseAsks(segments: { start_ms: number; text: string }[], b
     if (named?.ref.verseStart !== undefined) current = { book: named.ref.book, chapter: named.ref.chapter, verse: named.ref.verseStart };
     if (!matched) {
       const places = { current, named: ctx.book !== undefined && ctx.chapter !== undefined ? { book: ctx.book, chapter: ctx.chapter } : null, recent: [], misspoke: null };
-      const f = recogniseQuote([{ index, id: bible.id }], withLineBefore(last, text), places);
+      const f = recogniseQuote([{ index, id: bible.id }], withLineBefore(last, text), places, text);
       if (f) {
         matched = true;
         current = { book: f.hit.book, chapter: f.hit.chapter, verse: f.hit.verse };
