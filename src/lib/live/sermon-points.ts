@@ -18,8 +18,10 @@ const NOUNS = [
   "pillar", "point", "principle", "lesson", "key", "step", "truth", "secret", "reason", "law", "pointer", "nugget", "insight",
   "thing", "factor", "way", "rule", "habit", "sign", "area", "dimension", "level", "stage", "phase", "quality", "benefit",
   "mystery", "strategy", "instruction", "pillar", "fact",
+  // "The second season the Lord revealed to me is…" (Joshua Selman: five prophetic seasons, numbered as points).
+  "season",
 ];
-const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact"]);
+const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact", "season"]);
 const NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
@@ -141,8 +143,50 @@ export const OTHER_FIRST_MS = 10 * 60_000;
  * is for the building projects", Hope Nation, 2026-11-15): for a minute
  * after talk of giving, a plain "the third is" isn't a point.
  */
-const GIVING = /\b(?:accounts?|tithes?|offerings?|fund|funds|donations?|donate|bank|transfer|seed)\b/i;
+// "Seed" only as giving ("sow a seed", "seed offering"): "It's not a seed growing, it's a harvest" in a
+// sermon on the season of harvest (Joshua Selman, 2026-11) hid its second point.
+const GIVING = /\b(?:accounts?|tithes?|offerings?|fund|funds|donations?|donate|bank|transfer|(?:sow|sowing|sowed)\s+(?:a\s+|your\s+|the\s+|that\s+)?seeds?|seeds?\s+(?:offering|of\s+faith))\b/i;
 const GIVING_MS = 60_000;
+
+// What isn't a sermon point though it's numbered. From 163 numbered lines in
+// eight sermons labelled by hand (2026-11-29): 13 of the tracker's 30 points
+// were one of these.
+/**
+ * A question: "What is the first thing that will happen when the heaven
+ * open?" (E.A. Adeboye), "Are you ready for number two?" (Joshua Selman).
+ * The point is the answer, said next with its own signpost.
+ */
+const QUESTION = /\?\s*["'”’)]*\s*$|^\W*(?:(?:so|and|but|now)\s+)?(?:what|why|how|which|who|whom|where|when|is|are|do|does|did|can|could|would|will|shall)\b(?!\s+(?:is|are)\s+(?:that|this)\b)/i;
+/** "Prayer point number one…": the prayer after the sermon, not one of its points. */
+const PRAYER_POINT = /\bprayer\s+points?\b/i;
+/** "Number one, I said the season of the harvest.", "Like I said…": a point said again. */
+const RECAP = /\b(?:i said|i've said|i have said|like i said|as i said|i've shared|i have shared|we said|recap)\b/i;
+/** Service business and welcomes: "for those of you watching online", "if it's your first time", a dedication. */
+const SERVICE = /\b(?:watching online|for joining us|first[- ]?timers?|(?:your|their|our) first time|welcome (?:to|all|our)|dedicat\w*|congratulat\w*|birthday|anniversary)\b/i;
+/** "That's the first step.": a statement in a story, not a signpost. */
+const STATEMENT = /\b(?:that'?s|that is|it'?s|it is|this is|was)\s+(?:the|my|our)\s+(?:first|second|third|fourth|fifth|sixth|seventh|last|next)\b/i;
+/**
+ * A list announced, and how long: "There are five prophetic seasons… write
+ * them down", "Let me show you two scriptures", "There are three prayer
+ * points", "When God increases a man, there are three things that happen".
+ */
+const ANNOUNCED = /\b(?:there\s+are|there's|i\s+have|i've\s+got|let\s+me\s+(?:give|show|share|tell)\s+you)\s+(?:only\s+|just\s+)?(two|three|four|five|six|seven|eight|nine|ten|[2-9])\s+(?:(?:main|key|major|important|prophetic|spiritual|different|simple|basic|quick|powerful|other|more)\s+)*([a-z]+)/i;
+/** Lists that are never the sermon's points: scriptures, prayer points, examples… */
+const SIDE_LIST = /^(?:scriptures?|verses?|passages?|texts?|prayers?|examples?|stories|story|testimon\w*|illustrations?|questions?|songs?|people|men|women|names|accounts?)$/i;
+/** "Let me tell you what prophetic instructions are not.": a list of what it isn't. */
+const NEGATIVE_LIST = /\bwhat\s+(?:\w+\s+){0,4}(?:is|are)\s+not\b/i;
+/** A side list's items are passed over for this long at most. */
+const SIDE_LIST_MS = 3 * 60_000;
+/**
+ * A list inside a point is named plainly ("there are three things that
+ * happen", "two ways"); one named for what it is ("four types of
+ * opportunities", "four categories of people"), a while after the last point,
+ * is the sermon's next list (Bolaji Idowu, ELC 2026).
+ */
+const PLAIN_LIST = /^(?:thing|way|reason|step|component|part|kind|lesson|point|question)$/i;
+/** Within this long of the last point, any list announced is inside it. */
+const INSIDE_POINT_MS = 2 * 60_000;
+const singular = (w: string) => w.toLowerCase().replace(/(?:ies)$/, "y").replace(/(?<!s)s$/, "");
 
 export interface HeardPoint {
   /** "Pillar 3". */
@@ -276,6 +320,12 @@ export class PointTracker {
    * (Habitat, 2026-11-15). Heard like any point, but kept until then.
    */
   private maybe: { point: HeardPoint | null; at: number; open: PointTracker["open"]; other?: string } | null = null;
+  /** The sermon's list, as announced before its first point ("five prophetic seasons"). */
+  private announced: { noun: string; count: number } | null = null;
+  /** Every list the sermon has announced as its own, for knowing one announced again (a recap). */
+  private lists = new Set<string>();
+  /** A side list announced (scriptures, prayer points, a point's own sub-points, a recap): its numbered items to pass over. */
+  private aside: { left: number; until: number } | null = null;
 
   constructor(
     private onPoint: (p: HeardPoint) => void,
@@ -295,6 +345,9 @@ export class PointTracker {
     this.restarting = false;
     this.maybe = null;
     this.ended = false;
+    this.announced = null;
+    this.aside = null;
+    this.lists.clear();
   }
 
   /** A new set of points begins: the ones before belong to the last speaker. */
@@ -315,6 +368,7 @@ export class PointTracker {
     let cue = findCue(text, this.series, this.lastNumber);
     if (cue && !cue.strong && now - this.givingAt < GIVING_MS) cue = null;
     if (cue?.last && this.ended) cue = null;
+    cue = this.notAPoint(text, cue, now);
     // "Pillar number five." … "No, pillar number four.", after five already went.
     if (cue && !this.open && this.last && CORRECTING.test(text) && now - this.last.at < CORRECTION_MS && this.last.key !== `${cue.series}|${cue.number}`) {
       this.done.delete(this.last.key);
@@ -400,6 +454,62 @@ export class PointTracker {
       this.add(text);
     }
     this.tick(now);
+  }
+
+  /**
+   * The signpost, unless the line shows it isn't one of the sermon's points:
+   * a question, a recap, a prayer point, service business, a statement in a
+   * story, or an item of a side list announced before it. Keeps track of the
+   * lists announced.
+   */
+  private notAPoint(text: string, cue: Cue | null, now: number): Cue | null {
+    const a = ANNOUNCED.exec(text);
+    // Teaching given before, mentioned ("I have taught you that there are three levels of authority",
+    // "I've shared with you now that there are five…"): not a list beginning.
+    const before = a ? text.slice(0, a.index) : "";
+    const told = /\b(?:taught|told|said|shared|mentioned|preached|learn(?:ed|t)|showed|explained)\b/i.test(before);
+    if (a) {
+      const count = toNumber(a[1]);
+      const noun = singular(a[2]);
+      if (this.lists.has(noun)) {
+        // The sermon's list announced again: "I've shared with you now that there are five prophetic seasons. Number one is…"
+        this.aside = { left: count, until: now + SIDE_LIST_MS };
+      } else if (told) {
+        // Something taught elsewhere, not a list starting.
+      } else if (SIDE_LIST.test(noun) || PRAYER_POINT.test(text) || (this.lastNumber > 0 && (PLAIN_LIST.test(noun) || now - (this.last?.at ?? 0) < INSIDE_POINT_MS))) {
+        // Scriptures, prayer points, or a list inside a point ("there are three things that happen").
+        this.aside = { left: count, until: now + SIDE_LIST_MS };
+      } else {
+        // The sermon's list (before its first point, or its next list a while after the last:
+        // "And there are three major keys", Mensa Otabil): after points, a new set starts here.
+        if (this.lastNumber > 0) this.startOver();
+        this.announced = { noun, count };
+        this.lists.add(noun);
+      }
+    } else if (NEGATIVE_LIST.test(text)) {
+      this.aside = { left: 6, until: now + 60_000 };
+    }
+    if (!cue) return null;
+    // The sentence with the signpost in it ("…is active. Alright?" isn't a question about the point).
+    const from = Math.max(text.lastIndexOf(". ", cue.start), text.lastIndexOf("! ", cue.start), text.lastIndexOf("? ", cue.start)) + 1;
+    const rest = text.slice(cue.start);
+    const stop = rest.search(/[.!?](?:\s|$)/);
+    const sentence = text.slice(from, stop < 0 ? text.length : cue.start + stop + 1).trim();
+    // Asked before the number ("What is the first thing…", "Are you ready for number two?"), not a point
+    // put as a question ("Number two, why must we stand in the gap?").
+    const asked = /\w/.test(text.slice(from, cue.start)) && QUESTION.test(sentence);
+    if (asked || PRAYER_POINT.test(text) || RECAP.test(sentence) || SERVICE.test(sentence) || STATEMENT.test(sentence)) return null;
+    // The sermon's own word ("Second key to understanding the parable…", three keys announced) isn't a side list's item.
+    const ownWord = !!this.announced && singular(this.announced.noun) === singular(cue.series);
+    if (this.aside && !ownWord && now < this.aside.until && this.aside.left > 0) {
+      // Only a numbered item counts down the side list; the sermon's next point after it still comes.
+      if (cue.strong || cue.number <= this.aside.left) {
+        this.aside.left--;
+        return null;
+      }
+    }
+    if (this.aside && (now >= this.aside.until || this.aside.left <= 0)) this.aside = null;
+    return cue;
   }
 
   /** A point starting at its signpost. */

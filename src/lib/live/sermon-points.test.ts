@@ -562,5 +562,67 @@ describe("PointTracker on The Hope Nation Church, 2026-11-29", () => {
     // (Points 1 and 2, too short here to be titled, aside.)
     expect(got.slice(-3)).toEqual(["Point 3", "Lesson 1", "Lesson 2"]);
   });
+
+  it("Joshua Selman's five seasons: scriptures, what it is not, a recap, sub-points and prayer points aren't points (2026-11)", () => {
+    const got: string[] = [];
+    const t = new PointTracker((p) => got.push(p.label));
+    let at = 0;
+    // As the console: the tracker ticks every second, so a point heard closes before the next line.
+    const say = (line: string, secs = 6) => {
+      at += secs * 1000;
+      t.tick(at - 1);
+      t.heard(line, at);
+      t.tick(at);
+    };
+    say("Let me show you two scriptures.");
+    say("Number one is found in Luke chapter 5 and verse 5.");
+    say("And Simon answering said unto him, Master, we have toiled all the night and have caught nothing.", 20);
+    say("Let me tell you what prophetic instructions are not.", 30);
+    say("Number one, it is not manipulating people to gratify self.");
+    say("There are five prophetic seasons that have been open to the body of Christ right now.", 120);
+    say("I want you to write them down.");
+    say("Number one,");
+    say("the first prophetic season that is opening up to us right now is a season of the harvest.");
+    say("It's not a seed growing, it's a harvest ready to be sickled into the fold.", 60);
+    say("Are you ready for number two?", 20);
+    say("The second season the Lord revealed to me is called the season of abundance of grace.");
+    say("You will see men carry weighty graces, weighty possibilities.", 30);
+    say("Number three.", 120);
+    say("What is the third prophetic season that is being opened to the church?");
+    say("The season of the fulfillment of ancient prophecies.", 30);
+    say("Number one, I said the season of the harvest.", 300);
+    say("Number four, are you ready?", 20);
+    say("The fourth season that is been open to the body of Christ now is a season of intense spiritual warfare.");
+    say("Number five.", 300);
+    say("The fifth prophetic season that is before the church is a season of rewards.");
+    say("When God increases a man, there are three things that happens to that man.", 200);
+    say("Number one is a multiplication of grace and unction.");
+    say("Number two is an enlargement of your spiritual influence.");
+    say("Number three is a committal giving you greater spiritual responsibilities.");
+    say("And I've shared with you now that there are five prophetic seasons.", 100);
+    say("Number one is the season of the harvest.");
+    say("Number two, the season of abundance of grace.");
+    say("There are three prayer points I'm going to give you.", 300);
+    say("Prayer point number one, you are going to cry for the seeing eye, the hearing ear.");
+    t.tick(at + 60_000);
+    expect(got).toEqual(["Point 1", "Point 2", "Point 3", "Point 4", "Point 5"]);
+  });
+
+  it("not a point: a question asked before the number, a welcome, a statement in a story", () => {
+    const got: string[] = [];
+    const t = new PointTracker((p) => got.push(p.label));
+    let at = 0;
+    for (const line of [
+      "What is the first thing that will happen when the heaven open?",
+      "I think the first thing I want to do and for those of you watching online, thank you very much for joining us.",
+      "I was singing, shouting and praising. That's the first step.",
+    ]) {
+      at += 20_000;
+      t.heard(line, at);
+      t.tick(at);
+    }
+    t.tick(at + 60_000);
+    expect(got).toEqual([]);
+  });
 });
 
