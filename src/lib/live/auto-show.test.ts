@@ -140,6 +140,19 @@ describe("AutoShow", () => {
     expect(shown).toEqual([]);
   });
 
+  it("moves the chapter asked for to the verse described, only while that chapter is up", () => {
+    const text = "If you can help me go there, Philippians two,";
+    const asked = detect(text, bible).detections.map((d) => ({ ...d, asked: true }));
+    const found = (verse: number): Detection => ({ ref: { book: asked[0].ref.book, chapter: 2, verseStart: verse }, start: 0, end: 4, confidence: 0.7, kind: "paraphrase", inChapterUp: true });
+    // Not up: nothing.
+    auto.heard([found(3)], "said", true, 100, 0);
+    expect(shown).toEqual([]);
+    auto.heard(asked, text, true, 100, 0);
+    vi.advanceTimersByTime(20_000);
+    auto.heard([found(3)], "said", true, 100, 0);
+    expect(shown).toEqual(["Philippians 2", "Philippians 2:3"]);
+  });
+
   it("never shows a chapter on its own, or a loose reference", () => {
     partial(auto, "Psalm twenty three", true);
     partial(auto, "Numbers six twenty four", true);

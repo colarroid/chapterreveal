@@ -404,6 +404,8 @@ export class AutoShow {
     const key = refKey(d.ref);
     const cur = this.opts.current();
     if (cur?.key === key) return;
+    // The verse described, found in the chapter asked for: only while that chapter is up, as auto mode put it.
+    if (d.inChapterUp && !(cur && cur.key === this.mine?.key && cur.ref.book === d.ref.book && cur.ref.chapter === d.ref.chapter)) return held("the chapter isn't up");
     // A chapter asked for while a verse of it is up: already there.
     if (d.ref.verseStart === undefined && cur && cur.ref.book === d.ref.book && cur.ref.chapter === d.ref.chapter) return;
     // Don't bring back something the operator just cleared or stepped past.

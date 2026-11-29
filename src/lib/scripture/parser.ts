@@ -50,6 +50,11 @@ export interface Detection {
    * at verse 1 while the preacher finds the verse (lib/scripture/chapter-find.ts).
    */
   asked?: boolean;
+  /**
+   * The verse described, found in the chapter just asked for and put up at
+   * verse 1: goes up only while that chapter is (lib/live/auto-show.ts).
+   */
+  inChapterUp?: boolean;
 }
 
 /**

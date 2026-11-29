@@ -40,6 +40,18 @@ export function pickNear(hits: VerseHit[]): VerseHit[] {
   return hits.filter((h) => h.score >= PASSAGE_FIND_SCORE && first.score - h.score <= PASSAGE_FIND_NEAR).slice(0, PASSAGE_FIND_MOST);
 }
 
+/**
+ * Clear enough to move the chapter up (at verse 1) to it: the only verse
+ * near, and this close. Within a chapter the nearest is often only a little
+ * ahead of the next (Philippians 2:3 0.70, 2:5 0.69): then both stay cards.
+ */
+export const PASSAGE_MOVE_SCORE = 0.7;
+
+/** The one verse to move to, from what pickNear chose; null when it isn't clear. */
+export function clearOne(near: VerseHit[]): VerseHit | null {
+  return near.length === 1 && near[0].score >= PASSAGE_MOVE_SCORE ? near[0] : null;
+}
+
 /** The verse(s) of a book or chapter that the lines `said` describe. Null while the model is loading. */
 export async function findInPassage(scope: { book: number; chapter?: number }, said: string[]): Promise<VerseHit[] | null> {
   const lines = said.slice(-PASSAGE_FIND_LINES).filter((l) => l.trim());

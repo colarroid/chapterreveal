@@ -17,14 +17,14 @@ import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
 import { looseQuote, matchVerse, startVerseMatch } from "@/lib/scripture/verse-match";
-import { bookLookedIn, chapterAsked, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
+import { bookLookedIn, chapterAsked, clearOne, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { LiveValue } from "@/lib/live/live-value";
-import { LATE_MS } from "@/lib/live/auto-show";
+import { AUTO_PARAPHRASE_CONFIDENCE, LATE_MS } from "@/lib/live/auto-show";
 import { watchStalls } from "@/lib/live/stalls";
 
 export interface Segment {
@@ -486,7 +486,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
    */
   const paraphraseAt = useRef(0);
   /** A book or chapter named without its verse lately, and what's been said since (lib/scripture/chapter-find.ts). */
-  const passageAsk = useRef<{ book: number; chapter?: number; at: number; said: string[] } | null>(null);
+  // asked: the chapter was asked for, so it went up at verse 1 (Auto on), and the verse described moves it on, once (moved).
+  const passageAsk = useRef<{ book: number; chapter?: number; at: number; said: string[]; asked?: boolean; moved?: boolean } | null>(null);
   const cueLine = useRef<string | null>(null);
   const askParaphrase = useCallback((text: string, seq: number) => {
     // The cue said at the end of a line ("The Bible says"): the words come in the next one.
@@ -833,7 +834,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           asked.chapter = named.ref.chapter;
           asked.said.push(text);
           asked.at = now;
-        } else passageAsk.current = { book: named.ref.book, chapter: named.ref.chapter, at: now, said: [text] };
+        } else passageAsk.current = { book: named.ref.book, chapter: named.ref.chapter, at: now, said: [text], asked: named.asked };
+        if (named.asked && passageAsk.current) passageAsk.current.asked = true;
       } else if (lookedIn !== null) {
         if (fresh && asked.book === lookedIn) {
           asked.said.push(text);
@@ -852,6 +854,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
             .filter((h) => b.books[h.book]?.[h.chapter - 1]?.[h.verse - 1])
             .map((h) => inPlannedTranslation({ ref: { book: h.book, chapter: h.chapter, verseStart: h.verse }, start: 0, end: text.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? []));
           if (dets.length) addSuggestionsRef.current(dets, seq);
+          // The chapter asked for is up at verse 1, listening for the verse:
+          // one clearly described moves it there (a verse number said, or the
+          // verse read aloud, does already). Once; after that, cards.
+          const one = clearOne(hits);
+          if (find.asked && find.chapter !== undefined && !find.moved && one && dets.some((d) => d.ref.verseStart === one.verse)) {
+            find.moved = true;
+            onHeardRef.current?.([{ ref: { book: one.book, chapter: one.chapter, verseStart: one.verse }, start: 0, end: text.length, confidence: AUTO_PARAPHRASE_CONFIDENCE, kind: "paraphrase", inChapterUp: true }], text, true, 0);
+          }
         });
       }
       // Nothing named or quoted word for word: maybe a verse in the preacher's own words.

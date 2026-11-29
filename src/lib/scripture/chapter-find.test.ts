@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookLookedIn, chapterAsked, pickNear, PASSAGE_FIND_SCORE } from "./chapter-find";
+import { bookLookedIn, chapterAsked, clearOne, pickNear, PASSAGE_FIND_SCORE } from "./chapter-find";
 import { BOOKS } from "./books";
 
 const hit = (verse: number, score: number) => ({ book: 49, chapter: 2, verse, score });
@@ -47,5 +47,14 @@ describe("chapterAsked", () => {
   it("not a chapter named in passing", () => {
     expect(chapterAsked("In Romans eight Paul says there is no condemnation")).toBe(false);
     expect(chapterAsked("Psalm twenty three is my favourite")).toBe(false);
+  });
+});
+
+describe("clearOne", () => {
+  it("moves only to a verse that is clearly the one", () => {
+    expect(clearOne(pickNear([hit(16, 0.889), hit(35, 0.768)]))?.verse).toBe(16);
+    // Hope Nation: 2:3 and 2:5 too near each other: cards.
+    expect(clearOne(pickNear([hit(3, 0.698), hit(5, 0.687)]))).toBeNull();
+    expect(clearOne(pickNear([hit(3, 0.65), hit(9, 0.55)]))).toBeNull();
   });
 });
