@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Translation } from "./bible";
-import { quoteConfidence, quotePlaces, VerseTextIndex, type VerseHit } from "./verse-text";
+import { quoteConfidence, quotePlaces, recogniseQuote, VerseTextIndex, withLineBefore, type VerseHit } from "./verse-text";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const PSALMS = 18;
@@ -148,3 +148,22 @@ describe("a chapter named wrongly, its verse quoted", () => {
     expect(quoteConfidence({ ...hit, book: PSALMS + 1 }, { ...places, misnamed: psalm95 })).not.toBe(0.9);
   });
 });
+
+describe("the line's own words carry a quote (30 sermons, 2026-11-29)", () => {
+  // Quotes are looked for in the passages in view (a verse from nowhere goes
+  // to the paraphrase search instead), so each chapter has been read lately.
+  const places = { current: null, named: null, recent: [{ book: 49, chapter: 4 }, { book: 48, chapter: 3 }], misspoke: null };
+  const kjvOnly = () => [{ index, id: "kjv" }];
+  it("a verse quoted is still found: Philippians 4:19, Ephesians 3:20", () => {
+    const a = recogniseQuote(kjvOnly(), "My God shall supply all your needs according to his riches in glory", places, "My God shall supply all your needs according to his riches in glory");
+    expect(a && `${a.hit.book}:${a.hit.chapter}:${a.hit.verse}`).toBe("49:4:19");
+    const b = recogniseQuote(kjvOnly(), "unto him that is able to do exceeding abundantly above all that we ask or think", places, "unto him that is able to do exceeding abundantly above all that we ask or think");
+    expect(b && `${b.hit.book}:${b.hit.chapter}:${b.hit.verse}`).toBe("48:3:20");
+  });
+  it("not the line after one ('Come on now.' after a verse)", () => {
+    const before = "my God shall supply all your need according to his riches in glory by Christ Jesus";
+    const line = "Come on now.";
+    expect(recogniseQuote(kjvOnly(), withLineBefore(before, line), places, line)).toBeNull();
+  });
+});
+

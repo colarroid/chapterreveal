@@ -157,14 +157,30 @@ const GIVING_MS = 60_000;
  * The point is the answer, said next with its own signpost.
  */
 const QUESTION = /\?\s*["'”’)]*\s*$|^\W*(?:(?:so|and|but|now)\s+)?(?:what|why|how|which|who|whom|where|when|is|are|do|does|did|can|could|would|will|shall)\b(?!\s+(?:is|are)\s+(?:that|this)\b)/i;
+/** Words that pray, in an item said during prayer: then it's a prayer point. */
+const PRAYING_WORDS = /\b(?:father|we want to|you want to|let us|let'?s pray|intercede|pray(?:ing)? (?:for|that|against)|thank you|we thank|i thank|in jesus'? name|in the (?:mighty )?name of jesus|lord,|(?:let|make|give|help|open|grant|keep|don'?t let)\s+(?:me|us|my|our)|(?:your|my) (?:own )?(?:particular )?requests?)\b/i;
+/** After the close, "Lord" anywhere prays too ("I am ready Lord"). */
+const PRAYING_AFTER_CLOSE = /\blord\b/i;
 /** "Prayer point number one…": the prayer after the sermon, not one of its points. */
 const PRAYER_POINT = /\bprayer\s+points?\b/i;
 /** "Number one, I said the season of the harvest.", "Like I said…": a point said again. */
 const RECAP = /\b(?:i said|i've said|i have said|like i said|as i said|i've shared|i have shared|we said|recap)\b/i;
 /** Service business and welcomes: "for those of you watching online", "if it's your first time", a dedication. */
 const SERVICE = /\b(?:watching online|for joining us|first[- ]?timers?|(?:your|their|our) first time|welcome (?:to|all|our)|dedicat\w*|congratulat\w*|birthday|anniversary)\b/i;
+/** A date or a day: "The first phase begins on the 7th of December" (a fast announced), "this Wednesday". */
+const DATE = /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}\b|\b(?:on|this|next|every)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+/** "The second statement says…", "So the first part of the parable…": after a list announced, its items in any word. */
+const ANY_ORDINAL = /^\W*(?:(?:so|and|now|then|okay|alright)[,\s]+)?(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh)\s+(?!(?:is|was|are|were|one|of|in|on|to|that|which|who|time|times|day|thing)\b)([a-z]{3,})\b/i;
+/** Not a list's noun: "there are two here", "three minutes". */
+const NOT_A_LIST = /^(?:here|there|more|minutes?|hours?|days?|weeks?|months?|years?|times?|services?|of|in|that|which|who|ways?\s+to)$/i;
+/** Praying in the signpost's own sentence: "Firstly, church, we want to intercede for…". */
+const PRAYER_ITEM = /\b(?:intercede|we want to pray|let us pray|let'?s pray|pray for|you want to (?:thank|pray|say|ask))\b/i;
+/** A short set started inside a point and the main count then resumed: this long at most. */
+const RESUME_MS = 20 * 60_000;
 /** "That's the first step.": a statement in a story, not a signpost. */
-const STATEMENT = /\b(?:that'?s|that is|it'?s|it is|this is|was)\s+(?:the|my|our)\s+(?:first|second|third|fourth|fifth|sixth|seventh|last|next)\b/i;
+const STATEMENT = /\b(?:that'?s|that is|it'?s|it is|this is|was)\s+(?:\w+\s+){0,2}?(?:the|my|our)\s+(?:first|second|third|fourth|fifth|sixth|seventh|last|next)\b/i;
+/** Number words: a signpost followed by nothing but these is counting ("Number one, two, three…" before an altar call). */
+const COUNTING = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)$/i;
 /**
  * A list announced, and how long: "There are five prophetic seasons… write
  * them down", "Let me show you two scriptures", "There are three prayer
@@ -221,6 +237,8 @@ export interface HeardPoint {
   announced?: string;
   /** A question asked just before it, which it answers ("So why is thanksgiving important?"). */
   question?: string;
+  /** When its signpost was said (it's heard out first, 8 to 20 seconds). */
+  at?: number;
 }
 
 interface Cue {
@@ -332,8 +350,16 @@ export class PointTracker {
   private asked: { text: string; at: number } | null = null;
   /** Every list the sermon has announced as its own, for knowing one announced again (a recap). */
   private lists = new Set<string>();
+  /** The point being heard began while the service was in prayer. */
+  private prayed = false;
+  /** The service is in prayer now (heard's `praying`), and the sermon has closed (`closed`). */
+  private praying = false;
+  private closed = false;
+  /** The labels of the points of the set being heard, and the set before it (for taking a short set back as sub-points). */
+  private setPoints: string[] = [];
+  private prevSet: { series: string | null; lastNumber: number; done: Set<string>; last: PointTracker["last"]; at: number; points: string[] } | null = null;
   /** A side list announced (scriptures, prayer points, a point's own sub-points, a recap): its numbered items to pass over. */
-  private aside: { left: number; until: number } | null = null;
+  private aside: { left: number; until: number; kind: "sub" | "recap" | "other" } | null = null;
 
   constructor(
     private onPoint: (p: HeardPoint) => void,
@@ -341,6 +367,14 @@ export class PointTracker {
     private onTakeBack: (label: string) => void = () => {},
     /** A new set of points has begun: the ones before belong to the last speaker. */
     private onRestart: () => void = () => {},
+    /** An item of a list passed over: a sub-point of the point being preached, a recap, or another list's (scriptures, prayer points). */
+    private onSide: (kind: "sub" | "recap" | "other", number: number, text: string) => void = () => {},
+    /**
+     * A short set taken back: started inside a point ("Number one, is the delay…?
+     * Number two…") and the sermon's count then went on ("Number four…"). Its
+     * points (labels) were that point's sub-points.
+     */
+    private onResume: (labels: string[]) => void = () => {},
   ) {}
 
   /** A new service: nothing carried over. */
@@ -353,6 +387,9 @@ export class PointTracker {
     this.restarting = false;
     this.maybe = null;
     this.ended = false;
+    this.prayed = false;
+    this.setPoints = [];
+    this.prevSet = null;
     this.announced = null;
     this.aside = null;
     this.lists.clear();
@@ -360,6 +397,8 @@ export class PointTracker {
 
   /** A new set of points begins: the ones before belong to the last speaker. */
   private startOver() {
+    this.prevSet = { series: this.series, lastNumber: this.lastNumber, done: new Set(this.done), last: this.last, at: this.last?.at ?? 0, points: this.setPoints };
+    this.setPoints = [];
     this.done.clear();
     this.series = null;
     this.lastNumber = 0;
@@ -369,14 +408,43 @@ export class PointTracker {
     this.onRestart();
   }
 
-  /** A finished sentence of the transcript. */
-  heard(text: string, now: number) {
+  /**
+   * A finished sentence of the transcript. `praying`: the service is in prayer
+   * now (lib/live/prayer.ts): numbered items then are prayer points ("Firstly,
+   * church, we want to intercede…", Mensa Otabil; "Number one, you want to thank
+   * the Almighty God…", E.A. Adeboye), not the sermon's.
+   */
+  heard(text: string, now: number, context: boolean | { praying?: boolean; story?: boolean; closed?: boolean } = false) {
+    const { praying = false, story = false, closed = false } = typeof context === "boolean" ? { praying: context } : context;
     if (this.series && now - this.seriesAt > SERIES_MS) this.series = null;
     if (GIVING.test(text)) this.givingAt = now;
     let cue = findCue(text, this.series, this.lastNumber);
+    // After a list announced, its items in any word ("The second statement says…").
+    if (!cue && this.announced && this.lastNumber < this.announced.count) {
+      const m = ANY_ORDINAL.exec(text);
+      if (m && ORDINALS[m[1].toLowerCase()] === this.lastNumber + 1) cue = { series: this.series ?? "point", number: this.lastNumber + 1, strong: false, start: m.index, end: m.index + m[0].length };
+    }
+    // In a story, only a clear "Number N" of the sermon's own count ("Level two was interpreting the dream" is the story's).
+    if (cue && story && (!cue.strong || (!!this.series && cue.series !== this.series))) cue = null;
+    // The main count going on after a short set started inside a point: that set was the point's sub-points.
+    if (cue && cue.strong && !this.open && this.prevSet && this.setPoints.length <= 4 && cue.number === this.prevSet.lastNumber + 1 && cue.number !== this.lastNumber + 1 && now - this.prevSet.at < RESUME_MS) {
+      const taken = this.setPoints;
+      const p = this.prevSet;
+      this.series = p.series;
+      this.lastNumber = p.lastNumber;
+      this.done = p.done;
+      this.last = p.last;
+      this.setPoints = p.points;
+      this.prevSet = null;
+      this.restarting = false;
+      this.onResume(taken);
+    }
     if (cue && !cue.strong && now - this.givingAt < GIVING_MS) cue = null;
     if (cue?.last && this.ended) cue = null;
     cue = this.notAPoint(text, cue, now);
+    // In prayer, an item that prays is a prayer point: it's heard to the end of its words, then judged (tick).
+    this.praying = praying || closed;
+    this.closed = closed;
     // "Pillar number five." … "No, pillar number four.", after five already went.
     if (cue && !this.open && this.last && CORRECTING.test(text) && now - this.last.at < CORRECTION_MS && this.last.key !== `${cue.series}|${cue.number}`) {
       this.done.delete(this.last.key);
@@ -427,6 +495,7 @@ export class PointTracker {
           this.series = fp.series;
           this.done.add(`${fp.series}|1`);
           this.last = { key: `${fp.series}|1`, label: fp.label, at: first.at, strong: fp.strong };
+          this.setPoints.push(fp.label);
           this.onPoint({ ...fp, restart: true });
         }
         if (cue.series !== (this.series ?? cue.series) && !cue.strong) cue = { ...cue, series: this.series! };
@@ -455,6 +524,7 @@ export class PointTracker {
         this.lastNumber = cue.number;
         this.ended = !!cue.last;
         this.open = this.opened(cue, text, now);
+        this.prayed = this.praying;
       } else if (this.open) {
         this.add(text);
       }
@@ -476,17 +546,17 @@ export class PointTracker {
     // "I've shared with you now that there are five…"): not a list beginning.
     const before = a ? text.slice(0, a.index) : "";
     const told = /\b(?:taught|told|said|shared|mentioned|preached|learn(?:ed|t)|showed|explained)\b/i.test(before);
-    if (a) {
+    if (a && !NOT_A_LIST.test(a[2])) {
       const count = toNumber(a[1]);
       const noun = singular(a[2]);
       if (this.lists.has(noun)) {
         // The sermon's list announced again: "I've shared with you now that there are five prophetic seasons. Number one is…"
-        this.aside = { left: count, until: now + SIDE_LIST_MS };
+        this.aside = { left: count, until: now + SIDE_LIST_MS, kind: "recap" };
       } else if (told) {
         // Something taught elsewhere, not a list starting.
       } else if (SIDE_LIST.test(noun) || PRAYER_POINT.test(text) || (this.lastNumber > 0 && (PLAIN_LIST.test(noun) || now - (this.last?.at ?? 0) < INSIDE_POINT_MS))) {
         // Scriptures, prayer points, or a list inside a point ("there are three things that happen").
-        this.aside = { left: count, until: now + SIDE_LIST_MS };
+        this.aside = { left: count, until: now + SIDE_LIST_MS, kind: SIDE_LIST.test(noun) || PRAYER_POINT.test(text) ? "other" : "sub" };
       } else {
         // The sermon's list (before its first point, or its next list a while after the last:
         // "And there are three major keys", Mensa Otabil): after points, a new set starts here.
@@ -495,7 +565,7 @@ export class PointTracker {
         this.lists.add(noun);
       }
     } else if (NEGATIVE_LIST.test(text)) {
-      this.aside = { left: 6, until: now + 60_000 };
+      this.aside = { left: 6, until: now + 60_000, kind: "sub" };
     }
     if (/\?\s*["'”’)]*\s*$/.test(text)) this.asked = { text: text.trim().slice(-200), at: now };
     if (!cue) return null;
@@ -507,13 +577,22 @@ export class PointTracker {
     // Asked before the number ("What is the first thing…", "Are you ready for number two?"), not a point
     // put as a question ("Number two, why must we stand in the gap?").
     const asked = /\w/.test(text.slice(from, cue.start)) && QUESTION.test(sentence);
-    if (asked || PRAYER_POINT.test(text) || RECAP.test(sentence) || SERVICE.test(sentence) || STATEMENT.test(sentence)) return null;
+    if (RECAP.test(sentence) && !asked) {
+      this.onSide("recap", cue.number, text);
+      return null;
+    }
+    if (PRAYER_ITEM.test(sentence)) {
+      this.onSide("other", cue.number, text);
+      return null;
+    }
+    if (asked || PRAYER_POINT.test(text) || SERVICE.test(sentence) || DATE.test(sentence) || STATEMENT.test(sentence)) return null;
     // The sermon's own word ("Second key to understanding the parable…", three keys announced) isn't a side list's item.
     const ownWord = !!this.announced && singular(this.announced.noun) === singular(cue.series);
     if (this.aside && !ownWord && now < this.aside.until && this.aside.left > 0) {
       // Only a numbered item counts down the side list; the sermon's next point after it still comes.
       if (cue.strong || cue.number <= this.aside.left) {
         this.aside.left--;
+        this.onSide(this.aside.kind, cue.number, text);
         return null;
       }
     }
@@ -547,7 +626,7 @@ export class PointTracker {
     const question = this.asked && o.at - this.asked.at <= QUESTION_BEFORE_MS && o.at >= this.asked.at ? this.asked.text : undefined;
     return {
       label: l, series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), strong: o.cue.strong, restart,
-      ...(overview && { overview }), ...(this.announced && { announced: this.announced.said }), ...(question && { question }),
+      ...(overview && { overview }), ...(this.announced && { announced: this.announced.said }), ...(question && { question }), at: o.at,
     };
   }
 
@@ -569,12 +648,23 @@ export class PointTracker {
     // Still mid-sentence: the point isn't finished yet.
     if (!o.ended && waited < POINT_MAX_MS && o.words.length < ENOUGH_WORDS) return;
     this.open = null;
+    // Said in prayer, and praying ("Father…", "we want to intercede", "you want to thank…"): a prayer point.
+    const prayed = this.prayed;
+    this.prayed = false;
+    const said = o.said.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    if (said.length >= 2 && said.filter((w) => COUNTING.test(w)).length / said.length >= 0.6) return;
+    if (prayed && (PRAYING_WORDS.test(o.words.join(" ")) || (this.closed && PRAYING_AFTER_CLOSE.test(o.words.join(" "))))) {
+      this.onSide("other", o.cue.number, o.words.join(" "));
+      return;
+    }
     const key = `${o.cue.series}|${o.cue.number}`;
     this.done.add(key);
     this.last = { key, label: label(o.cue.series, o.cue.number), at: now, strong: o.cue.strong };
     const restart = this.restarting;
     this.restarting = false;
-    this.onPoint(this.point(o, restart));
+    const heardPoint = this.point(o, restart);
+    this.setPoints.push(heardPoint.label);
+    this.onPoint(heardPoint);
   }
 }
 

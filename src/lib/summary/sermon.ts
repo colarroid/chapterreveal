@@ -1,4 +1,5 @@
 import "server-only";
+import { outlineText, type SermonState } from "@/lib/live/sermon-context";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { BUILT_IN_TRANSLATIONS, builtInBiblePath } from "@/lib/scripture/translations";
@@ -96,7 +97,7 @@ export async function draftSermon(supabase: SupabaseClient, churchId: string, se
   if (off) return { skip: off };
   // What went wrong goes in the message: the church can pass it on to us.
   const failed = (why: string) => ({ skip: `The summary couldn't be written just now. Try again in a little while. (${why})` });
-  const { data: services } = await supabase.from("services").select("id, started_at").eq("church_id", churchId).in("id", serviceIds).order("started_at");
+  const { data: services } = await supabase.from("services").select("id, started_at, outline").eq("church_id", churchId).in("id", serviceIds).order("started_at");
   if (!services?.length) return { skip: "That service isn't this church's." };
   const digests = await Promise.all(
     services.map(async (s) => {
@@ -123,7 +124,10 @@ export async function draftSermon(supabase: SupabaseClient, churchId: string, se
     return { label: v.label, translation: v.translation, text: bible ? verseText(bible.books, v) : null, credit: bible?.credit ?? null };
   });
 
-  const input = [`Scriptures shown: ${scriptures.length ? scriptures.map((v) => v.label).join("; ") : "none"}`, "", "<transcript>", parts.join("\n[recording stopped and started again]\n"), "</transcript>"].join("\n");
+  // The sermon as the console followed it live (lib/live/sermon-context.ts): its points and what each was preached from.
+  const outlines = services.map((sv) => (sv as { outline?: SermonState | null }).outline).filter((o): o is SermonState => !!o && Array.isArray(o.points) && o.points.length > 0);
+  const live = outlines.map(outlineText).filter(Boolean).join("\n");
+  const input = [`Scriptures shown: ${scriptures.length ? scriptures.map((v) => v.label).join("; ") : "none"}`, ...(live ? ["", "Points heard live (titles may be rough; the transcript is the authority):", live] : []), "", "<transcript>", parts.join("\n[recording stopped and started again]\n"), "</transcript>"].join("\n");
   // Thinking gives the better summary, but a very long service wouldn't finish in time with it.
   const answer = await askKimi(SYSTEM, input, { think: transcript.split(/\s+/).length <= THINK_UP_TO_WORDS });
   if (!answer.ok) return failed(answer.why);

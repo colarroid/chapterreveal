@@ -69,6 +69,7 @@ import { FollowReading } from "@/lib/live/read-along";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { readTo } from "@/lib/live/read-to";
 import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
+import { SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -195,6 +196,9 @@ const pointSlideOf = (p: SermonPoint): Slide =>
     ? { kind: "text", point: true, label: p.label, points: p.points.map((x) => ({ label: x.label, text: x.title })), lines: p.points.map((x) => ({ verse: 0, text: x.title })), translation: "" }
     : { kind: "text", point: true, label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
 
+/** The time now (a function, so the console's handlers can read the clock). */
+const timeNow = () => Date.now();
+
 /** A verse up for less than this when a point is heard is the point's verse, in the list of all points. */
 const POINT_SCRIPTURE_MS = 5 * 60_000;
 
@@ -310,6 +314,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   /** Whether the service is in prayer (lib/live/prayer.ts): verses heard then stay cards. */
   const prayerWatch = useRef(new PrayerWatch());
   const isPraying = useCallback(() => prayerWatch.current.praying(Date.now()), []);
+  /** The sermon as it's understood so far (lib/live/sermon-context.ts): its points, their scriptures, stories, the close. */
+  const sermon = useRef(new SermonContext());
+  /** Changes when the outline does, for what the points list shows of it. */
+  const [outline, setOutline] = useState<SermonState | null>(null);
+  const outlineChanged = useCallback(() => setOutline(sermon.current.state()), []);
   const [praying, setPraying] = useState(false);
   // The prayer label goes once the prayer is over, even with nothing more heard.
   useEffect(() => {
@@ -331,6 +340,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (final) {
       recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-200);
       pointRef.current?.(text);
+      // The sermon's outline, after the tracker (it heard this line with the outline as it was before it).
+      const now = Date.now();
+      sermon.current.praying(prayerWatch.current.praying(now), now);
+      sermon.current.heard(text, now);
     }
     textRef.current?.(text);
     readRef.current?.(text);
@@ -898,6 +911,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       (p) => {
         const earlier = titled.current;
         logPointRef.current("heard", p.label, { strong: p.strong, heard: p.text });
+        sermon.current.point({ label: p.label, number: p.number, restart: p.restart }, p.at ?? Date.now());
+        outlineChanged();
         // What came just before the signpost, and the verse up, for the AI to read the point by.
         const all = recentWords.current.join(" ");
         const at = all.lastIndexOf(p.text.slice(0, 40));
@@ -967,6 +982,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           // (not one the operator added or edited: theirs stands, and isn't put up over).
           const mine = pointsRef.current.find((x) => x.label === point.label && x.byHand);
           if (mine) return;
+          sermon.current.titled(p.label, point.title);
+          outlineChanged();
           change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? point : x)) : [...list, point]));
           if (!goes) return;
           if (!liveRef.current) setPointNext(point);
@@ -976,25 +993,71 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       (label) => {
         logPointRef.current("taken_back", label);
         change((list) => list.filter((x) => x.label !== label || x.byHand));
+        sermon.current.dismissed(label);
+        outlineChanged();
       },
       // A new set of points (a second speaker) clears the list once its first is titled (p.restart, above).
+      () => {
+        sermon.current.newSet(Date.now());
+        outlineChanged();
+      },
+      // An item of a list passed over: a sub-point of the point being preached, or a recap.
+      (kind, _n, text) => {
+        sermon.current.side(kind, text, Date.now());
+        outlineChanged();
+      },
+      // A short set taken back: it was the point's sub-points ("Number one, is the delay…?" inside point 3).
+      (labels) => {
+        for (const l of labels) logPointRef.current("taken_back", l);
+        change((list) => list.filter((x) => !labels.includes(x.label) || x.byHand));
+        sermon.current.resume(labels, Date.now());
+        outlineChanged();
+      },
     );
     tracker.current = t;
-    pointRef.current = (text) => t.heard(text, Date.now());
+    // The tracker hears with the sermon's context: in prayer, in a story, or after the close.
+    pointRef.current = (text) => {
+      const now = Date.now();
+      const st = sermon.current.state();
+      t.heard(text, now, { praying: prayerWatch.current.praying(now), story: st.activity === "illustration", closed: st.conclusionAt !== null });
+    };
     const tick = setInterval(() => t.tick(Date.now()), 1000);
     return () => {
       clearInterval(tick);
       pointRef.current = null;
     };
-  }, [setPointNext]);
+  }, [setPointNext, outlineChanged]);
   // A new service starts with no points.
   useEffect(() => {
     tracker.current?.reset();
+    sermon.current.reset();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a new service, known only from the live service
+    setOutline(null);
     pointsRef.current = [];
     titled.current = [];
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- a new service, known only from the live service
     setPoints([]);
     setPointUp(null);
+  }, [live.serviceId]);
+  // The outline kept with the service (services.outline), for the summary, History and the Companion:
+  // every minute while it changes, and once more as the service ends. Through the outbox, so offline is fine.
+  const savedOutline = useRef("");
+  useEffect(() => {
+    const id = live.serviceId;
+    if (!id) return;
+    const save = () => {
+      const o = sermon.current.outline();
+      if (!o.points.length && !o.scriptures.length) return;
+      const json = JSON.stringify(o);
+      if (json === savedOutline.current || json.length > 90_000) return;
+      savedOutline.current = json;
+      outbox(supabaseBrowser()).updateService(id, { outline: o });
+    };
+    const t = setInterval(save, 60_000);
+    return () => {
+      clearInterval(t);
+      save();
+      savedOutline.current = "";
+    };
   }, [live.serviceId]);
   const showPoint = (p: SermonPoint, how: PointShownHow = "operator") => {
     if (!liveRef.current) return;
@@ -1021,11 +1084,22 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     showPointRef.current = showPoint;
   });
+  /** A point's scriptures from the outline (one per chapter, its text first): what it was preached from. */
+  const scripturesOf = (o: SermonState | null, label: string): string[] => {
+    const i = o ? o.points.findIndex((x) => x.label === label) : -1;
+    if (!o || i < 0) return [];
+    const uses = o.scriptures.filter((u) => u.point === i && (u.role === "introduces" || u.role === "supports" || u.role === "reading"));
+    const first = [...uses.filter((u) => u.role === "introduces"), ...uses];
+    const seen = new Set<string>();
+    return first.filter((u) => !seen.has(`${u.book}:${u.chapter}`) && seen.add(`${u.book}:${u.chapter}`)).map((u) => u.label).slice(0, 4);
+  };
+  /** The points with the scripture each went with, for the list of all points: the outline's, else the verse up when heard. */
+  const withScriptures = (list: SermonPoint[], o: SermonState | null) => list.map((p) => ({ ...p, scripture: scripturesOf(o, p.label)[0] ?? p.scripture }));
   // Every point so far, up together as one list (Show all).
   const showAllPoints = () => {
     if (!liveRef.current || !pointsRef.current.length) return;
     logPoint("shown", "All points", { how: "operator" });
-    const slide = allPointsSlide(pointsRef.current);
+    const slide = allPointsSlide(withScriptures(pointsRef.current, sermon.current.state()));
     void screen.current?.show(slide);
     markCleared(false);
     shownRef.current = null;
@@ -1070,6 +1144,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     else titled.current = [...titled.current, `${label}: ${title}`];
     titled.current = titled.current.slice(-12);
     logPoint(was ? "edited" : "added", label, { title: edited.title, ...(old && old !== label && { why: `was ${old}`.slice(0, 40) }) });
+    // The outline follows: a point added here opens from now; an edit renames or retitles it.
+    if (old) sermon.current.titled(old, edited.title, old !== label ? label : undefined);
+    else {
+      sermon.current.point({ label, number: Number(label.match(/(\d+)\s*$/)?.[1] ?? pointsRef.current.length) }, timeNow());
+      sermon.current.titled(label, edited.title);
+    }
+    outlineChanged();
     if (old && pointUp === old) showPoint(edited, "edited");
     else if (pointUp === ALL_POINTS) showAllPoints();
     if (old && pointNextRef.current?.label === old) setPointNext(edited);
@@ -1511,6 +1592,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     };
     heardRef.current = (dets, text, final, lagMs) => {
       heardLine.current = text;
+      // The sermon's outline: each scripture named, read on or quoted, with the point it goes with.
+      if (final && lagMs <= LATE_MS) {
+        const named = dets.filter((d) => d.kind === "explicit").length;
+        for (const d of dets) {
+          if (d.kind === "paraphrase") continue;
+          sermon.current.scripture({ book: d.ref.book, chapter: d.ref.chapter, verse: d.ref.verseStart }, formatRef(d.ref), d.kind === "quote" ? "quoted" : d.kind === "followup" ? "read" : "named", Date.now(), d.kind === "explicit" ? named : 1);
+        }
+        if (dets.some((d) => d.kind !== "paraphrase")) setOutline(sermon.current.state());
+      }
       // A verse named in full is a reading: prayer is over (lib/live/prayer.ts).
       if (lagMs <= LATE_MS && dets.some((d) => d.kind !== "quote" && d.kind !== "paraphrase" && d.ref.verseStart !== undefined && d.confidence >= AUTO_MIN_CONFIDENCE)) {
         prayerWatch.current.named();
@@ -1810,7 +1900,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const onAirKey = selection && onAir ? refKey(selection.ref) : null;
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
-  const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(points) : pointShown ? pointSlideOf(pointShown) : null;
+  const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(withScriptures(points, outline)) : pointShown ? pointSlideOf(pointShown) : null;
   const pointWaiting = !isLive && pointNext ? pointSlideOf(pointNext) : null;
   const previewSlide = qr ?? pointOnAir ?? pointWaiting ?? selectedSlide;
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
@@ -1981,6 +2071,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 <b>{p.label}</b>
                                 {" · "}
                                 {p.title}
+                                {/* What it's being preached from, as the outline has it. */}
+                                {scripturesOf(outline, p.label).length > 0 && <span className="mt-0.5 block text-xs text-muted">{scripturesOf(outline, p.label).join(" · ")}</span>}
                                 {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
                                 {!p.untitled && p.waiting && <span className="mt-0.5 block text-xs font-semibold text-accent">{p.waiting}.</span>}
                               </span>
@@ -2010,6 +2102,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 label={`Dismiss ${p.label}`}
                                 onClick={() => {
                                   logPoint("dismissed", p.label, { title: p.title });
+                                  sermon.current.dismissed(p.label);
+                                  outlineChanged();
                                   pointsRef.current = pointsRef.current.filter((x) => x.label !== p.label);
                                   setPoints(pointsRef.current);
                                   if (pointNextRef.current?.label === p.label) setPointNext(null);

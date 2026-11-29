@@ -642,5 +642,56 @@ describe("PointTracker on The Hope Nation Church, 2026-11-29", () => {
     expect(got[0].announced).toBe("There are five prophetic seasons that have been open to the body of Christ right now.");
     expect(got[0].question).toBe("So, why is Thanksgiving important?");
   });
+
+  it("with the sermon's context: prayer items, dates, counting, a statement in a story (2026-11-29, development sermons)", () => {
+    const got: string[] = [];
+    const t = new PointTracker((p) => got.push(p.label));
+    let at = 0;
+    const say = (line: string, ctx: { praying?: boolean; story?: boolean; closed?: boolean } = {}, secs = 20) => {
+      at += secs * 1000;
+      t.tick(at - 1);
+      t.heard(line, at, ctx);
+      t.tick(at);
+    };
+    // Interceding in the signpost's own sentence (Mensa Otabil).
+    say("Firstly church, we want to intercede for members of our church and ask God to heal the sick.");
+    // A fast announced with its date (Godman Akinlabi).
+    say("The first phase begins on the 7th of December 2026 and runs for 7 days.");
+    // After the close, a numbered item that prays (E.A. Adeboye).
+    say("Number one, you want to thank the Almighty God for keeping you alive.", { closed: true });
+    say("Number two,", { closed: true });
+    say("Father, I am ready, let my joy begin.", { closed: true }, 5);
+    // Counting the congregation forward.
+    say("Number one,", { closed: true });
+    say("two, three, four, five", { closed: true }, 3);
+    // A statement in a story, a word between.
+    say("because that is always the first step.", { story: true });
+    t.tick(at + 60_000);
+    expect(got).toEqual([]);
+    // And a real point after all that still comes.
+    say("Number one, the pit is not the end of the story. God has a plan for you.", {}, 120);
+    t.tick(at + 60_000);
+    expect(got).toEqual(["Point 1"]);
+  });
+
+  it("after a list announced, its items in any word: 'So the first part of the parable…', 'The second statement says' (Mensa Otabil)", () => {
+    const got: string[] = [];
+    const t = new PointTracker((p) => got.push(p.label));
+    let at = 0;
+    for (const line of [
+      "There are four important statements in the parable that I will focus on.",
+      "So the first part of the parable, the kingdom of heaven is like a dragnet that is cast into the sea.",
+      "The gospel is the net cast to all the world.",
+      "The second statement says, it gathered some of every kind.",
+      "Everyone hears the gospel, good and bad.",
+    ]) {
+      at += 30_000;
+      t.tick(at - 1);
+      t.heard(line, at);
+      t.tick(at);
+    }
+    t.tick(at + 60_000);
+    expect(got).toEqual(["Point 1", "Point 2"]);
+  });
 });
 
