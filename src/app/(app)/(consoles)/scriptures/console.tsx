@@ -1059,10 +1059,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const [study, setStudy] = useState<WordStudy | null>(null);
   const [studyError, setStudyError] = useState(false);
   const toggleStudy = useCallback(() => {
-    setStudyOn((on) => !on);
+    // Off with a word's card up: back to the verse it came from. A church
+    // (2026-11-29) turned Words off and the Hebrew stayed on the screen.
+    const sel = selectionRef.current;
+    if (studyOn && sel?.slides[sel.index]?.kind === "word" && previousRef.current) putUp(previousRef.current, "step");
+    setStudyOn(!studyOn);
     setStudyError(false);
     if (!study) loadWordStudy().then(setStudy, () => setStudyError(true));
-  }, [study]);
+  }, [study, studyOn, putUp]);
   const showWord = useCallback(
     // `byName`: asked about by its Hebrew or Greek name, not a word of the verse.
     (english: string, verse: number, strong: string, byName = false) => {
@@ -2081,15 +2085,26 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     </IconButton>
                   </div>
                   )}
-                  {previous && (
+                  {previous && selectedSlide?.kind === "word" ? (
+                    // A word's card up: the way back to the verse, said plainly.
+                    <Tooltip label={`Back to ${previous.slides[previous.index]?.label ?? "the verse"} (Backspace)`}>
+                      <button
+                        type="button"
+                        onClick={() => putUp(previous, "step")}
+                        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-accent-fill/15 px-3 text-sm font-semibold text-accent transition hover:bg-accent-fill/25"
+                      >
+                        <Undo2 size={15} /> Back to verse
+                      </button>
+                    </Tooltip>
+                  ) : previous ? (
                     <Tooltip label={`Back to ${previous.slides[previous.index]?.label ?? "the last verse"} (Backspace)`}>
                       <IconButton label="Back to the previous verse (Backspace)" onClick={() => putUp(previous, "step")} className="h-10 w-10 text-muted hover:bg-surface-2 hover:text-ink">
                         <Undo2 size={16} />
                       </IconButton>
                     </Tooltip>
-                  )}
+                  ) : null}
                   {selectedSlide && (
-                  <Tooltip label={studyOn ? "Word study on: click a dotted word in the preview to show its Hebrew or Greek" : "Word study: the Hebrew or Greek behind the verse's words"}>
+                  <Tooltip label={studyOn ? "Word study on: clicking a dotted word in the preview puts its Hebrew or Greek on the screen. Click to turn off (and go back to the verse)" : "Word study: the Hebrew or Greek behind the verse's words"}>
                     <button
                       type="button"
                       aria-pressed={studyOn}
@@ -2099,7 +2114,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       }`}
                     >
                       {studyOn && !study && !studyError ? <Dots /> : <Languages size={15} />}
-                      <span className={BUTTON_LABEL}>Words</span>
+                      <span className={BUTTON_LABEL}>{studyOn ? "Words on" : "Words"}</span>
                     </button>
                   </Tooltip>
                   )}
