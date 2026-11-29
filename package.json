@@ -15,6 +15,7 @@
     "brand": "node scripts/build-brand.mjs",
     "bible:all": "node scripts/build-kjv.mjs && node scripts/build-bibles.mjs && node scripts/build-word-study.mjs",
     "check:sermons": "vite-node --config vitest.config.mts scripts/check-sermons.ts",
+    "check:labels": "vite-node --config vitest.config.mts scripts/check-labels.ts",
     "test:services": "vitest run src/lib/scripture/real-services.test.ts src/lib/songs/real-services.test.ts"
   },
   "dependencies": {
