@@ -13,7 +13,7 @@ describe("an announcement on the screens", () => {
     expect(cleanLook({ speed: "medium" }, media).pace).toBe(5);
     // The fastest is what the slowest was; the slowest a fifth of that.
     expect(paceRate(10)).toBeCloseTo(0.02, 6);
-    expect(paceRate(1)).toBeCloseTo(0.004, 6);
+    expect(paceRate(1)).toBeCloseTo(0.02 / 12, 6);
     expect(paceRate(10)).toBeGreaterThan(paceRate(9));
     expect(cleanLook(null, media)).toEqual(DEFAULT_LOOK);
   });
