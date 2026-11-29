@@ -1365,10 +1365,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // eslint-disable-next-line react-hooks/immutability -- a ref kept up to date for the callbacks, never read while rendering
     autoRef.current = auto;
     // Switched off: a reference waiting on its next word is forgotten.
-    if (!auto) {
-      autoShow.current?.cancel();
-      autoShow.current?.dropChapterWait();
-    }
+    if (!auto) autoShow.current?.cancel();
     try {
       localStorage.setItem(AUTO_KEY, auto ? "1" : "0");
     } catch {}

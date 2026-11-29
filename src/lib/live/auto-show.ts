@@ -160,15 +160,6 @@ export const LATE_MS = 8_000;
  */
 export const AUTO_CHAPTER_ASKED_CONFIDENCE = 0.5;
 
-/**
- * A chapter asked for waits this long for its verse before verse 1 goes up.
- * Over past services (2026-10/11) most preachers said it within 2-7 s
- * ("Turn with me to the book of Genesis chapter four… verse three"); without
- * the wait verse 1 flashed up first. Those still looking (Philippians 2 at
- * Hope Nation, 43 s; Psalm 136, 35 s) get verse 1 meanwhile.
- */
-export const CHAPTER_ASKED_WAIT_MS = 8_000;
-
 export function eligible(d: Detection): boolean {
   if (d.ref.verseStart === undefined) return !!d.asked && d.kind === "explicit" && d.confidence >= AUTO_CHAPTER_ASKED_CONFIDENCE;
   const min = d.kind === "paraphrase" ? AUTO_PARAPHRASE_CONFIDENCE : AUTO_MIN_CONFIDENCE;
@@ -316,8 +307,6 @@ export class AutoShow {
   private recent = new Map<string, number>();
   /** What auto mode itself last put up, and when. */
   private mine: { key: string; at: number } | null = null;
-  /** A chapter asked for, waiting for its verse (CHAPTER_ASKED_WAIT_MS). */
-  private chapterWait: { d: Detection; timer: ReturnType<typeof setTimeout> } | null = null;
   /** When the passage auto mode put up was last named, for telling a list from a turn to the next passage. */
   private named = 0;
   private now: () => number;
@@ -338,17 +327,14 @@ export class AutoShow {
     // A verse in the preacher's own words comes from the AI a moment after
     // its line: it leaves a reference still being said alone.
     // (So does a Likely verse the AI has just confirmed, lib/live/verify.ts.)
-    // A chapter asked for, waiting: its verse said, or another passage named, and it's not needed.
-    const wait = this.chapterWait?.d;
-    if (wait && dets.some((x) => x.ref.verseStart !== undefined && (x.kind === "explicit" || (x.ref.book === wait.ref.book && x.ref.chapter === wait.ref.chapter)))) this.dropChapterWait();
+    // A chapter asked for goes up at verse 1 at once, while the preacher
+    // finds the verse; the verse said next moves it on. Not when the same
+    // line names the verse too ("Second Samuel chapter five. We'll be reading
+    // from verse one to twelve").
     const asked = final ? dets.findLast((x) => x.asked && x.ref.verseStart === undefined && eligible(x)) : undefined;
     if (asked && !dets.some((x) => x.ref.verseStart !== undefined && x.ref.book === asked.ref.book && x.ref.chapter === asked.ref.chapter)) {
-      this.dropChapterWait();
-      const timer = setTimeout(() => {
-        this.chapterWait = null;
-        this.fire(asked, lagMs, heardAt);
-      }, CHAPTER_ASKED_WAIT_MS);
-      this.chapterWait = { d: asked, timer };
+      this.fire(asked, lagMs, heardAt);
+      return;
     }
     dets = dets.filter((x) => !(x.asked && x.ref.verseStart === undefined));
     const paraphrase = dets.length > 0 && dets.every((x) => x.kind === "paraphrase" || x.checked);
@@ -399,12 +385,6 @@ export class AutoShow {
     if (this.hold) clearTimeout(this.hold);
     this.hold = null;
     this.waiting = null;
-  }
-
-  /** Forgets a chapter asked for that was waiting for its verse. */
-  dropChapterWait(): void {
-    if (this.chapterWait) clearTimeout(this.chapterWait.timer);
-    this.chapterWait = null;
   }
 
   /**

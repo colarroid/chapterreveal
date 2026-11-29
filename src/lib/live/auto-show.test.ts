@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, CHAPTER_ASKED_WAIT_MS, QUICK_TAKEDOWN_MS, TakeDowns, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, QUICK_TAKEDOWN_MS, TakeDowns, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -133,27 +133,22 @@ describe("AutoShow", () => {
     const text = "If you can help me go there, Philippians two,";
     const asked = detect(text, bible).detections.map((d) => ({ ...d, asked: true }));
     auto.heard(asked, text, true, 100, 0);
-    // A moment for the verse first.
-    vi.advanceTimersByTime(CHAPTER_ASKED_WAIT_MS - 100);
-    expect(shown).toEqual([]);
-    vi.advanceTimersByTime(100);
     expect(shown).toEqual(["Philippians 2"]);
     current = { key: "x", ref: { book: asked[0].ref.book, chapter: 2, verseStart: 3 } };
     shown = [];
     auto.heard(asked, text, true, 100, 0);
-    vi.advanceTimersByTime(CHAPTER_ASKED_WAIT_MS);
     expect(shown).toEqual([]);
   });
 
-  it("a chapter asked for and its verse said straight after: only the verse", () => {
+  it("a chapter asked for and its verse said straight after: verse 1, then the verse", () => {
     // Grace Assembly, 2026-11: "Turn with me to the book of Genesis chapter four" … "verse three."
     const text = "Turn with me to the book of Genesis chapter four";
     auto.heard(detect(text, bible).detections.map((d) => ({ ...d, asked: true })), text, true, 100, 0);
     vi.advanceTimersByTime(4800);
     const ctx = detect(text, bible).context;
     auto.heard(detect("verse three.", bible, ctx).detections, "verse three.", true, 100, 0);
-    vi.advanceTimersByTime(CHAPTER_ASKED_WAIT_MS);
-    expect(shown).toEqual(["Genesis 4:3"]);
+    vi.advanceTimersByTime(1000);
+    expect(shown).toEqual(["Genesis 4", "Genesis 4:3"]);
   });
 
   it("moves the chapter asked for to the verse described, only while that chapter is up", () => {
@@ -164,7 +159,7 @@ describe("AutoShow", () => {
     auto.heard([found(3)], "said", true, 100, 0);
     expect(shown).toEqual([]);
     auto.heard(asked, text, true, 100, 0);
-    vi.advanceTimersByTime(CHAPTER_ASKED_WAIT_MS + 12_000);
+    vi.advanceTimersByTime(20_000);
     auto.heard([found(3)], "said", true, 100, 0);
     expect(shown).toEqual(["Philippians 2", "Philippians 2:3"]);
   });
