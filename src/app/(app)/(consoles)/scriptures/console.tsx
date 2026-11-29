@@ -1752,15 +1752,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // (A whole chapter beside a verse of it is only the verse: see addSuggestions.)
   const verseOf = (r: VerseRef) => [...live.partial.detections, ...live.suggestions].some((x) => x.ref.verseStart !== undefined && x.ref.book === r.book && x.ref.chapter === r.chapter);
-  /** Auto put up the wrong verse: back to the one before (or clear), and noted. */
-  function wrongVerse() {
-    const label = selectedSlide?.label ?? "";
-    logDecision(lastAuto.current?.label ?? label, "wrong", { reason: label });
-    lastAuto.current = null;
-    setAutoKey(null);
-    if (previousRef.current) putUp(previousRef.current, "step");
-    else clear();
-  }
   const liveCards = live.partial.detections.filter(
     (d) => !inReading(d.ref) && !live.suggestions.some((s) => s.key === refKey(d.ref)) && !(d.ref.verseStart === undefined && verseOf(d.ref)),
   );
@@ -2119,21 +2110,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   </Tooltip>
                   )}
                   {autoKey !== null && autoKey === onAirKey && (
-                    <>
-                      <Chip>
-                        <Zap size={12} className="fill-current" /> Auto
-                      </Chip>
-                      {/* Auto got it wrong: back to what was up before, and noted for the service report. */}
-                      <Tooltip label="Wrong verse: back to the one before (Backspace does this too)">
-                        <button
-                          type="button"
-                          onClick={wrongVerse}
-                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-muted transition hover:bg-negative/10 hover:text-negative"
-                        >
-                          <X size={13} /> Wrong verse
-                        </button>
-                      </Tooltip>
-                    </>
+                    // Put up by Auto, not by a click. (A "Wrong verse" button stood here: pressed
+                    // 0 times in 438 verses, 2026-11-22 to 29; a verse cleared or replaced is
+                    // noted for the service report all the same, and Backspace goes back.)
+                    <Tooltip label="Auto put this verse up when it heard it. Clear it or pick another if it's wrong.">
+                      <span className="inline-flex h-8 shrink-0 items-center gap-1 px-1 text-xs font-semibold text-muted">
+                        <Zap size={12} className="fill-current" /> Put up by Auto
+                      </span>
+                    </Tooltip>
                   )}
                   {selection && selection.slides.length > 1 && (
                     <ol className="flex shrink-0 gap-1.5">
