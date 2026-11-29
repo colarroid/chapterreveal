@@ -47,6 +47,7 @@ describe("chapterAsked", () => {
   it("not a chapter named in passing", () => {
     expect(chapterAsked("In Romans eight Paul says there is no condemnation")).toBe(false);
     expect(chapterAsked("Psalm twenty three is my favourite")).toBe(false);
+    expect(chapterAsked("Turn to your neighbour and say, Philippians two is my portion")).toBe(false);
   });
 });
 

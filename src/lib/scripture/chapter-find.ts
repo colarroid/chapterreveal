@@ -94,6 +94,10 @@ export function bookLookedIn(text: string): number | null {
  */
 const ASKING = /\b(?:help me (?:go|get|turn|find)|(?:let'?s|let us|we(?:'ll| will| are going to| are gonna)?|you can|can you|could you|please|kindly|everybody|everyone|quickly) (?:all )?(?:go|turn|get|open|flip|move)|(?:go|turn|flip|come) (?:with me )?to|open (?:your|our|the) bibles?|(?:go|get) there|our (?:text|scripture) (?:is|today|this morning|this evening)|(?:we(?:'re| are| will be|'ll be)) reading (?:from|in))\b/;
 
+/** "Turn to your neighbour and say…": not asking for a passage. */
+const NEIGHBOUR = /\bturn to (?:your|the|somebody|someone)\b[^.?!]*\b(?:neighbou?r|person|left|right)\b/;
+
 export function chapterAsked(text: string): boolean {
-  return ASKING.test(text.toLowerCase().replace(/[’`]/g, "'"));
+  const t = text.toLowerCase().replace(/[’`]/g, "'");
+  return ASKING.test(t) && !NEIGHBOUR.test(t);
 }

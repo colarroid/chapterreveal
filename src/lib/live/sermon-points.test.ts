@@ -624,5 +624,23 @@ describe("PointTracker on The Hope Nation Church, 2026-11-29", () => {
     t.tick(at + 60_000);
     expect(got).toEqual([]);
   });
+
+  it("passes on how the list was announced and the question a point answers, for its title", () => {
+    const got: HeardPoint[] = [];
+    const t = new PointTracker((p) => got.push(p));
+    let at = 0;
+    for (const line of [
+      "There are five prophetic seasons that have been open to the body of Christ right now.",
+      "So, why is Thanksgiving important?",
+      "Number one, thanksgiving is our spiritual defense system. Keep your heart with all diligence.",
+    ]) {
+      at += 5_000;
+      t.heard(line, at);
+      t.tick(at);
+    }
+    t.tick(at + 60_000);
+    expect(got[0].announced).toBe("There are five prophetic seasons that have been open to the body of Christ right now.");
+    expect(got[0].question).toBe("So, why is Thanksgiving important?");
+  });
 });
 

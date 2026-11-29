@@ -41,6 +41,16 @@ describe("PrayerWatch", () => {
     expect(w.praying(at + 1000)).toBe(false);
   });
 
+  it("'turn to your neighbour' isn't a reading: prayer goes on", () => {
+    const { w, at } = after([
+      "Father we thank you for this day. We bless your name.",
+      "We decree that every spirit of heaviness be destroyed in the name of Jesus.",
+      "In Jesus' name we have prayed. Amen.",
+    ]);
+    w.hear("Turn to your neighbour and say, it is well.", at + 1000);
+    expect(w.praying(at + 1000)).toBe(true);
+  });
+
   it("a verse named ends it too", () => {
     const { w, at } = after([
       "Father we thank you for this day. We bless your name.",

@@ -22,6 +22,9 @@ Write this point's title for the projector screen:
 - "sure": true only when the preacher clearly stated the whole point in the words heard and your title keeps his wording. false when the words are cut off or stop mid-phrase (e.g. "you should give one tenth of your"), garbled, or you had to guess or fill in what he meant. The title goes on the church's screen by itself only when sure, so be strict.
 - Never end a title mid-phrase. If the words heard stop before the point is finished, write what was said and set "sure" to false.
 
+- "list_announced", when given, is how the preacher announced the list this point belongs to (e.g. "There are five prophetic seasons that have been opened to the body of Christ"). Keep the list's titles parallel and in his terms ("A season of the harvest", "A season of abundance of grace").
+- "question_before", when given, is a question he asked just before ("So why is thanksgiving important?"). The point is his answer: title the answer, never the question.
+
 - When "run_through" is true, the preacher named this point and the next ones in one breath ("The first one is putting Jesus first. Second one is carrying your cross and the last one is ready to sacrifice"). Then also give "points": every point he named there, in order, the first one included, each a title in his words by the rules above (e.g. ["Putting Jesus first", "Carrying your cross", "Ready to sacrifice"]). "doubtful" and "sure" then cover them all.
 
 Answer in JSON only: {"point": true, "title": "...", "sure": true, "doubtful": []} (with "points": [...] for a run-through) or {"point": false}.`;
@@ -56,12 +59,14 @@ export async function titlePoint(input: {
   before?: string;
   verse?: string;
   overview?: boolean;
+  announced?: string;
+  question?: string;
 }): Promise<{ ok: true; result: PointTitle } | { ok: false; why: string }> {
-  const { label, text, earlier, before, verse, overview } = input;
+  const { label, text, earlier, before, verse, overview, announced, question } = input;
   const ask = () =>
     askKimi(
       SYSTEM,
-      JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }) }),
+      JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }), ...(announced && { list_announced: announced }), ...(question && { question_before: question }) }),
       // 15 s: at Habitat (2026-11-18) 9 s wasn't enough and the point went untitled.
       { timeoutMs: TITLE_TIMEOUT_MS, think: false },
     );

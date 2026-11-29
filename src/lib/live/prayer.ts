@@ -40,7 +40,8 @@ const WEAK = [
  * prayer, whatever came before: a prayer meeting that reads a passage and
  * then prays it (The Habitat Church, 2026-11-27) reads it on the screen.
  */
-const READING = /\b(?:(?:we|i)(?:'ll| will| are| am|'m)? (?:be )?read(?:ing)?|let'?s read|let us read|we read|read(?:ing)? (?:from|with me)|turn (?:with me )?to|open (?:your|our) bibles?|(?:our|the) text|the book of|scripture (?:for|says|reading))\b/;
+// ("Turn to your neighbour and say…" isn't a reading: in 30 sermons from YouTube, 2026-11-29, it was what "turn to" meant.)
+const READING = /\b(?:(?:we|i)(?:'ll| will| are| am|'m)? (?:be )?read(?:ing)?|let'?s read|let us read|we read|read(?:ing)? (?:from|with me)|turn (?:with me )?to(?! (?:your|the|a|somebody|someone|him|her|them)\b)|open (?:your|our) bibles?|(?:our|the) text|the book of|scripture (?:for|says|reading))\b/;
 
 /** How much a line sounds like prayer: 0 not at all; 2 or more is clear. */
 export function prayerScore(text: string): number {

@@ -911,7 +911,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           const res = await fetch("/api/sermons/point", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ label: p.label, text: p.text, earlier, before, verse, overview: !!p.overview }),
+            body: JSON.stringify({ label: p.label, text: p.text, earlier, before, verse, overview: !!p.overview, announced: p.announced, question: p.question }),
           }).catch(() => null);
           const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean; why?: string; points?: string[] } | null;
           if (!data?.title) {

@@ -184,6 +184,8 @@ const SIDE_LIST_MS = 3 * 60_000;
  * is the sermon's next list (Bolaji Idowu, ELC 2026).
  */
 const PLAIN_LIST = /^(?:thing|way|reason|step|component|part|kind|lesson|point|question)$/i;
+/** A question this soon before a point is the one it answers. */
+const QUESTION_BEFORE_MS = 15_000;
 /** Within this long of the last point, any list announced is inside it. */
 const INSIDE_POINT_MS = 2 * 60_000;
 const singular = (w: string) => w.toLowerCase().replace(/(?:ies)$/, "y").replace(/(?<!s)s$/, "");
@@ -215,6 +217,10 @@ export interface HeardPoint {
    * together, on one slide.
    */
   overview?: boolean;
+  /** How the preacher announced the list it belongs to ("There are five prophetic seasons…"), for its title. */
+  announced?: string;
+  /** A question asked just before it, which it answers ("So why is thanksgiving important?"). */
+  question?: string;
 }
 
 interface Cue {
@@ -321,7 +327,9 @@ export class PointTracker {
    */
   private maybe: { point: HeardPoint | null; at: number; open: PointTracker["open"]; other?: string } | null = null;
   /** The sermon's list, as announced before its first point ("five prophetic seasons"). */
-  private announced: { noun: string; count: number } | null = null;
+  private announced: { noun: string; count: number; said: string } | null = null;
+  /** The last question heard, for the point that answers it. */
+  private asked: { text: string; at: number } | null = null;
   /** Every list the sermon has announced as its own, for knowing one announced again (a recap). */
   private lists = new Set<string>();
   /** A side list announced (scriptures, prayer points, a point's own sub-points, a recap): its numbered items to pass over. */
@@ -483,12 +491,13 @@ export class PointTracker {
         // The sermon's list (before its first point, or its next list a while after the last:
         // "And there are three major keys", Mensa Otabil): after points, a new set starts here.
         if (this.lastNumber > 0) this.startOver();
-        this.announced = { noun, count };
+        this.announced = { noun, count, said: text.slice(a.index).trim().slice(0, 200) };
         this.lists.add(noun);
       }
     } else if (NEGATIVE_LIST.test(text)) {
       this.aside = { left: 6, until: now + 60_000 };
     }
+    if (/\?\s*["'”’)]*\s*$/.test(text)) this.asked = { text: text.trim().slice(-200), at: now };
     if (!cue) return null;
     // The sentence with the signpost in it ("…is active. Alright?" isn't a question about the point).
     const from = Math.max(text.lastIndexOf(". ", cue.start), text.lastIndexOf("! ", cue.start), text.lastIndexOf("? ", cue.start)) + 1;
@@ -535,7 +544,11 @@ export class PointTracker {
   private point(o: NonNullable<PointTracker["open"]>, restart: boolean): HeardPoint {
     const l = label(o.cue.series, o.cue.number);
     const overview = o.cue.number === 1 && NEXT_NAMED.test(o.said.slice(0, OVERVIEW_WORDS).join(" "));
-    return { label: l, series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), strong: o.cue.strong, restart, ...(overview && { overview }) };
+    const question = this.asked && o.at - this.asked.at <= QUESTION_BEFORE_MS && o.at >= this.asked.at ? this.asked.text : undefined;
+    return {
+      label: l, series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), strong: o.cue.strong, restart,
+      ...(overview && { overview }), ...(this.announced && { announced: this.announced.said }), ...(question && { question }),
+    };
   }
 
   /** More of the point being heard. */

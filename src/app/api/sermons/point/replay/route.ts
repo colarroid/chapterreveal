@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
     while (next < rows.length && Date.now() - started < STOP_MS) {
       const r = rows[next++];
       const key = r.service;
-      const got = await titlePoint({ label: r.point.label, text: r.point.text, earlier: earlier.get(key) ?? [], before: r.before, verse: r.verse, overview: r.point.overview });
+      const got = await titlePoint({ label: r.point.label, text: r.point.text, earlier: earlier.get(key) ?? [], before: r.before, verse: r.verse, overview: r.point.overview, announced: r.point.announced, question: r.point.question });
       if (!got.ok) {
         r.why = `AI unavailable: ${got.why}`;
         continue;
