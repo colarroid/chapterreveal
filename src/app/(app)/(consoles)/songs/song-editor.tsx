@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, Sparkles, Undo2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Field, IconButton, Notice } from "@/components/ui";
 import { parsePastedLyrics } from "@/lib/songs/paste";
 import { slidesToText, textToSlides, type SongSlide } from "@/lib/songs/songs";
@@ -22,11 +22,14 @@ export interface SongFields {
 export function SongEditor({
   initial,
   heading,
+  focusSlide,
   onSave,
   onCancel,
 }: {
   initial: SongFields | null;
   heading: string;
+  /** Open at this slide: its lines selected in the lyrics and scrolled into view (a slide's pencil). */
+  focusSlide?: number;
   onSave: (fields: SongFields) => Promise<string | void>;
   onCancel: () => void;
 }) {
@@ -39,6 +42,24 @@ export function SongEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const slides = useMemo(() => textToSlides(text), [text]);
+  const lyrics = useRef<HTMLTextAreaElement>(null);
+
+  // Opened from a slide's pencil: straight to its lines, selected, ready to type over.
+  useEffect(() => {
+    const el = lyrics.current;
+    if (!el || focusSlide === undefined || !initial) return;
+    const at = slideRange(initial.slides, focusSlide);
+    if (!at) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(at.start, at.end);
+    // The box scrolled so the slide's first line sits near its top, and the box in view.
+    const line = parseFloat(getComputedStyle(el).lineHeight) || 21;
+    const before = el.value.slice(0, at.start).split("\n").length - 1;
+    el.scrollTop = Math.max(0, (before - 1) * line);
+    el.scrollIntoView({ block: "nearest" });
+    // Once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function tidy(raw: string) {
     const r = parsePastedLyrics(raw);
@@ -100,6 +121,7 @@ export function SongEditor({
             </button>
           </span>
           <textarea
+            ref={lyrics}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -160,3 +182,19 @@ export function SongEditor({
     </form>
   );
 }
+
+/**
+ * Where slide `index`'s words are in the lyrics as the editor shows them
+ * (slidesToText): from its first line (after its [label], if any) to its last.
+ */
+export function slideRange(slides: SongSlide[], index: number): { start: number; end: number } | null {
+  if (index < 0 || index >= slides.length) return null;
+  let at = 0;
+  for (let i = 0; i < index; i++) at += slideText(slides[i]).length + 2;
+  const s = slides[index];
+  const start = at + (s.label ? s.label.length + 3 : 0);
+  return { start, end: start + s.text.length };
+}
+
+const slideText = (s: SongSlide) => (s.label ? `[${s.label}]\n${s.text}` : s.text);
+

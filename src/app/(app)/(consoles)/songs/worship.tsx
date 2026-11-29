@@ -1002,6 +1002,8 @@ export function Worship({
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<FullSong | "new" | null>(null);
+  /** The slide to open the editor at (its lines selected), from a slide's pencil. */
+  const [editAt, setEditAt] = useState<number | null>(null);
   /** A new song's starting words (heard during worship), for the song form. */
   const [draft, setDraft] = useState<SongFields | null>(null);
   /** The song form, empty (not with words heard). */
@@ -1423,7 +1425,14 @@ export function Worship({
                     arranging={arranging}
                     canArrange={/^[0-9a-f-]{36}$/i.test(currentSong.id) && !inService}
                     onArrange={() => setArranging(true)}
-                    onEditLyrics={original ? () => setEditing(original) : undefined}
+                    onEditLyrics={
+                      original
+                        ? () => {
+                            setEditAt(null);
+                            setEditing(original);
+                          }
+                        : undefined
+                    }
                   />
                 )}
                 {currentSong && arranging ? (
@@ -1453,7 +1462,11 @@ export function Worship({
                     onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
                     onEdit={(i, text) => editSlide(currentSong.id, i, text)}
                     // The song's own words, not today's changes, open in the editor on the right.
-                    onEditSong={() => original && setEditing(original)}
+                    onEditSong={(i) => {
+                      if (!original) return;
+                      setEditAt(i);
+                      setEditing(original);
+                    }}
                   />
                 ) : (
                   <div className="grid flex-1 place-items-center px-6 text-center">
@@ -1597,8 +1610,9 @@ export function Worship({
       {editing ? (
         <aside className="flex min-h-[460px] flex-1 flex-col overflow-hidden card lg:min-h-0">
           <SongEditor
-            key={editing === "new" ? "new" : editing.id}
+            key={editing === "new" ? "new" : `${editing.id}:${editAt ?? ""}`}
             initial={editing === "new" ? draft : editing}
+            focusSlide={editing === "new" ? undefined : (editAt ?? undefined)}
             heading={editing === "new" ? "Add a song" : "Edit song"}
             onCancel={() => {
               setEditing(null);
@@ -1834,7 +1848,8 @@ const SlideGrid = memo(function SlideGrid({
   onEdit: (i: number, text: string | null) => void;
   /** Open the whole song in the editor (the right-hand panel). */
   /** Absent during worship: the lyrics editor waits until End. */
-  onEditSong?: () => void;
+  /** The song's lyrics in the editor on the right, at slide `index`. */
+  onEditSong?: (index: number) => void;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const [editing, setEditing] = useState<{ i: number; pos: number; text: string } | null>(null);
@@ -1914,15 +1929,15 @@ const SlideGrid = memo(function SlideGrid({
               </span>
               <span className="text-sm leading-snug whitespace-pre-line">{s.text}</span>
             </button>
-            {/* Edit the song's lyrics; and today's change undone (the library keeps its words). */}
-            <span className="absolute top-1.5 right-1.5 flex gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+            {/* Edit this slide's lines in the song's lyrics (always there); and today's change undone (the library keeps its words). */}
+            <span className="absolute top-1.5 right-1.5 flex gap-0.5">
               {changed && (
-                <IconButton label="Put the original words back" onClick={() => onEdit(i, null)} className="h-7 w-7 hover:bg-ink/10!">
+                <IconButton label="Put the original words back" onClick={() => onEdit(i, null)} className="h-7 w-7 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-ink/10!">
                   <Undo2 size={14} />
                 </IconButton>
               )}
               {onEditSong && (
-                <IconButton label="Edit the song's lyrics" onClick={onEditSong} className="h-7 w-7 hover:bg-ink/10!">
+                <IconButton label="Edit these lines, on the right" onClick={() => onEditSong(i)} className="h-7 w-7 text-faint hover:bg-ink/10! hover:text-ink">
                   <Pencil size={13} />
                 </IconButton>
               )}
