@@ -11,6 +11,9 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { ColourField, Field, Group, RulerSlider, Segmented } from "./canvas-editor";
 import { CardMenu } from "./card-menu";
 
+/** An announcement's start, for a hover or a label: not all of it (it can run to 5,000 characters). */
+const brief = (words: string) => (words.length > 140 ? `${words.slice(0, 140).trimEnd()}…` : words);
+
 // Announcements (Slides → Announcements): long text that scrolls across a
 // band on the screens, like a news ticker, over whatever else is up, at the
 // top or bottom of the projector and, if chosen, along the livestream lower
@@ -254,7 +257,7 @@ export function Announcements({
           <button type="button" onClick={close} className="inline-flex h-9 items-center gap-1 rounded-full pr-3.5 pl-2 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
             <ChevronLeft size={18} /> Back
           </button>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={words || undefined}>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={words ? brief(words) : undefined}>
             {words ? shortTitle(words) : "New announcement"}
           </span>
           {isUp && <Chip tone="live">On screen</Chip>}
@@ -377,7 +380,7 @@ export function Announcements({
             return (
               <li key={a.id} className={`overflow-hidden rounded-xl bg-bg ring-1 transition hover:shadow-card ${up ? "ring-accent" : "ring-line hover:ring-ink/20"}`}>
                 {/* The band crosses only while the card is hovered: a grid of them doesn't keep the console busy. */}
-                <button type="button" onClick={() => setOpen(a.id)} className="ticker-card relative block aspect-video w-full overflow-hidden bg-[#1d2733]" aria-label={`Open ${words || "announcement"}`}>
+                <button type="button" onClick={() => setOpen(a.id)} className="ticker-card relative block aspect-video w-full overflow-hidden bg-[#1d2733]" aria-label={`Open ${words ? brief(words) : "announcement"}`}>
                   {words ? <TickerBand text={a.text} look={a.look} /> : <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-white/50">No words yet</span>}
                   {up && (
                     <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-accent-fill px-2 py-0.5 text-[11px] font-bold text-on-accent">
