@@ -1774,7 +1774,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   const hearingHere = useSyncExternalStore(listeningHere.subscribe, listeningHere.get, () => false);
   const warnings: { icon: typeof TriangleAlert; text: string }[] = [];
-  if (studyOn && studyError) warnings.push({ icon: TriangleAlert, text: "Could not load word study. Check the connection and try Words again." });
+  if (studyOn && studyError) warnings.push({ icon: TriangleAlert, text: "Could not load word study. Check the connection and try Hebrew/Greek again." });
   if (presentBlocked)
     warnings.push({
       icon: TriangleAlert,
@@ -2114,7 +2114,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       }`}
                     >
                       {studyOn && !study && !studyError ? <Dots /> : <Languages size={15} />}
-                      <span className={BUTTON_LABEL}>{studyOn ? "Words on" : "Words"}</span>
+                      <span className={BUTTON_LABEL}>{studyOn ? "Hebrew/Greek on" : "Hebrew/Greek"}</span>
                     </button>
                   </Tooltip>
                   )}
