@@ -523,3 +523,19 @@ describe("a church that takes recognised verses down", () => {
     expect(log).toEqual(["John 3:16 shown", "John 3:17 held (operator takes these down)", "John 3:18 held (operator takes these down)"]);
   });
 });
+
+describe("AutoShow in prayer", () => {
+  it("holds every verse heard, named or quoted, as a card", () => {
+    let current: OnScreen | null = null;
+    const log: string[] = [];
+    const a = new AutoShow(bible, {
+      current: () => current,
+      show: (d) => void (current = { key: refKey(d.ref), ref: d.ref }),
+      inPrayer: () => true,
+      onDecision: (d, outcome, reason) => void log.push(`${formatRef(d.ref)} ${outcome}${reason ? ` (${reason})` : ""}`),
+    });
+    a.heard([{ ref: { book: 42, chapter: 3, verseStart: 16 }, start: 0, end: 10, confidence: 0.95, kind: "explicit" }], "John 3:16", true, 0, 0);
+    expect(current).toBeNull();
+    expect(log).toEqual(["John 3:16 held (prayer)"]);
+  });
+});

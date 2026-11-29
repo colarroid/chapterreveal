@@ -43,6 +43,7 @@ import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Chip, Dots, IconButton, Kbd, PixelLoader, SignalBars } from "@/components/ui";
 import { AUTO_MIN_CONFIDENCE, AutoShow, eligible, HAND_HOLD_MS, LATE_MS, TakeDowns } from "@/lib/live/auto-show";
+import { PRAYER_HOLD_MS, PrayerWatch } from "@/lib/live/prayer";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
@@ -294,6 +295,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const recentWords = useRef<string[]>([]);
   /** The last finished line, for following a reading across lines ("…in the sight" | "of God."). */
   const lastLine = useRef("");
+  /** Whether the service is in prayer (lib/live/prayer.ts): verses heard then stay cards. */
+  const prayerWatch = useRef(new PrayerWatch());
+  const [praying, setPraying] = useState(false);
+  // The prayer label goes once the prayer is over, even with nothing more heard.
+  useEffect(() => {
+    if (!praying) return;
+    const t = setInterval(() => setPraying(prayerWatch.current.praying(Date.now())), Math.min(5000, PRAYER_HOLD_MS));
+    return () => clearInterval(t);
+  }, [praying]);
   const onText = useCallback((text: string, final: boolean, lagMs = 0) => {
     // Words from a while ago (sent after the connection came back, LATE_MS): the
     // reading has moved on, so they don't move the screen through it.
@@ -301,6 +311,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // The reading goes on across the transcriber's lines: a line can start on the verse's second-to-last word.
     if (!late) alongRef.current?.(`${lastLine.current} ${text}`);
     if (final) lastLine.current = text;
+    if (final && !late) {
+      prayerWatch.current.hear(text, Date.now());
+      setPraying(prayerWatch.current.praying(Date.now()));
+    }
     if (final) {
       recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-200);
       pointRef.current?.(text);
@@ -1362,6 +1376,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const a = new AutoShow(shapeOf(bible), {
       handAt: () => handAt.current,
       quotesAsCards: () => takeDowns.current.cardsOnly(serviceIdRef.current),
+      inPrayer: () => prayerWatch.current.praying(Date.now()),
       current: () => shownRef.current,
       // The verse up is being read: heard since it went up (take-down's reading check).
       reading: () => onScreen.current.readAt > onScreen.current.since,
@@ -1772,6 +1787,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         <ControlBar
           live={live}
           auto={auto}
+          praying={praying && auto && live.phase === "live"}
           onToggleAuto={() => setAuto((v) => !v)}
           // Before the service starts, Design sits on the mic row; once it starts, below the preview.
           design={canEditDisplay && notStarted ? <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} drop="down" /> : null}
@@ -2366,11 +2382,14 @@ function TakeDownBadge({ kept, reading, left, total, onToggle }: { kept: boolean
 function ControlBar({
   live,
   auto,
+  praying = false,
   onToggleAuto,
   design,
 }: {
   live: ReturnType<typeof useLiveService>;
   auto: boolean;
+  /** In prayer: verses heard wait as cards (lib/live/prayer.ts). */
+  praying?: boolean;
   onToggleAuto: () => void;
   /** The Design button, on this row until the service starts. */
   design?: ReactNode;
@@ -2412,6 +2431,11 @@ function ControlBar({
           Auto
           <SwitchTrack on={auto} tone="accent" />
         </button>
+        )}
+        {praying && (
+          <Chip tone="neutral">
+            <span title="A prayer: verses heard wait as cards for you to put up">Prayer · verses wait as cards</span>
+          </Chip>
         )}
         {live.phase === "live" && live.status !== "live" && !live.warnings.offline && (
           <Chip tone="warn">

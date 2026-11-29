@@ -255,6 +255,8 @@ export interface AutoShowOptions {
   readingNow?: () => boolean;
   /** Quotes and paraphrases stay cards: the operator has been taking them down (TakeDowns). */
   quotesAsCards?: () => boolean;
+  /** The service is in prayer now (lib/live/prayer.ts): every verse heard stays a card. */
+  inPrayer?: () => boolean;
   /**
    * What Auto did with a reference, for the service's record
    * (auto_decisions): shown, held (and why), or left as a card (not sure
@@ -387,6 +389,8 @@ export class AutoShow {
     const held = (reason: string) => this.opts.onDecision?.(d, "held", reason);
     if ((d.kind === "quote" || d.kind === "paraphrase" || d.checked) && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return held("operator just picked one");
     if ((d.kind === "quote" || d.kind === "paraphrase") && this.opts.quotesAsCards?.()) return held("operator takes these down");
+    // Prayer quotes scripture all the time; the operator puts one up if it's wanted.
+    if (this.opts.inPrayer?.()) return held("prayer");
     // Less than clear: not over the verse on screen while it's still being read.
     if ((d.confidence < AUTO_MIN_CONFIDENCE || d.checked) && this.opts.readingNow?.()) return held("a verse is being read");
     const key = refKey(d.ref);

@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { PRAYER_HOLD_MS, PrayerWatch, prayerScore } from "./prayer";
+
+/** Lines heard every 4 seconds from `start`; whether it's prayer just after the last. */
+function after(lines: string[], start = 0, w = new PrayerWatch()) {
+  lines.forEach((l, i) => w.hear(l, start + i * 4000));
+  return { w, praying: w.praying(start + lines.length * 4000), at: start + lines.length * 4000 };
+}
+
+describe("PrayerWatch", () => {
+  // The Habitat Church, 2026-11-27.
+  it("hears a prayer", () => {
+    const { praying } = after([
+      "Help me not to be weary and planting good seeds. In the mighty name of Jesus.",
+      "Help me, Lord Jesus. Help me not to be weary and planting good seeds.",
+      "In the mighty name of Jesus. Help me not to be weary and planting good",
+      "seeds. In the name of Jesus. For in Jesus mighty name we have prayed.",
+    ]);
+    expect(praying).toBe(true);
+  });
+
+  // New Heritage, 2026-11-29: "Your word tells us that the joy of the Lord is…" put Nehemiah 8:10 up mid-prayer.
+  it("is in prayer when a verse is quoted in one", () => {
+    const { praying } = after([
+      "Father we thank you for this day. We bless your name.",
+      "We decree that every spirit of heaviness be destroyed in the name of Jesus.",
+      "we are asking oh God the earth what tells us that when the enemy shall come like a",
+      "spirit behind depression. Your word tells us that the joy of the Lord is",
+    ]);
+    expect(praying).toBe(true);
+  });
+
+  it("a reading announced ends it: the passage goes on the screen", () => {
+    const { w, at } = after([
+      "Father Lord, I pray that you present to me opportunities to be a blessing to others.",
+      "In the mighty name of Jesus. You present to me opportunities to bless others.",
+      "For in Jesus' mighty name, we have prayed.",
+    ]);
+    expect(w.praying(at)).toBe(true);
+    w.hear("I will be reading from the book of Proverbs chapter eleven verse twenty five.", at + 1000);
+    expect(w.praying(at + 1000)).toBe(false);
+  });
+
+  it("a sermon that says 'amen' and 'in Jesus name' now and then isn't a prayer", () => {
+    const { praying } = after([
+      "Can somebody say amen? Amen.",
+      "When we look at Abraham and his dealing with God, we discover he's the father of faith.",
+      "So the Bible says God cannot lie. Praise the Lord.",
+      "You will receive your miracle in Jesus name.",
+      "Now turn to your neighbour and say, it's my time.",
+    ]);
+    expect(praying).toBe(false);
+  });
+
+  it("ends a while after the last line that sounded like it", () => {
+    const { w, at } = after(["We thank you Father.", "In Jesus' mighty name we pray.", "Oh Lord, we bless you, in the name of Jesus. Amen."]);
+    expect(w.praying(at)).toBe(true);
+    expect(w.praying(at + PRAYER_HOLD_MS + 1)).toBe(false);
+  });
+
+  it("scores lines by how they sound", () => {
+    expect(prayerScore("In the mighty name of Jesus we pray")).toBeGreaterThanOrEqual(4);
+    expect(prayerScore("Thank you, Jesus")).toBe(1);
+    expect(prayerScore("Turn to your neighbour")).toBe(0);
+  });
+});
