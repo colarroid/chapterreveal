@@ -22,3 +22,11 @@ describe("a line that brings in scripture without a reference", () => {
     expect(wordsAfterCue("The Bible says be anxious for nothing but in everything by prayer")).toBe(9);
   });
 });
+
+// The Hope Nation Church, 2026-11-29.
+it("hears 'Paul was saying' as scripture brought in", () => {
+  expect(soundsLikeScripture("Philippians, yes, was part of Philippians two. Paul was saying that I desire that you")).toBe(true);
+  expect(soundsLikeScripture("The Bible was saying that we should not be anxious")).toBe(true);
+  expect(soundsLikeScripture("my wife was saying that we should leave early")).toBe(false);
+});
+

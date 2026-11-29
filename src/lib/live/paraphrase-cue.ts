@@ -6,13 +6,15 @@
 
 const CUES = [
   // The Bible, scripture, God's word says / tells us / reminds us.
-  /\b(?:the\s+)?(?:bible|scriptures?|word\s+of\s+god|god'?s\s+word|word)\s+(?:says|said|tells|told|teaches|declares|reminds|promises|records|puts\s+it)\b/,
+  /\b(?:the\s+)?(?:bible|scriptures?|word\s+of\s+god|god'?s\s+word|word)\s+(?:says|said|tells|told|teaches|declares|reminds|promises|records|puts\s+it|(?:was|is)\s+saying)\b/,
   /\b(?:it\s+is|it'?s)\s+written\b/,
   /\bas\s+it\s+is\s+written\b/,
   /\bthe\s+bible\s+(?:is\s+clear|makes\s+it\s+clear)\b/,
   // Someone in the Bible said or wrote it.
-  // Not "the man of God said" (the pastor) or "a woman of God".
-  /\b(?<!\bof\s)(?:jesus|the\s+lord|god|paul|peter|john|james|david|solomon|moses|isaiah|jeremiah|the\s+psalmist|the\s+apostle(?:\s+\w+)?|the\s+prophet(?:\s+\w+)?|the\s+writer\s+of\s+hebrews|the\s+preacher)\s+(?:said|says|wrote|writes|declared|declares|told|tells|promised|reminds)\b/,
+  // Not "the man of God said" (the pastor) or "a woman of God". "Paul was
+  // saying that…" too (The Hope Nation Church, 2026-11-29, describing
+  // Philippians 2:3-4 and asking the desk to find it).
+  /\b(?<!\bof\s)(?:jesus|the\s+lord|god|paul|peter|john|james|david|solomon|moses|isaiah|jeremiah|the\s+psalmist|the\s+apostle(?:\s+\w+)?|the\s+prophet(?:\s+\w+)?|the\s+writer\s+of\s+hebrews|the\s+preacher)\s+(?:said|says|wrote|writes|declared|declares|told|tells|promised|reminds|(?:was|is)\s+(?:saying|telling\s+us|talking\s+about))\b/,
   /\bin\s+the\s+words\s+of\s+(?:jesus|paul|the\s+psalmist|scripture)\b/,
   /\bremember\s+what\s+(?:jesus|paul|the\s+bible|scripture|god)\s+said\b/,
 ];

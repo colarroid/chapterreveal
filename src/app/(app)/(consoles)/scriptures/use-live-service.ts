@@ -17,6 +17,7 @@ import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
 import { looseQuote, matchVerse, startVerseMatch } from "@/lib/scripture/verse-match";
+import { CHAPTER_FIND_MS, CHAPTER_FIND_WORDS, findInChapter } from "@/lib/scripture/chapter-find";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
@@ -484,6 +485,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
    * itself (not over a verse being read).
    */
   const paraphraseAt = useRef(0);
+  /** A chapter named on its own lately, and what's been said since (lib/scripture/chapter-find.ts). */
+  const chapterAsk = useRef<{ book: number; chapter: number; at: number; said: string[] } | null>(null);
   const cueLine = useRef<string | null>(null);
   const askParaphrase = useCallback((text: string, seq: number) => {
     // The cue said at the end of a line ("The Bible says"): the words come in the next one.
@@ -812,6 +815,27 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         res.context = contextAfterReading(res.context, quote);
         // Found the verse meant: no need to say the one named doesn't exist.
         if (quote && wrong && quote.ref.book === wrong.book && quote.ref.verseStart === wrong.verse) res.missing = res.missing.filter((m) => m !== wrong);
+      }
+      // A chapter named on its own ("Philippians two"): what's said next may
+      // describe the verse meant, found in that chapter (lib/scripture/chapter-find.ts).
+      const asked = chapterAsk.current;
+      // The same chapter named again while describing the verse ("…further down in that same Philippians two"): it keeps what was said.
+      if (named && named.ref.verseStart === undefined && asked && asked.book === named.ref.book && asked.chapter === named.ref.chapter && now - asked.at < CHAPTER_FIND_MS) {
+        asked.said.push(text);
+        asked.at = now;
+      } else if (named && named.ref.verseStart === undefined) chapterAsk.current = { book: named.ref.book, chapter: named.ref.chapter, at: now, said: [text] };
+      else if (asked && res.detections.some((d) => d.ref.verseStart !== undefined && d.ref.book === asked.book && d.ref.chapter === asked.chapter)) chapterAsk.current = null;
+      else if (asked && now - asked.at < CHAPTER_FIND_MS) asked.said.push(text);
+      else chapterAsk.current = null;
+      const find = chapterAsk.current;
+      if (b && find && find.said.join(" ").split(/\s+/).length >= CHAPTER_FIND_WORDS) {
+        const verses = b.books[find.book]?.[find.chapter - 1] ?? [];
+        void findInChapter(`${b.id}:${find.book}:${find.chapter}`, verses, find.said).then((hits) => {
+          // Found by now, or another chapter named meanwhile: nothing to offer.
+          if (!hits?.length || chapterAsk.current !== find) return;
+          const dets = hits.map((h) => inPlannedTranslation({ ref: { book: find.book, chapter: find.chapter, verseStart: h.verse }, start: 0, end: text.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? []));
+          addSuggestionsRef.current(dets, seq);
+        });
       }
       // Nothing named or quoted word for word: maybe a verse in the preacher's own words.
       if (b && !res.detections.length) askParaphrase(text, seq);
