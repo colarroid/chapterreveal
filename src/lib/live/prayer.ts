@@ -80,6 +80,16 @@ export class PrayerWatch {
     if (sum >= PRAYER_SCORE && counted.length >= PRAYER_LINES) this.until = at + PRAYER_HOLD_MS;
   }
 
+  /**
+   * A verse named in full ("Psalm one thirty two verse fifteen says"): a
+   * reading, so prayer is over and the verses read go on the screen, as
+   * after a reading announced.
+   */
+  named() {
+    this.lines = [];
+    this.until = 0;
+  }
+
   /** In prayer now. */
   praying(now: number): boolean {
     return now < this.until;

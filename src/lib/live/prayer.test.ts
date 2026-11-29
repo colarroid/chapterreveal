@@ -41,6 +41,17 @@ describe("PrayerWatch", () => {
     expect(w.praying(at + 1000)).toBe(false);
   });
 
+  it("a verse named ends it too", () => {
+    const { w, at } = after([
+      "Father we thank you for this day. We bless your name.",
+      "We decree that every spirit of heaviness be destroyed in the name of Jesus.",
+      "In Jesus' name we have prayed. Amen.",
+    ]);
+    expect(w.praying(at)).toBe(true);
+    w.named();
+    expect(w.praying(at)).toBe(false);
+  });
+
   it("a sermon that says 'amen' and 'in Jesus name' now and then isn't a prayer", () => {
     const { praying } = after([
       "Can somebody say amen? Amen.",

@@ -160,6 +160,15 @@ export const LATE_MS = 8_000;
  */
 export const AUTO_CHAPTER_ASKED_CONFIDENCE = 0.5;
 
+/**
+ * A chapter asked for waits this long for its verse before verse 1 goes up.
+ * Over past services (2026-10/11) most preachers said it within 2-7 s
+ * ("Turn with me to the book of Genesis chapter four… verse three"); without
+ * the wait verse 1 flashed up first. Those still looking (Philippians 2 at
+ * Hope Nation, 43 s; Psalm 136, 35 s) get verse 1 meanwhile.
+ */
+export const CHAPTER_ASKED_WAIT_MS = 8_000;
+
 export function eligible(d: Detection): boolean {
   if (d.ref.verseStart === undefined) return !!d.asked && d.kind === "explicit" && d.confidence >= AUTO_CHAPTER_ASKED_CONFIDENCE;
   const min = d.kind === "paraphrase" ? AUTO_PARAPHRASE_CONFIDENCE : AUTO_MIN_CONFIDENCE;
@@ -263,7 +272,7 @@ export interface AutoShowOptions {
   readingNow?: () => boolean;
   /** Quotes and paraphrases stay cards: the operator has been taking them down (TakeDowns). */
   quotesAsCards?: () => boolean;
-  /** The service is in prayer now (lib/live/prayer.ts): every verse heard stays a card. */
+  /** The service is in prayer now (lib/live/prayer.ts): verses quoted or put in other words stay cards; one named goes up. */
   inPrayer?: () => boolean;
   /**
    * What Auto did with a reference, for the service's record
@@ -307,6 +316,8 @@ export class AutoShow {
   private recent = new Map<string, number>();
   /** What auto mode itself last put up, and when. */
   private mine: { key: string; at: number } | null = null;
+  /** A chapter asked for, waiting for its verse (CHAPTER_ASKED_WAIT_MS). */
+  private chapterWait: { d: Detection; timer: ReturnType<typeof setTimeout> } | null = null;
   /** When the passage auto mode put up was last named, for telling a list from a turn to the next passage. */
   private named = 0;
   private now: () => number;
@@ -327,6 +338,19 @@ export class AutoShow {
     // A verse in the preacher's own words comes from the AI a moment after
     // its line: it leaves a reference still being said alone.
     // (So does a Likely verse the AI has just confirmed, lib/live/verify.ts.)
+    // A chapter asked for, waiting: its verse said, or another passage named, and it's not needed.
+    const wait = this.chapterWait?.d;
+    if (wait && dets.some((x) => x.ref.verseStart !== undefined && (x.kind === "explicit" || (x.ref.book === wait.ref.book && x.ref.chapter === wait.ref.chapter)))) this.dropChapterWait();
+    const asked = final ? dets.findLast((x) => x.asked && x.ref.verseStart === undefined && eligible(x)) : undefined;
+    if (asked && !dets.some((x) => x.ref.verseStart !== undefined && x.ref.book === asked.ref.book && x.ref.chapter === asked.ref.chapter)) {
+      this.dropChapterWait();
+      const timer = setTimeout(() => {
+        this.chapterWait = null;
+        this.fire(asked, lagMs, heardAt);
+      }, CHAPTER_ASKED_WAIT_MS);
+      this.chapterWait = { d: asked, timer };
+    }
+    dets = dets.filter((x) => !(x.asked && x.ref.verseStart === undefined));
     const paraphrase = dets.length > 0 && dets.every((x) => x.kind === "paraphrase" || x.checked);
     const cur = this.opts.current();
     if (cur && cur.key === this.mine?.key && dets.some((x) => refKey(x.ref) === cur.key)) this.named = this.now();
@@ -377,6 +401,12 @@ export class AutoShow {
     this.waiting = null;
   }
 
+  /** Forgets a chapter asked for that was waiting for its verse. */
+  dropChapterWait(): void {
+    if (this.chapterWait) clearTimeout(this.chapterWait.timer);
+    this.chapterWait = null;
+  }
+
   /**
    * Half-heard, another verse in the chapter auto mode just put up: likely a
    * word or two misheard ("five twenty two" as "five three"), so it waits
@@ -397,8 +427,10 @@ export class AutoShow {
     const held = (reason: string) => this.opts.onDecision?.(d, "held", reason);
     if ((d.kind === "quote" || d.kind === "paraphrase" || d.checked) && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return held("operator just picked one");
     if ((d.kind === "quote" || d.kind === "paraphrase") && this.opts.quotesAsCards?.()) return held("operator takes these down");
-    // Prayer quotes scripture all the time; the operator puts one up if it's wanted.
-    if (this.opts.inPrayer?.()) return held("prayer");
+    // Prayer quotes scripture all the time; the operator puts one up if it's
+    // wanted. A verse named in full is a reading ("Psalm one thirty two verse
+    // fifteen says…" between prayers at Habitat's prayer meetings): it goes up.
+    if ((d.kind === "quote" || d.kind === "paraphrase" || d.checked) && this.opts.inPrayer?.()) return held("prayer");
     // Less than clear: not over the verse on screen while it's still being read.
     if ((d.confidence < AUTO_MIN_CONFIDENCE || d.checked) && this.opts.readingNow?.()) return held("a verse is being read");
     const key = refKey(d.ref);
@@ -431,7 +463,8 @@ export class AutoShow {
     if (this.opts.show(d, lagMs, heardAt) !== false) {
       this.recent.set(key, this.now());
       this.mine = { key, at: this.now() };
-      this.named = this.now();
+      // A chapter put up while the preacher finds the verse isn't the first of a list.
+      this.named = d.ref.verseStart === undefined ? -Infinity : this.now();
       this.opts.onDecision?.(d, "shown");
     } else held("the console let it pass");
   }

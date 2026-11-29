@@ -1365,7 +1365,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // eslint-disable-next-line react-hooks/immutability -- a ref kept up to date for the callbacks, never read while rendering
     autoRef.current = auto;
     // Switched off: a reference waiting on its next word is forgotten.
-    if (!auto) autoShow.current?.cancel();
+    if (!auto) {
+      autoShow.current?.cancel();
+      autoShow.current?.dropChapterWait();
+    }
     try {
       localStorage.setItem(AUTO_KEY, auto ? "1" : "0");
     } catch {}
@@ -1455,6 +1458,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     };
     heardRef.current = (dets, text, final, lagMs) => {
       heardLine.current = text;
+      // A verse named in full is a reading: prayer is over (lib/live/prayer.ts).
+      if (lagMs <= LATE_MS && dets.some((d) => d.kind !== "quote" && d.kind !== "paraphrase" && d.ref.verseStart !== undefined && d.confidence >= AUTO_MIN_CONFIDENCE)) {
+        prayerWatch.current.named();
+        setPraying(false);
+      }
       if (!actsAlone()) {
         // A reference named in full while worship is on the screen: the
         // sermon may have started with Live still off here. Said plainly;
@@ -2434,7 +2442,7 @@ function ControlBar({
         )}
         {praying && (
           <Chip tone="neutral">
-            <span title="A prayer: verses heard wait as cards for you to put up">Prayer · verses wait as cards</span>
+            <span title="A prayer: verses quoted in it wait as cards for you to put up; a verse named goes up">Prayer · quoted verses wait as cards</span>
           </Chip>
         )}
         {live.phase === "live" && live.status !== "live" && !live.warnings.offline && (

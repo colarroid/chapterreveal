@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
-import { AUTO_REPEAT_MS, AutoShow, QUICK_TAKEDOWN_MS, TakeDowns, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, CHAPTER_ASKED_WAIT_MS, QUICK_TAKEDOWN_MS, TakeDowns, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -133,11 +133,27 @@ describe("AutoShow", () => {
     const text = "If you can help me go there, Philippians two,";
     const asked = detect(text, bible).detections.map((d) => ({ ...d, asked: true }));
     auto.heard(asked, text, true, 100, 0);
+    // A moment for the verse first.
+    vi.advanceTimersByTime(CHAPTER_ASKED_WAIT_MS - 100);
+    expect(shown).toEqual([]);
+    vi.advanceTimersByTime(100);
     expect(shown).toEqual(["Philippians 2"]);
     current = { key: "x", ref: { book: asked[0].ref.book, chapter: 2, verseStart: 3 } };
     shown = [];
     auto.heard(asked, text, true, 100, 0);
+    vi.advanceTimersByTime(CHAPTER_ASKED_WAIT_MS);
     expect(shown).toEqual([]);
+  });
+
+  it("a chapter asked for and its verse said straight after: only the verse", () => {
+    // Grace Assembly, 2026-11: "Turn with me to the book of Genesis chapter four" … "verse three."
+    const text = "Turn with me to the book of Genesis chapter four";
+    auto.heard(detect(text, bible).detections.map((d) => ({ ...d, asked: true })), text, true, 100, 0);
+    vi.advanceTimersByTime(4800);
+    const ctx = detect(text, bible).context;
+    auto.heard(detect("verse three.", bible, ctx).detections, "verse three.", true, 100, 0);
+    vi.advanceTimersByTime(CHAPTER_ASKED_WAIT_MS);
+    expect(shown).toEqual(["Genesis 4:3"]);
   });
 
   it("moves the chapter asked for to the verse described, only while that chapter is up", () => {
@@ -148,7 +164,7 @@ describe("AutoShow", () => {
     auto.heard([found(3)], "said", true, 100, 0);
     expect(shown).toEqual([]);
     auto.heard(asked, text, true, 100, 0);
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(CHAPTER_ASKED_WAIT_MS + 12_000);
     auto.heard([found(3)], "said", true, 100, 0);
     expect(shown).toEqual(["Philippians 2", "Philippians 2:3"]);
   });
@@ -549,7 +565,7 @@ describe("a church that takes recognised verses down", () => {
 });
 
 describe("AutoShow in prayer", () => {
-  it("holds every verse heard, named or quoted, as a card", () => {
+  it("holds a verse quoted or in other words as a card, puts one named up", () => {
     let current: OnScreen | null = null;
     const log: string[] = [];
     const a = new AutoShow(bible, {
@@ -558,8 +574,12 @@ describe("AutoShow in prayer", () => {
       inPrayer: () => true,
       onDecision: (d, outcome, reason) => void log.push(`${formatRef(d.ref)} ${outcome}${reason ? ` (${reason})` : ""}`),
     });
-    a.heard([{ ref: { book: 42, chapter: 3, verseStart: 16 }, start: 0, end: 10, confidence: 0.95, kind: "explicit" }], "John 3:16", true, 0, 0);
+    // "Your word says in the beginning was the Word" (Habitat, 2026-11-29).
+    a.heard([{ ref: { book: 42, chapter: 1, verseStart: 1 }, start: 0, end: 10, confidence: 0.9, kind: "quote" }], "your word says in the beginning was the word", true, 0, 0);
     expect(current).toBeNull();
-    expect(log).toEqual(["John 3:16 held (prayer)"]);
+    expect(log).toEqual(["John 1:1 held (prayer)"]);
+    // "Psalm one thirty two verse fifteen says" between prayers (Habitat, 2026-11): a reading.
+    a.heard([{ ref: { book: 18, chapter: 132, verseStart: 15 }, start: 0, end: 10, confidence: 0.95, kind: "explicit" }], "Psalm 132:15 says", true, 0, 0);
+    expect(formatRef((current as OnScreen | null)!.ref)).toBe("Psalm 132:15");
   });
 });

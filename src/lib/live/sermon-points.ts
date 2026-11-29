@@ -130,6 +130,12 @@ const CORRECTING = /^\W*(?:no|sorry|i mean|correction)\b/i;
  */
 export const RESTART_MS = 3 * 60_000;
 /**
+ * A "first" of another word in the middle of a set ("So the first lesson…"
+ * after three points) waits this long for its "second": Habitat's lessons
+ * (2026-11) came 5½ minutes apart.
+ */
+export const OTHER_FIRST_MS = 10 * 60_000;
+/**
  * The offering's account numbers, read out in order ("The first account
  * number is for your tithe… The second is for our hope fund… And the third
  * is for the building projects", Hope Nation, 2026-11-15): for a minute
@@ -183,6 +189,8 @@ interface Cue {
   start: number;
   /** Where in the text the point's own words start. */
   end: number;
+  /** "Lastly", "the last one is": the end of the set. */
+  last?: boolean;
 }
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean);
@@ -199,13 +207,13 @@ const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) || /\bpoint
 export function findCue(text: string, series: string | null, lastNumber = 0): Cue | null {
   let found = null as Cue | null;
   const all: Cue[] = [];
-  const at = (s: string, n: number, end: number, start: number, strong = true) => {
+  const at = (s: string, n: number, end: number, start: number, strong = true, last = false) => {
     // A plain phrase, once points are being numbered, only as the next one,
     // or a first, which the tracker keeps until a second shows it's a new set.
     if (!strong && lastNumber > 0 && n !== lastNumber + 1 && n !== 1) return;
     if (n < 1 || n > 12) return;
-    all.push({ series: s, number: n, start, end, strong });
-    if (!found || end > found.end) found = { series: s, number: n, start, end, strong };
+    all.push({ series: s, number: n, start, end, strong, ...(last && { last }) });
+    if (!found || end > found.end) found = { series: s, number: n, start, end, strong, ...(last && { last }) };
   };
   const plain = series ?? "point";
   // Plain words ("the first thing you need to know") are a point only when
@@ -221,7 +229,7 @@ export function findCue(text: string, series: string | null, lastNumber = 0): Cu
   for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
   if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
-  if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
+  if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false, true);
   // "Number one, faith. Number two, hope. Number three, love.": counting up
   // in one breath is a run-through, from its first, not a correction to its
   // last. Only from the next point: once one is done, "…number one. Number
@@ -252,6 +260,12 @@ export class PointTracker {
   private last: { key: string; label: string; at: number; strong: boolean } | null = null;
   /** The point being heard starts a new set. */
   private restarting = false;
+  /**
+   * The last of the set was heard ("And lastly…"): another "lastly" isn't a
+   * point after it. City of Christ (2026-11) said "And lastly" twice, six
+   * minutes apart, and the second became one more point.
+   */
+  private ended = false;
   /** When giving was last talked about. */
   private givingAt = -Infinity;
   /**
@@ -261,7 +275,7 @@ export class PointTracker {
    * James four verse seven" said again and again was one sermon's asides
    * (Habitat, 2026-11-15). Heard like any point, but kept until then.
    */
-  private maybe: { point: HeardPoint | null; at: number; open: PointTracker["open"] } | null = null;
+  private maybe: { point: HeardPoint | null; at: number; open: PointTracker["open"]; other?: string } | null = null;
 
   constructor(
     private onPoint: (p: HeardPoint) => void,
@@ -280,6 +294,7 @@ export class PointTracker {
     this.last = null;
     this.restarting = false;
     this.maybe = null;
+    this.ended = false;
   }
 
   /** A new set of points begins: the ones before belong to the last speaker. */
@@ -289,6 +304,7 @@ export class PointTracker {
     this.lastNumber = 0;
     this.last = null;
     this.restarting = true;
+    this.ended = false;
     this.onRestart();
   }
 
@@ -298,24 +314,26 @@ export class PointTracker {
     if (GIVING.test(text)) this.givingAt = now;
     let cue = findCue(text, this.series, this.lastNumber);
     if (cue && !cue.strong && now - this.givingAt < GIVING_MS) cue = null;
+    if (cue?.last && this.ended) cue = null;
     // "Pillar number five." … "No, pillar number four.", after five already went.
     if (cue && !this.open && this.last && CORRECTING.test(text) && now - this.last.at < CORRECTION_MS && this.last.key !== `${cue.series}|${cue.number}`) {
       this.done.delete(this.last.key);
       this.onTakeBack(this.last.label);
       this.last = null;
     }
-    if (this.maybe && now - this.maybe.at > RESTART_MS) this.maybe = null;
+    if (this.maybe && now - this.maybe.at > (this.maybe.other ? OTHER_FIRST_MS : RESTART_MS)) this.maybe = null;
     // The same point again under another word: "Number two… the second
     // reason why", "point number three… the third pillar" (Habitat,
     // 2026-11-08). Not a new series.
-    if (cue && this.series && cue.series !== this.series && cue.number !== 1 && cue.number <= this.lastNumber) cue = null;
+    // (Unless it's the "second" a kept "first" of that word waits for: "So the first lesson… The second lesson".)
+    if (cue && this.series && cue.series !== this.series && cue.number !== 1 && cue.number <= this.lastNumber && !(cue.number === 2 && this.maybe?.other === cue.series)) cue = null;
     // A "first" of another word in the middle of a series: "take the first
     // step", three points in (The Hope Nation Church, 2026-11-29). It made
     // "Number four" Step 4. Kept, as a "first" said again is, until a
     // "second" of it shows it's a new set.
     const otherFirst = !!cue && cue.number === 1 && !!this.series && cue.series !== this.series && this.lastNumber >= 2 && !this.open && !this.maybe;
     if (otherFirst) {
-      this.maybe = { point: null, at: now, open: null };
+      this.maybe = { point: null, at: now, open: null, other: cue!.series };
       this.maybe.open = this.opened(cue!, text, now);
       this.tickMaybe(now);
       return;
@@ -334,7 +352,7 @@ export class PointTracker {
         this.maybe.open = this.opened(cue, text, now);
         this.tickMaybe(now);
         return;
-      } else if (this.maybe && cue.number === 2 && !this.open) {
+      } else if (this.maybe && cue.number === 2 && !this.open && (!this.maybe.other || cue.series === this.maybe.other)) {
         // The second of the new set: the first was a new set after all.
         const first = this.maybe;
         // Still being heard when the second came: what was said of it so far.
@@ -373,6 +391,7 @@ export class PointTracker {
         this.series = cue.series;
         this.seriesAt = now;
         this.lastNumber = cue.number;
+        this.ended = !!cue.last;
         this.open = this.opened(cue, text, now);
       } else if (this.open) {
         this.add(text);

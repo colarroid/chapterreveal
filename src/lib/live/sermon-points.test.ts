@@ -520,4 +520,47 @@ describe("PointTracker on The Hope Nation Church, 2026-11-29", () => {
     // Not before any points.
     expect(findCue("The last one is mine.", null, 0)).toBeNull();
   });
+
+  it("a second 'lastly' after the last point isn't one more", () => {
+    const got: string[] = [];
+    const t = new PointTracker((p) => got.push(p.label));
+    let now = 0;
+    for (const line of [
+      "Number one, the path of the just is a shining light.",
+      "That is the first thing we see. The path of the just shines brighter and brighter.",
+      "Number two, it shines more and more unto the perfect day, keep walking in it.",
+      "Keep walking in the light and you will not stumble in the dark days ahead.",
+      "And lastly, the effect of righteousness is peace and quietness for ever.",
+      "Righteousness brings peace. Righteousness brings assurance for ever and ever.",
+      "The palm tree flourishes, it is planted in the house of the Lord.",
+      "And lastly,",
+      "most palm trees live between seventy and one hundred years in good soil.",
+      "Depending on the type and the growing condition of the tree in that place.",
+    ]) {
+      now += 30_000;
+      t.heard(line, now);
+      t.tick(now);
+    }
+    t.tick(now + 60_000);
+    expect(got).toEqual(["Point 1", "Point 2", "Point 3"]);
+  });
+
+  it("lessons after the points, minutes apart, are a new set", () => {
+    // The Habitat Church, 2026-11: three points, then "So the first lesson…", "The second lesson" 5½ minutes on.
+    const got: string[] = [];
+    const t = new PointTracker((p) => got.push(p.label));
+    const say = (line: string, at: number) => (t.heard(line, at), t.tick(at));
+    say("Number one, putting Jesus first in everything that you do.", 0);
+    say("Number two, carrying your cross daily and following him.", 60_000);
+    say("Number three, ready to sacrifice for the sake of the gospel.", 120_000);
+    say("Are you ready to sacrifice? Are you ready to give it up for him?", 150_000);
+    say("So the first lesson is you have to sit down and have a plan for your life.", 300_000);
+    say("Sit down first and count the cost, do your survey, see your architect.", 330_000);
+    say("Praise God. The second lesson is understanding the sacrifice we must make.", 300_000 + 337_000);
+    say("Christian living involves discipline, sacrifice and perseverance every day.", 300_000 + 360_000);
+    t.tick(300_000 + 420_000);
+    // (Points 1 and 2, too short here to be titled, aside.)
+    expect(got.slice(-3)).toEqual(["Point 3", "Lesson 1", "Lesson 2"]);
+  });
 });
+
