@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookLookedIn, pickNear, PASSAGE_FIND_SCORE } from "./chapter-find";
+import { bookLookedIn, chapterAsked, pickNear, PASSAGE_FIND_SCORE } from "./chapter-find";
 import { BOOKS } from "./books";
 
 const hit = (verse: number, score: number) => ({ book: 49, chapter: 2, verse, score });
@@ -33,5 +33,19 @@ describe("bookLookedIn", () => {
     expect(bookLookedIn("I think it's in your heart")).toBeNull();
     // First or second? Not known.
     expect(bookLookedIn("I think it's in Corinthians")).toBeNull();
+  });
+});
+
+describe("chapterAsked", () => {
+  it("hears a chapter asked for", () => {
+    expect(chapterAsked("If you can help me go there, Philippians two,")).toBe(true);
+    expect(chapterAsked("Turn with me to Romans chapter eight")).toBe(true);
+    expect(chapterAsked("Open your Bibles to John three")).toBe(true);
+    expect(chapterAsked("Let's go to Psalm twenty three")).toBe(true);
+    expect(chapterAsked("Our text this morning is Isaiah forty")).toBe(true);
+  });
+  it("not a chapter named in passing", () => {
+    expect(chapterAsked("In Romans eight Paul says there is no condemnation")).toBe(false);
+    expect(chapterAsked("Psalm twenty three is my favourite")).toBe(false);
   });
 });

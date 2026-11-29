@@ -44,6 +44,12 @@ export interface Detection {
    * replaces what is on screen at once, not as the next of a list.
    */
   correction?: boolean;
+  /**
+   * A chapter on its own, asked for: "If you can help me go there,
+   * Philippians two", "turn with me to Romans eight". With Auto on it goes up
+   * at verse 1 while the preacher finds the verse (lib/scripture/chapter-find.ts).
+   */
+  asked?: boolean;
 }
 
 /**

@@ -153,9 +153,17 @@ const CARD_CONFIDENCE = 0.6;
 export const LATE_MS = 8_000;
 
 /** Whether a detection may be shown without the operator. */
+/**
+ * A chapter on its own scores 0.55 (a number after a book's name is often
+ * something else); asked for ("help me go there, Philippians two") it's
+ * clear what's meant, and it goes up at verse 1.
+ */
+export const AUTO_CHAPTER_ASKED_CONFIDENCE = 0.5;
+
 export function eligible(d: Detection): boolean {
+  if (d.ref.verseStart === undefined) return !!d.asked && d.kind === "explicit" && d.confidence >= AUTO_CHAPTER_ASKED_CONFIDENCE;
   const min = d.kind === "paraphrase" ? AUTO_PARAPHRASE_CONFIDENCE : AUTO_MIN_CONFIDENCE;
-  return d.ref.verseStart !== undefined && d.confidence >= min;
+  return d.confidence >= min;
 }
 
 /**
@@ -396,6 +404,8 @@ export class AutoShow {
     const key = refKey(d.ref);
     const cur = this.opts.current();
     if (cur?.key === key) return;
+    // A chapter asked for while a verse of it is up: already there.
+    if (d.ref.verseStart === undefined && cur && cur.ref.book === d.ref.book && cur.ref.chapter === d.ref.chapter) return;
     // Don't bring back something the operator just cleared or stepped past.
     // When what's up is auto mode's own pick, nobody moved away from the
     // earlier one: putting it back corrects a misheard verse.

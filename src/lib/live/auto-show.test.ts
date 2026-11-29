@@ -129,6 +129,17 @@ describe("AutoShow", () => {
     expect(shown).toEqual(["Romans 15:18"]);
   });
 
+  it("puts up a chapter asked for, at verse 1, unless a verse of it is up", () => {
+    const text = "If you can help me go there, Philippians two,";
+    const asked = detect(text, bible).detections.map((d) => ({ ...d, asked: true }));
+    auto.heard(asked, text, true, 100, 0);
+    expect(shown).toEqual(["Philippians 2"]);
+    current = { key: "x", ref: { book: asked[0].ref.book, chapter: 2, verseStart: 3 } };
+    shown = [];
+    auto.heard(asked, text, true, 100, 0);
+    expect(shown).toEqual([]);
+  });
+
   it("never shows a chapter on its own, or a loose reference", () => {
     partial(auto, "Psalm twenty three", true);
     partial(auto, "Numbers six twenty four", true);

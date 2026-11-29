@@ -71,3 +71,17 @@ export function bookLookedIn(text: string): number | null {
   // "Corinthians" with no number: first or second? Not known, so not looked in.
   return books.length === 1 ? books[0] : null;
 }
+
+/**
+ * A chapter asked for, not just named: "If you can help me go there,
+ * Philippians two" (The Hope Nation Church, 2026-11-29), "turn with me to
+ * Romans eight", "open your Bible to John chapter three", "let's go to Psalm
+ * 23". With Auto on, the chapter goes up at verse 1 while the preacher finds
+ * the verse; a chapter named in passing ("in Romans eight Paul says") waits
+ * for its verse as before.
+ */
+const ASKING = /\b(?:help me (?:go|get|turn|find)|(?:let'?s|let us|we(?:'ll| will| are going to| are gonna)?|you can|can you|could you|please|kindly|everybody|everyone|quickly) (?:all )?(?:go|turn|get|open|flip|move)|(?:go|turn|flip|come) (?:with me )?to|open (?:your|our|the) bibles?|(?:go|get) there|our (?:text|scripture) (?:is|today|this morning|this evening)|(?:we(?:'re| are| will be|'ll be)) reading (?:from|in))\b/;
+
+export function chapterAsked(text: string): boolean {
+  return ASKING.test(text.toLowerCase().replace(/[’`]/g, "'"));
+}

@@ -17,7 +17,7 @@ import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
 import { looseQuote, matchVerse, startVerseMatch } from "@/lib/scripture/verse-match";
-import { bookLookedIn, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
+import { bookLookedIn, chapterAsked, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
@@ -823,6 +823,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const fresh = asked && now - asked.at < PASSAGE_FIND_MS;
       const lookedIn = !res.detections.length ? bookLookedIn(text) : null;
       if (named && named.ref.verseStart === undefined) {
+        // Asked for ("help me go there, Philippians two"), or the chapter of
+        // the book just being looked in: with Auto on it goes up at verse 1
+        // while the preacher finds the verse.
+        const narrows = fresh && asked.book === named.ref.book && asked.chapter === undefined;
+        if (chapterAsked(text) || chapterAsked(lastFinal.current) || narrows) named.asked = true;
         // The same book or chapter again, while describing the verse ("…further down in that same Philippians two"): it keeps what was said.
         if (fresh && asked.book === named.ref.book && (asked.chapter === undefined || asked.chapter === named.ref.chapter)) {
           asked.chapter = named.ref.chapter;
