@@ -1292,7 +1292,7 @@ export function Slides({
         </Notice>
       )}
       {error && <ErrorToast message={error} onClose={() => setError("")} />}
-      {undoable && <UndoToast key={undoable.id} message={`"${nameOf(undoable)}" deleted`} seconds={UNDO_MS / 1000} onUndo={undoDelete} onClose={settleDelete} raised={!!error} />}
+      {undoable && <UndoToast key={undoable.id} message={`"${nameOf(undoable)}" deleted`} seconds={UNDO_MS / 1000} onUndo={undoDelete} onClose={settleDelete} />}
       {imported && <Notice tone="ok">{imported}</Notice>}
     </>
   );

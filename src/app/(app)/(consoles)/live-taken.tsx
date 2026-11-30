@@ -1,6 +1,7 @@
 "use client";
 
 import { MonitorOff, X } from "lucide-react";
+import { Docked } from "@/components/notice-dock";
 
 // Live went off in this console because something else put something on the
 // screen: another computer, or another console on this one. Said plainly, in
@@ -15,7 +16,7 @@ export function LiveTakenNotice({ from, onGoLive, onDismiss }: { from: TakenFrom
   if (!from) return null;
   return (
     // The strip lets clicks through (the sidebar's account sits under it); the notice itself takes them.
-    <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+    <Docked role="alert">
       <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-negative text-white">
           <MonitorOff size={15} />
@@ -30,6 +31,6 @@ export function LiveTakenNotice({ from, onGoLive, onDismiss }: { from: TakenFrom
           <X size={15} />
         </button>
       </div>
-    </div>
+    </Docked>
   );
 }
