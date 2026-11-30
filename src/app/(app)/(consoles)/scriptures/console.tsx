@@ -9,8 +9,10 @@ import {
   BookOpen,
   Laptop,
   LoaderCircle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Circle,
   CircleCheck,
   CircleOff,
@@ -1134,6 +1136,18 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     setEditingPointState(e);
   };
   const addPoint = () => setEditingPoint({ key: null, label: nextLabel(pointsRef.current), title: "" });
+  /** The operator's order for the list (and Show all): one point moved to another's place. New ones still come in at the end. */
+  const movePoint = (from: number, to: number) => {
+    const list = [...pointsRef.current];
+    if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return;
+    const [p] = list.splice(from, 1);
+    list.splice(to, 0, p);
+    pointsRef.current = list;
+    setPoints(list);
+  };
+  /** The point being dragged, and the one it's over (the line shows where it lands). */
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
   const savePoint = () => {
     const e = editingPointRef.current;
     setEditingPoint(null);
@@ -2009,12 +2023,25 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           {/* Suggestions */}
           <section className="flex min-h-0 flex-col card">
-            <PanelTitle title="Heard references" right={<span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>} />
+            <PanelTitle
+              title="Heard references"
+              right={
+                <span className="flex items-center gap-3">
+                  <span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>
+                  {/* No points yet, so no list: a point the console didn't hear can still be added. */}
+                  {live.phase === "live" && points.length === 0 && editingPoint?.key !== null && (
+                    <button type="button" onClick={addPoint} title="Add a sermon point the console didn't hear" className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15">
+                      <Plus size={13} /> Point
+                    </button>
+                  )}
+                </span>
+              }
+            />
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
-              {/* The sermon's points, in the order heard: any can go up, edited or renamed first if need be,
-                  or all of them at once; and the operator can add one the console missed. During a
-                  service always there, so one can be added before any is heard. */}
-              {(points.length > 0 || editingPoint?.key === null || live.phase === "live") && (
+              {/* The sermon's points, in the order heard (or as the operator moves them): any can go up,
+                  edited or renamed first if need be, or all of them at once; and the operator can add one
+                  the console missed. Only once there's a point (or one being added). */}
+              {(points.length > 0 || editingPoint?.key === null) && (
                 <div className="overflow-hidden rounded-lg bg-accent-fill/10">
                   <div className="flex items-center gap-1 pt-1.5 pr-1 pb-0.5 pl-3">
                     <p className="flex min-w-0 flex-1 items-center gap-2 text-xs font-bold text-accent">
@@ -2048,11 +2075,55 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     </button>
                   </div>
                   <ol className="divide-y divide-accent-fill/15 pb-1">
-                    {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p) => {
+                    {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p, i) => {
                       const editing = editingPoint && (p ? editingPoint.key === p.label : editingPoint.key === null) ? editingPoint : null;
                       const isUp = !!p && pointUp === p.label;
+                      const movable = !!p && !editing && points.length > 1;
+                      // Where a dragged point lands: a line above this one (or below, dragging down).
+                      const landing = dragging !== null && dragOver === i && dragging !== i ? (dragging < i ? "shadow-[inset_0_-2px_0_var(--color-accent)]" : "shadow-[inset_0_2px_0_var(--color-accent)]") : "";
                       return (
-                        <li key={p?.label ?? "\u0000new"} className={`flex items-center gap-2 py-1.5 pr-1 pl-3 text-sm ${isUp ? "bg-accent-fill/15" : ""}`}>
+                        <li
+                          key={p?.label ?? "\u0000new"}
+                          className={`flex items-center gap-2 py-1.5 pr-1 text-sm ${movable ? "pl-1" : "pl-3"} ${isUp ? "bg-accent-fill/15" : ""} ${dragging === i ? "opacity-40" : ""} ${landing}`}
+                          draggable={movable}
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", p?.label ?? "");
+                            setDragging(i);
+                          }}
+                          onDragOver={(e) => {
+                            if (dragging === null || !p) return;
+                            e.preventDefault();
+                            if (dragOver !== i) setDragOver(i);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (dragging !== null && p) movePoint(dragging, i);
+                            setDragging(null);
+                            setDragOver(null);
+                          }}
+                          onDragEnd={() => {
+                            setDragging(null);
+                            setDragOver(null);
+                          }}
+                        >
+                          {movable && (
+                            // Up and down one place, or grab here to drag it anywhere.
+                            <span className="flex shrink-0 cursor-grab flex-col text-faint active:cursor-grabbing" title="Move: the arrows, or drag">
+                              <button type="button" aria-label={`Move ${p.label} up`} disabled={i === 0} onClick={() => movePoint(i, i - 1)} className="rounded px-0.5 leading-none transition hover:bg-accent-fill/15 hover:text-accent disabled:opacity-30 disabled:hover:bg-transparent">
+                                <ChevronUp size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Move ${p.label} down`}
+                                disabled={i === points.length - 1}
+                                onClick={() => movePoint(i, i + 1)}
+                                className="rounded px-0.5 leading-none transition hover:bg-accent-fill/15 hover:text-accent disabled:opacity-30 disabled:hover:bg-transparent"
+                              >
+                                <ChevronDown size={13} />
+                              </button>
+                            </span>
+                          )}
                           {editing ? (
                             // The label (rename it: "Step 4" to "Point 4") and the words. Enter saves, Esc leaves it as it was.
                             <div
@@ -2141,7 +2212,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         </li>
                       );
                     })}
-                    {points.length === 0 && editingPoint?.key !== null && <li className="px-3 py-1.5 text-xs text-muted">Points appear here as the preacher numbers them. Add one by hand anytime.</li>}
                   </ol>
                 </div>
               )}
