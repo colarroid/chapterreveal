@@ -4,6 +4,7 @@ import { APP_NAME, LEGAL } from "@/lib/brand";
 import { breadcrumbs, JsonLd, pageMetadata } from "@/lib/seo";
 import { DEFAULT_PRICE, formatPrice, FREE_SERVICE_HOURS, priceFor } from "@/lib/plans";
 import { getSessionUser } from "@/lib/supabase/server";
+import { onApp } from "@/lib/app-host";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Reveal, Words } from "@/components/landing/reveal";
@@ -104,7 +105,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
                 makes service time unlimited.
               </p>
               <div className="mt-8 flex flex-wrap gap-2.5">
-                <Link href={signedIn ? "/scriptures" : "/signup"} className={`${button} bg-[#1ed760] text-black hover:brightness-105`}>
+                <Link href={onApp(signedIn ? "/scriptures" : "/signup")} className={`${button} bg-[#1ed760] text-black hover:brightness-105`}>
                   {signedIn ? "Open console" : "Set up your church"}
                 </Link>
                 <Link href="/features" className={`${button} bg-white/10 text-white ring-1 ring-white/15 backdrop-blur hover:bg-white/18`}>

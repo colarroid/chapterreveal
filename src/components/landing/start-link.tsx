@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { onApp } from "@/lib/app-host";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Whether this browser is signed in, checked in the browser rather than on
@@ -26,7 +27,7 @@ export function useSignedIn() {
 export function StartLink({ className }: { className: string }) {
   const signedIn = useSignedIn();
   return (
-    <Link href={signedIn ? "/scriptures" : "/signup"} className={className}>
+    <Link href={onApp(signedIn ? "/scriptures" : "/signup")} className={className}>
       {signedIn ? "Open console" : "Set up your church"}
     </Link>
   );

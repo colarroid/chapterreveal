@@ -15,6 +15,16 @@ export const CONSOLE_PATHS = /^\/(scriptures|songs|slides|history|settings|onboa
 /** What the console's address serves as it is: the console, signing in, APIs, output screens and files. Anything else is the main site's. */
 export const APP_PASSES = /^\/(scriptures|songs|slides|history|settings|onboarding|dashboard|login|signup|forgot-password|reset-password|auth|api|screen)(\/|$)|\.[a-z0-9]+$/i;
 
+/**
+ * A link from the main site to a console or sign-in page: straight to the
+ * console's address, so the browser isn't sent there by a redirect (Next's
+ * links fetch a page ahead, and a fetch can't follow a redirect to another
+ * address: it failed with a CORS error on the home page). Unchanged until
+ * the console has its own address.
+ */
+export const onApp = (path: string, appHost: string | null = APP_HOST): string =>
+  appHost && (CONSOLE_PATHS.test(path) || AUTH_PATHS.test(path)) ? `//${appHost}${path}` : path;
+
 export const isAppHost = (host: string | null | undefined, appHost: string | null = APP_HOST): boolean => !!appHost && !!host && host.toLowerCase() === appHost;
 
 /** The main site's host, from any of its addresses: app.reedark.com, church.reedark.com or www.reedark.com give reedark.com. */
