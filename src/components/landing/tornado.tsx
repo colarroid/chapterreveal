@@ -1,8 +1,9 @@
 /* eslint-disable */
 // Tornado — Originkit (copied through the owner's Originkit account; Variant 2).
-// Kept as Originkit wrote it. Three additions, marked ReedArk: the loop draws
-// nothing while the hero is scrolled out of view, each mount gets its own
-// canvas, and the canvas paints the background itself.
+// Kept as Originkit wrote it. Additions, marked ReedArk: the loop draws
+// nothing while the hero is scrolled out of view or the page is being
+// scrolled, at most 30 frames a second; each mount gets its own canvas, and
+// the canvas paints the background itself.
 
 "use client";
 
@@ -805,6 +806,14 @@ function createVortex(
   const visibility = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
   });
+  // ReedArk: while the page is being scrolled, the loop stands still, so the
+  // scroll has the whole processor (on a church laptop, 8,000 dots moved in
+  // JavaScript every frame made scrolling stutter). It picks up as it stops.
+  let scrolledAt = 0;
+  const onScroll = () => {
+    scrolledAt = performance.now();
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
 
   /* ---------------------------------------- pointer */
   let repelTarget = 0;
@@ -953,6 +962,9 @@ function createVortex(
   }
 
   /* ---------------------------------------- loop */
+  // ReedArk: drawn at most 30 times a second, and not while the page scrolls.
+  const FRAME_MS = 1000 / 31;
+  const SCROLL_REST_MS = 120;
   let frame = 0;
   let born = 0;
   let elapsed = 0;
@@ -1146,12 +1158,16 @@ function createVortex(
 
   function step(now: number) {
     frame = requestAnimationFrame(step);
+    // ReedArk: out of view, or the page being scrolled, nothing moves and nothing is drawn.
+    if (!onScreen || now - scrolledAt < SCROLL_REST_MS) {
+      lastTime = now;
+      return;
+    }
+    // ReedArk: 30 frames a second: the slow spin looks the same, at half the work.
+    if (now - lastTime < FRAME_MS) return;
     const cfg = cfgRef.current;
-    const dt = Math.min((now - lastTime) / 1000, 0.04);
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
-
-    // ReedArk: out of view, nothing moves and nothing is drawn.
-    if (!onScreen) return;
 
     // Reduced motion: one frame, held. The loop keeps ticking so the setting
     // can go back on without a rebuild, but no time passes.
@@ -1266,9 +1282,8 @@ function createVortex(
     /* comets */
     for (const comet of cometList) driveComet(comet, t, dt, fadeComet);
     tick++;
-    // Every other frame: the comets have not moved far enough in one to
-    // slip past a dot they would otherwise have hit.
-    if (tick % 2 === 0 && dotCount > 0) collide(t);
+    // ReedArk: every frame now (they're 30 a second), as often as before.
+    if (dotCount > 0) collide(t);
 
     renderer.render(scene, camera);
   }
@@ -1288,6 +1303,7 @@ function createVortex(
       cancelAnimationFrame(frame);
       observer.disconnect();
       visibility.disconnect();
+      window.removeEventListener("scroll", onScroll);
       container.removeEventListener("pointermove", onPointerMove);
       container.removeEventListener("pointerleave", onPointerLeave);
       container.removeEventListener("pointercancel", onPointerLeave);
