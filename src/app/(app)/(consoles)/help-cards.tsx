@@ -121,10 +121,10 @@ export function HelpCards({ memberCard, churchId, userId }: { memberCard: ReactN
             href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hi ReedArk, I need help with")}`}
             target="_blank"
             rel="noopener"
-            className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-full bg-[#25d366] px-3 text-xs font-bold text-white transition hover:brightness-105"
+            className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-full bg-black px-3 font-mono text-[11px] font-medium tracking-[0.06em] text-white uppercase ring-1 ring-line-strong transition hover:ring-[#f5f3f0]/40"
             title="Chat with the ReedArk team on WhatsApp"
           >
-            <MessageCircle size={13} className="fill-current" /> Chat with us
+            <MessageCircle size={13} className="fill-[#25d366] text-[#25d366]" /> Chat with us
           </a>
         )}
       </div>

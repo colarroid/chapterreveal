@@ -173,7 +173,7 @@ export function Dropdown({
         aria-controls={`${id}-list`}
         aria-label={ariaLabel}
         onClick={() => (open ? close() : openMenu())}
-        className={`peer flex h-full w-full min-w-0 items-center gap-2 rounded-full bg-surface-2 pr-4 pl-4 text-left outline-none transition hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ink/80 disabled:pointer-events-none disabled:opacity-60 ${backdrop ? "relative isolate overflow-hidden" : ""}`}
+        className={`dropdown-trigger peer flex h-full w-full min-w-0 items-center gap-2 rounded-full bg-surface-2 pr-4 pl-4 text-left outline-none transition hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-ink/80 disabled:pointer-events-none disabled:opacity-60 ${backdrop ? "relative isolate overflow-hidden" : ""}`}
       >
         {backdrop && (
           <span aria-hidden className="pointer-events-none absolute inset-0 -z-10">
@@ -239,7 +239,7 @@ export function Dropdown({
                   aria-selected={isSel}
                   onPointerEnter={() => setActive(i)}
                   onClick={() => pick(o)}
-                  className={`flex h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-[15px] ${i === active ? "bg-ink/10" : ""} ${
+                  className={`dropdown-option flex h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-[15px] ${i === active ? "bg-ink/10" : ""} ${
                     isSel ? "font-semibold text-accent" : "text-ink"
                   }`}
                 >

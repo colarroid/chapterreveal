@@ -1292,6 +1292,15 @@ html {
   --inset: 0 0 0 1px #37373c inset;
   --inset-focus: 0 0 0 2px #f5f3f0 inset;
 }
+/* Pickers (the microphone, a song's order…) in the app: Geist Mono, as the
+   labels, in the names' own case. */
+.console-dark .dropdown-trigger,
+.console-dark .dropdown-option {
+  font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
 .console-dark .card {
   box-shadow: 0 0 0 1px var(--line), inset 0 1px 0 rgba(245, 243, 240, 0.04);
 }
