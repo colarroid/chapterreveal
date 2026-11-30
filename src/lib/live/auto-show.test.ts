@@ -3,6 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
+import { scriptureIntent } from "./scripture-intent";
 import { AUTO_REPEAT_MS, AutoShow, QUICK_TAKEDOWN_MS, TakeDowns, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
@@ -576,5 +577,50 @@ describe("AutoShow in prayer", () => {
     // "Psalm one thirty two verse fifteen says" between prayers (Habitat, 2026-11): a reading.
     a.heard([{ ref: { book: 18, chapter: 132, verseStart: 15 }, start: 0, end: 10, confidence: 0.95, kind: "explicit" }], "Psalm 132:15 says", true, 0, 0);
     expect(formatRef((current as OnScreen | null)!.ref)).toBe("Psalm 132:15");
+  });
+});
+
+describe("auto mode and what the preacher means by a passage (lib/live/scripture-intent.ts)", () => {
+  let shown: string[];
+  let held: string[];
+  let a: AutoShow;
+  const verses = (d: Detection) => [kjv.books[d.ref.book][d.ref.chapter - 1][(d.ref.verseStart ?? 1) - 1]];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    shown = [];
+    held = [];
+    a = new AutoShow(bible, {
+      current: () => null,
+      show: (d) => void shown.push(formatRef(d.ref)),
+      onDecision: (d, outcome, reason) => void (outcome === "held" && held.push(`${formatRef(d.ref)}: ${reason}`)),
+      intent: (d, text) => scriptureIntent({ before: "", line: text, start: d.start, end: d.end, verses: verses(d) }),
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+  const say = (text: string, final = false) => a.heard(detect(text, bible).detections, text, final, 0, 0);
+
+  it("'the Bible says in Proverbs 3:5 that we should trust in the Lord': a card, not the screen", () => {
+    say("The Bible says in Proverbs 3:5");
+    vi.advanceTimersByTime(STABLE_MS + 100);
+    expect(shown).toEqual([]);
+    say("The Bible says in Proverbs 3:5 that we should trust in the Lord");
+    say("The Bible says in Proverbs 3:5 that we should trust in the Lord.", true);
+    vi.advanceTimersByTime(3000);
+    expect(shown).toEqual([]);
+    expect(held).toEqual(["Proverbs 3:5: talked about, not read"]);
+  });
+
+  it("read after 'the Bible says in', it goes up as soon as its words come", () => {
+    say("The Bible says in Philippians 4:6");
+    say("The Bible says in Philippians 4:6, be careful for nothing; but in every thing by prayer");
+    vi.advanceTimersByTime(STABLE_MS + 100);
+    expect(shown).toEqual(["Philippians 4:6"]);
+  });
+
+  it("'turn with me' goes up at once, as before", () => {
+    say("Turn with me to John 3:16 and");
+    say("Turn with me to John 3:16 and let us read");
+    vi.advanceTimersByTime(STABLE_MS);
+    expect(shown).toEqual(["John 3:16"]);
   });
 });

@@ -70,6 +70,7 @@ import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { readTo } from "@/lib/live/read-to";
 import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
+import { scriptureIntent } from "@/lib/live/scripture-intent";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -313,6 +314,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const recentWords = useRef<string[]>([]);
   /** The last finished line, for following a reading across lines ("…in the sight" | "of God."). */
   const lastLine = useRef("");
+  /** The finished line before the last, for what a passage named in the last one is for. */
+  const lineBefore = useRef("");
   /** Whether the service is in prayer (lib/live/prayer.ts): verses heard then stay cards. */
   const prayerWatch = useRef(new PrayerWatch());
   const isPraying = useCallback(() => prayerWatch.current.praying(Date.now()), []);
@@ -334,7 +337,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const late = lagMs > LATE_MS;
     // The reading goes on across the transcriber's lines: a line can start on the verse's second-to-last word.
     if (!late) alongRef.current?.(`${lastLine.current} ${text}`);
-    if (final) lastLine.current = text;
+    if (final) {
+      lineBefore.current = lastLine.current;
+      lastLine.current = text;
+    }
     if (final && !late) {
       prayerWatch.current.hear(text, Date.now());
       setPraying(prayerWatch.current.praying(Date.now()));
@@ -1528,6 +1534,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       // The verse up is being read: heard since it went up (take-down's reading check).
       reading: () => onScreen.current.readAt > onScreen.current.since,
       readingNow: () => onScreen.current.readAt > onScreen.current.since && Date.now() - onScreen.current.readAt < READING_HOLD_MS,
+      // Named to talk about rather than to read: stays a card (lib/live/scripture-intent.ts).
+      intent: (d, text, final) => {
+        const b = bible;
+        const verses: string[] = [];
+        for (let v = d.ref.verseStart ?? 1; v <= (d.ref.verseEnd ?? d.ref.verseStart ?? 1) && verses.length < 4; v++) {
+          const t = b?.books[d.ref.book]?.[d.ref.chapter - 1]?.[v - 1];
+          if (t) verses.push(t);
+        }
+        return scriptureIntent({ before: final ? lineBefore.current : lastLine.current, line: text, start: d.start, end: d.end, verses: [verses.join(" ")] });
+      },
       onDecision: (d, outcome, reason) => {
         const label = formatRef(d.ref);
         const more = { kind: d.kind, confidence: d.confidence, reason: d.checked && outcome === "shown" ? "AI checked" : reason };

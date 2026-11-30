@@ -6,6 +6,7 @@
 // would be a wrong verse on the big screen. A reference fires the moment it
 // can no longer grow, and waits briefly when its last word still might.
 
+import { awaitsWhatItSays, intentShows, SAYS_HOLD_MS, type ScriptureIntent } from "./scripture-intent";
 import { refKey, type BibleShape, type Detection, type VerseRef } from "@/lib/scripture/parser";
 
 /** Only clear citations go up without a click. */
@@ -273,6 +274,11 @@ export interface AutoShowOptions {
    */
   onDecision?: (d: Detection, outcome: "shown" | "held" | "card", reason?: string) => void;
   /**
+   * What the preacher means by a passage they name (lib/live/scripture-intent.ts):
+   * talked about or compared, it stays a card. `final`: the line is finished.
+   */
+  intent?: (d: Detection, text: string, final: boolean) => ScriptureIntent;
+  /**
    * Put a heard reference on the screen. `heardAt` is performance.now() when
    * the words arrived. False when the console let it pass (a verse read
    * again within a range being read along): it isn't remembered as shown.
@@ -344,7 +350,17 @@ export class AutoShow {
     const d = candidates[candidates.length - 1];
     // A verse heard but not sure enough to go up by itself: a card.
     if (final && !d) for (const x of dets) if (x.ref.verseStart !== undefined && x.confidence >= CARD_CONFIDENCE) this.opts.onDecision?.(x, "card", x.kind === "quote" ? "Likely" : `${Math.round(x.confidence * 100)}%`);
-    const r = d && (final || !this.mightBeMisheard(d)) ? readiness(text, d, this.bible, final) : "never";
+    // Named to talk about, not to read ("the Bible says in Proverbs 3:5 that we should trust in the Lord"): a card.
+    const intent = d && (d.kind === "explicit" || d.kind === "followup") ? this.opts.intent?.(d, text, final) : undefined;
+    if (d && intent && !intentShows(intent)) {
+      if (final) this.opts.onDecision?.(d, "held", intent === "compare" ? "compared with another passage" : "talked about, not read");
+      if (!paraphrase) this.cancel();
+      return;
+    }
+    let r = d && (final || !this.mightBeMisheard(d)) ? readiness(text, d, this.bible, final) : "never";
+    // "The Bible says in Proverbs 3:5…": what it says comes next, in its words or the preacher's. A moment to hear which.
+    const toSay = !!d && !final && r === "now" && intent === "unclear" && awaitsWhatItSays(text, d.start, d.end);
+    if (toSay) r = "hold";
     if (r === "never" || !d) {
       // Newer words replace any reference we were waiting on.
       if (!paraphrase) this.cancel();
@@ -376,7 +392,7 @@ export class AutoShow {
     if (r === "now" || paraphrase) this.fire(d, lagMs, heardAt);
     else {
       this.waiting = key;
-      this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), Math.max(holdMs(text, d), final ? 0 : STABLE_MS));
+      this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), Math.max(holdMs(text, d), final ? 0 : STABLE_MS, toSay ? SAYS_HOLD_MS : 0));
     }
   }
 
