@@ -21,6 +21,29 @@ function resolved(): Theme {
  * fresh load, and this covers arriving from a dark page of the website, then
  * puts the visitor's own choice back on the way out.
  */
+/**
+ * The signed-in app's dark look (globals.css .console-dark): dark for
+ * everything on the page, menus and tooltips included, and the visitor's own
+ * choice back on the way out, as ForceLight.
+ */
+export function ForceDark() {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = "dark";
+    root.dataset.tone = "console";
+    return () => {
+      delete root.dataset.tone;
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem(KEY);
+      } catch {}
+      if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+      else delete root.dataset.theme;
+    };
+  }, []);
+  return null;
+}
+
 export function ForceLight() {
   useEffect(() => {
     const root = document.documentElement;

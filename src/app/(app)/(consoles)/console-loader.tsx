@@ -7,7 +7,7 @@ import type { ConsolePath } from "./active";
 import { ALL_STEPS, useStepsDone } from "./load-steps";
 
 // While the consoles open, the whole screen shows how far they've got: a
-// plain light background and, in dark, "LOADING" scrambling into place
+// plain dark background (the app's, globals.css .console-dark) and, in light, "LOADING" scrambling into place
 // (beui's "Scramble" loader) over a thin bar, and under it what's being got
 // now, one line at a time, the old line rising away as the next comes in (as
 // the home page's "self-improves" card): every console's own data (load-steps.ts) and
@@ -171,7 +171,7 @@ export function ConsoleLoader() {
   const row = (text: string, key: string, motion: CSSProperties) => (
     <span key={key} className="absolute inset-x-0 top-0 flex items-center justify-center gap-1.5" style={motion}>
       <CircleCheck size={11} className={`shrink-0 transition-[opacity,transform] duration-[600ms] ${finished ? "scale-110 opacity-100" : "opacity-60"}`} />
-      <span className="text-sheen-dark text-[12px] leading-none tracking-[-0.02em] whitespace-nowrap tabular-nums">{text}</span>
+      <span className="text-sheen text-[12px] leading-none tracking-[-0.02em] whitespace-nowrap tabular-nums">{text}</span>
     </span>
   );
 
@@ -180,7 +180,7 @@ export function ConsoleLoader() {
       role="status"
       aria-live="polite"
       aria-label={label}
-      className="fixed inset-0 z-[90] grid place-items-center bg-[#fafafa] text-[#0a0a0a]"
+      className="fixed inset-0 z-[90] grid place-items-center bg-[#0f0f11] text-[#f5f3f0]"
       style={{ opacity: phase === "fading" ? 0 : 1, transition: `opacity ${FADE_MS}ms ease`, pointerEvents: phase === "fading" ? "none" : undefined }}
     >
       <span className="flex flex-col items-center" style={{ gap: SIZE * 0.14, width: BAR_PX }}>
@@ -189,7 +189,7 @@ export function ConsoleLoader() {
           <span className="block h-full rounded-full bg-current" style={{ width: `${shown}%`, transition: "width 120ms linear" }} />
         </span>
         {/* What's being got now, under the bar, centred. */}
-        <span className="relative mt-1 block h-3 w-[min(24rem,calc(100vw-2rem))] text-[#0a0a0a]">
+        <span className="relative mt-1 block h-3 w-[min(24rem,calc(100vw-2rem))] text-[#f5f3f0]">
           {previous && row(previous, `out-${lines}`, { animation: `line-out 450ms ease both` })}
           {row(line, `in-${lines}`, previous ? { animation: `line-in ${LINE_MS}ms ${SETTLE} both` } : {})}
         </span>
@@ -197,7 +197,7 @@ export function ConsoleLoader() {
           <button
             type="button"
             onClick={() => setPhase("fading")}
-            className="mt-2 rounded-full border border-[#0a0a0a]/15 px-3.5 py-1.5 text-[12px] font-medium text-[#0a0a0a]/70 transition-colors hover:border-[#0a0a0a]/40 hover:text-[#0a0a0a]"
+            className="mt-2 rounded-full border border-[#f5f3f0]/15 px-3.5 py-1.5 text-[12px] font-medium text-[#f5f3f0]/70 transition-colors hover:border-[#f5f3f0]/40 hover:text-[#f5f3f0]"
           >
             Open the console now (downloads carry on)
           </button>

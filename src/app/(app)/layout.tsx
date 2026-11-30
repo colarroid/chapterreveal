@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { planEnded, priceFor, serviceTimeUp } from "@/lib/plans";
-import { ForceLight } from "@/components/theme";
+import { ForceDark } from "@/components/theme";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
 import { AppSidebar } from "./header";
 import { InviteTeam } from "./invite-team";
@@ -30,9 +30,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const until = (plan as { plan?: string; paid_until?: string | null } | null)?.paid_until ?? null;
   const endedOn = plan?.plan === "paid" && planEnded(until) ? until : null;
   return (
-    <div className="flex min-h-dvh flex-col bg-[#f7f7f6]">
-      {/* The app is light only; the theme choice is the website's. */}
-      <ForceLight />
+    <div className="console-dark flex min-h-dvh flex-col bg-[var(--page)] text-ink">
+      {/* The app is dark (after taskwright.framer.website's dashboard), whatever the website's theme. */}
+      <ForceDark />
       <UpgradeProvider locked={locked} price={priceFor(head.get("x-vercel-ip-country"))}>
         {/* The bar down the left side, the page beside it. */}
         <div className="flex flex-1">

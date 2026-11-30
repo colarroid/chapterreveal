@@ -30,7 +30,7 @@ export function SearchField({
   className?: string;
 }) {
   return (
-    <label className={`search-field flex h-10 items-center gap-2 pr-1 pl-3 ${flush ? "" : "inset-field rounded-xl bg-surface-2"} ${className}`}>
+    <label className={`flex h-10 items-center gap-2 pr-1 pl-3 ${flush ? "" : "inset-field rounded-xl bg-surface-2"} ${className}`}>
       <Search size={17} className="pointer-events-none shrink-0 text-muted" aria-hidden />
       <span className="sr-only">{label}</span>
       <input
