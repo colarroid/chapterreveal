@@ -344,7 +344,7 @@ export function ImportPresentation<S>({
                 e.preventDefault();
                 if (link.trim()) void importLink();
               }}
-              className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 pr-1.5 pl-3 ring-1 ring-line transition focus-within:ring-2 focus-within:ring-ink/70"
+              className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 pr-1.5 pl-3 ring-1 ring-line transition field-glow"
             >
               <Link2 size={15} className="shrink-0 text-faint" />
               <label className="min-w-0 flex-1">

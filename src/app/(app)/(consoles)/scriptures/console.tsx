@@ -2127,7 +2127,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                   if (e.key === "Enter") savePoint();
                                   if (e.key === "Escape") setEditingPoint(null);
                                 }}
-                                className="h-8 w-24 shrink-0 rounded-md bg-bg px-2 text-sm font-bold ring-1 ring-line outline-none focus:ring-2 focus:ring-ink/70"
+                                className="h-8 w-24 shrink-0 rounded-md bg-bg px-2 text-sm font-bold ring-1 ring-line outline-none field-glow"
                               />
                               <input
                                 autoFocus
@@ -2142,7 +2142,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                   if (e.key === "Enter") savePoint();
                                   if (e.key === "Escape") setEditingPoint(null);
                                 }}
-                                className="h-8 min-w-0 flex-1 rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none focus:ring-2 focus:ring-ink/70"
+                                className="h-8 min-w-0 flex-1 rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none field-glow"
                               />
                             </div>
                           ) : (
@@ -3408,7 +3408,7 @@ function TodayScriptures({
         }}
       >
         {/* One field: the verse, and at its end the translation the preacher reads from (the verse shows in it). */}
-        <div className="flex h-9 min-w-0 flex-1 items-center rounded-lg bg-surface-2 ring-1 ring-line focus-within:ring-2 focus-within:ring-ink/70">
+        <div className="flex h-9 min-w-0 flex-1 items-center rounded-lg bg-surface-2 ring-1 ring-line field-glow">
           <input
             ref={box}
             value={text}
