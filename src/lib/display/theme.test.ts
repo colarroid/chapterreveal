@@ -62,17 +62,19 @@ describe("display themes", () => {
   it("gives older saved looks a default lower third, and checks a saved one", () => {
     const old: Record<string, unknown> = { ...PRESETS[0].theme };
     delete old.lower;
-    expect(cleanTheme(old, DEFAULT_DISPLAY.scripture).lower).toEqual({ position: "bottom", align: "left", color: "#ffffff", scale: 1, uppercase: false, width: 100, height: 34, shadow: true });
+    expect(cleanTheme(old, DEFAULT_DISPLAY.scripture).lower).toEqual({ position: "bottom", align: "center", color: "#ffffff", scale: 0.7, uppercase: false, width: 90, height: 15, shadow: true });
+    // Lyrics start wider and in capitals.
+    expect(cleanTheme(old, DEFAULT_DISPLAY.songs).lower).toEqual({ position: "bottom", align: "center", color: "#ffffff", scale: 0.7, uppercase: true, width: 95, height: 15, shadow: true });
     const t = cleanTheme({ ...PRESETS[0].theme, lower: { position: "top", align: "right", color: "#1C1C1C", scale: 5, uppercase: true, width: 10, height: 99, shadow: true } }, DEFAULT_DISPLAY.scripture);
     expect(t.lower).toEqual({ position: "top", align: "right", color: "#1C1C1C", scale: 1.6, uppercase: true, width: 30, height: 60, shadow: true });
     expect(cleanTheme({ ...PRESETS[0].theme, lower: { position: "side", align: "middle", color: "red", scale: "big", width: "wide" } }, DEFAULT_DISPLAY.scripture).lower).toEqual({
       position: "bottom",
-      align: "left",
+      align: "center",
       color: "#ffffff",
-      scale: 1,
+      scale: 0.7,
       uppercase: false,
-      width: 100,
-      height: 34,
+      width: 90,
+      height: 15,
       shadow: true,
     });
     // Turned off, it stays off.

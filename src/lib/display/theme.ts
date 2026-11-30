@@ -61,7 +61,10 @@ export type LowerBand = Extract<Background, { type: "image" }>;
 /** The key colour behind the livestream outputs: pure green (#00FF00), what the church keys on. */
 export const CHROMA_GREEN = "#00ff00";
 
-export const DEFAULT_LOWER: LowerThird = { position: "bottom", align: "left", color: "#ffffff", scale: 1, uppercase: false, width: 100, height: 34, shadow: true };
+/** Every church's livestream lower third to start with (2026-11-30): a slim band at the bottom, centred, the words at 70% and shadowed. */
+export const DEFAULT_LOWER: LowerThird = { position: "bottom", align: "center", color: "#ffffff", scale: 0.7, uppercase: false, width: 90, height: 15, shadow: true };
+/** Lyrics' lower third: as scripture's, a little wider and in capitals. */
+export const DEFAULT_LOWER_SONGS: LowerThird = { ...DEFAULT_LOWER, width: 95, uppercase: true };
 
 export interface DisplayTheme {
   /** The ready-made theme it started from, for the picker. */
@@ -215,7 +218,7 @@ export const DEFAULT_LYRICS_VIDEO = `${SHARED_VIDEO}/o8mstaj9umuv7dekq9vx.mp4`;
 export const DEFAULT_DISPLAY: DisplaySettings = {
   scripture: { ...PRESETS[0].theme, preset: "custom", background: { type: "video", url: DEFAULT_SCRIPTURE_VIDEO } },
   // Neon lyrics by default (the lower thirds keep the standard words).
-  songs: { ...PRESETS[1].theme, preset: "custom", background: { type: "video", url: DEFAULT_LYRICS_VIDEO }, style: "neon" },
+  songs: { ...PRESETS[1].theme, preset: "custom", background: { type: "video", url: DEFAULT_LYRICS_VIDEO }, style: "neon", lower: DEFAULT_LOWER_SONGS },
   slides: { ...PRESETS[0].theme },
 };
 
@@ -276,23 +279,24 @@ export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {
     shadow: t.shadow === true,
     uppercase: t.uppercase === true,
     transition: TRANSITIONS.some((x) => x.key === t.transition) ? (t.transition as LyricTransition) : (fallback.transition ?? "drop"),
-    lower: cleanLower(t.lower),
+    lower: cleanLower(t.lower, fallback.lower),
     ...(t.style === "neon" && { style: "neon" as const }),
     ...(FONTS.some((f) => f.key === t.neonFont) && { neonFont: t.neonFont as FontKey }),
     ...(TRANSITIONS.some((x) => x.key === t.verseTransition) && { verseTransition: t.verseTransition as LyricTransition }),
   };
 }
 
-function cleanLower(v: unknown): LowerThird {
+/** A lower third as saved, with this kind's default for anything missing or out of range. */
+function cleanLower(v: unknown, fallback: LowerThird = DEFAULT_LOWER): LowerThird {
   const l = (v ?? {}) as Record<string, unknown>;
   return {
-    position: l.position === "top" ? "top" : "bottom",
-    align: l.align === "center" || l.align === "right" ? l.align : "left",
-    color: color(l.color, DEFAULT_LOWER.color),
-    scale: clamp(l.scale, 0.7, 1.6, 1),
-    uppercase: l.uppercase === true,
-    width: Math.round(clamp(l.width, 30, 100, DEFAULT_LOWER.width)),
-    height: Math.round(clamp(l.height, 15, 60, DEFAULT_LOWER.height)),
+    position: l.position === "top" || l.position === "bottom" ? l.position : fallback.position,
+    align: l.align === "left" || l.align === "center" || l.align === "right" ? l.align : fallback.align,
+    color: color(l.color, fallback.color),
+    scale: clamp(l.scale, 0.7, 1.6, fallback.scale),
+    uppercase: typeof l.uppercase === "boolean" ? l.uppercase : fallback.uppercase,
+    width: Math.round(clamp(l.width, 30, 100, fallback.width)),
+    height: Math.round(clamp(l.height, 15, 60, fallback.height)),
     // On unless turned off: looks saved before it existed get it too.
     shadow: l.shadow !== false,
     ...cleanBand(l.band),
