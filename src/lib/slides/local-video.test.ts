@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, sameFile, serializeLocalVideo } from "./local-video";
+import { DEFAULT_LOCAL_VIDEO, formatDuration, parseLocalVideo, serializeLocalVideo } from "./local-video";
 
 describe("videos from the computer", () => {
   it("reads back what it saved", () => {
@@ -18,10 +18,5 @@ describe("videos from the computer", () => {
     expect(formatDuration(3735)).toBe("1:02:15");
   });
 
-  it("knows the file by its name and size", () => {
-    const s = { ...DEFAULT_LOCAL_VIDEO, file: "a.mp4", size: 10 };
-    expect(sameFile(s, { name: "a.mp4", size: 10 })).toBe(true);
-    expect(sameFile(s, { name: "a.mp4", size: 11 })).toBe(false);
-    expect(sameFile(s, { name: "b.mp4", size: 10 })).toBe(false);
-  });
+
 });

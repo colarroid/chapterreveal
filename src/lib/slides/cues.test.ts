@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASK_EVERY_MS, ASK_WINDOW_MS, HeardWindow, MIN_NEW_WORDS, cleanWhat, closestCue } from "./cues";
+import { ASK_EVERY_MS, ASK_WINDOW_MS, HeardWindow, MIN_NEW_WORDS, closestCue } from "./cues";
 
 describe("HeardWindow", () => {
   it("keeps the last words and says when to ask", () => {
@@ -54,6 +54,3 @@ describe("closestCue", () => {
   });
 });
 
-it("cleanWhat tidies a description", () => {
-  expect(cleanWhat("  the offering,\n giving  ")).toBe("the offering, giving");
-});

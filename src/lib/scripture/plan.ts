@@ -45,11 +45,6 @@ export function readPlanned(entries: string[], bible: BibleShape): Planned[] {
   return out;
 }
 
-/** The day's passages as written, read as references (the ones that read as one). */
-export function readPlan(refs: string[], bible: BibleShape): VerseRef[] {
-  return readPlanned(refs, bible).map((p) => p.ref);
-}
-
 /**
  * A reference to one of the day's passages, in the translation chosen for
  * it. Not a verse recognised from words read aloud: what the room hears is

@@ -22,9 +22,6 @@ type Picker = (o: { types: { description: string; accept: Record<string, string[
 
 const picker = (): Picker | undefined => (typeof window !== "undefined" ? (window as unknown as { showOpenFilePicker?: Picker }).showOpenFilePicker : undefined);
 
-/** Whether this browser can remember a file between visits. */
-export const canRemember = () => !!picker();
-
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);
@@ -47,7 +44,6 @@ async function withStore<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) =
   }
 }
 
-export const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const ACCEPT: Record<string, string[]> = { "video/mp4": [".mp4", ".m4v"], "video/webm": [".webm"], "video/quicktime": [".mov"] };
 
 /**

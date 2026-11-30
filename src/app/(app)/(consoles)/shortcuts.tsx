@@ -20,9 +20,6 @@ export const isClearKey = (key: string) => key === "Escape" || key === "b" || ke
 
 export { CLEAR_SCREEN, clearScreen };
 
-const OPEN_HELP = "reedark:shortcuts";
-export const openShortcuts = () => window.dispatchEvent(new Event(OPEN_HELP));
-
 const ROWS: { keys: string[]; what: string; where?: string }[] = [
   { keys: ["→", "↓", "Page Down", "Space"], what: "Next verse or slide" },
   { keys: ["←", "↑", "Page Up"], what: "Previous verse or slide" },
@@ -49,17 +46,14 @@ export function ConsoleShortcuts() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the sidebar's slot exists only once the page is in the browser
   useEffect(() => setSlot(document.getElementById(SIDE_SHORTCUTS_ID)), []);
   useEffect(() => {
-    const show = () => setOpen(true);
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, select, [contenteditable]")) return;
       e.preventDefault();
       setOpen((v) => !v);
     };
-    window.addEventListener(OPEN_HELP, show);
     window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener(OPEN_HELP, show);
       window.removeEventListener("keydown", onKey);
     };
   }, []);

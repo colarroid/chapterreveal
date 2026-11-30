@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readVocab, tokenize } from "../../../public/verse-match/tokenize.mjs";
-import { CARD_SCORE, CARD_SCORE_NO_CUE, looseQuote, paraphraseCards } from "./verse-match";
+import { CARD_SCORE_NO_CUE, paraphraseCards } from "./verse-match";
 
 const vocab = readVocab(fs.readFileSync(path.join(__dirname, "../../../public/verse-match/vocab.txt"), "utf8"));
 
@@ -18,18 +18,6 @@ describe("tokenize", () => {
     const ids = tokenize("amen ".repeat(600), vocab);
     expect(ids).toHaveLength(512);
     expect(ids[511]).toBe(102);
-  });
-});
-
-describe("looseQuote", () => {
-  const hit = (score: number) => ({ book: 58, chapter: 4, verse: 3, score });
-  it("offers the nearest verse when it is close enough", () => {
-    expect(looseQuote([hit(CARD_SCORE + 0.01), hit(0.7)])).toEqual(hit(CARD_SCORE + 0.01));
-  });
-  it("offers nothing below the line, or before it has loaded", () => {
-    expect(looseQuote([hit(CARD_SCORE - 0.01)])).toBeNull();
-    expect(looseQuote(null)).toBeNull();
-    expect(looseQuote([])).toBeNull();
   });
 });
 

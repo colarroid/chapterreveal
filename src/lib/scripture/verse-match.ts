@@ -108,12 +108,6 @@ export function embedTexts(texts: string[]): Promise<Float32Array[] | null> {
   });
 }
 
-/** The verse worth a card, if the nearest is close enough. */
-export function looseQuote(hits: VerseHit[] | null): VerseHit | null {
-  const top = hits?.[0];
-  return top && top.score >= CARD_SCORE ? top : null;
-}
-
 /** Without words that say it's scripture ("the Bible says…"), the nearest verse must be this close for a card. */
 export const CARD_SCORE_NO_CUE = 0.86;
 /** A verse of a passage in view (up, named, or shown lately) counts this much nearer; one of its book, this much. */
