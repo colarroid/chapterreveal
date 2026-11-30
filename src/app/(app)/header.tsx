@@ -85,7 +85,6 @@ function initials({ firstName, lastName, email }: Person): string {
 function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchName: string; isAdmin: boolean }) {
   // From a console, these open in their own tabs: leaving it would
   // end a service that's running. The same tab for each, each time.
-  const inConsole = isConsolePath(usePathname());
   const [open, setOpen] = useState(false);
 
   // Church admin: on its own address with its own sign-in, so the admin is
@@ -176,17 +175,24 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
               <Church size={17} className="text-muted" /> Church admin
             </a>
           )}
+          {/* History and Settings always in their own tab (the same one each time), never in place of the console:
+              opened here, before the menu closes (a link removed mid-click loses its target and opens in this tab). */}
           {MENU.map(({ href, label, icon: Icon }) => (
-            <Link
+            <a
               key={href}
               href={href}
-              target={inConsole ? `reedark${href.replace("/", "-")}` : undefined}
+              target={`reedark${href.replace("/", "-")}`}
               role="menuitem"
-              onClick={() => setOpen(false)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                e.preventDefault();
+                window.open(href, `reedark${href.replace("/", "-")}`)?.focus();
+                setOpen(false);
+              }}
               className="flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] hover:bg-ink/10"
             >
               <Icon size={17} className="text-muted" /> {label}
-            </Link>
+            </a>
           ))}
           <div className="my-1 h-px bg-line" />
           <button
