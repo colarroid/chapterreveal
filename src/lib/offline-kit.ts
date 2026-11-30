@@ -134,6 +134,18 @@ async function cacheFiles(key: KitKey, cacheName: string, paths: string[], also?
   set(key, { state: "done", done: total, total });
 }
 
+/** Files into a cache, one at a time, those not there already; not counted in any part. */
+async function quietly(cacheName: string, paths: string[]) {
+  const cache = await caches.open(cacheName);
+  for (const p of paths) {
+    const url = absolute(p);
+    if (await cache.match(url)) continue;
+    const res = await fetch(modelSource(p, location.origin));
+    if (!res.ok) throw new Error(`${p}: ${res.status}`);
+    await cache.put(url, res);
+  }
+}
+
 async function fetchBibles(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }) {
   const ids = [...info.starred, info.translationId, ...info.translations.slice(0, FIRST_BIBLES).map((t) => t.id)].filter((id, i, all) => all.indexOf(id) === i);
   const list = ids.map((id) => info.translations.find((t) => t.id === id)).filter((t): t is TranslationInfo => !!t);
@@ -203,6 +215,22 @@ const PICTURE_ACCEPT = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*
 
 let started: Promise<void> | null = null;
 
+/**
+ * Whether this computer is ready for a service with the internet gone, as far
+ * as the models go (the verse finder and offline listening, which download
+ * behind the console): "getting" with how far (0 to 1, by their bytes),
+ * "ready", or "failed" (one couldn't download: offline the first time).
+ */
+export function offlineReadiness(p: KitPart[]): { state: "getting" | "ready" | "failed"; share: number } {
+  const models = p.filter((k) => k.key === "verses" || k.key === "listening");
+  if (models.some((k) => k.state === "failed")) return { state: "failed", share: 0 };
+  if (models.every((k) => k.state === "done")) return { state: "ready", share: 1 };
+  // Their sizes the first time (the verse finder about a quarter), each by its own bytes.
+  const weight = { verses: 1, listening: 3 } as Record<string, number>;
+  const share = models.reduce((n, k) => n + weight[k.key] * (k.state === "done" ? 1 : k.total ? k.done / k.total : 0), 0) / 4;
+  return { state: "getting", share };
+}
+
 /** The parts the loading screen waits for: the models download behind the console. */
 export const LOADER_WAITS: ReadonlySet<KitKey> = new Set(["bibles", "pictures"]);
 
@@ -222,11 +250,9 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
     // The models from now, behind the loading screen and then the console, while the pictures come in.
     const models = (async () => {
       await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
-      // v2 first, all of it; then Moonshine base, the fallback.
-      await run("listening", async () => {
-        await cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES);
-        await cacheFiles("listening", LISTEN_CACHE, FALLBACK_FILES);
-      });
+      // v2 first, all of it: then offline listening is ready. Moonshine base, the fallback, after it, quietly.
+      await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
+      await quietly(LISTEN_CACHE, FALLBACK_FILES).catch((e) => console.warn("Couldn't download the fallback listening model", e));
     })();
     await run("pictures", async () => savePictures(await pictures));
     await models;

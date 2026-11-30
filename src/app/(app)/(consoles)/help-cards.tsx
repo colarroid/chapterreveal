@@ -1,20 +1,51 @@
 "use client";
 
-import { MessageCircle, MessagesSquare, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleCheck, MessageCircle, MessagesSquare, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/components/ui";
 import { WHATSAPP as BRAND_WHATSAPP } from "@/lib/brand";
+import { offlineKit, offlineReadiness } from "@/lib/offline-kit";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Under each console's right-hand column: a few cards in turn (the members'
 // QR code, "Help ReedArk improve"), one at a time, moving on by themselves
 // every few seconds unless the mouse is over them, with dots to pick one;
-// and a quick WhatsApp chat with the ReedArk team beside the dots.
+// a quiet word on whether this computer is ready for a service with the
+// internet gone (the models download behind the console); and a quick
+// WhatsApp chat with the ReedArk team.
 
 /** The survey asked now. A new round (new questions, asked again) is a new name here. */
 export const SURVEY_ROUND = "2026-12";
 /** How long a card stays before the next. */
 const TURN_MS = 9000;
+/** "Ready for offline" stays this long once the models are in, then goes. */
+const READY_SHOWN_MS = 5 * 60_000;
+
+/** How far the offline models have got, quietly: the share while downloading, "Ready for offline" for a few minutes once they're in. */
+function OfflineReady() {
+  const parts = useSyncExternalStore(offlineKit.subscribe, offlineKit.get, offlineKit.get);
+  const { state, share } = offlineReadiness(parts);
+  // Once ready, the message stays READY_SHOWN_MS, then goes for this visit.
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (state !== "ready") return;
+    const t = setTimeout(() => setGone(true), READY_SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [state]);
+  if (state === "ready" && gone) return null;
+  const text = state === "ready" ? "Ready for offline" : state === "failed" ? "Offline not ready" : `Getting ready for offline · ${Math.floor(share * 100)}%`;
+  return (
+    <span
+      role="status"
+      title={state === "failed" ? "The offline models couldn't download. They'll try again next time the console opens with the internet." : "The verse finder and offline listening, kept on this computer for a service with the internet gone."}
+      className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] text-muted tabular-nums"
+    >
+      {state === "ready" && <CircleCheck size={11} className="shrink-0 text-accent" />}
+      <span className="truncate">{text}</span>
+    </span>
+  );
+}
+
 /** The team's WhatsApp number, as on the website (lib/brand.ts); no button without it. */
 const WHATSAPP = BRAND_WHATSAPP.replace(/\D/g, "");
 
@@ -84,6 +115,7 @@ export function HelpCards({ memberCard, churchId, userId }: { memberCard: ReactN
             ))}
           </div>
         )}
+        <OfflineReady />
         {WHATSAPP && (
           <a
             href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hi ReedArk, I need help with")}`}
