@@ -4,6 +4,7 @@ import { ProjectorScreen } from "@phosphor-icons/react";
 import { BookOpen, ChevronDown, ExternalLink, Info, Keyboard, Languages, Lock, Mic, Music, Palette, Plus, Presentation, Search, Square, Timer } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { BrandLogo } from "@/components/brand-logo";
+import { BibleArt } from "@/components/console-art";
 import { ListeningOrb } from "@/components/listening-orb";
 import { SwitchTrack } from "@/components/motion";
 import { SlideView } from "@/components/slide-view";
@@ -235,7 +236,11 @@ export function ConsoleDemo() {
     <div ref={ref} className="relative">
       {/* A soft glow behind the window. */}
       <div aria-hidden className="pointer-events-none absolute inset-x-[10%] top-[18%] h-2/3 rounded-full bg-accent-fill/25 blur-[120px]" />
-      <div ref={frame} className="relative" style={{ height: scale ? (BODY + CHROME) * scale : undefined, aspectRatio: scale ? undefined : `${WIDTH} / ${BODY + CHROME}` }}>
+      {/* Corner marks just outside the window, like a viewfinder's: drawn at their own size, so they stay sharp. */}
+      {(["top-0 left-0 border-t-[1.5px] border-l-[1.5px]", "top-0 right-0 border-t-[1.5px] border-r-[1.5px]", "bottom-0 left-0 border-b-[1.5px] border-l-[1.5px]", "bottom-0 right-0 border-b-[1.5px] border-r-[1.5px]"] as const).map((c) => (
+        <span key={c} aria-hidden className={`pointer-events-none absolute h-5 w-5 border-ink/60 sm:h-8 sm:w-8 ${c}`} />
+      ))}
+      <div ref={frame} className="relative mx-3 my-3 sm:mx-6 sm:my-6" style={{ height: scale ? (BODY + CHROME) * scale : undefined, aspectRatio: scale ? undefined : `${WIDTH} / ${BODY + CHROME}` }}>
         <div
           aria-label="The ReedArk Scriptures console during a sermon"
           role="img"
@@ -374,9 +379,9 @@ export function ConsoleDemo() {
                       ))}
                     </div>
                   ) : (
-                    <div className="mx-4 mt-4 mb-4 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-line text-center">
-                      <BookOpen size={40} className="text-accent" strokeWidth={1.5} />
-                      <p className="mt-3 text-sm font-bold">Search a Bible verse</p>
+                    <div className="mx-4 mt-4 mb-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-line-strong text-center">
+                      <BibleArt size={48} className="text-ink" />
+                      <p className="mt-3 text-sm font-semibold">Search a Bible verse</p>
                     </div>
                   )}
                 </Panel>
