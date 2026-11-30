@@ -3394,7 +3394,7 @@ function TodayScriptures({
       <div className="flex items-center gap-2 px-1">
         <h2 className="console-title">Today&apos;s scriptures</h2>
         <InfoTip label="What today's scriptures do">
-          The sermon&apos;s passages, typed in before the service. When the preacher refers to one or reads it, it goes up by itself, and each is a button here. Every computer of the church sees the same list today.
+          Add the sermon&apos;s passages before the service. Each goes up when the preacher reads it, in the translation you set for it.
         </InfoTip>
       </div>
       <form
