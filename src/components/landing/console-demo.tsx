@@ -294,7 +294,7 @@ export function ConsoleDemo() {
                   }
                 >
                   {cards.length ? (
-                    <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-4 pb-4">
+                    <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-4 pt-1.5 pb-4">
                       {cards.map((c, i) => (
                         <Card key={c.key} label={c.label} note={c.note} text={c.text} up={i === 0} fresh={i === 0} />
                       ))}
