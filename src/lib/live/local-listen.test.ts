@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces, V2_FILES, V2_MIN, v2Suits } from "./local-listen";
+import { BASE_FILES, LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces, V2_FILES, V2_MIN, v2Suits } from "./local-listen";
 
 const SR = 16000;
 /** 100 ms of 16-bit audio: speech (a tone) or near silence. */
@@ -126,11 +126,9 @@ describe("LocalListener picks its model when listening starts", () => {
   const settle = () => new Promise((r) => setTimeout(r, 20));
   const loads = (asked: { type: string; model?: string }[]) => asked.filter((m) => m.type === "load").map((m) => m.model);
 
-  const BASE = ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map(
-    (f) => "/listen-offline/models/onnx-community/moonshine-base-ONNX/" + f,
-  );
+  const BASE = BASE_FILES;
 
-  it("v2, the only one fetched now", async () => {
+  it("v2 first, when all of it is here", async () => {
     const asked = setUp({ kept: V2_FILES });
     new LocalListener().start();
     await settle();

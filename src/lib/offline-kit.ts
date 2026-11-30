@@ -4,13 +4,13 @@
 // downloaded when the consoles open: the church's Bibles and the word study
 // and the slide pictures (the loading screen waits for these and shows each:
 // console-loader.tsx), and the two models, the verse finder
-// (lib/scripture/verse-match.ts) and offline listening, Moonshine v2
-// (lib/live/local-listen.ts), which start once the Bibles are in and carry on
+// (lib/scripture/verse-match.ts) and offline listening, Moonshine v2 and
+// then base as its fallback (lib/live/local-listen.ts), which start once the Bibles are in and carry on
 // behind the console: nothing waits for them. Each part is kept in this
 // browser, so after the first time it's only checked, which takes a moment.
 // The songs and slides are each console's own steps (load-steps.ts).
 
-import { V2_FILES } from "@/lib/live/local-listen";
+import { BASE_FILES, V2_FILES } from "@/lib/live/local-listen";
 import { modelSource } from "@/lib/model-sources";
 import { warmTranslation } from "@/lib/scripture/bible";
 import type { TranslationInfo } from "@/lib/scripture/translations";
@@ -39,6 +39,8 @@ const RUNTIME = "/verse-match/ort-wasm-simd-threaded.wasm";
 const VERSE_FILES = [RUNTIME, "/verse-match/model.onnx", "/verse-match/vocab.txt", "/verse-match/verses.i8", "/verse-match/verses.refs"];
 /** Offline listening: Moonshine v2 (lib/live/local-listen.ts), and the clip each computer times it on. */
 const LISTEN_FILES = [RUNTIME, ...V2_FILES, "/listen-offline/calibrate.s16"];
+/** Moonshine base, the fallback: fetched once v2 is in. */
+const FALLBACK_FILES = BASE_FILES;
 /**
  * Each file's size, for the progress when the server sends one compressed
  * and doesn't say (only an estimate then: the bytes counted are uncompressed).
@@ -220,7 +222,11 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
     // The models from now, behind the loading screen and then the console, while the pictures come in.
     const models = (async () => {
       await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
-      await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
+      // v2 first, all of it; then Moonshine base, the fallback.
+      await run("listening", async () => {
+        await cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES);
+        await cacheFiles("listening", LISTEN_CACHE, FALLBACK_FILES);
+      });
     })();
     await run("pictures", async () => savePictures(await pictures));
     await models;
