@@ -38,6 +38,7 @@ import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
 import { DEFAULT_LOCAL_VIDEO, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
+import { showingTasks, startTask } from "@/lib/background-tasks";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
@@ -200,6 +201,8 @@ export function Slides({
   decks: SlideDeck[];
 }) {
   const active = useConsoleActive();
+  // Its uploads' progress shows here while Slides is open; elsewhere, the pill at the bottom has it.
+  useEffect(() => showingTasks("slides", active), [active]);
   const [all, setSlides] = useState(initial);
 
   // ---- Presentations ------------------------------------------------------------
@@ -768,12 +771,17 @@ export function Slides({
     return null;
   }
 
-  /** Uploads several files one after another, with one progress bar for all. */
-  async function uploadAll(files: File[], adding: boolean): Promise<string[]> {
+  /** Uploads several files one after another, with one progress bar for all (and the same share to `onShare`, if given). */
+  async function uploadAll(files: File[], adding: boolean, onShare?: (share: number) => void): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < files.length; i++) {
       const video = files[i].type.startsWith("video/");
-      ids.push(await uploadFile(files[i], video, adding, (f) => setUploading((i + f) / files.length)));
+      ids.push(
+        await uploadFile(files[i], video, adding, (f) => {
+          setUploading((i + f) / files.length);
+          onShare?.((i + f) / files.length);
+        }),
+      );
     }
     return ids;
   }
@@ -804,8 +812,10 @@ export function Slides({
       return setError(problem);
     }
     const video = files[0].type.startsWith("video/");
+    // Carries on in another console: the pill at the bottom says how far, and how it ended (lib/background-tasks).
+    const task = startTask("slides", video ? "Uploading a video slide" : files.length > 1 ? `Uploading ${files.length} pictures` : "Uploading a picture slide", "/slides");
     try {
-      const ids = await uploadAll(files, false);
+      const ids = await uploadAll(files, false, (share) => task.progress(share));
       const res = await fetch("/api/slides", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -816,8 +826,11 @@ export function Slides({
       setSlides((all) => [...all, saved as SavedSlide]);
       select(saved as SavedSlide);
       setAdding(null);
+      task.done(video ? "Video slide added." : "Picture slide added.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
+      const message = e instanceof Error ? e.message : "Upload failed.";
+      setError(message);
+      task.failed(`Upload failed: ${message}`);
     } finally {
       setUploading(null);
     }
