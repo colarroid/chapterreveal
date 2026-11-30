@@ -126,22 +126,33 @@ describe("LocalListener picks its model when listening starts", () => {
   const settle = () => new Promise((r) => setTimeout(r, 20));
   const loads = (asked: { type: string; model?: string }[]) => asked.filter((m) => m.type === "load").map((m) => m.model);
 
-  it("v2 when all of it is here", async () => {
+  const BASE = ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map(
+    (f) => "/listen-offline/models/onnx-community/moonshine-base-ONNX/" + f,
+  );
+
+  it("v2, the only one fetched now", async () => {
     const asked = setUp({ kept: V2_FILES });
     new LocalListener().start();
     await settle();
     expect(loads(asked)).toEqual(["v2"]);
   });
 
-  it("Moonshine base when v2's download was cut short (it couldn't load offline)", async () => {
-    const asked = setUp({ kept: V2_FILES.slice(0, -1) });
+  it("v2 even before its download is in (fetched then), with no Moonshine base kept here", async () => {
+    const asked = setUp({ kept: [] });
+    new LocalListener().start();
+    await settle();
+    expect(loads(asked)).toEqual(["v2"]);
+  });
+
+  it("Moonshine base kept from before, while v2's download isn't all in yet (it couldn't load offline)", async () => {
+    const asked = setUp({ kept: [...BASE, ...V2_FILES.slice(0, -1)] });
     new LocalListener().start();
     await settle();
     expect(loads(asked)).toEqual(["base"]);
   });
 
-  it("Moonshine base when v2 fails to load, rather than no listening", async () => {
-    const asked = setUp({ kept: V2_FILES, v2Fails: true });
+  it("v2 failing to load: Moonshine base if it's kept here, rather than no listening", async () => {
+    const asked = setUp({ kept: [...V2_FILES, ...BASE], v2Fails: true });
     const l = new LocalListener();
     l.start();
     await settle();
@@ -149,10 +160,24 @@ describe("LocalListener picks its model when listening starts", () => {
     expect(l.ready).toBe(true);
   });
 
-  it("Moonshine base on a computer that timed v2 too slow today", async () => {
-    const asked = setUp({ kept: V2_FILES, speed: { base: 3, v2: V2_MIN - 0.5, at: Date.now() } });
+  it("v2 failing to load with no Moonshine base here: nothing more asked", async () => {
+    const asked = setUp({ kept: V2_FILES, v2Fails: true });
+    const l = new LocalListener();
+    l.start();
+    await settle();
+    expect(loads(asked)).toEqual(["v2"]);
+    expect(l.ready).toBe(false);
+  });
+
+  it("v2 timed too slow today: Moonshine base where it's kept, else v2 all the same", async () => {
+    const slow = { base: 3, v2: V2_MIN - 0.5, at: Date.now() };
+    let asked = setUp({ kept: [...V2_FILES, ...BASE], speed: slow });
     new LocalListener().start();
     await settle();
     expect(loads(asked)).toEqual(["base"]);
+    asked = setUp({ kept: V2_FILES, speed: slow });
+    new LocalListener().start();
+    await settle();
+    expect(loads(asked)).toEqual(["v2"]);
   });
 });

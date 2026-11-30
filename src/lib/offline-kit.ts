@@ -4,13 +4,13 @@
 // downloaded when the consoles open: the church's Bibles and the word study
 // and the slide pictures (the loading screen waits for these and shows each:
 // console-loader.tsx), and the two models, the verse finder
-// (lib/scripture/verse-match.ts) and offline listening
+// (lib/scripture/verse-match.ts) and offline listening, Moonshine v2
 // (lib/live/local-listen.ts), which start once the Bibles are in and carry on
 // behind the console: nothing waits for them. Each part is kept in this
 // browser, so after the first time it's only checked, which takes a moment.
 // The songs and slides are each console's own steps (load-steps.ts).
 
-import { listenSpeed, V2_FILES, v2Suits } from "@/lib/live/local-listen";
+import { V2_FILES } from "@/lib/live/local-listen";
 import { modelSource } from "@/lib/model-sources";
 import { warmTranslation } from "@/lib/scripture/bible";
 import type { TranslationInfo } from "@/lib/scripture/translations";
@@ -35,14 +35,10 @@ export interface KitPart {
  */
 const VERSE_CACHE = "reedark-verse-match-v1";
 const LISTEN_CACHE = "reedark-listen-offline-v1"; // as LISTEN_CACHE in lib/live/local-listen.ts
-const MOONSHINE = "/listen-offline/models/onnx-community/moonshine-base-ONNX/";
 const RUNTIME = "/verse-match/ort-wasm-simd-threaded.wasm";
 const VERSE_FILES = [RUNTIME, "/verse-match/model.onnx", "/verse-match/vocab.txt", "/verse-match/verses.i8", "/verse-match/verses.refs"];
-const LISTEN_FILES = [
-  RUNTIME,
-  ...["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => MOONSHINE + f),
-  "/listen-offline/calibrate.s16",
-];
+/** Offline listening: Moonshine v2 (lib/live/local-listen.ts), and the clip each computer times it on. */
+const LISTEN_FILES = [RUNTIME, ...V2_FILES, "/listen-offline/calibrate.s16"];
 /**
  * Each file's size, for the progress when the server sends one compressed
  * and doesn't say (only an estimate then: the bytes counted are uncompressed).
@@ -224,11 +220,7 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
     // The models from now, behind the loading screen and then the console, while the pictures come in.
     const models = (async () => {
       await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
-      // v2 first (it listens), then Moonshine base (the fallback for a computer that can't keep up with v2).
-      await run("listening", async () => {
-        if (v2Suits(listenSpeed())) await cacheFiles("listening", LISTEN_CACHE, [RUNTIME, ...V2_FILES]);
-        await cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES);
-      });
+      await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
     })();
     await run("pictures", async () => savePictures(await pictures));
     await models;
