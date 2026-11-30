@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <KeepCurrent />
         <OfflineNotice />
         <SessionWatch />
-        {Array.isArray(team) && team.length < 2 && <InviteTeam churchId={m.churchId} churchName={m.churchName} />}
+        {Array.isArray(team) && team.length < 2 && <InviteTeam churchId={m.churchId} />}
         {/* Locked, the upgrade sheet says it all. */}
         {!locked && <PlanEnded churchId={m.churchId} endedOn={endedOn} isAdmin={m.role === "admin"} />}
       </UpgradeProvider>

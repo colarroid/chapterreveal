@@ -1307,6 +1307,13 @@ html {
 .console-dark .field-glow:focus {
   box-shadow: var(--field-focus);
 }
+/* Tooltips in the app: a raised dark panel, not the light inverted one
+   (they open outside the app's wrapper: the page root says it's the app). */
+:root[data-tone="console"] .tooltip-in {
+  background: var(--menu);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop), 0 0 0 1px var(--line-strong);
+}
 .console-dark .card {
   box-shadow: 0 0 0 1px var(--line), inset 0 1px 0 rgba(245, 243, 240, 0.04);
 }

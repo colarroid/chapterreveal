@@ -50,7 +50,7 @@ export function OfflineNotice() {
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
       {/* A word or two, small: it's only to know. */}
-      <div className="flex items-center gap-1.5 rounded-full bg-ink py-1 pr-3 pl-2 text-xs font-medium text-bg shadow-pop">
+      <div className="flex items-center gap-1.5 rounded-full bg-menu py-1 pr-3 pl-2 text-xs font-medium text-ink shadow-pop ring-1 ring-line-strong">
         {back ? <Wifi size={12} aria-hidden className="text-accent" /> : <WifiOff size={12} aria-hidden />}
         <span>{back ? "Back online" : "Offline"}</span>
       </div>
