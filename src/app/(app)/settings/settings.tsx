@@ -354,7 +354,7 @@ export function Settings(p: Props) {
                     className="h-11 w-full min-w-0 text-[15px] sm:flex-1"
                   />
                   {takeDown.mode !== "manual" && (
-                    <label className="flex h-11 shrink-0 cursor-text items-center gap-2 rounded-full bg-surface-2 px-4 transition focus-within:ring-2 focus-within:ring-ink/70 hover:bg-surface-3 sm:w-40">
+                    <label className="flex h-11 shrink-0 cursor-text items-center gap-2 rounded-full bg-surface-2 px-4 transition field-glow hover:bg-surface-3 sm:w-40">
                       <span className="sr-only">Seconds to wait</span>
                       <input
                         type="number"

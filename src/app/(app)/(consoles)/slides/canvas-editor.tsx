@@ -2180,7 +2180,7 @@ export function Select<T extends string>({ label, value, options, onChange }: { 
 export function RulerSlider({ value, min, max, step, suffix = "", onChange }: { value: number; min: number; max: number; step: number; suffix?: string; onChange: (v: number) => void }) {
   const share = Math.min(1, Math.max(0, (value - min) / (max - min)));
   return (
-    <label className={`${BOX} relative overflow-hidden px-0 focus-within:ring-2 focus-within:ring-ink/70`}>
+    <label className={`${BOX} relative overflow-hidden px-0 field-glow`}>
       {/* The filled part, its edge a bright line. */}
       <span className="pointer-events-none absolute inset-y-0 left-0 bg-surface-3" style={{ width: `${share * 100}%` }} />
       <span className="pointer-events-none absolute inset-y-[9px] w-0.5 -translate-x-1/2 rounded-full bg-ink/80" style={{ left: `max(3px, min(calc(100% - 3px), ${share * 100}%))` }} />
@@ -2333,7 +2333,7 @@ function NumberField({
   const shown = focused ? text : fmt(value);
   const clamp = (n: number) => Math.min(max, Math.max(min, Number(n.toFixed(Math.max(decimals, 0)))));
   return (
-    <label className={bare ? "flex h-9 min-w-0 items-center gap-1 px-2.5 text-[13px] font-medium" : `${BOX} gap-1.5 px-2.5 text-[13px] focus-within:ring-2 focus-within:ring-ink/70`}>
+    <label className={bare ? "flex h-9 min-w-0 items-center gap-1 px-2.5 text-[13px] font-medium" : `${BOX} gap-1.5 px-2.5 text-[13px] field-glow`}>
       {label && <span className="w-3 shrink-0 text-[11px] font-semibold text-muted">{label}</span>}
       <input
         inputMode="decimal"
