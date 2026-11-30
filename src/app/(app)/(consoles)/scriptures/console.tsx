@@ -3056,7 +3056,8 @@ const SuggestionCard = memo(
               {s.translation && quotedIn && <Chip>{quotedIn.short ?? quotedIn.id.toUpperCase()}</Chip>}
             </>
           )}
-          {!hearing && (
+          {/* Already on the screen: nothing to show (its passage is up; the arrows move through it). */}
+          {!hearing && !onAir && (
             <Button size="sm" onClick={show} className="ml-auto">
               Show {hotkey && <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{hotkey}</span>}
             </Button>
