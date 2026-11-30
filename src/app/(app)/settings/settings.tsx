@@ -16,6 +16,7 @@ import { formatServiceTime, FREE_SERVICE_HOURS, FREE_SERVICE_SECONDS, planEnded 
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useSiteOrigin } from "@/lib/use-origin";
 import { SettingsNav, type NavGroup } from "./settings-nav";
+import { onSite } from "@/lib/app-host";
 
 /** Someone asking to join this church (migration 0077). */
 export interface JoinRequest {
@@ -113,7 +114,7 @@ function PlanSection({ plan }: { plan: { paid: boolean; until: string | null; us
       )}
       {!active && (
         // A new tab, so a service in progress isn't left.
-        <a href="/pricing" target="_blank" rel="noopener" className="text-sm font-semibold text-accent hover:underline">
+        <a href={onSite("/pricing")} target="_blank" rel="noopener" className="text-sm font-semibold text-accent hover:underline">
           See plans
         </a>
       )}

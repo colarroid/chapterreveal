@@ -7,6 +7,7 @@ import { canSignUpFrom, countryName, DEFAULT_COUNTRY, knownCountry } from "@/lib
 import { whatsappLink } from "@/lib/brand";
 import { pageMetadata } from "@/lib/seo";
 import { getSessionUser } from "@/lib/supabase/server";
+import { onSite } from "@/lib/app-host";
 
 export const metadata = pageMetadata({
   title: "Create your account",
@@ -58,7 +59,7 @@ function NotYet({ country }: { country: string }) {
             Message us on WhatsApp
           </a>{" "}
           or{" "}
-          <Link href="/contact" className="font-medium text-accent hover:underline">
+          <Link href={onSite("/contact")} className="font-medium text-accent hover:underline">
             get in touch
           </Link>
           , and we&apos;ll let you know when it opens there.

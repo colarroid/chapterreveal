@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_PASSES, AUTH_PATHS, centralSignIn, CONSOLE_PATHS, hostOnlyFixes, isAppHost, onApp, safeReturn, siteHostOf } from "./app-host";
+import { APP_PASSES, AUTH_PATHS, centralSignIn, CONSOLE_PATHS, hostOnlyFixes, isAppHost, onApp, onSite, safeReturn, siteHostOf } from "./app-host";
 
 describe("the console's address", () => {
   it("knows its own host, and only when it's set up", () => {
@@ -94,6 +94,16 @@ describe("links from the main site to the console", () => {
     expect(onApp("/login", "app.reedark.com")).toBe("//app.reedark.com/login");
     expect(onApp("/features", "app.reedark.com")).toBe("/features");
     expect(onApp("/scriptures", null)).toBe("/scriptures");
+  });
+});
+
+describe("links from the console to the main site", () => {
+  it("go straight to the main site's address", () => {
+    expect(onSite("/your-companion", "app.reedark.com")).toBe("//reedark.com/your-companion");
+    expect(onSite("/pricing", "app.reedark.com")).toBe("//reedark.com/pricing");
+    expect(onSite("/terms", "app.reedark.com")).toBe("//reedark.com/terms");
+    expect(onSite("/scriptures", "app.reedark.com")).toBe("/scriptures");
+    expect(onSite("/pricing", null)).toBe("/pricing");
   });
 });
 

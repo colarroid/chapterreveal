@@ -14,6 +14,7 @@ const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.code, label: c.name }))
 const SIGNUP_OPTIONS = COUNTRY_OPTIONS.filter((o) => canSignUpFrom(o.value));
 import { CodeBoxes } from "./code-boxes";
 import { Notice } from "./ui";
+import { onSite } from "@/lib/app-host";
 
 // Email first, then password, as on terms.so. The password field is in the
 // page from the start (collapsed), so a password manager fills both at once;
@@ -388,11 +389,11 @@ export function AuthFlow({
           // New tabs, so nothing typed here is lost.
           <p className="text-center text-xs leading-relaxed text-muted">
             By creating an account you agree to the{" "}
-            <Link href="/terms" target="_blank" className="font-medium text-ink underline underline-offset-2 hover:text-accent">
+            <Link href={onSite("/terms")} target="_blank" className="font-medium text-ink underline underline-offset-2 hover:text-accent">
               Terms of Use
             </Link>{" "}
             and{" "}
-            <Link href="/privacy" target="_blank" className="font-medium text-ink underline underline-offset-2 hover:text-accent">
+            <Link href={onSite("/privacy")} target="_blank" className="font-medium text-ink underline underline-offset-2 hover:text-accent">
               Privacy Policy
             </Link>
             .
