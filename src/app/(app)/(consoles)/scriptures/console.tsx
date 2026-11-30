@@ -1,7 +1,7 @@
 "use client";
 
 import { BibleArt } from "@/components/console-art";
-import { ProjectorScreen } from "@phosphor-icons/react";
+import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts, screensFollowing } from "@/components/screen-receipts";
 import {
   ArrowUp,
@@ -2428,12 +2428,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     {projectorOpen ? (
                       <Tooltip label="Stop projecting: close the projector window">
                         <Button size="sm" variant="secondary" className="h-10" onClick={stopPresenting} aria-label="Stop projecting">
-                          <ProjectorScreen size={16} weight="fill" /> <span className={BUTTON_LABEL}>Stop projecting</span>
+                          <CardsThree size={16} weight="fill" /> <span className={BUTTON_LABEL}>Stop projecting</span>
                         </Button>
                       </Tooltip>
                     ) : (
                       <Button size="sm" className="h-10" loading={presenting} onClick={present} title="Open on the projector">
-                        <ProjectorScreen size={16} weight="bold" /> Project
+                        <CardsThree size={16} weight="bold" /> Project
                       </Button>
                     )}
                     {canEditDisplay && !notStarted && <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} labelClassName={BUTTON_LABEL} />}
@@ -2860,7 +2860,7 @@ export function PreServiceChecks({
             screens.length > 0,
             screens.length ? `Showing on ${screens.length === 1 ? screens[0] : `${screens.length} screens`}` : "No screen connected yet",
             <Button size="sm" variant="outline" className="h-8!" loading={presenting} onClick={onPresent}>
-              <ProjectorScreen size={14} weight="bold" /> Project
+              <CardsThree size={14} weight="bold" /> Project
             </Button>,
           )}
     </ul>
