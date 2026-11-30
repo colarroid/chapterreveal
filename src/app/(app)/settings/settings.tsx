@@ -373,7 +373,7 @@ export function Settings(p: Props) {
                     : takeDown.mode === "time"
                       ? "A verse comes off this long after it goes up. Only the words go; the background stays."
                       : "Verses stay up until the operator presses Esc or shows another."}{" "}
-                  {takeDown.mode !== "manual" && "Works with Auto on. Operators can keep a verse up from the console."}
+                  {takeDown.mode !== "manual" && "Operators can keep a verse up from the console."}
                 </span>
               </div>
               <Button type="submit" disabled={busy !== null} loading={busy === "church"}>

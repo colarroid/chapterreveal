@@ -33,7 +33,6 @@ import {
   Undo2,
   WifiOff,
   X,
-  Zap,
 } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -93,7 +92,6 @@ import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, typ
  */
 const shownKey = (sel: Selection, slide: Slide) => (slide.kind === "word" ? `word:${refKey(sel.ref)}` : refKey(sel.ref));
 
-const AUTO_KEY = "scripture.autoMode";
 /** Words heard this recently still count as the verse being read. */
 const READING_HOLD_MS = 4000;
 /** Auto's pick replaced or cleared by the operator within this long: a correction, for the service report. */
@@ -1511,7 +1509,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // without waiting for a click. See src/lib/live/auto-show.ts for when a
   // reference counts as finished.
 
-  const [auto, setAuto] = useState(true);
+  // Always on: putting verses up as they're heard is what ReedArk is for (the switch, its A key and the saved choice are gone).
+  const auto = true;
   /**
    * Last measured time from the words being spoken to the verse being sent
    * to the screens, shown on the preview beside LIVE.
@@ -1522,20 +1521,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const autoShow = useRef<AutoShow | null>(null);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(AUTO_KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
-      if (saved !== null) setAuto(saved === "1");
-    } catch {}
-  }, []);
-  useEffect(() => {
     // eslint-disable-next-line react-hooks/immutability -- a ref kept up to date for the callbacks, never read while rendering
     autoRef.current = auto;
-    // Switched off: a reference waiting on its next word is forgotten.
-    if (!auto) autoShow.current?.cancel();
-    try {
-      localStorage.setItem(AUTO_KEY, auto ? "1" : "0");
-    } catch {}
   }, [auto]);
 
   useEffect(() => {
@@ -1915,8 +1902,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         else clearScreen();
       } else if ((e.key === "k" || e.key === "K") && (armed || kept)) {
         setKept((v) => !v);
-      } else if (e.key === "a" || e.key === "A") {
-        setAuto((v) => !v);
       } else focusSearch(e, searchBox.current);
     };
     window.addEventListener("keydown", onKey);
@@ -1967,9 +1952,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       <div className="flex min-h-0 flex-col gap-4">
         <ControlBar
           live={live}
-          auto={auto}
           praying={praying && auto && live.phase === "live"}
-          onToggleAuto={() => setAuto((v) => !v)}
           // Before the service starts, Design sits on the mic row; once it starts, below the preview.
           design={canEditDisplay && notStarted ? <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} drop="down" /> : null}
         />
@@ -2670,16 +2653,12 @@ function TakeDownBadge({ kept, reading, left, total, onToggle }: { kept: boolean
 
 function ControlBar({
   live,
-  auto,
   praying = false,
-  onToggleAuto,
   design,
 }: {
   live: ReturnType<typeof useLiveService>;
-  auto: boolean;
   /** In prayer: verses heard wait as cards (lib/live/prayer.ts). */
   praying?: boolean;
-  onToggleAuto: () => void;
   /** The Design button, on this row until the service starts. */
   design?: ReactNode;
 }) {
@@ -2706,21 +2685,7 @@ function ControlBar({
       {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
 
       <div className="ml-auto flex items-center gap-3">
-        {/* Only once the service has started: before that nothing is heard. */}
-        {live.phase === "live" && (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={auto}
-          onClick={onToggleAuto}
-          title={auto ? "Auto mode on: clear references go straight to the screen (A)" : "Auto mode off: every verse waits for your click (A)"}
-          className={`inline-flex h-9 items-center gap-2 rounded-full pr-2 pl-3.5 text-sm font-bold transition ${auto ? "bg-accent-fill/15 text-accent" : "bg-surface-2 text-muted hover:text-ink"}`}
-        >
-          <Zap size={15} className={auto ? "fill-current" : ""} />
-          Auto
-          <SwitchTrack on={auto} tone="accent" />
-        </button>
-        )}
+
         {praying && (
           <Chip tone="neutral">
             <span title="A prayer: verses quoted in it wait as cards for you to put up; a verse named goes up">Prayer · quoted verses wait as cards</span>
