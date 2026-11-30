@@ -2,7 +2,7 @@
 
 import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
-import { CardsThree } from "@phosphor-icons/react";
+import { ProjectorScreen } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1254,12 +1254,12 @@ export function Slides({
       )}
       {projectorOpen ? (
         <Button size="sm" variant="secondary" className="h-9!" onClick={() => (closeProjector(), syncProjector())}>
-          <CardsThree size={16} weight="fill" /> Stop presenting
+          <ProjectorScreen size={16} weight="fill" /> Stop projecting
         </Button>
       ) : (
         deck && (
           <Button size="sm" className="h-9!" loading={presenting} disabled={!outputUrl} onClick={() => void present()}>
-            <CardsThree size={16} weight="bold" /> Present
+            <ProjectorScreen size={16} weight="bold" /> Project
           </Button>
         )
       )}
@@ -1764,7 +1764,7 @@ export function Slides({
                   </ToolbarButton>
                 </div>
                 )}
-                {isLive && <Chip>Present mode: turn Live off to edit</Chip>}
+                {isLive && <Chip>Projecting: turn Live off to edit</Chip>}
                 {/* A picture slide's transition: an imported PowerPoint brings its own. */}
                 {!isLive && current.kind === "image" && <PictureTransition value={current.transition ?? null} onChange={(t) => void setTransition(current, t)} />}
               </div>

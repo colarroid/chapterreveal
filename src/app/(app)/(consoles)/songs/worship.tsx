@@ -1,7 +1,7 @@
 "use client";
 
 import { SearchField, focusSearch } from "@/components/search-field";
-import { CardsThree } from "@phosphor-icons/react";
+import { ProjectorScreen } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import {
   AudioLines,
@@ -1559,11 +1559,11 @@ export function Worship({
                         )}
                         {projectorOpen ? (
                           <Button size="sm" variant="secondary" className="h-10" onClick={stopPresenting} title="Close the projector window">
-                            <CardsThree size={16} weight="fill" /> Stop presenting
+                            <ProjectorScreen size={16} weight="fill" /> Stop projecting
                           </Button>
                         ) : (
                           <Button size="sm" className="h-10" loading={presenting} onClick={present}>
-                            <CardsThree size={16} weight="bold" /> Present
+                            <ProjectorScreen size={16} weight="bold" /> Project
                           </Button>
                         )}
                         {canEditDisplay && !notStarted && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} />}

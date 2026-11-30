@@ -1,7 +1,7 @@
 "use client";
 
 import { BibleArt } from "@/components/console-art";
-import { CardsThree } from "@phosphor-icons/react";
+import { ProjectorScreen } from "@phosphor-icons/react";
 import { ScreenReceipts, screensFollowing } from "@/components/screen-receipts";
 import {
   ArrowUp,
@@ -1935,7 +1935,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   if (presentBlocked)
     warnings.push({
       icon: TriangleAlert,
-      text: "Chrome blocked the projector window. Click the pop-up icon at the right of the address bar, choose Always allow, then press Present again.",
+      text: "Chrome blocked the projector window. Click the pop-up icon at the right of the address bar, choose Always allow, then press Project again.",
     });
   if (live.error) warnings.push({ icon: TriangleAlert, text: live.error });
   // Offline: the notice at the bottom of the page says so (../../offline-notice.tsx).
@@ -2426,14 +2426,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       </Tooltip>
                     )}
                     {projectorOpen ? (
-                      <Tooltip label="Stop presenting: close the projector window">
-                        <Button size="sm" variant="secondary" className="h-10" onClick={stopPresenting} aria-label="Stop presenting">
-                          <CardsThree size={16} weight="fill" /> <span className={BUTTON_LABEL}>Stop presenting</span>
+                      <Tooltip label="Stop projecting: close the projector window">
+                        <Button size="sm" variant="secondary" className="h-10" onClick={stopPresenting} aria-label="Stop projecting">
+                          <ProjectorScreen size={16} weight="fill" /> <span className={BUTTON_LABEL}>Stop projecting</span>
                         </Button>
                       </Tooltip>
                     ) : (
                       <Button size="sm" className="h-10" loading={presenting} onClick={present} title="Open on the projector">
-                        <CardsThree size={16} weight="bold" /> Present
+                        <ProjectorScreen size={16} weight="bold" /> Project
                       </Button>
                     )}
                     {canEditDisplay && !notStarted && <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} labelClassName={BUTTON_LABEL} />}
@@ -2860,7 +2860,7 @@ export function PreServiceChecks({
             screens.length > 0,
             screens.length ? `Showing on ${screens.length === 1 ? screens[0] : `${screens.length} screens`}` : "No screen connected yet",
             <Button size="sm" variant="outline" className="h-8!" loading={presenting} onClick={onPresent}>
-              Present
+              <ProjectorScreen size={14} weight="bold" /> Project
             </Button>,
           )}
     </ul>

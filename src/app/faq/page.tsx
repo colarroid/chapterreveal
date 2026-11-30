@@ -114,7 +114,7 @@ const GROUPS: Group[] = [
     items: [
       [
         "How do we get it on the projector?",
-        "Press Present and the output opens full screen on the projector, with no address bar showing. The preview in the console shows exactly what the room sees.",
+        "Press Project and the output opens full screen on the projector, with no address bar showing. The preview in the console shows exactly what the room sees.",
       ],
       [
         "Does it work with vMix and OBS?",

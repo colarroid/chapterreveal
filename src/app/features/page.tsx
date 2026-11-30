@@ -162,7 +162,7 @@ const GROUPS: Group[] = [
     icon: Cast,
     title: "Projector and livestream",
     features: [
-      { icon: MonitorUp, title: "Projector in one click", body: "Present opens the output full screen on the projector, with no address bar showing." },
+      { icon: MonitorUp, title: "Projector in one click", body: "Project opens the output full screen on the projector, with no address bar showing." },
       { icon: MonitorPlay, title: "Livestream outputs", body: "Scripture and lyrics, full screen or lower third on green, ready to key in vMix or OBS." },
       { icon: KeyRound, title: "Your own address", body: "Give your output a fixed, private address, so vMix and the projector never need setting up again." },
       { icon: MonitorOff, title: "Blank in one key", body: "L goes live, Esc blanks the screen. The preview shows exactly what the room sees." },
