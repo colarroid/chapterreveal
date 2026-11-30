@@ -11,19 +11,19 @@
 // than speech on one core in a browser on a fast computer. Not as good as the
 // online transcriber, so it only fills the gaps.
 //
-// Moonshine v2 streaming small hears more (88%, 24 of 25), so it's the one
-// fetched (behind the console, lib/offline-kit.ts) and the one listening. It's
-// half as fast, which the computers churches project from keep up with; it's
-// timed on a short clip once a day (LISTEN_SPEED). A computer that still has
-// Moonshine base from before keeps it as a fallback: if v2 times too slow
+// Moonshine v2 streaming small hears more (88%, 24 of 25), so it comes first:
+// fetched first (behind the console, lib/offline-kit.ts) and the one
+// listening. It's half as fast, which the computers churches project from
+// keep up with; it's timed on a short clip once a day (LISTEN_SPEED).
+// Moonshine base is fetched after it, as the fallback: if v2 times too slow
 // (V2_MIN), falls behind the preacher (V2_BEHIND_S), or doesn't load, base
-// takes over there. Nothing fetches base now. Every gap's record says which
-// model listened and how fast (speed(), listening_gaps.detail).
+// takes over where it's in. Every gap's record says which model listened and
+// how fast (speed(), listening_gaps.detail).
 //
 // The speech is cut at pauses into pieces of a few seconds, transcribed in a
 // worker one at a time; each piece's words arrive as a finished line. The
-// files (about 166 MB) are fetched behind the console the first time
-// (lib/offline-kit.ts) and kept in this browser.
+// files (v2 about 166 MB, then base about 66 MB) are fetched behind the
+// console the first time (lib/offline-kit.ts) and kept in this browser.
 
 import { fixHeard } from "./offline-words";
 import type { LocalEars } from "./transcriber";
@@ -239,8 +239,8 @@ export const V2_PATH = "/listen-offline/models/workmind/moonshine-streaming-smal
 export const LISTEN_CACHE = "reedark-listen-offline-v1";
 /** Every file of v2 (as lib/offline-kit.ts fetches them). */
 export const V2_FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "processor_config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => V2_PATH + f);
-/** Moonshine base's files: kept from before on some computers, never fetched now. */
-const BASE_FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => "/listen-offline/models/onnx-community/moonshine-base-ONNX/" + f);
+/** Moonshine base's files: the fallback, fetched after v2. */
+export const BASE_FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => "/listen-offline/models/onnx-community/moonshine-base-ONNX/" + f);
 /** Whether all of these files are kept here: a download cut short leaves some, and the model couldn't load offline. */
 async function allHere(files: string[]): Promise<boolean> {
   try {
