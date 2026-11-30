@@ -1324,13 +1324,13 @@ html {
    at 14px. Round stays for icon buttons, switches and chips. The type after
    taskwright.framer.website's dashboard: panel titles, buttons, chips and
    small labels in Geist Mono capitals spaced 0.06em; reading text stays Geist. */
-.console .card {
+:is(.console, .console-dark) .card {
   border-radius: 12px;
   box-shadow:
     0 0 0 1px var(--line),
     0 1px 2px rgba(18, 18, 17, 0.04);
 }
-.console .label-caps {
+:is(.console, .console-dark) .label-caps {
   border-radius: 10px;
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
   font-size: 11.5px;
@@ -1338,32 +1338,32 @@ html {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.console .label-caps.h-8 {
+:is(.console, .console-dark) .label-caps.h-8 {
   border-radius: 8px;
   font-size: 11px;
 }
 /* A panel's title, and a small label (a date, a count's name). */
-.console .console-title,
-.console .console-label {
+:is(.console, .console-dark) .console-title,
+:is(.console, .console-dark) .console-label {
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
   font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.console .console-label {
+:is(.console, .console-dark) .console-label {
   font-size: 11px;
   font-weight: 400;
   color: var(--muted);
 }
-.console .chip {
+:is(.console, .console-dark) .chip {
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.console .kbd {
+:is(.console, .console-dark) .kbd {
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
   font-weight: 400;
 }

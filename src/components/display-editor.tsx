@@ -284,7 +284,7 @@ export function DisplayEditor({
       {/* Title, Scripture / Songs and Save: in the modal they stay in view while the controls scroll. */}
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 ${variant === "page" ? "mt-2" : "sticky top-0 z-10 -mx-5 -mt-5 border-b border-line bg-bg px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6"}`}>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">Display</h1>
+          <h1 className="text-lg font-medium tracking-[-0.02em]">Display</h1>
           <p className="mt-0.5 text-sm text-muted">How the projector and livestream look. Scripture and songs each have their own look; slides keep the look they were designed with.</p>
         </div>
         {/* Which look is being edited: a solid switch, unlike the section tabs below. */}
@@ -298,7 +298,7 @@ export function DisplayEditor({
                 role="radio"
                 aria-checked={kind === k}
                 onClick={() => setKind(k)}
-                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-bold transition ${kind === k ? "bg-ink text-bg shadow-card" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
+                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition ${kind === k ? "bg-surface-3 text-ink ring-1 ring-line-strong" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
               >
                 <Icon size={16} />
                 {nameOf(k)}
@@ -338,7 +338,7 @@ export function DisplayEditor({
               </div>
             </div>
             <figcaption className="mt-2 flex items-center gap-2 text-xs text-muted">
-              <span className="font-bold text-ink">{bigLower ? "Lower third, on green" : "Projector"}</span>
+              <span className="console-label text-ink">{bigLower ? "Lower third, on green" : "Projector"}</span>
               {kind === "songs" && theme.transition !== "none" && (
                 <button type="button" onClick={() => setReplay((n) => n + 1)} className="ml-auto inline-flex items-center gap-1 font-semibold text-accent hover:underline">
                   <Play size={12} /> Play transition
@@ -379,7 +379,7 @@ export function DisplayEditor({
                 aria-selected={shown === x.key}
                 type="button"
                 onClick={() => setSection(x.key)}
-                className={`-mb-px shrink-0 border-b-2 pt-1 pb-2.5 text-sm transition ${shown === x.key ? "border-accent font-bold text-ink" : "border-transparent text-muted hover:text-ink"}`}
+                className={`-mb-px shrink-0 border-b-2 pt-1 pb-2.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition ${shown === x.key ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
               >
                 {x.label}
               </button>
@@ -416,7 +416,7 @@ export function DisplayEditor({
                             <span style={{ fontFamily: f.family, fontWeight: f.weight, color: "#ffffff", fontSize: 18 }}>Aa</span>
                           )}
                         </span>
-                        <span className="block truncate bg-surface-2 px-2 py-1 text-[11px] font-bold">{x.name}</span>
+                        <span className="block truncate bg-surface-2 px-2 py-1 text-[11px] font-medium">{x.name}</span>
                       </button>
                     );
                   })}
@@ -440,7 +440,7 @@ export function DisplayEditor({
                         <span className="grid aspect-video place-items-center" style={{ background: backgroundCss(p.theme.background) }}>
                           <span style={{ fontFamily: f.family, fontWeight: f.weight, color: p.theme.textColor, fontSize: 16 }}>Aa</span>
                         </span>
-                        <span className="block truncate bg-surface-2 px-2 py-1 text-[11px] font-bold">{p.name}</span>
+                        <span className="block truncate bg-surface-2 px-2 py-1 text-[11px] font-medium">{p.name}</span>
                       </button>
                     );
                   })}
@@ -478,9 +478,9 @@ export function DisplayEditor({
                   <div className="space-y-2">
                     {library.length > 0 && (
                       <>
-                        <p className="text-xs font-bold text-muted">Library</p>
+                        <p className="console-label">Library</p>
                         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{library.map(thumb)}</div>
-                        <p className="pt-1 text-xs font-bold text-muted">Your uploads</p>
+                        <p className="console-label pt-1">Your uploads</p>
                       </>
                     )}
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -541,7 +541,7 @@ export function DisplayEditor({
               <Panel title="Words">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <span className="text-sm font-bold">Font</span>
+                    <span className="console-label">Font</span>
                     <Dropdown
                       ariaLabel="Font"
                       value={neonOn ? (theme.neonFont ?? NEON_FONT) : theme.font}
@@ -561,7 +561,7 @@ export function DisplayEditor({
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   <div>
-                    <span className="mb-1.5 block text-sm font-bold">Position</span>
+                    <span className="console-label mb-1.5 block">Position</span>
                     <Segmented
                       value={theme.position}
                       options={[
@@ -574,7 +574,7 @@ export function DisplayEditor({
                   </div>
                   {!neonOn && (
                   <div>
-                    <span className="mb-1.5 block text-sm font-bold">Align</span>
+                    <span className="console-label mb-1.5 block">Align</span>
                     <Segmented
                       value={theme.align}
                       options={[
@@ -587,7 +587,7 @@ export function DisplayEditor({
                   )}
                 </div>
                 {!neonOn && (
-                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
+                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={theme.shadow} onChange={(e) => set({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
                     Shadow under the words
@@ -617,9 +617,9 @@ export function DisplayEditor({
                         }}
                         className={`rounded-lg px-3 py-2.5 text-left transition ${active ? "bg-accent-fill/10 ring-2 ring-accent" : "bg-surface-2 ring-1 ring-line hover:ring-line-strong"}`}
                       >
-                        <span className="flex items-center gap-1.5 text-sm font-bold">
+                        <span className="flex items-center gap-1.5 text-sm font-medium">
                           {x.label}
-                          {x.key === (kind === "scripture" ? "none" : "drop") && <span className="text-xs font-normal text-muted">default</span>}
+                          {x.key === (kind === "scripture" ? "none" : "drop") && <span className="console-label">default</span>}
                         </span>
                         <span className="mt-0.5 block text-xs text-muted">{x.hint}</span>
                       </button>
@@ -634,7 +634,7 @@ export function DisplayEditor({
               <Panel title="Lower third (livestream)">
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   <div>
-                    <span className="mb-1.5 block text-sm font-bold">Position</span>
+                    <span className="console-label mb-1.5 block">Position</span>
                     <Segmented
                       value={lower.position}
                       options={[
@@ -645,7 +645,7 @@ export function DisplayEditor({
                     />
                   </div>
                   <div>
-                    <span className="mb-1.5 block text-sm font-bold">Align</span>
+                    <span className="console-label mb-1.5 block">Align</span>
                     <Segmented
                       value={lower.align}
                       options={[
@@ -662,7 +662,7 @@ export function DisplayEditor({
                   <Slider label="Box height" value={lower.height} min={15} max={60} step={1} format={(v) => `${v}%`} onChange={(v) => setLower({ height: v })} />
                 </div>
                 <Slider label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ scale: v / 100 })} />
-                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
+                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={!!lower.shadow} onChange={(e) => setLower({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
                     Shadow under the words
@@ -676,7 +676,7 @@ export function DisplayEditor({
                 {/* A wide picture behind the words only; the rest of the lower third stays green. */}
                 <div className="space-y-3 border-t border-line pt-4">
                   <div>
-                    <span className="mb-1.5 block text-sm font-bold">Picture behind the words</span>
+                    <span className="console-label mb-1.5 block">Picture behind the words</span>
                     <Segmented
                       value={lower.band ? "image" : "none"}
                       options={[
@@ -838,13 +838,13 @@ function GradientControls({
     <div className="space-y-3">
       {library.length > 0 && (
         <>
-          {saved.length > 0 && <p className="text-xs font-bold text-muted">Library</p>}
+          {saved.length > 0 && <p className="console-label">Library</p>}
           <div className={grid}>{library.map(swatch)}</div>
         </>
       )}
       {saved.length > 0 && (
         <>
-          <p className="text-xs font-bold text-muted">Saved</p>
+          <p className="console-label">Saved</p>
           <div className={grid}>{saved.map(swatch)}</div>
         </>
       )}
@@ -853,7 +853,7 @@ function GradientControls({
         <ColorField label="To" value={background.to} onChange={(c) => set({ to: c })} />
         <Slider label="Direction" value={background.angle} min={0} max={360} step={5} format={(v) => `${v}°`} onChange={(v) => set({ angle: v })} />
       </div>
-      <label className="flex items-center gap-2 text-sm font-semibold">
+      <label className="flex items-center gap-2 text-sm font-medium">
         <input
           type="checkbox"
           checked={!!background.animate}
@@ -884,7 +884,7 @@ function Panel({ title, hint, children }: { title: string; hint?: string; childr
   return (
     <section className="space-y-3 card p-4">
       <div>
-        <h2 className="text-sm font-bold text-muted">{title}</h2>
+        <h2 className="console-title text-muted">{title}</h2>
         {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
       </div>
       {children}
@@ -900,7 +900,7 @@ function Segmented({ value, options, onChange }: { value: string; options: [stri
           key={v}
           type="button"
           onClick={() => onChange(v)}
-          className={`h-8 rounded-full px-3.5 text-sm transition ${value === v ? "bg-surface-3 font-bold text-ink" : "text-muted hover:text-ink"}`}
+          className={`h-8 rounded-full px-3.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition ${value === v ? "bg-surface-3 text-ink" : "text-muted hover:text-ink"}`}
         >
           {label}
         </button>
@@ -912,10 +912,10 @@ function Segmented({ value, options, onChange }: { value: string; options: [stri
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <label className="block">
-      <span className="text-sm font-bold">{label}</span>
+      <span className="console-label">{label}</span>
       <span className="mt-1.5 flex h-10 items-center gap-2 rounded-md bg-bg px-2 ring-1 ring-line">
         <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0" />
-        <span className="font-mono text-xs text-muted uppercase">{value}</span>
+        <span className="font-mono text-[11px] tracking-[0.06em] text-muted uppercase">{value}</span>
       </span>
     </label>
   );
@@ -940,9 +940,9 @@ function Slider({
 }) {
   return (
     <label className="block">
-      <span className="flex items-baseline justify-between text-sm font-bold">
+      <span className="console-label flex items-baseline justify-between">
         {label}
-        <span className="text-xs font-semibold text-muted tabular-nums">{format(value)}</span>
+        <span className="font-mono text-[11px] text-muted tabular-nums normal-case">{format(value)}</span>
       </span>
       <input
         type="range"
