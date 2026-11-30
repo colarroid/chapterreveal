@@ -8,8 +8,10 @@
 // Measured on the 95 hand-labelled lines of eight sermons (2026-11-30):
 // the right verse first went from 30 to 40 of 60 at no more false cards,
 // with the words of the KJV and a modern translation (36 of 60 with the
-// KJV alone). Only the translations the console already has loaded are
-// read; nothing more is downloaded.
+// KJV alone); on 22 sermons it wasn't tuned on, labelled blind, 403 of 466
+// lines of scripture against 305 (lib/scripture/verse-match.ts). Only the
+// translations the console already has loaded are read; nothing more is
+// downloaded.
 
 import type { Translation } from "./bible";
 

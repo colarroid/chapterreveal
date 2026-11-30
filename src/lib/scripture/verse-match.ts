@@ -125,7 +125,12 @@ export const IN_VIEW_BOOST = 0.03;
  * verses that only sounded like it. On 95 hand-labelled lines of eight
  * sermons (2026-11-30) the right verse came first for 40 of 60 against 30,
  * at these thresholds, raised so that no more lines that weren't
- * scripture got a card (10 of 35, and none of 800 ordinary lines).
+ * scripture got a card (10 of 35, and none of 800 ordinary lines). Then
+ * checked blind on 22 sermons it wasn't tuned on (532 lines either way
+ * offered a card, each labelled without knowing which): the right verse
+ * first for 403 of 466 lines of scripture against 305, a card on 61 of the
+ * 66 that weren't against 36 (worship, mostly: "Magnify the name of the
+ * Lord"), and 19 read without a cue now missed (0.93 without a cue).
  */
 export const WORD_WEIGHT = 0.1;
 export const WORDS_CARD_SCORE = 0.78;
