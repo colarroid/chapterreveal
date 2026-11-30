@@ -34,6 +34,34 @@
   --inset-focus: 0 0 0 2px #121212 inset;
 }
 
+/* The console is light only: drawn inside the website (the home page's demo), it keeps its light colours whatever the site's theme. */
+.app-light {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f6f6f6;
+  --surface-2: #ededed;
+  --surface-3: #e3e3e3;
+  /* Raised menus (dropdowns): white with a shadow in light, Spotify's #282828 in dark. */
+  --menu: #ffffff;
+  --line: #e4e4e4;
+  --line-strong: #cdcdcd;
+  --ink: #121212;
+  --muted: #5e5e5e;
+  --faint: #8b8b8b;
+  /* Green fill (buttons, meters) and green text, which needs to be darker on white. */
+  --accent-fill: #1ed760;
+  --accent: #0e8a3e;
+  --on-accent: #000000;
+  --negative: #d43a4a;
+  --warning: #b56500;
+  --info: #2a6fd6;
+  --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.06);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.16);
+  --shadow-overlay: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04), 0 16px 40px -8px rgba(0, 0, 0, 0.22);
+  --inset: 0 0 0 1px #cdcdcd inset;
+  --inset-focus: 0 0 0 2px #121212 inset;
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #121212;
@@ -312,6 +340,18 @@ body {
 .animate-twinkle {
   animation: twinkle 1.6s ease-in-out infinite;
 }
+/* A heard reference's card coming into the home page's console demo. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
