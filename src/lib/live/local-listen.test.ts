@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces } from "./local-listen";
+import { BASE_FOR_V2, LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces, quickEnoughForV2, V2_MIN } from "./local-listen";
 
 const SR = 16000;
 /** 100 ms of 16-bit audio: speech (a tone) or near silence. */
@@ -83,5 +83,15 @@ describe("LocalListener.speed: how fast this computer's model kept up, for the g
     priv.busyMs = 40_000;
     expect(l.speed()).toBe("6.0x real time over 240 s");
     expect(l.speed()).toBeNull();
+  });
+});
+
+describe("which offline model a computer listens with (Moonshine base or v2)", () => {
+  it("v2 only for a computer whose Moonshine base heard the clip quickly enough, and v2 itself quick enough there", () => {
+    expect(quickEnoughForV2(null)).toBe(false);
+    expect(quickEnoughForV2({ base: BASE_FOR_V2 - 0.5, at: 0 })).toBe(false);
+    expect(quickEnoughForV2({ base: 5.5, at: 0 })).toBe(true);
+    expect(quickEnoughForV2({ base: 5.5, v2: 3.0, at: 0 })).toBe(true);
+    expect(quickEnoughForV2({ base: 5.5, v2: V2_MIN - 0.4, at: 0 })).toBe(false);
   });
 });

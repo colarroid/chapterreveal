@@ -8,6 +8,7 @@
 // browser, so after the first time it's only checked, which takes a moment.
 // The songs and slides are each console's own steps (load-steps.ts).
 
+import { listenSpeed, quickEnoughForV2, V2_PATH } from "@/lib/live/local-listen";
 import { warmTranslation } from "@/lib/scripture/bible";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { warmWordStudy } from "@/lib/scripture/words";
@@ -30,14 +31,17 @@ export interface KitPart {
  * bump these with their VERSION.
  */
 const VERSE_CACHE = "reedark-verse-match-v1";
-const LISTEN_CACHE = "reedark-listen-offline-v1";
+const LISTEN_CACHE = "reedark-listen-offline-v1"; // as LISTEN_CACHE in lib/live/local-listen.ts
 const MOONSHINE = "/listen-offline/models/onnx-community/moonshine-base-ONNX/";
 const RUNTIME = "/verse-match/ort-wasm-simd-threaded.wasm";
 const VERSE_FILES = [RUNTIME, "/verse-match/model.onnx", "/verse-match/vocab.txt", "/verse-match/verses.i8", "/verse-match/verses.refs"];
 const LISTEN_FILES = [
   RUNTIME,
   ...["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => MOONSHINE + f),
+  "/listen-offline/calibrate.s16",
 ];
+/** Moonshine v2 small: only for a computer quick enough for it (lib/live/local-listen.ts), in the background. */
+const V2_FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "processor_config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => V2_PATH + f);
 /**
  * Each file's size, for the progress when the server sends one compressed
  * and doesn't say (only an estimate then: the bytes counted are uncompressed).
@@ -55,6 +59,16 @@ const SIZES: Record<string, number> = {
   "/listen-offline/models/onnx-community/moonshine-base-ONNX/tokenizer_config.json": 135735,
   "/listen-offline/models/onnx-community/moonshine-base-ONNX/onnx/encoder_model_quantized.onnx": 20513063,
   "/listen-offline/models/onnx-community/moonshine-base-ONNX/onnx/decoder_model_merged_quantized.onnx": 42498870,
+  "/listen-offline/calibrate.s16": 187360,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/config.json": 1745,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/generation_config.json": 163,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/preprocessor_config.json": 284,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/processor_config.json": 340,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/special_tokens_map.json": 96,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/tokenizer.json": 3761754,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/tokenizer_config.json": 301,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/onnx/encoder_model_quantized.onnx": 74923158,
+  "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/onnx/decoder_model_merged_quantized.onnx": 90830447,
 };
 /** Bibles fetched ahead, besides the starred and the church's own: the first of the admin's list (as the console did). */
 const FIRST_BIBLES = 10;
@@ -119,6 +133,18 @@ async function cacheFiles(key: KitKey, cacheName: string, paths: string[], also?
     }),
   );
   set(key, { state: "done", done: total, total });
+}
+
+/** Files into a cache, one at a time, those not there already; not shown on the loading screen. */
+async function quietly(cacheName: string, paths: string[]) {
+  const cache = await caches.open(cacheName);
+  for (const p of paths) {
+    const url = absolute(p);
+    if (await cache.match(url)) continue;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${p}: ${res.status}`);
+    await cache.put(url, res);
+  }
 }
 
 async function fetchBibles(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }) {
@@ -206,6 +232,8 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
     await run("pictures", async () => savePictures(await pictures));
     await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
     await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
+    // A computer quick enough for the better model fetches it last, quietly, once: not on the loading screen, and nothing waits for it.
+    if (quickEnoughForV2(listenSpeed())) await quietly(LISTEN_CACHE, V2_FILES).catch((e) => console.warn("Couldn't download the better listening model", e));
   })();
   return started;
 }

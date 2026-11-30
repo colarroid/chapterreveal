@@ -11,9 +11,13 @@
 // than speech on one core in a browser on a fast computer. Not as good as the
 // online transcriber, so it only fills the gaps.
 //
-// Moonshine v2 streaming small heard more (88%, 24 of 25) but at half the
-// speed (3x): its speed on the churches' own computers is recorded with each
-// gap (speed(), listening_gaps.detail) before it's chosen.
+// Moonshine v2 streaming small hears more (88%, 24 of 25) but at half the
+// speed, so each computer chooses for itself (LISTEN_SPEED): it times today's
+// model on a short clip when listening starts; one quick enough fetches v2 in
+// the background next time the console opens (lib/offline-kit.ts), listens
+// with it once it's in and times it too, and goes back to Moonshine base for
+// the rest of the service if v2 falls behind (V2_BEHIND_S). Every gap's record
+// says which model listened and how fast (speed(), listening_gaps.detail).
 //
 // The speech is cut at pauses into pieces of a few seconds, transcribed in a
 // worker one at a time; each piece's words arrive as a finished line. The
@@ -171,7 +175,48 @@ export class Pieces {
   }
 }
 
-type Reply = { type: "ready" } | { type: "failed"; error: string } | { type: "heard"; id: number; text: string };
+type ListenModel = "base" | "v2";
+type Reply =
+  | { type: "ready"; model: ListenModel }
+  | { type: "failed"; error: string }
+  | { type: "heard"; id: number; text: string }
+  | { type: "speed"; model: ListenModel; times: number; error?: string };
+
+/**
+ * Where this computer keeps how fast its models heard the clip (times faster
+ * than speech) and when: the console's downloads read it to fetch v2 only
+ * for a computer that can keep up with it.
+ */
+export const LISTEN_SPEED = "reedark-listen-speed";
+/** Moonshine base at least this fast on the clip: v2 (about half as fast) should keep up, with room. On a fast server core: base 5.5, v2 3.0. */
+export const BASE_FOR_V2 = 4;
+/** v2 must be at least this fast on the clip, here, to listen. */
+export const V2_MIN = 2;
+/** Speech waiting this long for v2: it's falling behind, and Moonshine base takes over for the rest of the service. */
+export const V2_BEHIND_S = 15;
+/** The clip is timed once a day, not every service. */
+const SPEED_EVERY_MS = 24 * 3600_000;
+
+export interface ListenSpeed {
+  base?: number;
+  v2?: number;
+  at: number;
+}
+export function listenSpeed(): ListenSpeed | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LISTEN_SPEED) ?? "null") as ListenSpeed | null;
+    return v && typeof v.at === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+function saveSpeed(change: Partial<ListenSpeed>) {
+  try {
+    localStorage.setItem(LISTEN_SPEED, JSON.stringify({ ...listenSpeed(), ...change, at: Date.now() }));
+  } catch {}
+}
+/** Whether this computer is quick enough for v2, by its last timing. */
+export const quickEnoughForV2 = (s: ListenSpeed | null) => !!s && (s.base ?? 0) >= BASE_FOR_V2 && (s.v2 === undefined || s.v2 >= V2_MIN);
 
 // Whether this computer is listening for itself now (the offline notice says so).
 let hearingNow = false;
@@ -190,9 +235,24 @@ export const listeningHere = {
 };
 
 /** The speech model in its worker, fed while the connection is down. */
+/** The v2 files, if this computer has them (fetched by lib/offline-kit.ts). */
+export const V2_PATH = "/listen-offline/models/workmind/moonshine-streaming-small-ONNX/";
+export const LISTEN_CACHE = "reedark-listen-offline-v1";
+async function v2Here(): Promise<boolean> {
+  try {
+    const c = await caches.open(LISTEN_CACHE);
+    return !!(await c.match(new URL(`${V2_PATH}onnx/decoder_model_merged_quantized.onnx`, location.origin).href));
+  } catch {
+    return false;
+  }
+}
+
 export class LocalListener implements LocalEars {
   private worker: Worker | null = null;
   private loaded = false;
+  /** The model listening now, and whether v2 was given up on this service. */
+  private model: ListenModel = "base";
+  private v2Off = false;
   private pieces = new Pieces();
   private nextId = 1;
   /** Pieces waiting for the model, oldest first; one is with it at a time. */
@@ -219,7 +279,13 @@ export class LocalListener implements LocalEars {
     }
     this.worker.onmessage = (e: MessageEvent<Reply>) => {
       const msg = e.data;
-      if (msg.type === "ready") this.loaded = true;
+      if (msg.type === "ready") {
+        const first = !this.loaded;
+        this.loaded = true;
+        this.model = msg.model;
+        if (first) this.timeIt();
+        else if (msg.model === "v2") this.worker?.postMessage({ type: "calibrate" });
+      } else if (msg.type === "speed") this.timed(msg.model, msg.times);
       else if (msg.type === "failed") {
         console.warn("Offline listening unavailable:", msg.error);
         this.worker?.terminate();
@@ -240,6 +306,31 @@ export class LocalListener implements LocalEars {
     this.worker.postMessage({ type: "load" });
   }
 
+  /** Times Moonshine base on the clip (once a day), then tries v2 if it's here and this computer is quick enough. */
+  private timeIt() {
+    const s = listenSpeed();
+    if (!s || s.base === undefined || Date.now() - s.at > SPEED_EVERY_MS) this.worker?.postMessage({ type: "calibrate" });
+    else void this.tryV2();
+  }
+
+  private timed(model: ListenModel, times: number) {
+    if (!times) return;
+    saveSpeed(model === "base" ? { base: times } : { v2: times });
+    if (model === "base") void this.tryV2();
+    // Slower here than it needs to be: back to Moonshine base.
+    else if (times < V2_MIN) this.useBase();
+  }
+
+  private async tryV2() {
+    if (this.v2Off || this.model === "v2" || !quickEnoughForV2(listenSpeed()) || !(await v2Here())) return;
+    this.worker?.postMessage({ type: "load", model: "v2" });
+  }
+
+  private useBase() {
+    this.v2Off = true;
+    if (this.model === "v2") this.worker?.postMessage({ type: "load", model: "base" });
+  }
+
   hear(pcm: ArrayBuffer, at: number) {
     if (!this.loaded) return;
     setHearing(true);
@@ -248,6 +339,8 @@ export class LocalListener implements LocalEars {
   }
 
   private next() {
+    // v2 falling behind the preacher: Moonshine base for the rest of the service.
+    if (this.model === "v2" && this.queue.reduce((s, p) => s + p.audio.length / 16000, 0) > V2_BEHIND_S) this.useBase();
     if (this.busy || !this.worker) return;
     const piece = this.queue.shift();
     if (!piece) return;
@@ -266,7 +359,7 @@ export class LocalListener implements LocalEars {
   speed(): string | null {
     if (this.heardS < 5 || this.busyMs <= 0) return null;
     const waiting = this.queue.reduce((s, p) => s + p.audio.length / 16000, 0);
-    const out = `${(this.heardS / (this.busyMs / 1000)).toFixed(1)}x real time over ${Math.round(this.heardS)} s${waiting >= 5 ? `, ${Math.round(waiting)} s waiting` : ""}`;
+    const out = `${this.model === "v2" ? "v2 " : ""}${(this.heardS / (this.busyMs / 1000)).toFixed(1)}x real time over ${Math.round(this.heardS)} s${waiting >= 5 ? `, ${Math.round(waiting)} s waiting` : ""}`;
     this.heardS = 0;
     this.busyMs = 0;
     return out;
