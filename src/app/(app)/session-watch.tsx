@@ -3,6 +3,7 @@
 import { LogIn } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isSigningOut, supabaseBrowser } from "@/lib/supabase/client";
+import { Docked } from "@/components/notice-dock";
 
 // When this tab's sign-in is gone (Supabase no longer has it: signed out
 // elsewhere, expired, or a copy gone stale), the console asks for it
@@ -38,7 +39,7 @@ export function SessionWatch() {
   if (!lost) return null;
   const next = typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
   return (
-    <div role="status" className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+    <Docked role="status">
       <div className="flex items-center gap-2.5 rounded-full bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
           <LogIn size={15} />
@@ -53,6 +54,6 @@ export function SessionWatch() {
           Sign in
         </a>
       </div>
-    </div>
+    </Docked>
   );
 }

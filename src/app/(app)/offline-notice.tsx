@@ -3,6 +3,7 @@
 import { Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { listeningHere } from "@/lib/live/local-listen";
+import { Docked } from "@/components/notice-dock";
 
 // The one thing worth telling the operator about the connection: that it's
 // gone. Same pill as the update notice. The service record keeps saving to
@@ -48,12 +49,12 @@ export function OfflineNotice() {
   if (state === "online" || (state === "offline" && hearing)) return null;
   const back = state === "back";
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+    <Docked role="status">
       {/* A word or two, small: it's only to know. */}
       <div className="flex items-center gap-1.5 rounded-full bg-menu py-1 pr-3 pl-2 text-xs font-medium text-ink shadow-pop ring-1 ring-line-strong">
         {back ? <Wifi size={12} aria-hidden className="text-accent" /> : <WifiOff size={12} aria-hidden />}
         <span>{back ? "Back online" : "Offline"}</span>
       </div>
-    </div>
+    </Docked>
   );
 }

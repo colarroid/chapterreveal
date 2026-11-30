@@ -3,7 +3,7 @@
 import { Mic, WifiOff, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { listeningHere } from "@/lib/live/local-listen";
-import { createPortal } from "react-dom";
+import { Docked } from "@/components/notice-dock";
 
 // Told after minutes of low or unclear sound (lib/live/sound-check.ts), never
 // straight away. Same pill as the offline notice. Closing it keeps it away for
@@ -12,8 +12,8 @@ import { createPortal } from "react-dom";
 export function SoundNotice({ show, serviceId }: { show: boolean; serviceId: string | null }) {
   const [closedFor, setClosedFor] = useState<string | null>(null);
   if (!show || closedFor === serviceId) return null;
-  return createPortal(
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+  return (
+    <Docked role="status">
       <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
           <Mic size={15} />
@@ -23,8 +23,7 @@ export function SoundNotice({ show, serviceId }: { show: boolean; serviceId: str
           <X size={15} />
         </button>
       </div>
-    </div>,
-    document.body,
+    </Docked>
   );
 }
 
@@ -51,15 +50,14 @@ export function NotHearingNotice({ since }: { since: number | null }) {
   if (since === null || now - since < NOT_HEARING_AFTER_MS) return null;
   const secs = Math.floor((now - since) / 1000);
   const took = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
-  return createPortal(
-    <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+  return (
+    <Docked role="alert">
       {/* Kept to a word or two: the operator has a service to run. */}
       <div className={`pointer-events-auto flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2 text-xs font-medium text-white shadow-pop ${hearing ? "bg-menu !text-ink ring-1 ring-line-strong" : "bg-negative"}`}>
         <WifiOff size={12} aria-hidden />
         {/* The internet up, the transcriber not answering (a church network blocking it, say): not "offline". */}
         <span>{hearing ? (navigator.onLine ? "Transcriber unreachable · still listening" : "Offline · still listening") : `${navigator.onLine ? "Transcriber unreachable" : "Offline"} · not listening ${took}`}</span>
       </div>
-    </div>,
-    document.body,
+    </Docked>
   );
 }

@@ -4,6 +4,7 @@ import { ForceDark } from "@/components/theme";
 import { requireMembership, supabaseServer } from "@/lib/supabase/server";
 import { AppSidebar } from "./header";
 import { BackgroundTasksPill } from "./background-tasks-pill";
+import { NoticeDock } from "@/components/notice-dock";
 import { InviteTeam } from "./invite-team";
 import { OfflineNotice } from "./offline-notice";
 import { PlanEnded } from "./plan-ended";
@@ -40,6 +41,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <AppSidebar churchName={m.churchName} email={m.email} firstName={m.firstName} lastName={m.lastName} isAdmin={m.role === "admin"} />
           <div className="flex min-w-0 flex-1 flex-col">{children}</div>
         </div>
+        {/* The notices' one place at the bottom: stacked, never over one another. */}
+        <NoticeDock />
         {/* Imports and uploads carrying on out of sight. */}
         <BackgroundTasksPill />
         <KeepCurrent />

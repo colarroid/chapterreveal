@@ -3,11 +3,12 @@
 import { CircleAlert, CircleCheck, LoaderCircle, X } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { backgroundTasks, type Task } from "@/lib/background-tasks";
+import { Docked } from "@/components/notice-dock";
 
 // Work going on out of sight (lib/background-tasks.ts): an import in Slides
 // while the operator is in Scriptures, a background uploading after the
-// Design window closed. One quiet line at the bottom left, beside the
-// sidebar: how far, then how it ended. Nothing while the task's own
+// Design window closed. One quiet line in the notices' dock at the bottom
+// (components/notice-dock), above them: how far, then how it ended. Nothing while the task's own
 // progress is on the screen.
 
 /** A finished one stays this long, then goes. */
@@ -26,7 +27,8 @@ export function BackgroundTasksPill() {
   }, [finished]);
   if (!shown.length) return null;
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-4 left-[92px] z-50 flex flex-col items-start gap-2">
+    // Above the notices in the dock (newest notice nearest the bottom).
+    <Docked className="order-last flex-col items-center gap-2">
       {shown.map((t) => (
         <div key={t.id} className="pointer-events-auto flex max-w-[min(26rem,calc(100vw-120px))] items-center gap-2 rounded-full bg-menu py-1.5 pr-1.5 pl-3 text-[13px] text-ink shadow-pop ring-1 ring-line-strong">
           {t.state === "running" ? (
@@ -60,6 +62,6 @@ export function BackgroundTasksPill() {
           )}
         </div>
       ))}
-    </div>
+    </Docked>
   );
 }

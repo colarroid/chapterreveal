@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isConsolePath } from "./(consoles)/active";
 import { isListening } from "./(consoles)/scriptures/use-live-service";
+import { Docked } from "@/components/notice-dock";
 
 // A church's admin, the only person on its team: a gentle nudge to invite
 // the rest of the media team, so they sign in with an invite instead of
@@ -44,7 +45,7 @@ export function InviteTeam({ churchId }: { churchId: string }) {
     } catch {}
   };
   return (
-    <div role="status" className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+    <Docked role="status">
       <div className="flex items-center gap-2.5 rounded-full bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
           <UserPlus size={15} />
@@ -62,6 +63,6 @@ export function InviteTeam({ churchId }: { churchId: string }) {
           <X size={16} />
         </button>
       </div>
-    </div>
+    </Docked>
   );
 }
