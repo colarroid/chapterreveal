@@ -3,10 +3,10 @@
 //
 //  - model.onnx: bge-small-en-v1.5 (MIT licence, BAAI), 8-bit. A line in,
 //    384 numbers out that sit near those of lines that mean the same.
-//    Fetched from Hugging Face at a fixed revision (the same bytes always; not
-//    deployed with the site, which kept Vercel's storage near full), kept in
-//    this browser by its old address here, so a computer that has it already
-//    doesn't fetch it again.
+//    Fetched from our model host (model-host/, its own Vercel project: not in
+//    every deployment of the app, which kept Vercel's storage near full), kept
+//    in this browser by its old address here, so a computer that has it
+//    already doesn't fetch it again.
 //  - verses.i8: the same numbers for every verse, worked out ahead from the
 //    KJV and the Berean Standard Bible (both public domain), the two
 //    averaged; 8-bit, scaled by 127 × 4. verses.refs: book (from 0), chapter
@@ -25,9 +25,9 @@ const VERSION = "1";
 const CACHE = "reedark-verse-match-v" + VERSION;
 const DIMS = 384;
 const SCALE = 127 * 4;
-/** Files from elsewhere, by name: checked byte for byte against what was deployed (2026-11-30). As in lib/model-sources.ts. */
+/** Files from our model host, by name: as MODEL_HOST in lib/model-sources.ts. */
 const FROM = {
-  "model.onnx": "https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/ea104dacec62c0de699686887e3f920caeb4f3e3/onnx/model_quantized.onnx",
+  "model.onnx": "https://models.reedark.com/verse-match/model.onnx",
 };
 
 async function file(name) {

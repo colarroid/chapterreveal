@@ -2,11 +2,11 @@
 // with no internet (src/lib/live/local-listen.ts). Bundle it after a change,
 // from a folder with esbuild 0.25 and @huggingface/transformers 4.3.2 installed:
 //   node build.mjs worker.src.mjs <repo>/public/listen-offline/worker.mjs
-// Two models (MIT licence, Useful Sensors), fetched from Hugging Face at a
-// fixed revision (the same bytes always; not deployed with the site, which
-// kept Vercel's storage near full) and kept in this browser by their old
-// addresses here (/listen-offline/models/…), so a computer that has them
-// already doesn't fetch them again:
+// Two models (MIT licence, Useful Sensors), fetched from our model host
+// (model-host/, its own Vercel project: not in every deployment of the app,
+// which kept Vercel's storage near full) by the paths they had here, and kept
+// in this browser by their old addresses here (/listen-offline/models/…), so
+// a computer that has them already doesn't fetch them again:
 // Moonshine base (onnx-community/moonshine-base-ONNX, 8-bit), on every
 // computer; and Moonshine v2 streaming small (Workmind/moonshine-streaming-
 // small-ONNX, 8-bit, loaded through transformers.js's Moonshine path as its
@@ -18,22 +18,14 @@ import { pipeline, env } from "@huggingface/transformers";
 import * as ort from "../verse-match/ort.wasm.bundle.min.mjs";
 
 const VERSION = "1";
-/** Each model on Hugging Face, at the revision checked byte for byte against what was deployed (2026-11-30). */
 const CACHE = "reedark-listen-offline-v" + VERSION;
-const MODELS = {
-  base: { id: "onnx-community/moonshine-base-ONNX", revision: "b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad", kept: "onnx-community/moonshine-base-ONNX" },
-  v2: { id: "Workmind/moonshine-streaming-small-ONNX", revision: "bfd8beba2893ce694f67ce7c7424843ba3ae91eb", kept: "workmind/moonshine-streaming-small-ONNX" },
-};
-const HUB = "https://huggingface.co/";
-/** The address a model file is kept by in this browser: as when the site served it (lib/offline-kit.ts fetches it ahead under the same). */
+/** As MODEL_HOST in src/lib/model-sources.ts. */
+const HOST = "https://models.reedark.com/listen-offline/models/";
+const MODELS = { base: "onnx-community/moonshine-base-ONNX", v2: "workmind/moonshine-streaming-small-ONNX" };
+/** The address a model file is kept by in this browser: as when this site served it (lib/offline-kit.ts fetches it ahead under the same). */
 function keptAs(key) {
   const url = String(key?.url ?? key);
-  // Any revision (transformers.js asks for the config at "main" once, whatever it's told): the copy kept is the fixed one's.
-  for (const m of Object.values(MODELS)) {
-    const at = url.match(new RegExp(`^${HUB}${m.id}/resolve/[^/]+/(.+)$`));
-    if (at) return new URL(`./models/${m.kept}/${at[1]}`, import.meta.url).href;
-  }
-  return url;
+  return url.startsWith(HOST) ? new URL(`./models/${url.slice(HOST.length)}`, import.meta.url).href : url;
 }
 /** v2 reads audio in 5 ms frames (80 samples at 16 kHz): a piece is padded with silence to a whole number of them. */
 const FRAME = 80;
@@ -57,11 +49,11 @@ function prepare() {
     try {
       for (const name of await caches.keys()) if (name.startsWith("reedark-listen-offline-") && name !== CACHE) await caches.delete(name);
     } catch {}
-    // The model's files from Hugging Face, at the revision fixed above.
+    // The model's files from our model host.
     env.allowLocalModels = false;
     env.allowRemoteModels = true;
-    env.remoteHost = HUB;
-    env.remotePathTemplate = "{model}/resolve/{revision}/";
+    env.remoteHost = HOST;
+    env.remotePathTemplate = "{model}/";
     env.useBrowserCache = false;
     env.useCustomCache = true;
     env.customCache = {
@@ -92,7 +84,7 @@ function prepare() {
 const loaded = {};
 let model = "base";
 function load(which = model) {
-  loaded[which] ??= prepare().then(() => pipeline("automatic-speech-recognition", MODELS[which].id, { revision: MODELS[which].revision, dtype: "q8", device: "wasm" }));
+  loaded[which] ??= prepare().then(() => pipeline("automatic-speech-recognition", MODELS[which], { dtype: "q8", device: "wasm" }));
   loaded[which].catch(() => delete loaded[which]);
   return loaded[which];
 }
