@@ -3,6 +3,10 @@
 //
 //  - model.onnx: bge-small-en-v1.5 (MIT licence, BAAI), 8-bit. A line in,
 //    384 numbers out that sit near those of lines that mean the same.
+//    Fetched from our model host (model-host/, its own Vercel project: not in
+//    every deployment of the app, which kept Vercel's storage near full), kept
+//    in this browser by its old address here, so a computer that has it
+//    already doesn't fetch it again.
 //  - verses.i8: the same numbers for every verse, worked out ahead from the
 //    KJV and the Berean Standard Bible (both public domain), the two
 //    averaged; 8-bit, scaled by 127 × 4. verses.refs: book (from 0), chapter
@@ -21,6 +25,10 @@ const VERSION = "1";
 const CACHE = "reedark-verse-match-v" + VERSION;
 const DIMS = 384;
 const SCALE = 127 * 4;
+/** Files from our model host, by name: as MODEL_HOST in lib/model-sources.ts. */
+const FROM = {
+  "model.onnx": "https://models.reedark.com/verse-match/model.onnx",
+};
 
 async function file(name) {
   const url = new URL(name, import.meta.url).href;
@@ -32,7 +40,7 @@ async function file(name) {
   } catch {
     // No cache here (private mode): straight from the network.
   }
-  const res = await fetch(url);
+  const res = await fetch(FROM[name] ?? url);
   if (!res.ok) throw new Error(`${name}: ${res.status}`);
   const copy = res.clone();
   if (cache) await cache.put(url, copy).catch(() => {});

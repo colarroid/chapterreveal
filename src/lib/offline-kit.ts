@@ -9,6 +9,7 @@
 // The songs and slides are each console's own steps (load-steps.ts).
 
 import { listenSpeed, quickEnoughForV2, V2_PATH } from "@/lib/live/local-listen";
+import { modelSource } from "@/lib/model-sources";
 import { warmTranslation } from "@/lib/scripture/bible";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { warmWordStudy } from "@/lib/scripture/words";
@@ -108,7 +109,7 @@ async function cacheFiles(key: KitKey, cacheName: string, paths: string[], also?
   const missing: string[] = [];
   for (const p of paths) if (!(await cache.match(absolute(p)))) missing.push(p);
   if (!missing.length) return set(key, { state: "done" });
-  const responses = await Promise.all(missing.map((p) => fetch(absolute(p))));
+  const responses = await Promise.all(missing.map((p) => fetch(modelSource(p, location.origin))));
   const bad = responses.findIndex((r) => !r.ok);
   if (bad >= 0) throw new Error(`${missing[bad]}: ${responses[bad].status}`);
   let done = 0;
@@ -141,7 +142,7 @@ async function quietly(cacheName: string, paths: string[]) {
   for (const p of paths) {
     const url = absolute(p);
     if (await cache.match(url)) continue;
-    const res = await fetch(url);
+    const res = await fetch(modelSource(p, location.origin));
     if (!res.ok) throw new Error(`${p}: ${res.status}`);
     await cache.put(url, res);
   }

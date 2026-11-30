@@ -2,7 +2,11 @@
 // with no internet (src/lib/live/local-listen.ts). Bundle it after a change,
 // from a folder with esbuild 0.25 and @huggingface/transformers 4.3.2 installed:
 //   node build.mjs worker.src.mjs <repo>/public/listen-offline/worker.mjs
-// Two models (MIT licence, Useful Sensors), in public/listen-offline/models:
+// Two models (MIT licence, Useful Sensors), fetched from our model host
+// (model-host/, its own Vercel project: not in every deployment of the app,
+// which kept Vercel's storage near full) by the paths they had here, and kept
+// in this browser by their old addresses here (/listen-offline/models/…), so
+// a computer that has them already doesn't fetch them again:
 // Moonshine base (onnx-community/moonshine-base-ONNX, 8-bit), on every
 // computer; and Moonshine v2 streaming small (Workmind/moonshine-streaming-
 // small-ONNX, 8-bit, loaded through transformers.js's Moonshine path as its
@@ -15,7 +19,14 @@ import * as ort from "../verse-match/ort.wasm.bundle.min.mjs";
 
 const VERSION = "1";
 const CACHE = "reedark-listen-offline-v" + VERSION;
+/** As MODEL_HOST in src/lib/model-sources.ts. */
+const HOST = "https://models.reedark.com/listen-offline/models/";
 const MODELS = { base: "onnx-community/moonshine-base-ONNX", v2: "workmind/moonshine-streaming-small-ONNX" };
+/** The address a model file is kept by in this browser: as when this site served it (lib/offline-kit.ts fetches it ahead under the same). */
+function keptAs(key) {
+  const url = String(key?.url ?? key);
+  return url.startsWith(HOST) ? new URL(`./models/${url.slice(HOST.length)}`, import.meta.url).href : url;
+}
 /** v2 reads audio in 5 ms frames (80 samples at 16 kHz): a piece is padded with silence to a whole number of them. */
 const FRAME = 80;
 
@@ -38,24 +49,24 @@ function prepare() {
     try {
       for (const name of await caches.keys()) if (name.startsWith("reedark-listen-offline-") && name !== CACHE) await caches.delete(name);
     } catch {}
-    // The model's files from this site (public/listen-offline/models), never Hugging Face.
+    // The model's files from our model host.
     env.allowLocalModels = false;
     env.allowRemoteModels = true;
-    env.remoteHost = new URL("./models/", import.meta.url).href;
+    env.remoteHost = HOST;
     env.remotePathTemplate = "{model}/";
     env.useBrowserCache = false;
     env.useCustomCache = true;
     env.customCache = {
       async match(key) {
         try {
-          return (await (await caches.open(CACHE)).match(key)) ?? undefined;
+          return (await (await caches.open(CACHE)).match(keptAs(key))) ?? undefined;
         } catch {
           return undefined;
         }
       },
       async put(key, res) {
         try {
-          await (await caches.open(CACHE)).put(key, res);
+          await (await caches.open(CACHE)).put(keptAs(key), res);
         } catch {}
       },
     };
