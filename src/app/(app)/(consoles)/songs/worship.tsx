@@ -1715,10 +1715,10 @@ const LibraryRow = memo(function LibraryRow({
     <li className={`group flex items-center rounded-md transition ${active ? "bg-surface-3" : "hover:bg-surface-2"}`}>
       <button type="button" onClick={onOpen} className="block min-w-0 flex-1 px-3 py-2 text-left">
         <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{song.title}</span>
-          {song.edited && <span className="shrink-0 text-[10px] font-bold tracking-wider text-faint uppercase">Edited</span>}
+          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{song.title}</span>
+          {song.edited && <span className="shrink-0 font-mono text-[10px] tracking-[0.06em] text-faint uppercase">Edited</span>}
         </span>
-        <span className="block truncate text-xs text-muted">{song.firstLine || song.author || " "}</span>
+        <span className="block truncate text-[12px] text-muted">{song.firstLine || song.author || " "}</span>
       </button>
       {/* On hover (or keyboard focus): edit and delete. */}
       {onEdit && (
