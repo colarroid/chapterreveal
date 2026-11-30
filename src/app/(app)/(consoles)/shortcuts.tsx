@@ -29,7 +29,6 @@ const ROWS: { keys: string[]; what: string; where?: string }[] = [
   { keys: ["Esc", "B"], what: "Clear the screen (the background stays), from any console" },
   { keys: ["Enter"], what: "Put it back up" },
   { keys: ["L"], what: "Live on or off" },
-  { keys: ["A"], what: "Auto (Scriptures) or Follow (Song Lyrics) on or off", where: "Scriptures, Song Lyrics" },
   { keys: ["Alt", "1–9"], what: "Show a suggestion card", where: "Scriptures, Song Lyrics" },
   { keys: ["/"], what: "Search (a verse, a song, a slide)" },
   { keys: ["0–9"], what: "Jump to that verse in the chapter", where: "Scriptures" },

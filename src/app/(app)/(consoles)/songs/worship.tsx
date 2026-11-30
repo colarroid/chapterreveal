@@ -21,7 +21,6 @@ import {
   Undo2,
   WifiOff,
   X,
-  Zap,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -96,7 +95,6 @@ const WRONG_SONG_MS = 60_000;
 
 
 
-const AUTO_KEY = "scripture.worshipAuto";
 const SHOWN = 300;
 
 const fold = (s: string) =>
@@ -765,21 +763,9 @@ export function Worship({
   );
 
   // ---- Following the singing -----------------------------------------------
-  const [auto, setAuto] = useState(true);
+  // Always on: the screen following the singing is what ReedArk is for (the switch, its A key and the saved choice are gone).
+  const auto = true;
   const autoRef = useRef(auto);
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(AUTO_KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
-      if (saved !== null) setAuto(saved === "1");
-    } catch {}
-  }, []);
-  useEffect(() => {
-    autoRef.current = auto;
-    try {
-      localStorage.setItem(AUTO_KEY, auto ? "1" : "0");
-    } catch {}
-  }, [auto]);
 
   useEffect(() => {
     engine.current.library = index;
@@ -984,7 +970,6 @@ export function Worship({
         e.preventDefault();
         putUp(currentRef.current.id, currentRef.current.slide);
       }
-      else if (e.key === "a" || e.key === "A") setAuto((v) => !v);
       else if ((e.key === "w" || e.key === "W") && currentRef.current) clearSong();
       else focusSearch(e, searchBox.current);
     };
@@ -1242,21 +1227,7 @@ export function Worship({
           </label>
           {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
           <div className="ml-auto flex items-center gap-3">
-            {/* Only once worship has started: before that there's no singing to follow. */}
-            {live.phase === "live" && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={auto}
-              onClick={() => setAuto((v) => !v)}
-              title={auto ? "Follow on: the screen follows the singing (A)" : "Follow off: the singing only suggests slides (A)"}
-              className={`inline-flex h-9 items-center gap-2 rounded-full pr-2 pl-3.5 text-sm font-bold transition ${auto ? "bg-accent-fill/15 text-accent" : "bg-surface-2 text-muted hover:text-ink"}`}
-            >
-              <Zap size={15} className={auto ? "fill-current" : ""} />
-              Follow
-              <SwitchTrack on={auto} tone="accent" />
-            </button>
-            )}
+
             {/* Listening shows on the song panel; only a dropped connection shows here. */}
             {live.phase === "live" && live.status !== "live" && (
               <Chip tone="warn">
