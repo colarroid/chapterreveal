@@ -1,13 +1,15 @@
 "use client";
 
 import { ArrowRight, FileUp, Link2, Presentation, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ErrorToast } from "@/components/error-toast";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
 import { importPptx, saveGroups } from "@/lib/slides/pptx-import";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { showingTasks, startTask, type TaskHandle } from "@/lib/background-tasks";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
+import { useConsoleActive } from "../active";
 
 // Importing a presentation into the open one, with nothing to choose: a
 // PowerPoint file or a Google Slides link comes in editable, read here in
@@ -88,9 +90,16 @@ export function ImportPresentation<S>({
   // Ask before a refresh or close cuts off an import.
   useLeaveWarning(busy);
 
+  // Going on while the operator is in another console: the pill at the bottom says how far, and how it ended (lib/background-tasks).
+  const task = useRef<TaskHandle | null>(null);
+  const consoleActive = useConsoleActive();
+  useEffect(() => showingTasks("slides", consoleActive), [consoleActive]);
   const imported = (slides: S[], note?: string) => {
     setPhase({ kind: "idle" });
-    onAdded(slides, note ?? `${slides.length} slide${slides.length === 1 ? "" : "s"} imported.`);
+    const said = note ?? `${slides.length} slide${slides.length === 1 ? "" : "s"} imported.`;
+    task.current?.done(said);
+    task.current = null;
+    onAdded(slides, said);
   };
   const done = (r: { slides: S[]; pages: number; capped: boolean }, fellBack = false) =>
     imported(
@@ -236,6 +245,18 @@ export function ImportPresentation<S>({
 
   // How far along: a share of the bar when it's known.
   const share = phase.kind === "words" && phase.of ? Math.min(1, (phase.done + 1) / phase.of) : phase.kind === "uploading" ? phase.progress : null;
+  // The task follows the import: how far while it runs, and why it stopped if it fails.
+  useEffect(() => {
+    if (!busy) return;
+    task.current ??= startTask("slides", "Importing a presentation", "/slides");
+    task.current.progress(share, `Importing ${source || "a presentation"}`);
+  }, [busy, share, source]);
+  useEffect(() => {
+    if (!error || !task.current) return;
+    task.current.failed(`Import failed: ${error}`);
+    task.current = null;
+  }, [error]);
+
   const step =
     phase.kind === "fetching"
       ? "Getting the presentation from Google"
