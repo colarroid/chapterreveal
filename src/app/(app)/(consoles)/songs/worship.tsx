@@ -1268,7 +1268,7 @@ export function Worship({
                       type="button"
                       onClick={clearSong}
                       title="Clear song: its words come off the screen and the background stays (W)"
-                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-negative/10 hover:text-negative active:scale-[0.97]"
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 console-action text-muted transition hover:bg-negative/10 hover:text-negative active:scale-[0.97]"
                     >
                       <X size={13} /> <span className="hidden sm:inline">Clear song</span>
                     </button>
@@ -1287,7 +1287,7 @@ export function Worship({
                 {/* Up next: songs added while another was on screen. */}
                 {queue.length > 0 && (
                   <div className="mx-3 mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-2">
-                    <span className="mr-1 text-[11px] font-bold tracking-wider text-faint uppercase">Up next</span>
+                    <span className="console-label mr-1 text-faint">Up next</span>
                     {queue.map((id) => (
                       <span key={id} className="inline-flex items-center rounded-full bg-surface-3 pl-3 text-sm font-semibold">
                         <button type="button" onClick={() => openQueued(id)} className="max-w-56 truncate py-1 hover:underline" title="Open this song">
@@ -1369,7 +1369,7 @@ export function Worship({
                     could be, best first. One click (or Alt+1, 2, 3) puts one up. */}
                 {picks.length > 0 && (
                   <div className="mx-3 mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-accent-fill/10 px-2.5 py-2">
-                    <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-bold text-accent">
+                    <span className="console-action mr-1 inline-flex items-center gap-1.5 text-accent">
                       <AudioLines size={15} /> Sounds like
                     </span>
                     {picks.map((x, i) => (
@@ -1472,7 +1472,7 @@ export function Worship({
                     type="button"
                     aria-label={cleared ? "Show content" : "Hide content"}
                     onClick={cleared ? showAgain : clear}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 text-xs font-semibold transition hover:bg-surface-3 active:scale-[0.97]"
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 console-action transition hover:bg-surface-3 active:scale-[0.97]"
                   >
                     {cleared ? <Eye size={13} aria-hidden /> : <EyeOff size={13} aria-hidden />}
                     <span className="hidden @md:inline">{cleared ? "Show content" : "Hide content"}</span>
@@ -1642,7 +1642,7 @@ export function Worship({
             {/* Songs from the ReedArk library, after the church's own. */}
             {query.trim().length >= 2 && publicMatches.length > 0 && (
               <>
-                <li className="px-3 pt-4 pb-1 text-[11px] font-bold tracking-wide text-faint uppercase">From the ReedArk library</li>
+                <li className="console-label px-3 pt-4 pb-1 text-faint">From the ReedArk library</li>
                 {publicMatches.map((s) => (
                   <PublicSongRow key={s.id} song={s} onCopy={copyFromPublic} />
                 ))}
@@ -1740,7 +1740,7 @@ const LibraryRow = memo(function LibraryRow({
       )}
       {onAdd &&
         (inSetlist ? (
-          <span className="mr-2 shrink-0 text-[10px] font-bold tracking-wider text-faint uppercase">In playlist</span>
+          <span className="console-label mr-2 shrink-0 text-faint">In playlist</span>
         ) : (
           <IconButton label="Add to playlist" onClick={() => onAdd(song.id)} className="mr-1 h-8 w-8 opacity-60 group-hover:opacity-100">
             <Plus size={16} />
@@ -1777,7 +1777,7 @@ function OrderBar({
           type="button"
           onClick={onEditLyrics}
           title="Edit the whole song's lyrics, on the right"
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-surface-3 hover:text-ink active:scale-[0.97]"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 console-action text-muted transition hover:bg-surface-3 hover:text-ink active:scale-[0.97]"
         >
           <Pencil size={13} /> Edit lyrics
         </button>
@@ -1787,7 +1787,7 @@ function OrderBar({
           type="button"
           onClick={onArrange}
           title="Arrange the parts"
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-muted transition hover:bg-surface-3 hover:text-ink active:scale-[0.97]"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 console-action text-muted transition hover:bg-surface-3 hover:text-ink active:scale-[0.97]"
         >
           <ListOrdered size={13} /> Arrange
         </button>

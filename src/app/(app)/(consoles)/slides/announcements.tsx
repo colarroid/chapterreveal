@@ -335,7 +335,7 @@ export function Announcements({
                       <ImagePlus size={13} /> {current.look.image ? "Change picture" : "Add picture"}
                     </button>
                     {current.look.image && (
-                      <button type="button" onClick={clearPicture} className="h-8 rounded-md px-3 text-xs font-semibold text-muted hover:bg-surface-2">
+                      <button type="button" onClick={clearPicture} className="console-action h-8 rounded-md px-3 text-muted hover:bg-surface-2">
                         Remove
                       </button>
                     )}

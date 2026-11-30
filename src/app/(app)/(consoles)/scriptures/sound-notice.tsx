@@ -18,7 +18,7 @@ export function SoundNotice({ show, serviceId }: { show: boolean; serviceId: str
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
           <Mic size={15} />
         </span>
-        <span>Sound is low. Connect the desk's sound feed.</span>
+        <span>Sound is low. Connect the desk&apos;s sound feed.</span>
         <button type="button" aria-label="Close" onClick={() => setClosedFor(serviceId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/10">
           <X size={15} />
         </button>

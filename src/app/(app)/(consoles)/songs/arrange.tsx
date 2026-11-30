@@ -170,7 +170,7 @@ export function ArrangeOrder({
 
       {/* Every part of the song, to add one at the end. Kept short: it scrolls. */}
       <div className="mt-3 shrink-0 border-t border-line pt-2.5">
-        <p className="px-1 text-[11px] font-bold tracking-wider text-faint uppercase">Add a part</p>
+        <p className="console-label px-1 text-faint">Add a part</p>
         <div className="mt-1.5 flex max-h-[5.25rem] flex-wrap gap-1.5 overflow-y-auto">
           {parts.map((p, i) => (
             <button
@@ -196,7 +196,7 @@ export function ArrangeOrder({
           Cancel
         </Button>
         {canReset && (
-          <button type="button" onClick={onReset} className="ml-auto text-xs font-bold text-muted hover:text-ink">
+          <button type="button" onClick={onReset} className="console-action ml-auto text-muted hover:text-ink">
             Back to the written order
           </button>
         )}

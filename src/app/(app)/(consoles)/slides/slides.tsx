@@ -1725,7 +1725,7 @@ export function Slides({
                       onClick={() => void setFit(current, current.fit === "width" ? "height" : "width")}
                       title={current.fit === "width" ? "Fit height: show each picture's full height" : "Fill width: stretch each picture across the screen"}
                       aria-label={current.fit === "width" ? "Fit height" : "Fill width"}
-                      className="absolute right-2 bottom-2 z-10 inline-flex h-8 items-center gap-1.5 rounded-full bg-black/70 px-3 text-xs font-bold text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-black/85 active:scale-[0.97]"
+                      className="absolute right-2 bottom-2 z-10 inline-flex h-8 items-center gap-1.5 rounded-full bg-black/70 px-3 console-action text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-black/85 active:scale-[0.97]"
                     >
                       {current.fit === "width" ? <StretchVertical size={14} /> : <StretchHorizontal size={14} />}
                       {current.fit === "width" ? "Fit height" : "Fill width"}
@@ -1904,7 +1904,7 @@ function TimerEditor({
   const [t, setT] = useState<TimerSettings>(() => (existing ? parseTimer(existing.body) : DEFAULT_TIMER));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const pill = (on: boolean) => `h-8 rounded-full px-3 text-xs font-bold transition ${on ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`;
+  const pill = (on: boolean) => `h-8 rounded-full px-3 console-action transition ${on ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`;
   const field = "inset-field h-10 w-full rounded-md bg-bg px-3 text-sm";
   return (
     <form
@@ -1948,24 +1948,24 @@ function TimerEditor({
           </div>
           {t.mode === "at" ? (
             <label className="block">
-              <span className="text-xs font-bold text-muted">Counts down to</span>
+              <span className="console-label text-muted">Counts down to</span>
               <input type="time" required value={t.time} onChange={(e) => setT({ ...t, time: e.target.value })} className={`${field} mt-1`} />
             </label>
           ) : (
             <label className="block">
-              <span className="text-xs font-bold text-muted">Minutes, from when it goes on screen</span>
+              <span className="console-label text-muted">Minutes, from when it goes on screen</span>
               <input type="number" min={1} max={600} required value={t.minutes} onChange={(e) => setT({ ...t, minutes: Number(e.target.value) })} className={`${field} mt-1`} />
             </label>
           )}
         </>
       )}
       <label className="block">
-        <span className="text-xs font-bold text-muted">Words above the numbers</span>
+        <span className="console-label text-muted">Words above the numbers</span>
         <input value={t.message} onChange={(e) => setT({ ...t, message: e.target.value })} maxLength={120} placeholder={kind === "clock" ? "e.g. The time is" : "e.g. Service starts in"} className={`${field} mt-1`} />
       </label>
       {kind === "countdown" && (
         <label className="block">
-          <span className="text-xs font-bold text-muted">When it reaches zero</span>
+          <span className="console-label text-muted">When it reaches zero</span>
           <input value={t.after} onChange={(e) => setT({ ...t, after: e.target.value })} maxLength={120} placeholder="e.g. Welcome!" className={`${field} mt-1`} />
         </label>
       )}
@@ -2095,7 +2095,7 @@ function MoveMenu({ label, options, onPick }: { label: string; options: SlideDec
       </ToolbarButton>
       {open && (
         <div role="menu" aria-label={label} className="absolute right-0 bottom-full z-30 mb-2 w-60 overflow-hidden rounded-xl bg-bg p-1 shadow-pop ring-1 ring-line">
-          <p className="px-3 pt-2 pb-1 text-[11px] font-bold tracking-wide text-faint uppercase">{label}</p>
+          <p className="console-label px-3 pt-2 pb-1 text-faint">{label}</p>
           <ul className="max-h-64 overflow-y-auto">
             {options.map((d) => (
               <li key={d.id}>

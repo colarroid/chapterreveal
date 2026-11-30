@@ -23,7 +23,7 @@ export default async function HistoryPage() {
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8">
-      <h1 className="text-2xl font-bold">Service history</h1>
+      <h1 className="text-lg font-medium tracking-[-0.02em]">Service history</h1>
       <p className="mt-1 text-sm text-muted">Every service is saved with its full transcript and the verses that went on screen.</p>
       {!!services?.length && (
         <div className="mt-6">

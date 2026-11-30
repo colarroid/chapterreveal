@@ -2014,7 +2014,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>
                   {/* No points yet, so no list: a point the console didn't hear can still be added. */}
                   {live.phase === "live" && points.length === 0 && editingPoint?.key !== null && (
-                    <button type="button" onClick={addPoint} title="Add a sermon point the console didn't hear" className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15">
+                    <button type="button" onClick={addPoint} title="Add a sermon point the console didn't hear" className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
                       <Plus size={13} /> Point
                     </button>
                   )}
@@ -2028,13 +2028,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               {(points.length > 0 || editingPoint?.key === null) && (
                 <div className="overflow-hidden rounded-lg bg-accent-fill/10">
                   <div className="flex items-center gap-1 pt-1.5 pr-1 pb-0.5 pl-3">
-                    <p className="flex min-w-0 flex-1 items-center gap-2 text-xs font-bold text-accent">
+                    <p className="console-action flex min-w-0 flex-1 items-center gap-2 text-accent">
                       <ListOrdered size={14} aria-hidden /> Sermon points
                       {points.length > 0 && <span className="console-label text-faint tabular-nums">{points.length}</span>}
                     </p>
                     {points.length > 1 &&
                       (pointUp === ALL_POINTS ? (
-                        <button type="button" onClick={clear} title="Take the list off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15">
+                        <button type="button" onClick={clear} title="Take the list off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
                           Take off all
                         </button>
                       ) : (
@@ -2043,7 +2043,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           disabled={!isLive}
                           title={isLive ? "Every point so far on the screen, as a list" : "Turn on Live to show them"}
                           onClick={showAllPoints}
-                          className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
+                          className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
                         >
                           Show all
                         </button>
@@ -2053,7 +2053,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       onClick={addPoint}
                       disabled={editingPoint?.key === null}
                       title="Add a point the console didn't hear"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15 disabled:opacity-40"
                     >
                       <Plus size={13} /> Add
                     </button>
@@ -2164,7 +2164,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 <Pencil size={13} />
                               </IconButton>
                               {isUp ? (
-                                <button type="button" onClick={clear} title="Take it off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15">
+                                <button type="button" onClick={clear} title="Take it off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
                                   Take off
                                 </button>
                               ) : (
@@ -2173,7 +2173,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                   disabled={!isLive}
                                   title={isLive ? undefined : "Turn on Live to show it"}
                                   onClick={() => showPoint(p)}
-                                  className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
+                                  className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
                                 >
                                   Show
                                 </button>
@@ -2212,7 +2212,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <span className="flex-1">
                     Preacher asked about <b>{wordAsked.english}</b> in the {wordAsked.lang}
                   </span>
-                  <span className="text-xs font-bold text-accent">Show</span>
+                  <span className="console-action text-accent">Show</span>
                 </button>
               )}
               {live.notFound.map((n) => (
@@ -2257,7 +2257,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     type="button"
                     aria-label={cleared ? "Show content" : "Hide content"}
                     onClick={cleared ? showAgain : clear}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 text-xs font-semibold transition hover:bg-surface-3 active:scale-[0.97]"
+                    className="console-action inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 transition hover:bg-surface-3 active:scale-[0.97]"
                   >
                     {cleared ? <Eye size={13} aria-hidden /> : <EyeOff size={13} aria-hidden />}
                     <span className="hidden @md:inline">{cleared ? "Show content" : "Hide content"}</span>
@@ -2394,7 +2394,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         <li key={sl.label + i}>
                           <button
                             onClick={() => putUp({ ...selection, index: i }, "step")}
-                            className={`h-7 rounded-full px-3 text-xs font-bold transition ${
+                            className={`h-7 rounded-full px-3 font-mono text-[11px] font-medium transition ${
                               i === selection.index ? "bg-accent-fill text-on-accent" : "bg-surface-2 text-muted hover:text-ink"
                             }`}
                           >
@@ -2510,7 +2510,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               <span className="flex-1">
                 Preacher asked for <b>{asked.short}</b>
               </span>
-              <span className="text-xs font-bold text-accent">Switch</span>
+              <span className="console-action text-accent">Switch</span>
             </button>
           ) : (
             <p className="flex items-center gap-2 rounded-lg bg-warning/12 px-3 py-2 text-sm text-warning">
