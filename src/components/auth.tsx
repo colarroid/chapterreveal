@@ -55,7 +55,7 @@ export function AuthField({
         {...props}
         // A placeholder is needed to tell an empty field from a filled one.
         placeholder={props.placeholder ?? " "}
-        className={`mt-2 block h-12 w-full rounded-full bg-surface-2 px-5 text-[15px] text-ink outline-none transition placeholder:text-faint focus:ring-2 focus:ring-ink/80 ${className}`}
+        className={`mt-2 block h-12 w-full rounded-full bg-surface-2 px-5 text-[15px] text-ink outline-none transition placeholder:text-faint focus:ring-2 focus:ring-ink/70 ${className}`}
       />
       {hint && <span className="mt-2 block px-1 text-xs text-muted">{hint}</span>}
     </label>
