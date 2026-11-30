@@ -10,6 +10,7 @@ import { QR_CAPTION, QR_HEADING, qrTheme } from "@/lib/live/member-qr";
 import { SCREEN_TAKEN, ScreenSender } from "@/lib/live/screen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { HelpCards } from "./help-cards";
+import { onSite } from "@/lib/app-host";
 
 // True whenever it's shown: a summary reaches members once the pastor approves it, often days after the service.
 const MESSAGE = "Scan to read our sermons on your phone";
@@ -145,7 +146,7 @@ export function SideColumn({ children }: { children: ReactNode }) {
         <p className="text-xs font-semibold text-muted">For church members</p>
         <p className="mt-0.5 text-sm leading-snug font-bold">{MESSAGE}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <Link href="/your-companion" target="_blank" className={`${PILL} bg-surface-2 hover:bg-surface-3`}>
+          <Link href={onSite("/your-companion")} target="_blank" className={`${PILL} bg-surface-2 hover:bg-surface-3`}>
             Learn more
           </Link>
           <button

@@ -85,6 +85,7 @@ import { useOrigin } from "@/lib/use-origin";
 import { NotHearingNotice, SoundNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
+import { onSite } from "@/lib/app-host";
 
 /**
  * What's on screen, for Auto: the verse, or a word card from it (another
@@ -2784,7 +2785,7 @@ export function StartOverlay({
         {left !== null && (
           <p className="mt-3 text-xs text-faint">
             {formatServiceTime(left)} of free service time left.{" "}
-            <a href="/pricing" target="_blank" rel="noopener" className="font-semibold text-accent hover:underline">
+            <a href={onSite("/pricing")} target="_blank" rel="noopener" className="font-semibold text-accent hover:underline">
               Pro is unlimited
             </a>
           </p>

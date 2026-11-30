@@ -44,6 +44,7 @@ import { useConsoleActive } from "../active";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { GlidingPill, InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
+import { onSite } from "@/lib/app-host";
 
 /** A named set of slides ("Sunday announcements"), migration 0033. */
 export interface SlideDeck {
@@ -1272,7 +1273,7 @@ export function Slides({
         <Notice tone="info">
           {upsell === "import" ? "Importing PowerPoint, Google Slides and PDF presentations is on the Pro plan." : "Video slides are on the Pro plan."}{" "}
           {/* A new tab, so a service in progress here isn't left. */}
-          <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
+          <a href={onSite("/pricing")} target="_blank" rel="noopener" className="font-semibold underline">
             See plans
           </a>
         </Notice>
@@ -1385,7 +1386,7 @@ export function Slides({
           {deckUpsell && decksFull && (
             <Notice tone="info">
               You have {limits.decks} presentations, the most on the {planName(plan)} plan. Delete one you no longer need, or upgrade for unlimited presentations.{" "}
-              <a href="/pricing" target="_blank" rel="noopener" className="font-semibold underline">
+              <a href={onSite("/pricing")} target="_blank" rel="noopener" className="font-semibold underline">
                 See plans
               </a>
             </Notice>

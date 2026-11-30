@@ -25,6 +25,14 @@ export const APP_PASSES = /^\/(scriptures|songs|slides|history|settings|onboardi
 export const onApp = (path: string, appHost: string | null = APP_HOST): string =>
   appHost && (CONSOLE_PATHS.test(path) || AUTH_PATHS.test(path)) ? `//${appHost}${path}` : path;
 
+/**
+ * A link from the console's address to a page of the main site (pricing,
+ * the companion, terms): straight to the main site, for the same reason as
+ * onApp. Unchanged until the console has its own address.
+ */
+export const onSite = (path: string, appHost: string | null = APP_HOST): string =>
+  appHost && !APP_PASSES.test(path) ? `//${siteHostOf(appHost)}${path}` : path;
+
 export const isAppHost = (host: string | null | undefined, appHost: string | null = APP_HOST): boolean => !!appHost && !!host && host.toLowerCase() === appHost;
 
 /** The main site's host, from any of its addresses: app.reedark.com, church.reedark.com or www.reedark.com give reedark.com. */
