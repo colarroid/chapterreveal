@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { onApp } from "@/lib/app-host";
 import { MENU_IMAGE } from "@/lib/blog";
 import { APP_NAME } from "@/lib/brand";
 import { LinkPending } from "./link-pending";
@@ -258,14 +259,12 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
 
           <div className="flex items-center gap-6 lg:gap-8">
             {!signedIn && (
-              <Link href="/login" className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
+              <Link href={onApp("/login")} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
                 Log in
               </Link>
             )}
             <Link
-              href={signedIn ? "/scriptures" : "/signup"}
-              // Signed in, the console is where they're going: fetch it while they read.
-              prefetch={signedIn ? true : undefined}
+              href={onApp(signedIn ? "/scriptures" : "/signup")}
               className={`hidden h-[34px] items-center gap-2 rounded-md px-3.5 text-sm font-medium transition-[background-color,color,filter] hover:brightness-95 sm:flex ${
                 clear ? "bg-white text-black" : "bg-accent-fill text-on-accent"
               }`}
@@ -326,7 +325,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
               ))}
             </ul>
             <Link
-              href={signedIn ? "/scriptures" : "/signup"}
+              href={onApp(signedIn ? "/scriptures" : "/signup")}
               onClick={() => setOpen(false)}
               className="mt-6 flex h-12 items-center justify-center rounded-md bg-accent-fill text-sm font-medium text-on-accent"
             >

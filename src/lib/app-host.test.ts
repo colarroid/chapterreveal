@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_PASSES, AUTH_PATHS, centralSignIn, CONSOLE_PATHS, hostOnlyFixes, isAppHost, safeReturn, siteHostOf } from "./app-host";
+import { APP_PASSES, AUTH_PATHS, centralSignIn, CONSOLE_PATHS, hostOnlyFixes, isAppHost, onApp, safeReturn, siteHostOf } from "./app-host";
 
 describe("the console's address", () => {
   it("knows its own host, and only when it's set up", () => {
@@ -84,6 +84,16 @@ describe("one sign-in page", () => {
     expect(safeReturn("/\\evil.com", "app.reedark.com")).toBeNull();
     expect(safeReturn("javascript:alert(1)", "app.reedark.com")).toBeNull();
     expect(safeReturn("http://church.localhost:3020/", "app.localhost:3020")).toBe("http://church.localhost:3020/");
+  });
+});
+
+describe("links from the main site to the console", () => {
+  it("go straight to the console's address, with no redirect for a page fetched ahead to fail on", () => {
+    expect(onApp("/scriptures", "app.reedark.com")).toBe("//app.reedark.com/scriptures");
+    expect(onApp("/signup", "app.reedark.com")).toBe("//app.reedark.com/signup");
+    expect(onApp("/login", "app.reedark.com")).toBe("//app.reedark.com/login");
+    expect(onApp("/features", "app.reedark.com")).toBe("/features");
+    expect(onApp("/scriptures", null)).toBe("/scriptures");
   });
 });
 

@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { onApp } from "@/lib/app-host";
 import { formatPrice, FREE_SERVICE_HOURS, type Price } from "@/lib/plans";
 
 // Both plans have every feature; they differ only in service time.
@@ -72,7 +73,7 @@ export function PricingPlans({ price, upgrade = false, startYearly = false }: { 
                 <span className="type-display tabular-nums">{money(0)}</span>
               </p>
               <p className="mt-4 type-small text-muted">{FREE_SERVICE_HOURS} hours of service time. No card needed.</p>
-              <Link href="/signup" className={`${cta} bg-ink text-bg hover:opacity-90`}>
+              <Link href={onApp("/signup")} className={`${cta} bg-ink text-bg hover:opacity-90`}>
                 Start free
               </Link>
               <Features title="Includes" items={[`${FREE_SERVICE_HOURS} hours of service time`, ...FEATURES]} />
@@ -103,7 +104,7 @@ export function PricingPlans({ price, upgrade = false, startYearly = false }: { 
                 Upgrade to Pro
               </a>
             ) : (
-              <Link href="/signup" className={`${cta} bg-accent-fill text-on-accent hover:brightness-105`}>
+              <Link href={onApp("/signup")} className={`${cta} bg-accent-fill text-on-accent hover:brightness-105`}>
                 Start free, upgrade anytime
               </Link>
             )}
