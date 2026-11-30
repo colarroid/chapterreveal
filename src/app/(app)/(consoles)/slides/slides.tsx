@@ -1231,11 +1231,11 @@ export function Slides({
         role="switch"
         aria-checked={isLive}
         onClick={toggleLive}
-        className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 pr-2 pl-3 text-sm font-semibold transition hover:bg-surface-3"
+        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 pr-1.5 pl-2.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition hover:bg-surface-3 active:scale-[0.97]"
       >
         Live
         <Kbd>L</Kbd>
-        <SwitchTrack on={isLive} tone="live" />
+        <SwitchTrack on={isLive} tone="live" small />
       </button>
       <InfoTip label="What Live does" attention={!isLive && elsewhere}>
         {isLive
