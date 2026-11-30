@@ -49,7 +49,7 @@ export function SettingsNav({ groups, active, onOpen }: { groups: NavGroup[]; ac
     >
       {groups.map((group, i) => (
         <div key={group.label} className={`contents lg:block ${i ? "lg:mt-3 lg:border-t lg:border-line lg:pt-3" : ""}`}>
-          <p className="hidden px-3 pb-1.5 pt-1 text-xs font-semibold text-faint lg:block">{group.label}</p>
+          <p className="console-label hidden px-3 pb-1.5 pt-1 text-faint lg:block">{group.label}</p>
           <ul className="contents lg:block lg:space-y-0.5">
             {group.items.map(({ id, href, label, icon: Icon }) => {
               const on = !!id && id === active;

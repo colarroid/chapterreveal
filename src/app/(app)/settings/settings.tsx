@@ -65,7 +65,7 @@ function Section({ id, icon: Icon, title, description, children }: { id: string;
           <Icon size={18} />
         </span>
         <div className="min-w-0">
-          <h2 className="text-lg leading-tight font-bold">{title}</h2>
+          <h2 className="console-title leading-tight">{title}</h2>
           {description && <p className="mt-0.5 text-sm leading-snug text-muted">{description}</p>}
         </div>
       </div>
@@ -243,7 +243,7 @@ export function Settings(p: Props) {
 
   return (
     <main className="mx-auto w-full max-w-[68rem] px-4 py-8">
-      <h1 className="text-2xl font-bold">Settings</h1>
+      <h1 className="text-lg font-medium tracking-[-0.02em]">Settings</h1>
 
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4 lg:mt-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
         <SettingsNav groups={groups} active={open} onOpen={openSection} />

@@ -478,9 +478,9 @@ export function DisplayEditor({
                   <div className="space-y-2">
                     {library.length > 0 && (
                       <>
-                        <p className="console-label">Library</p>
+                        <p className="console-label text-muted">Library</p>
                         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{library.map(thumb)}</div>
-                        <p className="console-label pt-1">Your uploads</p>
+                        <p className="console-label text-muted pt-1">Your uploads</p>
                       </>
                     )}
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -541,7 +541,7 @@ export function DisplayEditor({
               <Panel title="Words">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <span className="console-label">Font</span>
+                    <span className="console-label text-muted">Font</span>
                     <Dropdown
                       ariaLabel="Font"
                       value={neonOn ? (theme.neonFont ?? NEON_FONT) : theme.font}
@@ -561,7 +561,7 @@ export function DisplayEditor({
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   <div>
-                    <span className="console-label mb-1.5 block">Position</span>
+                    <span className="console-label text-muted mb-1.5 block">Position</span>
                     <Segmented
                       value={theme.position}
                       options={[
@@ -574,7 +574,7 @@ export function DisplayEditor({
                   </div>
                   {!neonOn && (
                   <div>
-                    <span className="console-label mb-1.5 block">Align</span>
+                    <span className="console-label text-muted mb-1.5 block">Align</span>
                     <Segmented
                       value={theme.align}
                       options={[
@@ -619,7 +619,7 @@ export function DisplayEditor({
                       >
                         <span className="flex items-center gap-1.5 text-sm font-medium">
                           {x.label}
-                          {x.key === (kind === "scripture" ? "none" : "drop") && <span className="console-label">default</span>}
+                          {x.key === (kind === "scripture" ? "none" : "drop") && <span className="console-label text-muted">default</span>}
                         </span>
                         <span className="mt-0.5 block text-xs text-muted">{x.hint}</span>
                       </button>
@@ -634,7 +634,7 @@ export function DisplayEditor({
               <Panel title="Lower third (livestream)">
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   <div>
-                    <span className="console-label mb-1.5 block">Position</span>
+                    <span className="console-label text-muted mb-1.5 block">Position</span>
                     <Segmented
                       value={lower.position}
                       options={[
@@ -645,7 +645,7 @@ export function DisplayEditor({
                     />
                   </div>
                   <div>
-                    <span className="console-label mb-1.5 block">Align</span>
+                    <span className="console-label text-muted mb-1.5 block">Align</span>
                     <Segmented
                       value={lower.align}
                       options={[
@@ -676,7 +676,7 @@ export function DisplayEditor({
                 {/* A wide picture behind the words only; the rest of the lower third stays green. */}
                 <div className="space-y-3 border-t border-line pt-4">
                   <div>
-                    <span className="console-label mb-1.5 block">Picture behind the words</span>
+                    <span className="console-label text-muted mb-1.5 block">Picture behind the words</span>
                     <Segmented
                       value={lower.band ? "image" : "none"}
                       options={[
@@ -838,13 +838,13 @@ function GradientControls({
     <div className="space-y-3">
       {library.length > 0 && (
         <>
-          {saved.length > 0 && <p className="console-label">Library</p>}
+          {saved.length > 0 && <p className="console-label text-muted">Library</p>}
           <div className={grid}>{library.map(swatch)}</div>
         </>
       )}
       {saved.length > 0 && (
         <>
-          <p className="console-label">Saved</p>
+          <p className="console-label text-muted">Saved</p>
           <div className={grid}>{saved.map(swatch)}</div>
         </>
       )}
@@ -912,7 +912,7 @@ function Segmented({ value, options, onChange }: { value: string; options: [stri
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <label className="block">
-      <span className="console-label">{label}</span>
+      <span className="console-label text-muted">{label}</span>
       <span className="mt-1.5 flex h-10 items-center gap-2 rounded-md bg-bg px-2 ring-1 ring-line">
         <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0" />
         <span className="font-mono text-[11px] tracking-[0.06em] text-muted uppercase">{value}</span>
@@ -940,7 +940,7 @@ function Slider({
 }) {
   return (
     <label className="block">
-      <span className="console-label flex items-baseline justify-between">
+      <span className="console-label text-muted flex items-baseline justify-between">
         {label}
         <span className="font-mono text-[11px] text-muted tabular-nums normal-case">{format(value)}</span>
       </span>

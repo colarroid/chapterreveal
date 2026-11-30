@@ -148,7 +148,7 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
       </Link>
       <div className="mt-4 flex flex-wrap items-end gap-4">
         <div>
-          <h1 className="text-2xl font-bold">
+          <h1 className="text-lg font-medium tracking-[-0.02em]">
             {started.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
           </h1>
           <div className="mt-2 flex flex-wrap gap-2">

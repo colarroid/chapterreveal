@@ -1354,7 +1354,20 @@ html {
 :is(.console, .console-dark) .console-label {
   font-size: 11px;
   font-weight: 400;
-  color: var(--muted);
+}
+/* A small text action in a panel (+ Point, Clear, Next, Show, Hide content): the labels' mono, in capitals. */
+/* The main button, disabled (Add before a verse is typed): a plain grey, not a dimmed green. Loading keeps its green. */
+:is(.console, .console-dark) .label-caps.btn-primary:disabled:not([aria-busy="true"]) {
+  opacity: 1;
+  background: var(--surface-3);
+  color: var(--faint);
+}
+:is(.console, .console-dark) .console-action {
+  font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 :is(.console, .console-dark) .chip {
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
