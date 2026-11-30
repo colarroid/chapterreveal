@@ -118,6 +118,20 @@ export function looseQuote(hits: VerseHit[] | null): VerseHit | null {
 export const CARD_SCORE_NO_CUE = 0.86;
 /** A verse of a passage in view (up, named, or shown lately) counts this much nearer; one of its book, this much. */
 export const IN_VIEW_BOOST = 0.03;
+/**
+ * With the words checked as well (lib/scripture/word-overlap.ts): each
+ * verse's closeness plus this much of the share of the words said that are
+ * in it. "David grew stronger and stronger" is then 2 Samuel 3:1, not four
+ * verses that only sounded like it. On 95 hand-labelled lines of eight
+ * sermons (2026-11-30) the right verse came first for 40 of 60 against 30,
+ * at these thresholds, raised so that no more lines that weren't
+ * scripture got a card (10 of 35, and none of 800 ordinary lines).
+ */
+export const WORD_WEIGHT = 0.1;
+export const WORDS_CARD_SCORE = 0.78;
+export const WORDS_CARD_SCORE_NO_CUE = 0.93;
+/** Candidates the meaning model gives for the words to be checked against. */
+export const PARAPHRASE_CANDIDATES = 20;
 export const SAME_BOOK_BOOST = 0.01;
 /** Other verses as near as the nearest (after the boost), offered with it, up to CARDS_MOST. */
 export const CARDS_NEAR = 0.03;
@@ -134,12 +148,13 @@ export const CARDS_MOST = 3;
  * only 0.86 and up (two in three right; below, mostly worship words that
  * sound like a psalm).
  */
-export function paraphraseCards(hits: VerseHit[] | null, cue: boolean, inView: { book: number; chapter: number }[] = []): VerseHit[] {
+export function paraphraseCards(hits: VerseHit[] | null, cue: boolean, inView: { book: number; chapter: number }[] = [], words?: (h: VerseHit) => number): VerseHit[] {
   if (!hits?.length) return [];
-  const min = cue ? CARD_SCORE : CARD_SCORE_NO_CUE;
+  const min = words ? (cue ? WORDS_CARD_SCORE : WORDS_CARD_SCORE_NO_CUE) : cue ? CARD_SCORE : CARD_SCORE_NO_CUE;
   const ranked = hits
-    .filter((h) => h.score >= min - (inView.some((p) => p.book === h.book && p.chapter === h.chapter) ? IN_VIEW_BOOST : 0))
-    .map((h) => ({ h, s: h.score + (inView.some((p) => p.book === h.book && p.chapter === h.chapter) ? IN_VIEW_BOOST : inView.some((p) => p.book === h.book) ? SAME_BOOK_BOOST : 0) }))
+    .map((h) => ({ h, near: h.score + (words ? WORD_WEIGHT * words(h) : 0), here: inView.some((p) => p.book === h.book && p.chapter === h.chapter) }))
+    .filter((x) => x.near >= min - (x.here ? IN_VIEW_BOOST : 0))
+    .map((x) => ({ h: x.h, s: x.near + (x.here ? IN_VIEW_BOOST : inView.some((p) => p.book === x.h.book) ? SAME_BOOK_BOOST : 0) }))
     .sort((a, b) => b.s - a.s);
   if (!ranked.length) return [];
   return ranked.filter((x) => ranked[0].s - x.s <= CARDS_NEAR).slice(0, CARDS_MOST).map((x) => x.h);

@@ -16,7 +16,8 @@ import { contextAfterReading, detectWithCarry, formatRef, refKey, unfinishedTail
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
-import { matchVerse, paraphraseCards, startVerseMatch } from "@/lib/scripture/verse-match";
+import { matchVerse, PARAPHRASE_CANDIDATES, paraphraseCards, startVerseMatch } from "@/lib/scripture/verse-match";
+import { WordOverlap } from "@/lib/scripture/word-overlap";
 import { bookLookedIn, chapterAsked, clearOne, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
@@ -265,6 +266,8 @@ interface Options {
 
 /** Translations whose wording is listened for at once, the one on screen included: each costs a few megabytes. */
 const QUOTE_TRANSLATIONS = 5;
+/** Translations whose words check a paraphrase's verse: the church's own and the next (the KJV first). */
+const WORD_TRANSLATIONS = 2;
 /** At most one verse put in the preacher's own words asked about this often. */
 const PARAPHRASE_EVERY_MS = 6000;
 /** A verse found in the preacher's words in this browser (lib/scripture/verse-match): a "Likely" card, below what goes up by itself. */
@@ -333,6 +336,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // Verses recognised from their words (lib/scripture/verse-text): the
   // translation on screen, and the KJV too, the one most quoted from memory.
   const verseIndexes = useRef<{ index: VerseTextIndex; bible: Translation }[]>([]);
+  /** The words of the first two translations listened in, for checking a paraphrase's verse (lib/scripture/word-overlap.ts). */
+  const wordOverlap = useRef<WordOverlap | null>(null);
   const lastFinal = useRef("");
   const lastQuote = useRef({ key: "", at: 0 });
   /** A verse just named that doesn't exist, for a quote of the one meant (QuotePlaces.misspoke). */
@@ -425,6 +430,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         if (!live) return;
         verseIndexes.current = [...verseIndexes.current, { index, bible: other }];
       }
+      // Two translations, as measured: more would match more lines that aren't scripture.
+      const words = await WordOverlap.build(verseIndexes.current.slice(0, WORD_TRANSLATIONS).map((x) => x.bible));
+      if (live) wordOverlap.current = words;
     };
     void build();
     return () => {
@@ -511,10 +519,12 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const ctx = ctxRef.current;
     const up = currentVerseRef.current?.() ?? null;
     const inView = [...(up ? [up] : []), ...(ctx.book !== undefined && ctx.chapter !== undefined ? [{ book: ctx.book, chapter: ctx.chapter }] : []), ...(recentPassagesRef.current?.() ?? [])];
-    void matchVerse(heard, 8).then((hits) => {
+    void matchVerse(heard, PARAPHRASE_CANDIDATES).then((hits) => {
       const b = bibleRef.current;
       if (!b) return;
-      const dets = paraphraseCards(hits, cue, inView)
+      // The verses that sound like it, checked word for word once the words are indexed.
+      const words = wordOverlap.current;
+      const dets = paraphraseCards(hits, cue, inView, words ? (h) => words.cover(heard, h) : undefined)
         .filter((h) => b.books[h.book]?.[h.chapter - 1]?.[h.verse - 1])
         .map((h) => inPlannedTranslation({ ref: { book: h.book, chapter: h.chapter, verseStart: h.verse }, start: 0, end: heard.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase" }, plannedTranslationsRef.current?.() ?? []));
       if (dets.length) addSuggestionsRef.current(dets, seq);
