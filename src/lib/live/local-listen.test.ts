@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_FOR_V2, LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces, quickEnoughForV2, V2_MIN } from "./local-listen";
+import { LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces, V2_FILES, V2_MIN, v2Suits } from "./local-listen";
 
 const SR = 16000;
 /** 100 ms of 16-bit audio: speech (a tone) or near silence. */
@@ -87,11 +87,72 @@ describe("LocalListener.speed: how fast this computer's model kept up, for the g
 });
 
 describe("which offline model a computer listens with (Moonshine base or v2)", () => {
-  it("v2 only for a computer whose Moonshine base heard the clip quickly enough, and v2 itself quick enough there", () => {
-    expect(quickEnoughForV2(null)).toBe(false);
-    expect(quickEnoughForV2({ base: BASE_FOR_V2 - 0.5, at: 0 })).toBe(false);
-    expect(quickEnoughForV2({ base: 5.5, at: 0 })).toBe(true);
-    expect(quickEnoughForV2({ base: 5.5, v2: 3.0, at: 0 })).toBe(true);
-    expect(quickEnoughForV2({ base: 5.5, v2: V2_MIN - 0.4, at: 0 })).toBe(false);
+  it("v2 by default: not timed yet, or quick enough; Moonshine base only where v2 timed too slow, for a day", () => {
+    const now = 1_000_000_000_000;
+    expect(v2Suits(null, now)).toBe(true);
+    expect(v2Suits({ base: 2.5, at: now }, now)).toBe(true);
+    expect(v2Suits({ base: 5.5, v2: 3.0, at: now }, now)).toBe(true);
+    expect(v2Suits({ base: 5.5, v2: V2_MIN - 0.4, at: now }, now)).toBe(false);
+    // The next day it's tried again.
+    expect(v2Suits({ base: 5.5, v2: V2_MIN - 0.4, at: now }, now + 25 * 3600_000)).toBe(true);
+  });
+});
+
+describe("LocalListener picks its model when listening starts", () => {
+  /** A worker that answers `load` as told (v2 can be made to fail), and records what it was asked. */
+  function setUp(opts: { kept: string[]; v2Fails?: boolean; speed?: object }) {
+    const asked: { type: string; model?: string }[] = [];
+    class FakeWorker {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      postMessage(msg: { type: string; model?: string }) {
+        asked.push(msg);
+        if (msg.type !== "load") return;
+        queueMicrotask(() =>
+          this.onmessage?.({ data: msg.model === "v2" && opts.v2Fails ? { type: "failed", error: "missing file" } : { type: "ready", model: msg.model } }),
+        );
+      }
+      terminate() {}
+    }
+    const store = new Map<string, string>();
+    if (opts.speed) store.set("reedark-listen-speed", JSON.stringify(opts.speed));
+    Object.assign(globalThis, {
+      Worker: FakeWorker,
+      location: { origin: "https://app.reedark.com" },
+      localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
+      caches: { open: async () => ({ match: async (url: string) => (opts.kept.includes(new URL(url).pathname) ? {} : undefined) }) },
+    });
+    return asked;
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  const loads = (asked: { type: string; model?: string }[]) => asked.filter((m) => m.type === "load").map((m) => m.model);
+
+  it("v2 when all of it is here", async () => {
+    const asked = setUp({ kept: V2_FILES });
+    new LocalListener().start();
+    await settle();
+    expect(loads(asked)).toEqual(["v2"]);
+  });
+
+  it("Moonshine base when v2's download was cut short (it couldn't load offline)", async () => {
+    const asked = setUp({ kept: V2_FILES.slice(0, -1) });
+    new LocalListener().start();
+    await settle();
+    expect(loads(asked)).toEqual(["base"]);
+  });
+
+  it("Moonshine base when v2 fails to load, rather than no listening", async () => {
+    const asked = setUp({ kept: V2_FILES, v2Fails: true });
+    const l = new LocalListener();
+    l.start();
+    await settle();
+    expect(loads(asked)).toEqual(["v2", "base"]);
+    expect(l.ready).toBe(true);
+  });
+
+  it("Moonshine base on a computer that timed v2 too slow today", async () => {
+    const asked = setUp({ kept: V2_FILES, speed: { base: 3, v2: V2_MIN - 0.5, at: Date.now() } });
+    new LocalListener().start();
+    await settle();
+    expect(loads(asked)).toEqual(["base"]);
   });
 });
