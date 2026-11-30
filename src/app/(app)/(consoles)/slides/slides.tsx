@@ -1504,7 +1504,7 @@ export function Slides({
         {/* The slides, in order: pick one, drag to reorder, drop pictures in. */}
         <aside className="flex max-h-[50vh] shrink-0 flex-col card p-2 lg:max-h-none lg:w-44 xl:w-52">
           <div className="flex items-center justify-between px-2 pt-1 pb-2">
-            <h2 className="text-sm font-semibold text-muted">Slides</h2>
+            <h2 className="console-title text-muted">Slides</h2>
             <span className="text-sm text-faint tabular-nums">{slides.length}</span>
           </div>
           {/* Hard to miss: right under the title, ruled off above and below. Put away while Live is on. */}

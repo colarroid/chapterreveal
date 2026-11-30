@@ -1271,9 +1271,12 @@ html {
 }
 
 /* The consoles (Scriptures, Song Lyrics, Slides): a working tool, so tighter
-   than the website. Panels with a hairline instead of a halo and smaller
-   corners; buttons in sentence case with squarer corners; icons a touch
-   bolder so they read at 14px. Round stays for icon buttons, switches and chips. */
+   than the website, after taskwright.framer.website's dashboard. Panels with
+   a hairline and 12px corners. Labels, panel titles, buttons and chips in
+   Geist Mono capitals, spaced 0.06em; reading text stays Geist. Buttons 34px
+   (28px small) with 6px corners; the main one square with two corners cut
+   off. Chips and keys 5px corners. Icons a touch bolder so they read at 14px.
+   Round stays for icon buttons and switches. */
 .console .card {
   border-radius: 12px;
   box-shadow:
@@ -1281,15 +1284,73 @@ html {
     0 1px 2px rgba(18, 18, 17, 0.04);
 }
 .console .label-caps {
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  text-transform: none;
+  height: 34px;
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: 6px;
+  font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .console .label-caps.h-8 {
-  border-radius: 8px;
-  font-size: 12.5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+/* A small button raised to the row's height (Project, Design): the standard size. */
+.console .label-caps.h-8.h-10 {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 11.5px;
+}
+/* The main button: square, with the top-right and bottom-left corners cut off. */
+.console .label-caps.btn-primary {
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+.console .label-caps.btn-primary:focus-visible {
+  outline-offset: -3px;
+}
+.console .label-caps.h-8.btn-primary {
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+/* A panel's title, and a small label (a date, a count's name). */
+.console .console-title,
+.console .console-label {
+  font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.console .console-label {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.console .chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.console .search-field:not(.h-full) {
+  height: 36px;
+  border-radius: 9px;
+}
+.console .search-field input {
+  font-size: 13.5px;
+}
+.console .kbd {
+  border-radius: 5px;
+  font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
+  font-weight: 400;
 }
 .console svg.lucide {
   stroke-width: 1.75;

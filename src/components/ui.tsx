@@ -43,7 +43,7 @@ export function Field({ label, hint, className = "", ...props }: InputHTMLAttrib
 type Variant = "primary" | "secondary" | "outline" | "danger" | "ghost";
 
 export const buttonStyles: Record<Variant, string> = {
-  primary: "bg-accent-fill text-on-accent hover:scale-[1.03] hover:brightness-105",
+  primary: "btn-primary bg-accent-fill text-on-accent hover:brightness-105",
   secondary: "bg-surface-2 text-ink hover:bg-surface-3",
   outline: "text-ink shadow-[inset_0_0_0_1px_var(--line-strong)] hover:shadow-[inset_0_0_0_1px_var(--ink)]",
   danger: "bg-negative text-white hover:brightness-110",
@@ -155,11 +155,11 @@ export function Chip({ tone = "neutral", children }: { tone?: "neutral" | "ok" |
     live: "bg-negative/15 text-negative",
     error: "bg-negative/15 text-negative",
   }[tone];
-  return <span className={`inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold ${styles}`}>{children}</span>;
+  return <span className={`chip inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold ${styles}`}>{children}</span>;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="inline-grid h-5 min-w-5 place-items-center rounded bg-surface-3 px-1 font-sans text-[10px] font-bold text-muted">{children}</kbd>;
+  return <kbd className="kbd inline-grid h-5 min-w-5 place-items-center rounded bg-surface-3 px-1 font-sans text-[10px] font-bold text-muted">{children}</kbd>;
 }
 
 /** A grey placeholder block that gently pulses while a page loads. */

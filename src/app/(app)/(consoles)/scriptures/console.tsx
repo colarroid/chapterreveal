@@ -2265,7 +2265,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   </button>
                 </>
               ) : (
-                <h2 className="font-bold whitespace-nowrap">Preview</h2>
+                <h2 className="console-title whitespace-nowrap">Preview</h2>
               )}
               {/* The screens following the output, and how quickly. */}
               <ScreenReceipts token={token} />
@@ -2463,7 +2463,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       />
       <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
         <div className="flex items-center gap-2 px-1 pt-1">
-          <h2 className="font-bold">Bible</h2>
+          <h2 className="console-title">Bible</h2>
           <Dropdown
             ariaLabel="Translation"
             value={translation}
@@ -2975,7 +2975,7 @@ export function LevelFill({
 function PanelTitle({ title, right }: { title: string; right?: React.ReactNode }) {
   return (
     <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-4">
-      <h2 className="truncate font-bold whitespace-nowrap">{title}</h2>
+      <h2 className="console-title truncate whitespace-nowrap">{title}</h2>
       {right}
     </div>
   );
@@ -3392,7 +3392,7 @@ function TodayScriptures({
   return (
     <section className="card p-3">
       <div className="flex items-center gap-2 px-1">
-        <h2 className="font-bold">Today&apos;s scriptures</h2>
+        <h2 className="console-title">Today&apos;s scriptures</h2>
         <InfoTip label="What today's scriptures do">
           The sermon&apos;s passages, typed in before the service. When the preacher refers to one or reads it, it goes up by itself, and each is a button here. Every computer of the church sees the same list today.
         </InfoTip>
