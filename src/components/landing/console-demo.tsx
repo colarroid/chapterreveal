@@ -236,11 +236,7 @@ export function ConsoleDemo() {
     <div ref={ref} className="relative">
       {/* A soft glow behind the window. */}
       <div aria-hidden className="pointer-events-none absolute inset-x-[10%] top-[18%] h-2/3 rounded-full bg-accent-fill/25 blur-[120px]" />
-      {/* Corner marks just outside the window, like a viewfinder's: drawn at their own size, so they stay sharp. */}
-      {(["top-0 left-0 border-t-[1.5px] border-l-[1.5px]", "top-0 right-0 border-t-[1.5px] border-r-[1.5px]", "bottom-0 left-0 border-b-[1.5px] border-l-[1.5px]", "bottom-0 right-0 border-b-[1.5px] border-r-[1.5px]"] as const).map((c) => (
-        <span key={c} aria-hidden className={`pointer-events-none absolute h-5 w-5 border-ink/60 sm:h-8 sm:w-8 ${c}`} />
-      ))}
-      <div ref={frame} className="relative mx-3 my-3 sm:mx-6 sm:my-6" style={{ height: scale ? (BODY + CHROME) * scale : undefined, aspectRatio: scale ? undefined : `${WIDTH} / ${BODY + CHROME}` }}>
+      <div ref={frame} className="relative" style={{ height: scale ? (BODY + CHROME) * scale : undefined, aspectRatio: scale ? undefined : `${WIDTH} / ${BODY + CHROME}` }}>
         <div
           aria-label="The ReedArk Scriptures console during a sermon"
           role="img"
