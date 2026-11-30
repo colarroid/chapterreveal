@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Translation } from "@/lib/scripture/bible";
-import { awaitsWhatItSays, intentShows, scriptureIntent } from "./scripture-intent";
+import { intentShows, scriptureIntent } from "./scripture-intent";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const verse = (b: number, c: number, v: number) => [kjv.books[b][c - 1][v - 1]];
@@ -50,11 +50,6 @@ describe("what the preacher means by a passage they name", () => {
     expect(intentShows("unclear")).toBe(true);
   });
 
-  it("waits to hear what comes after 'the Bible says in …'", () => {
-    const line = "The Bible says in Proverbs 3:5";
-    expect(awaitsWhatItSays(line, line.indexOf("Proverbs"), line.length)).toBe(true);
-    expect(awaitsWhatItSays("Turn to Proverbs 3:5", 8, 20)).toBe(false);
-  });
 });
 
 describe("from real services (auto_decisions, Oct–Nov 2026)", () => {

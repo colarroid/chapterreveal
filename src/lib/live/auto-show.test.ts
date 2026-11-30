@@ -600,14 +600,17 @@ describe("auto mode and what the preacher means by a passage (lib/live/scripture
   const say = (text: string, final = false) => a.heard(detect(text, bible).detections, text, final, 0, 0);
 
   it("'the Bible says in Proverbs 3:5 that we should trust in the Lord': a card, not the screen", () => {
-    say("The Bible says in Proverbs 3:5");
-    vi.advanceTimersByTime(STABLE_MS + 100);
-    expect(shown).toEqual([]);
     say("The Bible says in Proverbs 3:5 that we should trust in the Lord");
     say("The Bible says in Proverbs 3:5 that we should trust in the Lord.", true);
     vi.advanceTimersByTime(3000);
     expect(shown).toEqual([]);
     expect(held).toEqual(["Proverbs 3:5: talked about, not read"]);
+  });
+
+  it("no slower than before: a reference that can't be told yet goes up after the same short wait", () => {
+    say("The Bible says in Proverbs 3:5");
+    vi.advanceTimersByTime(STABLE_MS);
+    expect(shown).toEqual(["Proverbs 3:5"]);
   });
 
   it("read after 'the Bible says in', it goes up as soon as its words come", () => {

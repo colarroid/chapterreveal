@@ -10,7 +10,8 @@
 // is told by its words, not by the phrasing: "the Bible says that casting
 // down imaginations…" is the verse itself (2 Corinthians 10:5), "says that
 // we should trust in the Lord" is a summary of one. A reference said on its
-// own ("Proverbs 4:23.") can't be told yet: it goes up, as before.
+// own ("Proverbs 4:23.") can't be told yet: it goes up, as before. Auto
+// never waits to find out: projection is as fast as it was (0.03 ms a check).
 //
 // Hand-labelled on 385 references of 15 sermons (2026-11-30): of the 368
 // real ones, 329 were for the screen and 39 talked about (37) or compared
@@ -58,17 +59,6 @@ function covered(said: string, verses: string[]): number {
     if (words.length) best = Math.max(best, words.filter((w) => has.has(w)).length / words.length);
   }
   return best;
-}
-
-/**
- * "The Bible says in Proverbs 3:5", said with nothing after it yet: whether
- * the preacher reads it or says what it's about comes next. Auto waits this
- * long to hear which (it goes up as before if nothing more is said).
- */
-export const SAYS_HOLD_MS = 1500;
-const SAYS_IN = /\b(?:says?|said|tells us|shows us)\s+(?:in|from)\s+(?:the\s+)?(?:book\s+of\s+)?$|\b(?:according to|as stated in)\s+(?:the\s+)?(?:book\s+of\s+)?$/i;
-export function awaitsWhatItSays(line: string, start: number, end: number): boolean {
-  return SAYS_IN.test(line.slice(0, start).trimEnd() + " ") && !/[a-z]/i.test(line.slice(end));
 }
 
 /** Said as much as this of the verse's words, it's being read. */

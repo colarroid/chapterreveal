@@ -6,7 +6,7 @@
 // would be a wrong verse on the big screen. A reference fires the moment it
 // can no longer grow, and waits briefly when its last word still might.
 
-import { awaitsWhatItSays, intentShows, SAYS_HOLD_MS, type ScriptureIntent } from "./scripture-intent";
+import { intentShows, type ScriptureIntent } from "./scripture-intent";
 import { refKey, type BibleShape, type Detection, type VerseRef } from "@/lib/scripture/parser";
 
 /** Only clear citations go up without a click. */
@@ -357,10 +357,8 @@ export class AutoShow {
       if (!paraphrase) this.cancel();
       return;
     }
-    let r = d && (final || !this.mightBeMisheard(d)) ? readiness(text, d, this.bible, final) : "never";
-    // "The Bible says in Proverbs 3:5…": what it says comes next, in its words or the preacher's. A moment to hear which.
-    const toSay = !!d && !final && r === "now" && intent === "unclear" && awaitsWhatItSays(text, d.start, d.end);
-    if (toSay) r = "hold";
+    // Never a wait for it: the intent is read from what's been heard by the time the reference is ready.
+    const r = d && (final || !this.mightBeMisheard(d)) ? readiness(text, d, this.bible, final) : "never";
     if (r === "never" || !d) {
       // Newer words replace any reference we were waiting on.
       if (!paraphrase) this.cancel();
@@ -392,7 +390,7 @@ export class AutoShow {
     if (r === "now" || paraphrase) this.fire(d, lagMs, heardAt);
     else {
       this.waiting = key;
-      this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), Math.max(holdMs(text, d), final ? 0 : STABLE_MS, toSay ? SAYS_HOLD_MS : 0));
+      this.hold = setTimeout(() => this.fire(d, lagMs, heardAt), Math.max(holdMs(text, d), final ? 0 : STABLE_MS));
     }
   }
 
