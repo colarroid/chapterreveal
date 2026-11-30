@@ -15,7 +15,7 @@ import { ALL_STEPS, useStepsDone } from "./load-steps";
 // (lib/offline-kit.ts). It settles on "READY" once they're in, then fades:
 // nothing of a console shows before.
 //
-// The two models (the verse finder and offline listening, about 140 MB the
+// The two models (the verse finder and offline listening, about 215 MB the
 // first time on a computer) aren't waited for: they start downloading once
 // the Bibles are in and carry on behind the console (LOADER_WAITS). On a slow
 // line the operator can open the console without waiting

@@ -11,20 +11,19 @@
 // than speech on one core in a browser on a fast computer. Not as good as the
 // online transcriber, so it only fills the gaps.
 //
-// Moonshine v2 streaming small hears more (88%, 24 of 25), so it listens by
-// default; it's half as fast, so Moonshine base stays as the fallback for a
-// computer that can't keep up. Every computer fetches both behind the console
-// (lib/offline-kit.ts), v2 first. Listening starts with v2 if it's in, timed
-// on a short clip once a day (LISTEN_SPEED): too slow there (V2_MIN), or
-// falling behind the preacher in a service (V2_BEHIND_S), and Moonshine base
-// takes over; a computer that timed v2 too slow starts with base for the day
-// and doesn't fetch v2 again. Every gap's record says which model listened
-// and how fast (speed(), listening_gaps.detail).
+// Moonshine v2 streaming small hears more (88%, 24 of 25), so it's the one
+// fetched (behind the console, lib/offline-kit.ts) and the one listening. It's
+// half as fast, which the computers churches project from keep up with; it's
+// timed on a short clip once a day (LISTEN_SPEED). A computer that still has
+// Moonshine base from before keeps it as a fallback: if v2 times too slow
+// (V2_MIN), falls behind the preacher (V2_BEHIND_S), or doesn't load, base
+// takes over there. Nothing fetches base now. Every gap's record says which
+// model listened and how fast (speed(), listening_gaps.detail).
 //
 // The speech is cut at pauses into pieces of a few seconds, transcribed in a
 // worker one at a time; each piece's words arrive as a finished line. The
-// files (about 230 MB for both models) are fetched behind the console the
-// first time (lib/offline-kit.ts) and kept in this browser.
+// files (about 166 MB) are fetched behind the console the first time
+// (lib/offline-kit.ts) and kept in this browser.
 
 import { fixHeard } from "./offline-words";
 import type { LocalEars } from "./transcriber";
@@ -215,7 +214,7 @@ function saveSpeed(change: Partial<ListenSpeed>) {
     localStorage.setItem(LISTEN_SPEED, JSON.stringify({ ...listenSpeed(), ...change, at: Date.now() }));
   } catch {}
 }
-/** Whether this computer listens with v2: unless it timed v2 too slow, in the last day. Not timed yet, it tries. */
+/** Whether v2 suits this computer: unless it timed v2 too slow, in the last day. Not timed yet, it does. */
 export const v2Suits = (s: ListenSpeed | null, now = Date.now()) => !s || s.v2 === undefined || s.v2 >= V2_MIN || now - s.at > SPEED_EVERY_MS;
 
 // Whether this computer is listening for itself now (the offline notice says so).
@@ -240,16 +239,20 @@ export const V2_PATH = "/listen-offline/models/workmind/moonshine-streaming-smal
 export const LISTEN_CACHE = "reedark-listen-offline-v1";
 /** Every file of v2 (as lib/offline-kit.ts fetches them). */
 export const V2_FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "processor_config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => V2_PATH + f);
-/** Whether all of v2 is here: a download cut short leaves some, and it couldn't load offline. */
-async function v2Here(): Promise<boolean> {
+/** Moonshine base's files: kept from before on some computers, never fetched now. */
+const BASE_FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => "/listen-offline/models/onnx-community/moonshine-base-ONNX/" + f);
+/** Whether all of these files are kept here: a download cut short leaves some, and the model couldn't load offline. */
+async function allHere(files: string[]): Promise<boolean> {
   try {
     const c = await caches.open(LISTEN_CACHE);
-    for (const f of V2_FILES) if (!(await c.match(new URL(f, location.origin).href))) return false;
+    for (const f of files) if (!(await c.match(new URL(f, location.origin).href))) return false;
     return true;
   } catch {
     return false;
   }
 }
+const v2Here = () => allHere(V2_FILES);
+const baseHere = () => allHere(BASE_FILES);
 
 export class LocalListener implements LocalEars {
   private worker: Worker | null = null;
@@ -293,15 +296,16 @@ export class LocalListener implements LocalEars {
         else if (msg.model === "v2") this.worker?.postMessage({ type: "calibrate" });
       } else if (msg.type === "speed") this.timed(msg.model, msg.times);
       else if (msg.type === "failed") {
-        if (this.asked === "v2") {
-          console.warn("Offline listening: v2 didn't load, Moonshine base instead:", msg.error);
+        if (this.asked === "v2" && !this.v2Off) {
           this.v2Off = true;
-          this.load("base");
+          void baseHere().then((kept) => {
+            if (!kept) return this.failed(msg.error);
+            console.warn("Offline listening: v2 didn't load, Moonshine base kept here instead:", msg.error);
+            this.load("base");
+          });
           return;
         }
-        console.warn("Offline listening unavailable:", msg.error);
-        this.worker?.terminate();
-        this.worker = null;
+        this.failed(msg.error);
       } else if (msg.type === "heard") {
         const piece = this.sent.get(msg.id);
         this.sent.delete(msg.id);
@@ -315,11 +319,11 @@ export class LocalListener implements LocalEars {
         this.next();
       }
     };
-    // v2 if it's here and suits this computer; else Moonshine base (v2 may follow once it's in: timeIt).
+    // v2, unless it isn't all here yet or doesn't suit this computer and Moonshine base is kept here from before.
     const worker = this.worker;
     void (async () => {
-      const v2 = v2Suits(listenSpeed()) && (await v2Here());
-      if (this.worker === worker) this.load(v2 ? "v2" : "base");
+      const base = !(v2Suits(listenSpeed()) && (await v2Here())) && (await baseHere());
+      if (this.worker === worker) this.load(base ? "base" : "v2");
     })();
   }
 
@@ -349,9 +353,17 @@ export class LocalListener implements LocalEars {
     this.worker?.postMessage({ type: "load", model });
   }
 
+  private failed(error: string) {
+    console.warn("Offline listening unavailable:", error);
+    this.worker?.terminate();
+    this.worker = null;
+  }
+
+  /** Moonshine base for the rest of the service, where it's kept here; else v2 carries on. */
   private useBase() {
+    if (this.v2Off || this.model !== "v2") return;
     this.v2Off = true;
-    if (this.model === "v2") this.load("base");
+    void baseHere().then((kept) => kept && this.load("base"));
   }
 
   hear(pcm: ArrayBuffer, at: number) {
