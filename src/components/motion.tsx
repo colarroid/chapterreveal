@@ -21,13 +21,13 @@ const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
  * its label (Live, Auto, Follow). "live" is red (the screen), "accent" green
  * (a helper switched on).
  */
-export function SwitchTrack({ on, tone = "accent" }: { on: boolean; tone?: "live" | "accent" }) {
+export function SwitchTrack({ on, tone = "accent", small = false }: { on: boolean; tone?: "live" | "accent"; small?: boolean }) {
   const fill = on ? (tone === "live" ? "bg-negative" : "bg-accent-fill") : tone === "live" ? "bg-surface-3 ring-1 ring-line-strong" : "bg-surface-3";
   return (
-    <span aria-hidden className={`relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ${fill}`}>
+    <span aria-hidden className={`relative inline-block shrink-0 rounded-full transition-colors duration-200 ${small ? "h-4 w-7" : "h-5 w-9"} ${fill}`}>
       <span
-        className="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-300 motion-reduce:transition-none"
-        style={{ transform: on ? "translateX(16px)" : "translateX(0)", transitionTimingFunction: SPRINGY }}
+        className={`absolute top-0.5 left-0.5 rounded-full bg-white shadow transition-transform duration-300 motion-reduce:transition-none ${small ? "h-3 w-3" : "h-4 w-4"}`}
+        style={{ transform: on ? `translateX(${small ? 12 : 16}px)` : "translateX(0)", transitionTimingFunction: SPRINGY }}
       />
     </span>
   );
