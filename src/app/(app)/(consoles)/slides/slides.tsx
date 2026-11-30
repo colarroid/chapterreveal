@@ -2,7 +2,7 @@
 
 import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
-import { ProjectorScreen } from "@phosphor-icons/react";
+import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1254,12 +1254,12 @@ export function Slides({
       )}
       {projectorOpen ? (
         <Button size="sm" variant="secondary" className="h-9!" onClick={() => (closeProjector(), syncProjector())}>
-          <ProjectorScreen size={16} weight="fill" /> Stop projecting
+          <CardsThree size={16} weight="fill" /> Stop projecting
         </Button>
       ) : (
         deck && (
           <Button size="sm" className="h-9!" loading={presenting} disabled={!outputUrl} onClick={() => void present()}>
-            <ProjectorScreen size={16} weight="bold" /> Project
+            <CardsThree size={16} weight="bold" /> Project
           </Button>
         )
       )}
