@@ -14,12 +14,12 @@ export function SoundNotice({ show, serviceId }: { show: boolean; serviceId: str
   if (!show || closedFor === serviceId) return null;
   return createPortal(
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
-      <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-ink py-2 pr-2 pl-3 text-sm text-bg shadow-pop">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-bg/15">
+      <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
           <Mic size={15} />
         </span>
-        <span>The sound is low or hard to hear. For a better experience, connect a sound input from your desk.</span>
-        <button type="button" aria-label="Close" onClick={() => setClosedFor(serviceId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-bg/15">
+        <span>Sound is low. Connect the desk's sound feed.</span>
+        <button type="button" aria-label="Close" onClick={() => setClosedFor(serviceId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/10">
           <X size={15} />
         </button>
       </div>
@@ -54,7 +54,7 @@ export function NotHearingNotice({ since }: { since: number | null }) {
   return createPortal(
     <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
       {/* Kept to a word or two: the operator has a service to run. */}
-      <div className={`pointer-events-auto flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2 text-xs font-medium text-white shadow-pop ${hearing ? "bg-ink" : "bg-negative"}`}>
+      <div className={`pointer-events-auto flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2 text-xs font-medium text-white shadow-pop ${hearing ? "bg-menu !text-ink ring-1 ring-line-strong" : "bg-negative"}`}>
         <WifiOff size={12} aria-hidden />
         {/* The internet up, the transcriber not answering (a church network blocking it, say): not "offline". */}
         <span>{hearing ? (navigator.onLine ? "Transcriber unreachable · still listening" : "Offline · still listening") : `${navigator.onLine ? "Transcriber unreachable" : "Offline"} · not listening ${took}`}</span>

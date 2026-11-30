@@ -1932,18 +1932,18 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   const hearingHere = useSyncExternalStore(listeningHere.subscribe, listeningHere.get, () => false);
   const warnings: { icon: typeof TriangleAlert; text: string }[] = [];
-  if (studyOn && studyError) warnings.push({ icon: TriangleAlert, text: "Could not load word study. Check the connection and try Hebrew/Greek again." });
+  if (studyOn && studyError) warnings.push({ icon: TriangleAlert, text: "Word study didn't load. Try Hebrew/Greek again." });
   if (presentBlocked)
     warnings.push({
       icon: TriangleAlert,
-      text: "Chrome blocked the projector window. Click the pop-up icon at the right of the address bar, choose Always allow, then press Project again.",
+      text: "Pop-up blocked. Allow pop-ups from the address bar, then Project again.",
     });
   if (live.error) warnings.push({ icon: TriangleAlert, text: live.error });
   // Offline: the notice at the bottom of the page says so (../../offline-notice.tsx).
   if (live.phase === "live" && live.status === "reconnecting" && !live.warnings.offline)
-    warnings.push({ icon: WifiOff, text: hearingHere ? (navigator.onLine ? "Can't reach the transcriber · listening on this computer" : "Offline · still listening") : "Reconnecting…" });
-  if (live.phase === "live" && live.warnings.silent) warnings.push({ icon: TriangleAlert, text: "No sound on the selected input for 10 seconds. Check the desk feed." });
-  if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "The input is clipping. Turn the feed down at the desk." });
+    warnings.push({ icon: WifiOff, text: hearingHere ? (navigator.onLine ? "Transcriber unreachable · listening here" : "Offline · still listening") : "Reconnecting…" });
+  if (live.phase === "live" && live.warnings.silent) warnings.push({ icon: TriangleAlert, text: "No sound for 10 seconds. Check the desk feed." });
+  if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "Input clipping. Turn the desk feed down." });
 
   return (
     // Two columns on desktop: the console on the left, the Bible (search and

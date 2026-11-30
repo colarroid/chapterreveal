@@ -612,7 +612,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // Permission is granted now, so the real device names can show.
       void refreshInputs();
     } catch {
-      setError("The browser blocked the microphone. Allow it from the icon in the address bar, then try again.");
+      setError("Microphone blocked. Allow it from the address bar, then try again.");
     }
   }, [deviceId, refreshInputs, stopTest]);
 
@@ -669,7 +669,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setPoorSound(false);
     } catch {
       rememberInput(before);
-      setError("That input wouldn't open, so ReedArk is still listening on the one before.");
+      setError("That input didn't open. Still listening on the previous one.");
     }
   };
 
@@ -697,7 +697,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       await unlockInputLabels();
       await refreshInputs();
     } catch {
-      setError("The browser blocked the microphone. Allow it from the icon in the address bar, then try again.");
+      setError("Microphone blocked. Allow it from the address bar, then try again.");
     }
   };
 
@@ -1027,12 +1027,12 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }
     // Listening in another tab: two consoles would transcribe it twice.
     if (!(await holdListening(churchId))) {
-      setError("This service is running in another ReedArk tab. Go back to that tab, or close it and press Start here.");
+      setError("Running in another tab. Use that tab, or close it and Start here.");
       return;
     }
     if (timeUp) {
       letGoListening();
-      setError(`Your church has used the Free plan's ${FREE_SERVICE_HOURS} hours of service time. Upgrade to Pro for unlimited service time; typing verses and showing slides by hand still work.`);
+      setError(`Free plan's ${FREE_SERVICE_HOURS} hours used. Upgrade to Pro; verses and slides by hand still work.`);
       return;
     }
     stopTest();
@@ -1447,7 +1447,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setClipping(false);
       setPartial({ text: "", detections: [] });
       setPhase("idle");
-      setError("Listening moved to another computer. Press Start to listen here instead.");
+      setError("Listening moved to another computer. Press Start to listen here.");
     };
   });
   // Registered while listening, for the other console's Start.

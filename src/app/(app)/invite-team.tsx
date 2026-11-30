@@ -17,7 +17,7 @@ const DISMISS_FOR_MS = 14 * 24 * 60 * 60_000;
 const AFTER_MS = 4000;
 const key = (churchId: string) => `reedark.invite-team.${churchId}`;
 
-export function InviteTeam({ churchId, churchName }: { churchId: string; churchName: string }) {
+export function InviteTeam({ churchId }: { churchId: string }) {
   const inConsole = isConsolePath(usePathname());
   const [show, setShow] = useState(false);
 
@@ -45,11 +45,11 @@ export function InviteTeam({ churchId, churchName }: { churchId: string; churchN
   };
   return (
     <div role="status" className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-      <div className="flex items-center gap-2.5 rounded-full bg-ink py-2 pr-2 pl-3 text-sm text-bg shadow-pop">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-bg/15">
+      <div className="flex items-center gap-2.5 rounded-full bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
           <UserPlus size={15} />
         </span>
-        <span>Invite your media team to {churchName}, so they can sign in too.</span>
+        <span>Invite your media team.</span>
         <a
           href="/settings#team"
           target="reedark-settings"
@@ -58,7 +58,7 @@ export function InviteTeam({ churchId, churchName }: { churchId: string; churchN
         >
           Invite
         </a>
-        <button type="button" onClick={dismiss} aria-label="Not now" className="grid h-8 w-8 place-items-center rounded-full text-bg/70 hover:text-bg">
+        <button type="button" onClick={dismiss} aria-label="Not now" className="grid h-8 w-8 place-items-center rounded-full text-muted hover:text-ink">
           <X size={16} />
         </button>
       </div>
