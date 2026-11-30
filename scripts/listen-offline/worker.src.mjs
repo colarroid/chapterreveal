@@ -2,15 +2,22 @@
 // with no internet (src/lib/live/local-listen.ts). Bundle it after a change,
 // from a folder with esbuild 0.25 and @huggingface/transformers 4.3.2 installed:
 //   node build.mjs worker.src.mjs <repo>/public/listen-offline/worker.mjs
-// The model, Moonshine base (MIT licence, Useful Sensors), from
-// onnx-community/moonshine-base-ONNX (8-bit), is in public/listen-offline/models;
-// the runtime is the one public/verse-match ships. Bump VERSION with any change.
+// Two models (MIT licence, Useful Sensors), in public/listen-offline/models:
+// Moonshine base (onnx-community/moonshine-base-ONNX, 8-bit), on every
+// computer; and Moonshine v2 streaming small (Workmind/moonshine-streaming-
+// small-ONNX, 8-bit, loaded through transformers.js's Moonshine path as its
+// card says), better but half as fast, fetched only by computers quick enough
+// for it (src/lib/live/local-listen.ts). calibrate.s16 is a LibriSpeech clip
+// (CC BY 4.0, Panayotov et al. 2015; 1272-128104-0000) to time a model on.
+// The runtime is the one public/verse-match ships. Bump VERSION with any change.
 import { pipeline, env } from "@huggingface/transformers";
 import * as ort from "../verse-match/ort.wasm.bundle.min.mjs";
 
 const VERSION = "1";
 const CACHE = "reedark-listen-offline-v" + VERSION;
-const MODEL = "onnx-community/moonshine-base-ONNX";
+const MODELS = { base: "onnx-community/moonshine-base-ONNX", v2: "workmind/moonshine-streaming-small-ONNX" };
+/** v2 reads audio in 5 ms frames (80 samples at 16 kHz): a piece is padded with silence to a whole number of them. */
+const FRAME = 80;
 
 async function kept(url) {
   let cache = null;
@@ -25,9 +32,9 @@ async function kept(url) {
   return res.arrayBuffer();
 }
 
-let ready = null;
-function load() {
-  ready ??= (async () => {
+let setUp = null;
+function prepare() {
+  setUp ??= (async () => {
     try {
       for (const name of await caches.keys()) if (name.startsWith("reedark-listen-offline-") && name !== CACHE) await caches.delete(name);
     } catch {}
@@ -57,28 +64,62 @@ function load() {
     ort.env.wasm.wasmPaths = undefined;
     ort.env.wasm.wasmBinary = await kept(new URL("../verse-match/ort-wasm-simd-threaded.wasm", import.meta.url).href);
     ort.env.wasm.numThreads = 1;
-    return pipeline("automatic-speech-recognition", MODEL, { dtype: "q8", device: "wasm" });
   })();
-  ready.catch(() => (ready = null));
-  return ready;
+  setUp.catch(() => (setUp = null));
+  return setUp;
+}
+
+/** Each model's pipeline, loaded once; `model` is the one listening. */
+const loaded = {};
+let model = "base";
+function load(which = model) {
+  loaded[which] ??= prepare().then(() => pipeline("automatic-speech-recognition", MODELS[which], { dtype: "q8", device: "wasm" }));
+  loaded[which].catch(() => delete loaded[which]);
+  return loaded[which];
+}
+
+/** The model's words for a piece: padded for v2, and at most as many as a piece this long can hold (against a model repeating itself). */
+async function transcribe(asr, audio) {
+  if (audio.length % FRAME) {
+    const padded = new Float32Array(audio.length + FRAME - (audio.length % FRAME));
+    padded.set(audio);
+    audio = padded;
+  }
+  const out = await asr(audio, { max_new_tokens: Math.min(448, Math.ceil((audio.length / 16000) * 6.5) + 8) });
+  return String(out?.text ?? "").trim();
 }
 
 self.onmessage = async (e) => {
   const msg = e.data;
   if (msg.type === "load") {
     try {
-      await load();
-      self.postMessage({ type: "ready" });
+      // Another model to listen with (it may already be loaded).
+      const which = msg.model ?? model;
+      await load(which);
+      model = which;
+      self.postMessage({ type: "ready", model });
     } catch (err) {
       self.postMessage({ type: "failed", error: String(err?.message ?? err) });
     }
   } else if (msg.type === "hear") {
     try {
       const asr = await load();
-      const out = await asr(msg.audio);
-      self.postMessage({ type: "heard", id: msg.id, text: String(out?.text ?? "").trim() });
+      self.postMessage({ type: "heard", id: msg.id, text: await transcribe(asr, msg.audio) });
     } catch (err) {
       self.postMessage({ type: "heard", id: msg.id, text: "", error: String(err?.message ?? err) });
+    }
+  } else if (msg.type === "calibrate") {
+    // How many times faster than speech the model listening hears this computer's way: a clip, once to warm up, then timed.
+    try {
+      const asr = await load();
+      const pcm = new Int16Array(await kept(new URL("./calibrate.s16", import.meta.url).href));
+      const audio = Float32Array.from(pcm, (v) => v / 32768);
+      await transcribe(asr, audio.subarray(0, 16000));
+      const t = performance.now();
+      await transcribe(asr, audio);
+      self.postMessage({ type: "speed", model, times: audio.length / 16000 / ((performance.now() - t) / 1000) });
+    } catch (err) {
+      self.postMessage({ type: "speed", model, times: 0, error: String(err?.message ?? err) });
     }
   }
 };
