@@ -134,9 +134,9 @@ export function LocalVideoPanel({
         </div>
       )}
 
-      {silent && <Notice tone="info">Nothing is playing it yet. Open the projector with Present: the video plays there, from this computer.</Notice>}
+      {silent && <Notice tone="info">Nothing is playing it yet. Open the projector with Project: the video plays there, from this computer.</Notice>}
       <p className="text-xs text-muted">
-        Plays from this computer, nothing uploaded: on the projector window opened with Present. vMix, OBS and other computers show black while it plays.
+        Plays from this computer, nothing uploaded: on the projector window opened with Project. vMix, OBS and other computers show black while it plays.
       </p>
     </div>
   );

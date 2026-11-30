@@ -1,6 +1,7 @@
 "use client";
 
-import { BookOpen, ChevronDown, ExternalLink, Info, Keyboard, Lock, Mic, Music, Palette, Pause, Play, Plus, Presentation, Search, Square, Timer } from "lucide-react";
+import { ProjectorScreen } from "@phosphor-icons/react";
+import { BookOpen, ChevronDown, ExternalLink, Info, Keyboard, Languages, Lock, Mic, Music, Palette, Pause, Play, Plus, Presentation, Search, Square, Timer } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { ListeningOrb } from "@/components/listening-orb";
@@ -332,11 +333,21 @@ export function ConsoleDemo() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center justify-end gap-3 px-5 pb-5">
-                    <ExternalLink size={18} className="text-muted" />
-                    <span className="inline-flex h-11 items-center gap-2 rounded-xl bg-accent-fill px-5 text-sm font-bold text-on-accent">Present</span>
+                  <div className="flex items-center justify-end gap-2.5 px-5 pb-5">
+                    <ExternalLink size={18} className="mr-0.5 text-muted" />
+                    <span className="inline-flex h-11 items-center gap-2 rounded-xl bg-accent-fill px-4 text-sm font-bold text-on-accent">
+                      <ProjectorScreen size={17} weight="bold" /> Project
+                    </span>
                     <span className="grid h-11 w-11 place-items-center rounded-xl bg-bg ring-1 ring-line">
                       <Palette size={17} />
+                    </span>
+                    {/* Word study: on while the Greek word is up, as in the console. */}
+                    <span
+                      className={`inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold ring-1 transition-colors duration-[var(--speed-lg)] ${
+                        now && "word" in now ? "bg-accent-fill/15 text-accent ring-accent/30" : "bg-bg text-muted ring-line"
+                      }`}
+                    >
+                      <Languages size={15} /> Hebrew/Greek
                     </span>
                   </div>
                 </Panel>

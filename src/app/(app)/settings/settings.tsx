@@ -519,7 +519,7 @@ export function Settings(p: Props) {
             <>
               <div className="space-y-3">
                 <h3 className="text-sm font-bold">Projector</h3>
-                <CopyRow label="All projections: scripture, lyrics and slides (what Present opens)" value={out} />
+                <CopyRow label="All projections: scripture, lyrics and slides (what Project opens)" value={out} />
               </div>
               <div className="space-y-3 border-t border-line pt-5">
                 <h3 className="text-sm font-bold">Scripture only</h3>
@@ -594,7 +594,7 @@ export function Settings(p: Props) {
                 <summary className="cursor-pointer font-semibold">Projector shortcut (always opens full screen)</summary>
                 <div className="mt-3 space-y-3 text-muted">
                   <p>
-                    The <span className="font-semibold text-ink">Present</span> button on the console is the fastest way to show verses, and keeps working if
+                    The <span className="font-semibold text-ink">Project</span> button on the console is the fastest way to show verses, and keeps working if
                     the internet drops. If Chrome won&apos;t open it full screen on your PC, this desktop shortcut always will:
                   </p>
                   <CopyRow
