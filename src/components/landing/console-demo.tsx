@@ -166,24 +166,28 @@ function Card({ label, note, text, up, fresh }: { label: string; note: string; t
 }
 
 /**
- * How far the window has come into view, 0 to 1: it rises a little and grows
- * into place as it does. Flat (no 3D: Safari clips a tilted window). Settled
- * with reduced motion.
+ * The window rises a little and grows into place as it comes into view.
+ * Written straight onto `win`'s style on each scroll frame, not through React:
+ * re-rendering the whole console for every frame of a scroll made the page
+ * drag on slower computers. Flat (no 3D: Safari clips a tilted window).
+ * Settled with reduced motion.
  */
-function useSettle(ref: React.RefObject<HTMLElement | null>) {
+function useSettle(frame: React.RefObject<HTMLElement | null>, win: React.RefObject<HTMLElement | null>) {
   const reduced = useReducedMotion();
-  const [p, setP] = useState(reduced ? 1 : 0);
   useEffect(() => {
-    if (reduced) return;
+    const place = (p: number) => {
+      win.current?.style.setProperty("transform", `translateY(${Math.round((1 - p) * 40)}px) scale(${(0.94 + 0.06 * p).toFixed(4)})`);
+    };
+    if (reduced) return place(1);
     let raf = 0;
     const update = () => {
       raf = 0;
-      const el = ref.current;
+      const el = frame.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
       const vh = window.innerHeight || 1;
       // Settled once its top is a third of the way up the screen.
-      setP(Math.min(1, Math.max(0, (vh - r.top) / (vh * 0.66))));
+      place(Math.min(1, Math.max(0, (vh - r.top) / (vh * 0.66))));
     };
     const on = () => (raf ||= requestAnimationFrame(update));
     update();
@@ -194,8 +198,7 @@ function useSettle(ref: React.RefObject<HTMLElement | null>) {
       window.removeEventListener("resize", on);
       cancelAnimationFrame(raf);
     };
-  }, [ref, reduced]);
-  return reduced ? 1 : p;
+  }, [frame, win, reduced]);
 }
 
 export function ConsoleDemo() {
@@ -210,7 +213,8 @@ export function ConsoleDemo() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const settled = useSettle(frame);
+  const win = useRef<HTMLDivElement>(null);
+  useSettle(frame, win);
 
   // Where the sermon is: the lines heard so far, and what's been recognised.
   let current = -1;
@@ -234,8 +238,8 @@ export function ConsoleDemo() {
 
   return (
     <div ref={ref} className="relative">
-      {/* A soft glow behind the window. */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-[10%] top-[18%] h-2/3 rounded-full bg-accent-fill/25 blur-[120px]" />
+      {/* A soft glow behind the window: a gradient, not a blur filter (cheap to draw while scrolling). */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-[5%] top-[10%] h-3/4 bg-[radial-gradient(ellipse_at_center,rgb(30_215_96/0.18),transparent_65%)]" />
       <div ref={frame} className="relative" style={{ height: scale ? (BODY + CHROME) * scale : undefined, aspectRatio: scale ? undefined : `${WIDTH} / ${BODY + CHROME}` }}>
         <div
           aria-label="The ReedArk Scriptures console during a sermon"
@@ -245,7 +249,8 @@ export function ConsoleDemo() {
         >
           <div
             className="app-light overflow-hidden rounded-[14px] bg-[#f7f7f6] text-ink shadow-[0_2px_6px_rgba(0,0,0,0.06),0_30px_80px_-20px_rgba(0,0,0,0.35)] ring-1 ring-black/10 transition-transform duration-150 ease-out"
-            style={{ transform: `translateY(${Math.round((1 - settled) * 40)}px) scale(${0.94 + 0.06 * settled})`, transformOrigin: "50% 0%" }}
+            ref={win}
+            style={{ transformOrigin: "50% 0%" }}
           >
             {/* The browser's bar: the window's dots, and where the console is. */}
             <div className="relative flex items-center border-b border-black/[0.07] bg-[#ececeb] px-4" style={{ height: CHROME }}>
