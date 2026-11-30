@@ -2,7 +2,7 @@
 
 import { CircleCheck } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { offlineKit, type KitPart } from "@/lib/offline-kit";
+import { LOADER_WAITS, offlineKit, type KitPart } from "@/lib/offline-kit";
 import type { ConsolePath } from "./active";
 import { ALL_STEPS, useStepsDone } from "./load-steps";
 
@@ -11,16 +11,16 @@ import { ALL_STEPS, useStepsDone } from "./load-steps";
 // (beui's "Scramble" loader) over a thin bar, and under it what's being got
 // now, one line at a time, the old line rising away as the next comes in (as
 // the home page's "self-improves" card): every console's own data (load-steps.ts) and
-// what a service needs with the internet gone (lib/offline-kit.ts: the
-// Bibles, the verse finder, the offline listening model). It settles on
-// "READY" once everything is in, then fades: nothing of a console shows
-// before.
+// the Bibles and slide pictures for a service with the internet gone
+// (lib/offline-kit.ts). It settles on "READY" once they're in, then fades:
+// nothing of a console shows before.
 //
-// The first time on a computer that's a download of about 140 MB. After
-// that it's all kept here and the screen goes in a moment. On a slow line
-// the operator can open the console without waiting (CONTINUE_AFTER_MS);
-// the downloads carry on behind it. A part that can't download (offline the
-// first time) is marked and doesn't hold the console up.
+// The two models (the verse finder and offline listening, about 140 MB the
+// first time on a computer) aren't waited for: they start downloading once
+// the Bibles are in and carry on behind the console (LOADER_WAITS). On a slow
+// line the operator can open the console without waiting
+// (CONTINUE_AFTER_MS); the downloads carry on behind it. A part that can't
+// download (offline the first time) is marked and doesn't hold the console up.
 
 /** Ready sooner than this: no 100% moment, just a quick fade. */
 const QUICK_MS = 350;
@@ -83,7 +83,7 @@ function kitRow(k: KitPart): Row {
   return { key: k.key, label: k.label, state: k.state, share };
 }
 
-/** Everything the screen waits for, in order: each console's data, with the downloads after the Bible. */
+/** Everything the screen waits for, in order: each console's data, with the Bibles and pictures after the Bible's own. */
 function useRows(): Row[] {
   const done: Record<ConsolePath, ReadonlySet<string>> = { "/scriptures": useStepsDone("/scriptures"), "/songs": useStepsDone("/songs"), "/slides": useStepsDone("/slides") };
   const kit = useSyncExternalStore(offlineKit.subscribe, offlineKit.get, offlineKit.get);
@@ -91,7 +91,8 @@ function useRows(): Row[] {
     const ok = done[s.path].has(s.key);
     return { key: `${s.path}:${s.key}`, label: s.label, state: ok ? "done" : "waiting", share: ok ? 1 : 0 };
   });
-  const rows = [...steps.slice(0, 2), kitRow(kit[0]), ...steps.slice(2), ...kit.slice(1).map(kitRow)];
+  const waits = kit.filter((k) => LOADER_WAITS.has(k.key)).map(kitRow);
+  const rows = [...steps.slice(0, 2), waits[0], ...steps.slice(2), ...waits.slice(1)];
   // The first not finished is the one being worked on.
   const current = rows.findIndex((r) => r.state === "waiting" || r.state === "loading");
   return rows.map((r, i) => (i === current && r.state === "waiting" ? { ...r, state: "loading" } : r));
@@ -129,10 +130,9 @@ export function ConsoleLoader() {
     }
   }, [phase]);
 
-  // Towards the share done (the downloads by their bytes), creeping on
-  // within the current part so it never looks stuck, and to 100 when
-  // everything's in. The two models are most of the waiting: they count for more.
-  const weight = (r: Row) => (r.key === "listening" ? 4 : r.key === "verses" ? 3 : 1);
+  // Towards the share done, creeping on within the current part so it never
+  // looks stuck, and to 100 when everything's in. The Bibles are most of the waiting.
+  const weight = (r: Row) => (r.key === "bibles" ? 3 : 1);
   const sum = rows.reduce((n, r) => n + weight(r), 0);
   const got = rows.reduce((n, r) => n + weight(r) * (r.state === "loading" && !r.share ? 0.3 : r.share), 0);
   const goal = ready ? 100 : Math.min(97, (got / sum) * 100);

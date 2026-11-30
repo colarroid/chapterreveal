@@ -1,10 +1,12 @@
 "use client";
 
 // Everything a console needs to run a service with the internet gone,
-// downloaded when the consoles open (the loading screen waits for it and
-// shows each part: console-loader.tsx): the church's Bibles and the word
-// study, the verse finder (lib/scripture/verse-match.ts) and the offline
-// listening model (lib/live/local-listen.ts). Each part is kept in this
+// downloaded when the consoles open: the church's Bibles and the word study
+// and the slide pictures (the loading screen waits for these and shows each:
+// console-loader.tsx), and the two models, the verse finder
+// (lib/scripture/verse-match.ts) and offline listening
+// (lib/live/local-listen.ts), which start once the Bibles are in and carry on
+// behind the console: nothing waits for them. Each part is kept in this
 // browser, so after the first time it's only checked, which takes a moment.
 // The songs and slides are each console's own steps (load-steps.ts).
 
@@ -217,6 +219,9 @@ const PICTURE_ACCEPT = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*
 
 let started: Promise<void> | null = null;
 
+/** The parts the loading screen waits for: the models download behind the console. */
+export const LOADER_WAITS: ReadonlySet<KitKey> = new Set(["bibles", "pictures"]);
+
 /** Starts getting everything (once a page); resolves when each part is in or has failed. */
 export function prepareOfflineKit(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }, pictures: Promise<string[]>): Promise<void> {
   started ??= (async () => {
@@ -228,13 +233,17 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
       console.warn("Couldn't download", key, e);
       set(key, { state: "failed" });
     });
-    // The models after the Bibles: the console needs a Bible first.
+    // The Bibles first: the console needs one.
     await run("bibles", () => fetchBibles(info));
+    // The models from now, behind the loading screen and then the console, while the pictures come in.
+    const models = (async () => {
+      await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
+      await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
+      // A computer quick enough for the better model fetches it last, quietly, once.
+      if (quickEnoughForV2(listenSpeed())) await quietly(LISTEN_CACHE, V2_FILES).catch((e) => console.warn("Couldn't download the better listening model", e));
+    })();
     await run("pictures", async () => savePictures(await pictures));
-    await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
-    await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
-    // A computer quick enough for the better model fetches it last, quietly, once: not on the loading screen, and nothing waits for it.
-    if (quickEnoughForV2(listenSpeed())) await quietly(LISTEN_CACHE, V2_FILES).catch((e) => console.warn("Couldn't download the better listening model", e));
+    await models;
   })();
   return started;
 }
