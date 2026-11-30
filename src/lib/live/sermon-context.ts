@@ -221,8 +221,14 @@ export class SermonContext {
 
   /** A point the tracker heard (lib/live/sermon-points.ts). A new set's first ends the points before as done. */
   point(p: { label: string; number: number; restart?: boolean }, at: number) {
-    // A point after what sounded like the close: the sermon went on (not after an altar call: what's numbered then is prayer).
-    if (this.s.conclusionAt !== null && this.closedBy === "altar") return;
+    // A point after what sounded like the close: the sermon went on. After an
+    // altar call what's numbered is mostly prayer ("Number one, you want to
+    // thank the Almighty"), unless it carries on the sermon's own count: an
+    // early "come forward" mustn't blank the rest of the sermon's points.
+    if (this.s.conclusionAt !== null && this.closedBy === "altar") {
+      const last = this.s.points.length > this.setFrom ? this.s.points[this.s.points.length - 1] : null;
+      if (!last || p.restart || p.number !== last.number + 1) return;
+    }
     if (this.s.conclusionAt !== null) {
       this.s.conclusionAt = null;
       this.s.events = this.s.events.filter((e) => e.kind !== "conclusion");

@@ -128,6 +128,19 @@ describe("SermonContext: the sermon as it unfolds", () => {
     expect(x.ctx.state().points).toEqual([]);
   });
 
+  it("an altar call midway doesn't end the sermon when its count goes on", () => {
+    const x = sermon();
+    x.say("Welcome, church. God is good.", 10);
+    x.say("Number one, God sees you where you are.", 600);
+    x.done();
+    x.say("If you want to give your life to Jesus, we will pray with you at the end.", 300);
+    expect(x.ctx.state().conclusionAt).not.toBeNull();
+    x.say("Number two, God has a plan for your life.", 120);
+    x.done();
+    expect(x.ctx.state().points.map((p) => p.label)).toEqual(["Point 1", "Point 2"]);
+    expect(x.ctx.state().conclusionAt).toBeNull();
+  });
+
   it("a short list inside a point, then the count going on: the list was the point's (Godman Akinlabi)", () => {
     const x = sermon();
     x.say("Number one, the pit is not the end of the story.");
