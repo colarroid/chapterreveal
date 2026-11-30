@@ -1105,15 +1105,6 @@ html[data-intro="hold"] .animate-promo-in {
   -webkit-text-fill-color: transparent;
   animation: sheen 2.2s linear infinite;
 }
-/* The same sheen in dark words, for a light background (the console's loader). */
-.text-sheen-dark {
-  color: rgb(0 0 0 / 0.55);
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.55) 0 40%, #000 50%, rgb(0 0 0 / 0.55) 60% 100%) 0 0 / 250% 100% no-repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: sheen 2.2s linear infinite;
-}
 @keyframes bar-sweep {
   from {
     transform: translateX(-100%);
@@ -1133,7 +1124,6 @@ html[data-intro="hold"] .animate-promo-in {
 }
 @media (prefers-reduced-motion: reduce) {
   .text-sheen,
-  .text-sheen-dark,
   .bar-sweep::after {
     animation: none;
   }
@@ -1270,13 +1260,48 @@ html {
   color: var(--muted);
 }
 
+/* The console's own dark palette (the signed-in app: layout.tsx,
+   ForceDark), after taskwright.framer.website's dashboard: near-black
+   surfaces with a cool tint, warm off-white text, and its muted levels
+   (66% and 50% of the text colour). The green accent stays ReedArk's. On the
+   app's wrapper for the first paint, and on the page root once it's running,
+   for what opens outside the wrapper (menus, tooltips). */
+.console-dark,
+:root[data-tone="console"] {
+  color-scheme: dark;
+  --page: #0f0f11;
+  --bg: #141416;
+  --surface: #18181b;
+  --surface-2: #212124;
+  --surface-3: #2b2b2f;
+  --menu: #1c1c1f;
+  --line: #242428;
+  --line-strong: #37373c;
+  --ink: #f5f3f0;
+  --muted: #a7a4a1;
+  --faint: #83817e;
+  --accent-fill: #1ed760;
+  --accent: #1ed760;
+  --on-accent: #000000;
+  --negative: #e5484d;
+  --warning: #ffa42b;
+  --info: #539df5;
+  --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-overlay: 0 0 0 1px rgba(245, 243, 240, 0.1), 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 44px -8px rgba(0, 0, 0, 0.55);
+  --inset: 0 0 0 1px #37373c inset;
+  --inset-focus: 0 0 0 2px #f5f3f0 inset;
+}
+.console-dark .card {
+  box-shadow: 0 0 0 1px var(--line), inset 0 1px 0 rgba(245, 243, 240, 0.04);
+}
+
 /* The consoles (Scriptures, Song Lyrics, Slides): a working tool, so tighter
-   than the website, after taskwright.framer.website's dashboard. Panels with
-   a hairline and 12px corners. Labels, panel titles, buttons and chips in
-   Geist Mono capitals, spaced 0.06em; reading text stays Geist. Buttons 34px
-   (28px small) with 6px corners; the main one square with two corners cut
-   off. Chips and keys 5px corners. Icons a touch bolder so they read at 14px.
-   Round stays for icon buttons and switches. */
+   than the website. Panels with a hairline instead of a halo and smaller
+   corners; buttons with squarer corners; icons a touch bolder so they read
+   at 14px. Round stays for icon buttons, switches and chips. The type after
+   taskwright.framer.website's dashboard: panel titles, buttons, chips and
+   small labels in Geist Mono capitals spaced 0.06em; reading text stays Geist. */
 .console .card {
   border-radius: 12px;
   box-shadow:
@@ -1284,10 +1309,7 @@ html {
     0 1px 2px rgba(18, 18, 17, 0.04);
 }
 .console .label-caps {
-  height: 34px;
-  padding: 0 12px;
-  gap: 8px;
-  border-radius: 6px;
+  border-radius: 10px;
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
   font-size: 11.5px;
   font-weight: 500;
@@ -1295,26 +1317,8 @@ html {
   text-transform: uppercase;
 }
 .console .label-caps.h-8 {
-  height: 28px;
-  padding: 0 10px;
+  border-radius: 8px;
   font-size: 11px;
-}
-/* A small button raised to the row's height (Project, Design): the standard size. */
-.console .label-caps.h-8.h-10 {
-  height: 34px;
-  padding: 0 12px;
-  font-size: 11.5px;
-}
-/* The main button: square, with the top-right and bottom-left corners cut off. */
-.console .label-caps.btn-primary {
-  border-radius: 0;
-  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
-}
-.console .label-caps.btn-primary:focus-visible {
-  outline-offset: -3px;
-}
-.console .label-caps.h-8.btn-primary {
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
 }
 /* A panel's title, and a small label (a date, a count's name). */
 .console .console-title,
@@ -1331,24 +1335,13 @@ html {
   color: var(--muted);
 }
 .console .chip {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 5px;
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.console .search-field:not(.h-full) {
-  height: 36px;
-  border-radius: 9px;
-}
-.console .search-field input {
-  font-size: 13.5px;
-}
 .console .kbd {
-  border-radius: 5px;
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
   font-weight: 400;
 }

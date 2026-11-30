@@ -45,7 +45,7 @@ export function SettingsNav({ groups, active, onOpen }: { groups: NavGroup[]; ac
     <nav
       ref={strip}
       aria-label="Settings sections"
-      className="sticky top-0 z-30 -mx-4 flex gap-1 overflow-x-auto bg-[#f7f7f6] px-4 py-2 [scrollbar-width:none] lg:top-6 lg:mx-0 lg:block lg:self-start lg:overflow-visible lg:card lg:p-2"
+      className="sticky top-0 z-30 -mx-4 flex gap-1 overflow-x-auto bg-[var(--page)] px-4 py-2 [scrollbar-width:none] lg:top-6 lg:mx-0 lg:block lg:self-start lg:overflow-visible lg:card lg:p-2"
     >
       {groups.map((group, i) => (
         <div key={group.label} className={`contents lg:block ${i ? "lg:mt-3 lg:border-t lg:border-line lg:pt-3" : ""}`}>

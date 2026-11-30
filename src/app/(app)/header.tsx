@@ -23,17 +23,17 @@ export const SIDE_SHORTCUTS_ID = "side-shortcuts";
  * What a sidebar button shows on hover (and keyboard focus): itself opened
  * out over the page into a black pill, its icon and its name in large type.
  * Sits inside the button (SIDE_BUTTON is its group); revealed from the
- * button's own square outwards, and rolls back into it as the mouse leaves
- * (solid until it's back in the square, then fading). It takes the mouse: moving onto the name
+ * button's own circle outwards, and rolls back into it as the mouse leaves
+ * (solid until it's back in the circle, then fading). It takes the mouse: moving onto the name
  * keeps it open, and a click on it is a click on the button. Closed, its
- * clip keeps it to the button's square, so it never catches a click meant
+ * clip keeps it to the button's circle, so it never catches a click meant
  * for the page beside it.
  */
 export function SideLabel({ icon, label, danger = false }: { icon: ReactNode; label: string; danger?: boolean }) {
   return (
     <span
       aria-hidden
-      className={`absolute top-0 left-0 z-10 flex h-10 cursor-pointer items-center gap-3 rounded-[10px] pr-5 pl-[11px] font-mono text-[12px] font-medium tracking-[0.06em] whitespace-nowrap uppercase opacity-0 shadow-pop [clip-path:inset(0_calc(100%-40px)_0_0_round_10px)] [transition:clip-path_220ms_cubic-bezier(0.4,0,0.2,1),opacity_90ms_linear_200ms] group-hover:opacity-100 group-hover:[clip-path:inset(0_0_0_0_round_10px)] group-hover:[transition:clip-path_220ms_cubic-bezier(0.2,0,0,1),opacity_0ms] group-focus-visible:opacity-100 group-focus-visible:[clip-path:inset(0_0_0_0_round_10px)] group-focus-visible:[transition:clip-path_220ms_cubic-bezier(0.2,0,0,1),opacity_0ms] motion-reduce:transition-none ${
+      className={`absolute top-0 left-0 z-10 flex h-11 cursor-pointer items-center gap-3 rounded-full pr-6 pl-[13px] font-mono text-[12px] font-medium tracking-[0.06em] whitespace-nowrap uppercase opacity-0 shadow-pop [clip-path:inset(0_calc(100%-44px)_0_0_round_22px)] [transition:clip-path_220ms_cubic-bezier(0.4,0,0.2,1),opacity_90ms_linear_200ms] group-hover:opacity-100 group-hover:[clip-path:inset(0_0_0_0_round_22px)] group-hover:[transition:clip-path_220ms_cubic-bezier(0.2,0,0,1),opacity_0ms] group-focus-visible:opacity-100 group-focus-visible:[clip-path:inset(0_0_0_0_round_22px)] group-focus-visible:[transition:clip-path_220ms_cubic-bezier(0.2,0,0,1),opacity_0ms] motion-reduce:transition-none ${
         danger ? "bg-negative text-white" : "bg-ink text-bg"
       }`}
     >
@@ -43,12 +43,12 @@ export function SideLabel({ icon, label, danger = false }: { icon: ReactNode; la
   );
 }
 
-/** A sidebar button, 40px with 10px corners (after taskwright.framer.website): white on the page, the open console filled black. */
-export const SIDE_BUTTON = "group relative grid h-10 w-10 place-items-center rounded-[10px] transition active:scale-[0.95]";
+/** A round sidebar button: white on the page, the open console filled black. */
+export const SIDE_BUTTON = "group relative grid h-11 w-11 place-items-center rounded-full transition active:scale-[0.95]";
 export const SIDE_IDLE = "bg-bg text-ink shadow-card ring-1 ring-line hover:bg-surface-2";
 
-/** From one console button to the next: its height (40) and the gap (10). */
-const NAV_STEP = 50;
+/** From one console button to the next: its height (44) and the gap (10). */
+const NAV_STEP = 54;
 
 const NAV = [
   { href: "/scriptures", label: "Scriptures", icon: BookOpen },
@@ -152,7 +152,7 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
         aria-expanded={open}
         aria-label="Account"
         onClick={() => setOpen((o) => !o)}
-        className={`grid h-10 w-10 place-items-center rounded-[10px] bg-surface-3 font-mono text-[12px] font-medium tracking-[0.04em] transition hover:scale-105 active:scale-95 ${
+        className={`grid h-11 w-11 place-items-center rounded-full bg-surface-3 font-mono text-[12px] font-medium tracking-[0.04em] transition hover:scale-105 active:scale-95 ${
           open ? "ring-2 ring-ink/70" : "ring-1 ring-line-strong"
         }`}
       >
@@ -206,7 +206,7 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
 
 /**
  * The app's one bar, down the left side the full height of the window: the
- * logo mark at the top; Scriptures, Song Lyrics and Slides as square icons,
+ * logo mark at the top; Scriptures, Song Lyrics and Slides as round icons,
  * each one's name beside it on hover (and on keyboard focus), the open one
  * filled black; and at the bottom a running service's End button, the
  * keyboard shortcuts and the account.
@@ -226,7 +226,7 @@ export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: 
           return (
             <span
               aria-hidden
-              className="pointer-events-none absolute top-6 left-1/2 z-10 h-10 w-10 rounded-[10px] bg-ink shadow-card transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+              className="pointer-events-none absolute top-6 left-1/2 z-10 h-11 w-11 rounded-full bg-ink shadow-card transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
               style={{ transform: `translate(-50%, ${Math.max(0, at) * NAV_STEP}px)`, opacity: at < 0 ? 0 : 1 }}
             />
           );
