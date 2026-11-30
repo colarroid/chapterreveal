@@ -10,7 +10,7 @@
 // browser, so after the first time it's only checked, which takes a moment.
 // The songs and slides are each console's own steps (load-steps.ts).
 
-import { listenSpeed, quickEnoughForV2, V2_PATH } from "@/lib/live/local-listen";
+import { listenSpeed, V2_FILES, v2Suits } from "@/lib/live/local-listen";
 import { modelSource } from "@/lib/model-sources";
 import { warmTranslation } from "@/lib/scripture/bible";
 import type { TranslationInfo } from "@/lib/scripture/translations";
@@ -43,8 +43,6 @@ const LISTEN_FILES = [
   ...["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => MOONSHINE + f),
   "/listen-offline/calibrate.s16",
 ];
-/** Moonshine v2 small: only for a computer quick enough for it (lib/live/local-listen.ts), in the background. */
-const V2_FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "processor_config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"].map((f) => V2_PATH + f);
 /**
  * Each file's size, for the progress when the server sends one compressed
  * and doesn't say (only an estimate then: the bytes counted are uncompressed).
@@ -138,18 +136,6 @@ async function cacheFiles(key: KitKey, cacheName: string, paths: string[], also?
   set(key, { state: "done", done: total, total });
 }
 
-/** Files into a cache, one at a time, those not there already; not shown on the loading screen. */
-async function quietly(cacheName: string, paths: string[]) {
-  const cache = await caches.open(cacheName);
-  for (const p of paths) {
-    const url = absolute(p);
-    if (await cache.match(url)) continue;
-    const res = await fetch(modelSource(p, location.origin));
-    if (!res.ok) throw new Error(`${p}: ${res.status}`);
-    await cache.put(url, res);
-  }
-}
-
 async function fetchBibles(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }) {
   const ids = [...info.starred, info.translationId, ...info.translations.slice(0, FIRST_BIBLES).map((t) => t.id)].filter((id, i, all) => all.indexOf(id) === i);
   const list = ids.map((id) => info.translations.find((t) => t.id === id)).filter((t): t is TranslationInfo => !!t);
@@ -238,9 +224,11 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
     // The models from now, behind the loading screen and then the console, while the pictures come in.
     const models = (async () => {
       await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
-      await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
-      // A computer quick enough for the better model fetches it last, quietly, once.
-      if (quickEnoughForV2(listenSpeed())) await quietly(LISTEN_CACHE, V2_FILES).catch((e) => console.warn("Couldn't download the better listening model", e));
+      // v2 first (it listens), then Moonshine base (the fallback for a computer that can't keep up with v2).
+      await run("listening", async () => {
+        if (v2Suits(listenSpeed())) await cacheFiles("listening", LISTEN_CACHE, [RUNTIME, ...V2_FILES]);
+        await cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES);
+      });
     })();
     await run("pictures", async () => savePictures(await pictures));
     await models;
