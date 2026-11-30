@@ -1480,7 +1480,7 @@ export function Worship({
                   </button>
                 </>
               ) : (
-                <h2 className="font-bold whitespace-nowrap">Preview</h2>
+                <h2 className="console-title whitespace-nowrap">Preview</h2>
               )}
               <ScreenReceipts token={token} />
               <span className="ml-auto" />
