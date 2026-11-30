@@ -1596,8 +1596,8 @@ export function Worship({
         <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
           <div className="flex items-center gap-2 px-1 pt-1">
             <h2 className="sr-only">Songs</h2>
-            <span className="text-xs font-bold">
-              My library <span className="ml-1 font-semibold text-faint tabular-nums">{library.length.toLocaleString()}</span>
+            <span className="console-title">
+              My library <span className="console-label ml-1 text-faint tabular-nums">{library.length.toLocaleString()}</span>
             </span>
             {!songs && <Dots className="text-faint" />}
             <Button size="sm" variant="secondary" className="ml-auto shrink-0" onClick={addSong}>

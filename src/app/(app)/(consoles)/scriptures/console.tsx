@@ -2030,7 +2030,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <div className="flex items-center gap-1 pt-1.5 pr-1 pb-0.5 pl-3">
                     <p className="flex min-w-0 flex-1 items-center gap-2 text-xs font-bold text-accent">
                       <ListOrdered size={14} aria-hidden /> Sermon points
-                      {points.length > 0 && <span className="font-semibold text-faint tabular-nums">{points.length}</span>}
+                      {points.length > 0 && <span className="console-label text-faint tabular-nums">{points.length}</span>}
                     </p>
                     {points.length > 1 &&
                       (pointUp === ALL_POINTS ? (
