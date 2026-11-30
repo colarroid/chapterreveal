@@ -366,9 +366,6 @@ export const pageSteps = (doc: CanvasDoc) => doc.layers.reduce((n, l) => Math.ma
 /** Whether a layer is on the screen after `step` clicks (any paragraph of it). */
 export const shownAt = (l: Layer, step: number) => (!l.build || step >= firstStep(l.build)) && !(l.leave && step >= l.leave);
 
-/** The next click to give a layer that's given a build now: after every other. */
-export const nextStep = (doc: CanvasDoc) => Math.min(MAX_STEPS, pageSteps(doc) + 1);
-
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** A text layer's look (font, size, colour…), shared by countdowns. */
@@ -456,14 +453,6 @@ export function markWords(text: string, marks: TextMark[] | undefined, start: nu
   const styles = perCharacter(text.length, marks);
   for (let i = Math.max(0, start); i < Math.min(text.length, end); i++) styles[i] = style === "clear" ? {} : { ...styles[i], ...style };
   return toMarks(styles);
-}
-
-/** Whether every one of these characters has this style on (bold, italic, underline). */
-export function allMarked(text: string, marks: TextMark[] | undefined, start: number, end: number, key: "bold" | "italic" | "underline"): boolean {
-  if (end <= start) return false;
-  const styles = perCharacter(text.length, marks);
-  for (let i = start; i < end; i++) if (!styles[i]?.[key]) return false;
-  return true;
 }
 
 /**

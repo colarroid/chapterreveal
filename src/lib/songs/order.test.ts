@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRIEF_MS, cleanOrder, isWritten, learnOrder, nextPosition, orderFromParts, partStarts, partsFromOrder, positionOf, sameWords, songParts, writtenOrder } from "./order";
+import { BRIEF_MS, cleanOrder, learnOrder, nextPosition, orderFromParts, partStarts, partsFromOrder, positionOf, sameWords, songParts, writtenOrder } from "./order";
 
 describe("song order", () => {
   it("learns the order sung, chorus repeats and all", () => {
@@ -46,8 +46,6 @@ describe("song order", () => {
 
   it("knows the written order", () => {
     expect(writtenOrder(3)).toEqual([0, 1, 2]);
-    expect(isWritten([0, 1, 2], 3)).toBe(true);
-    expect(isWritten([0, 1, 1, 2], 3)).toBe(false);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newShape, newText, nextStep, pageSteps, paragraphStep, parseCanvas, shownAt, type CanvasDoc } from "./canvas";
+import { newShape, newText, pageSteps, paragraphStep, parseCanvas, shownAt, type CanvasDoc } from "./canvas";
 
 const page = (layers: CanvasDoc["layers"]): CanvasDoc => ({ v: 1, background: { color: "#ffffff", dim: 0 }, layers });
 
@@ -11,7 +11,6 @@ describe("layer builds", () => {
 
   it("counts the page's clicks: each line, then the box, then it going", () => {
     expect(pageSteps(doc)).toBe(5);
-    expect(nextStep(doc)).toBe(6);
     expect(pageSteps(page([title]))).toBe(0);
   });
 
@@ -45,14 +44,13 @@ describe("layer builds", () => {
   });
 });
 
-import { allMarked, markWords, rebaseMarks, styledRuns } from "./canvas";
+import { markWords, rebaseMarks, styledRuns } from "./canvas";
 
 describe("styled words", () => {
   const text = "God is good";
   it("styles some words, and takes it off again", () => {
     const marks = markWords(text, undefined, 7, 11, { bold: true });
     expect(marks).toEqual([{ start: 7, end: 11, bold: true }]);
-    expect(allMarked(text, marks, 7, 11, "bold")).toBe(true);
     expect(markWords(text, marks, 7, 11, { bold: undefined })).toBeUndefined();
     expect(styledRuns(text, marks).map((r) => r.text)).toEqual(["God is ", "good"]);
   });

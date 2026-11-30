@@ -51,5 +51,3 @@ export function formatDuration(seconds: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
-/** Whether a picked file is the one a slide was made from. */
-export const sameFile = (s: LocalVideoSettings, file: { name: string; size: number }) => file.name === s.file && (!s.size || file.size === s.size);

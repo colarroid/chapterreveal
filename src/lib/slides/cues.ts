@@ -15,22 +15,9 @@
 // slide_cues (a slide and the moment it's for, in the church's words) is
 // there for when cues are set by hand; nothing uses it yet.
 
-export type CueMode = "suggest" | "auto";
-
-export interface SlideCue {
-  id: string;
-  slide_id: string;
-  /** The moment, as the church describes it. */
-  what: string;
-  mode: CueMode;
-  enabled: boolean;
-}
-
 /** How a slide went up: by hand, from a cue's card, or by a cue by itself. */
 export type ShownHow = "hand" | "suggested" | "auto";
 
-/** The most a moment's description says. */
-export const MAX_WHAT = 300;
 /** The words compared: the last this long (about as long as a slide's moment, CUE_TAIL). */
 export const ASK_WINDOW_MS = 25_000;
 /** The words kept with a slide that went up: the last this long. */
@@ -138,5 +125,3 @@ export function closestCue(heard: Float32Array, candidates: readonly CueCandidat
   return best && best.score >= CUE_SCORE && best.score - second >= CUE_MARGIN ? best : null;
 }
 
-/** A cue's description from the box, tidied: one line, within the limit. */
-export const cleanWhat = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAX_WHAT);

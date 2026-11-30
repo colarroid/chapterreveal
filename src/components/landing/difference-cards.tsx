@@ -18,8 +18,6 @@ export const SETTLE = "cubic-bezier(.16,.84,.24,1)";
 
 /** ReedArk greens, darkest to lightest (the brand green last); dark enough throughout for white on top. */
 const DUSK = ["#06371d", "#0b4d29", "#0e6634", "#11803f", "#16a34a", "#1ed760"];
-/** Mostly white, with a little of the green coming through (the console's loader). */
-export const DAY = ["#ffffff", "#fbfdfb", "#f2f8f4", "#e4f2e8", "#cdebd6", "#a7e0b8"];
 /** Mostly black, with a little of the green coming through (the middle card). */
 export const NIGHT = ["#000000", "#030604", "#07120b", "#0a1f12", "#0c3a20", "#11803f"];
 

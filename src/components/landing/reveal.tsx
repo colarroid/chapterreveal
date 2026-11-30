@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ElementType, type ReactNode } from "react";
-import { useReducedMotion } from "./use-playback";
+import { useEffect, useRef, type CSSProperties, type ElementType, type ReactNode } from "react";
 
 // The public site's scroll reveals (the classes are in globals.css). A
 // <Reveal> block starts its animations once, the first time it scrolls into
@@ -63,50 +62,3 @@ export function Words({ text, delay = 0 }: { text: string; delay?: number }) {
   );
 }
 
-/**
- * A number that counts up from zero the first time it's seen. The final
- * value is in the page from the start (for search engines and screen
- * readers); only what's drawn counts.
- */
-export function CountUp({ to, prefix = "", suffix = "", ms = 1400 }: { to: number; prefix?: string; suffix?: string; ms?: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const reduced = useReducedMotion();
-  const [n, setN] = useState<number | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || reduced) return;
-    let raf = 0;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
-      const start = performance.now();
-      const tick = (now: number) => {
-        const p = Math.min(1, (now - start) / ms);
-        // Fast, then settling: the same feel as the reveals.
-        setN(Math.round(to * (1 - (1 - p) ** 3)));
-        if (p < 1) raf = requestAnimationFrame(tick);
-      };
-      setN(0);
-      raf = requestAnimationFrame(tick);
-    });
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      cancelAnimationFrame(raf);
-    };
-  }, [to, ms, reduced]);
-  return (
-    <span ref={ref} className="tabular-nums">
-      <span className="sr-only">
-        {prefix}
-        {to}
-        {suffix}
-      </span>
-      <span aria-hidden>
-        {prefix}
-        {n ?? to}
-        {suffix}
-      </span>
-    </span>
-  );
-}

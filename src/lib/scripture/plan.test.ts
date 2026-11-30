@@ -3,12 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { shapeOf, type Translation } from "./bible";
 import { detect, formatRef } from "./parser";
-import { inPlan, inPlannedTranslation, joinEntry, planKeyterms, readPlan, readPlanned, splitEntry, withPlan } from "./plan";
+import { inPlan, inPlannedTranslation, joinEntry, planKeyterms, readPlanned, splitEntry, withPlan } from "./plan";
 import { quoteConfidence, VerseTextIndex, quotePlaces } from "./verse-text";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
-const plan = readPlan(["Psalm 23", "John 3:16-18", "Isaiah 6:1-4", "not a verse"], bible);
+const plan = readPlanned(["Psalm 23", "John 3:16-18", "Isaiah 6:1-4", "not a verse"], bible).map((p) => p.ref);
 
 describe("today's scriptures", () => {
   it("reads the passages written, leaving out what isn't one", () => {
@@ -66,7 +66,7 @@ describe("a translation chosen for a passage", () => {
     expect(splitEntry("Psalm 23")).toEqual({ text: "Psalm 23" });
     expect(joinEntry("Romans 8:28", "nlt")).toBe("Romans 8:28 @nlt");
     expect(readPlanned(["Romans 8:28 @nkjv", "Psalm 23"], shapeOnly).map((p) => p.translation)).toEqual(["nkjv", undefined]);
-    expect(readPlan(["Romans 8:28 @nkjv"], shapeOnly).length).toBe(1);
+    expect(readPlanned(["Romans 8:28 @nkjv"], shapeOnly).length).toBe(1);
   });
   it("is given to a reference to the passage, never to words read aloud from another translation", () => {
     const planned = readPlanned(["Romans 8:28 @nkjv"], shapeOnly);
