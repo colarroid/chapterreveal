@@ -74,7 +74,7 @@ export const PublicSongRow = memo(function PublicSongRow({ song, onCopy }: { son
   return (
     <li className="flex items-center gap-2 rounded-md px-3 py-2 transition hover:bg-surface-2">
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold">{song.title}</span>
+        <span className="block truncate text-[13.5px] font-medium">{song.title}</span>
         <span className="block truncate text-xs text-muted">{song.first_line || song.author || " "}</span>
         {error && <span className="block text-xs text-negative">{error}</span>}
       </span>
