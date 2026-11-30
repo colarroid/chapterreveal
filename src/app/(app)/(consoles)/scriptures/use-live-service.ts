@@ -805,7 +805,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   }, [quoteDetection, setPartial]);
 
   const onFinal = useCallback(
-    (text: string, lagMs: number, heardAs?: number) => {
+    (text: string, lagMs: number, heardAs?: number, offline = false) => {
       const b = bibleRef.current;
       // Following: the line's number in the service, from the console listening.
       const seq = heardAs ?? ++seqRef.current;
@@ -825,6 +825,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // A day's passage: clear when referred to, and in the translation chosen for it.
       const inTranslation = plannedTranslationsRef.current?.() ?? [];
       res.detections = res.detections.map((d) => unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, now));
+      // Heard by this computer while offline: a verse number it may have misheard (Detection.offline).
+      if (offline) res.detections = res.detections.map((d) => (d.kind === "explicit" || d.kind === "followup" ? { ...d, offline: true } : d));
       chaptersHeard.current = chaptersNamed(chaptersHeard.current, res.detections, now);
       // A verse named that doesn't exist: the words quoted next may say which was meant.
       const wrong = res.missing.findLast((m) => m.verse !== undefined);
@@ -950,6 +952,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // or the service was ended and started again. Saved through the outbox, so
   // a gap from a dropped connection is kept even while it's still offline.
   const downAt = useRef<number | null>(null);
+  /** This computer's own speech model, for the gap's record of how fast it kept up. */
+  const localEars = useRef<LocalListener | null>(null);
   const logGap = useCallback(
     (serviceId: string | null, from: number, to: number, reason: "connection" | "restarted" | "poor_sound", detail?: string) => {
       if (!serviceId || to - from < GAP_MIN_MS) return;
@@ -969,7 +973,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   /** Why the connection is down, as the transcriber last said (for the gap it makes). */
   const downWhy = useRef("");
   /** The gap's reason, and whether this computer heard the service meanwhile (lib/live/local-listen.ts). */
-  const gapDetail = useCallback(() => `${downWhy.current}${transcriber.current?.listeningHere ? " (heard on this computer meanwhile)" : ""}`, []);
+  const gapDetail = useCallback(() => {
+    // And how fast this computer's model kept up: whether it could take a bigger one (lib/live/local-listen.ts).
+    const speed = localEars.current?.speed();
+    return `${downWhy.current}${transcriber.current?.listeningHere ? " (heard on this computer meanwhile)" : ""}${speed ? `; offline model ${speed}` : ""}`;
+  }, []);
   const onStatusChange = useCallback(
     (st: TranscriberStatus, detail?: string) => {
       setStatus(st);
@@ -1175,8 +1183,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           onPartial(text, lagMs);
           for (const f of followers) if (f !== me.current) f.heard(text, false, lagMs, 0);
         },
-        onFinal: (text, lagMs) => {
-          onFinal(text, lagMs);
+        onFinal: (text, lagMs, offline) => {
+          onFinal(text, lagMs, undefined, offline);
           // For the Slides console's cues (lib/slides/cues.ts).
           heardLine({ serviceId: svc.id, text, at: Date.now() });
           const seq = seqRef.current;
@@ -1202,7 +1210,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       },
       sessionNow(),
       // With the internet down, the words are heard on this computer meanwhile.
-      new LocalListener(),
+      (localEars.current = new LocalListener()),
     );
     transcriber.current = t;
     try {

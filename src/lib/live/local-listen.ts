@@ -3,10 +3,17 @@
 // Listening with no internet: while the transcription connection is down,
 // the sermon is transcribed on this computer by a small open speech model
 // (Moonshine base, MIT licence, public/listen-offline), so verses are still
-// found and the record still has the words. Tested on a recorded sermon
-// (2026-11-25): about 8% of words different from the online transcript, every
-// Bible reference caught, a minute of speech in about 9 seconds on one core.
-// Not as good as the online transcriber, so it only fills the gaps.
+// found and the record still has the words. On a recorded 49-minute sermon
+// (Pastor Poju Oyemade, 2026-11-22), against YouTube's captions: 85.5% of
+// words the same, 22 of 25 verse references found, one misheard (Jeremiah
+// 15:17 as 1 John 5:17); so verses named in its words are cards for the
+// operator, never put up by themselves (Detection.offline). About 6x faster
+// than speech on one core in a browser on a fast computer. Not as good as the
+// online transcriber, so it only fills the gaps.
+//
+// Moonshine v2 streaming small heard more (88%, 24 of 25) but at half the
+// speed (3x): its speed on the churches' own computers is recorded with each
+// gap (speed(), listening_gaps.detail) before it's chosen.
 //
 // The speech is cut at pauses into pieces of a few seconds, transcribed in a
 // worker one at a time; each piece's words arrive as a finished line. The
@@ -191,7 +198,11 @@ export class LocalListener implements LocalEars {
   /** Pieces waiting for the model, oldest first; one is with it at a time. */
   private queue: Piece[] = [];
   private busy = false;
-  private sent = new Map<number, Piece>();
+  private sent = new Map<number, Piece & { secs: number }>();
+  /** Speech transcribed, and the model's time on it, since speed() last said. */
+  private heardS = 0;
+  private busyMs = 0;
+  private sentAt = 0;
   onHeard: ((text: string, from: number, to: number) => void) | null = null;
 
   get ready() {
@@ -217,6 +228,10 @@ export class LocalListener implements LocalEars {
         const piece = this.sent.get(msg.id);
         this.sent.delete(msg.id);
         this.busy = false;
+        if (piece) {
+          this.heardS += piece.secs;
+          this.busyMs += performance.now() - this.sentAt;
+        }
         // Its usual slips over references put right first ("look 179": Luke 1:79).
         if (piece && msg.text) this.onHeard?.(fixHeard(msg.text), piece.from, piece.to);
         this.next();
@@ -238,8 +253,23 @@ export class LocalListener implements LocalEars {
     if (!piece) return;
     this.busy = true;
     const id = this.nextId++;
-    this.sent.set(id, { ...piece, audio: new Float32Array(0) });
+    this.sent.set(id, { ...piece, audio: new Float32Array(0), secs: piece.audio.length / 16000 });
+    this.sentAt = performance.now();
     this.worker.postMessage({ type: "hear", id, audio: piece.audio }, [piece.audio.buffer]);
+  }
+
+  /**
+   * How fast the model kept up since this was last asked, for the gap's
+   * record ("5.8x real time over 240 s, 4 s waiting"): whether a church's
+   * computer can take a bigger, better model. Null with too little heard to say.
+   */
+  speed(): string | null {
+    if (this.heardS < 5 || this.busyMs <= 0) return null;
+    const waiting = this.queue.reduce((s, p) => s + p.audio.length / 16000, 0);
+    const out = `${(this.heardS / (this.busyMs / 1000)).toFixed(1)}x real time over ${Math.round(this.heardS)} s${waiting >= 5 ? `, ${Math.round(waiting)} s waiting` : ""}`;
+    this.heardS = 0;
+    this.busyMs = 0;
+    return out;
   }
 
   stopHearing(tailBytes: number) {

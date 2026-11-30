@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces } from "./local-listen";
+import { LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces } from "./local-listen";
 
 const SR = 16000;
 /** 100 ms of 16-bit audio: speech (a tone) or near silence. */
@@ -71,5 +71,17 @@ describe("Pieces", () => {
     expect(piece!.to).toBe(3000);
     expect(p.pendingBytes).toBe(0);
     expect(new Pieces().finish(SR)).toBeNull();
+  });
+});
+
+describe("LocalListener.speed: how fast this computer's model kept up, for the gap's record", () => {
+  it("says nothing with too little heard, and starts over after saying", () => {
+    const l = new LocalListener();
+    expect(l.speed()).toBeNull();
+    const priv = l as unknown as { heardS: number; busyMs: number };
+    priv.heardS = 240;
+    priv.busyMs = 40_000;
+    expect(l.speed()).toBe("6.0x real time over 240 s");
+    expect(l.speed()).toBeNull();
   });
 });

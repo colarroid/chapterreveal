@@ -273,7 +273,7 @@ describe("transcriber hearing on this computer while the connection is down", ()
     expect(local.heard).toHaveLength(30);
     expect(t.listeningHere).toBe(true);
     local.onHeard?.("turn to John three sixteen", Date.now() - 3000, Date.now() - 500);
-    expect(ev.onFinal).toHaveBeenCalledWith("turn to John three sixteen", expect.any(Number));
+    expect(ev.onFinal).toHaveBeenCalledWith("turn to John three sixteen", expect.any(Number), true);
     live.open();
     // Only the last moments go up; this computer finishes the rest.
     expect(live.audioBytes).toBe(INLINE_TAIL_S * 32000);
@@ -283,7 +283,7 @@ describe("transcriber hearing on this computer while the connection is down", ()
     expect(t.listeningHere).toBe(false);
     // Back online: what this computer finishes just now is live; what it was behind on is for the record.
     local.onHeard?.("and verse seventeen", Date.now() - 5000, Date.now() - 2000);
-    expect(ev.onFinal).toHaveBeenCalledWith("and verse seventeen", expect.any(Number));
+    expect(ev.onFinal).toHaveBeenCalledWith("and verse seventeen", expect.any(Number), true);
     local.onHeard?.("said a while ago", Date.now() - 20000, Date.now() - 15000);
     expect(ev.onLate).toHaveBeenCalledWith("said a while ago", expect.any(Number));
     expect(ev.onFinal).not.toHaveBeenCalledWith("said a while ago", expect.any(Number));

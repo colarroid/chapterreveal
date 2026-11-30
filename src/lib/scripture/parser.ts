@@ -55,6 +55,13 @@ export interface Detection {
    * verse 1: goes up only while that chapter is (lib/live/auto-show.ts).
    */
   inChapterUp?: boolean;
+  /**
+   * Named in words this computer's own model heard while the connection was
+   * down (lib/live/local-listen.ts). It mishears verse numbers more than the
+   * online transcriber ("Isaiah 65:1" for 60:1), so it stays a card for the
+   * operator to check (lib/live/auto-show.ts).
+   */
+  offline?: boolean;
 }
 
 /**

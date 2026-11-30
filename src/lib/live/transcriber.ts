@@ -21,7 +21,8 @@ export interface TranscriberEvents {
    */
   onPartial(text: string, lagMs: number): void;
   /** A stretch of speech the transcriber will not revise again. */
-  onFinal(text: string, lagMs: number): void;
+  /** `offline`: heard by this computer's own model while the connection was down (lib/live/local-listen.ts). */
+  onFinal(text: string, lagMs: number, offline?: boolean): void;
   onStatus(status: TranscriberStatus, detail?: string): void;
   /**
    * Words from earlier, transcribed after the fact (said while the
@@ -163,7 +164,7 @@ export class Transcriber {
         // now: words heard here that are older than a moment (it was behind)
         // go to the record only.
         if (!this.hearingHere && Date.now() - to > FRESH_AFTER_BACK_MS) this.ev.onLate?.(text, from);
-        else this.ev.onFinal(text, Math.max(0, Date.now() - to));
+        else this.ev.onFinal(text, Math.max(0, Date.now() - to), true);
       };
   }
 

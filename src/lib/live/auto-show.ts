@@ -350,6 +350,12 @@ export class AutoShow {
     const d = candidates[candidates.length - 1];
     // A verse heard but not sure enough to go up by itself: a card.
     if (final && !d) for (const x of dets) if (x.ref.verseStart !== undefined && x.confidence >= CARD_CONFIDENCE) this.opts.onDecision?.(x, "card", x.kind === "quote" ? "Likely" : `${Math.round(x.confidence * 100)}%`);
+    // A verse number heard by this computer's own model, offline: the operator checks it first (Detection.offline).
+    if (d?.offline) {
+      if (final) this.opts.onDecision?.(d, "held", "heard offline: check before showing");
+      if (!paraphrase) this.cancel();
+      return;
+    }
     // Named to talk about, not to read ("the Bible says in Proverbs 3:5 that we should trust in the Lord"): a card.
     const intent = d && (d.kind === "explicit" || d.kind === "followup") ? this.opts.intent?.(d, text, final) : undefined;
     if (d && intent && !intentShows(intent)) {

@@ -627,3 +627,26 @@ describe("auto mode and what the preacher means by a passage (lib/live/scripture
     expect(shown).toEqual(["John 3:16"]);
   });
 });
+
+describe("auto mode and verses heard offline (Detection.offline)", () => {
+  it("a verse number heard by this computer's own model is a card; a verse recognised by its words still goes up", () => {
+    vi.useFakeTimers();
+    const shown: string[] = [];
+    const held: string[] = [];
+    const a = new AutoShow(bible, {
+      current: () => null,
+      show: (d) => void shown.push(formatRef(d.ref)),
+      onDecision: (d, outcome, reason) => void (outcome === "held" && held.push(`${formatRef(d.ref)}: ${reason}`)),
+    });
+    const text = "Isaiah sixty five verse one, arise and shine.";
+    a.heard(detect(text, bible).detections.map((d) => ({ ...d, offline: true })), text, true, 0, 0);
+    vi.advanceTimersByTime(3000);
+    expect(shown).toEqual([]);
+    expect(held).toEqual(["Isaiah 65:1: heard offline: check before showing"]);
+    const quote: Detection = { ref: { book: 22, chapter: 60, verseStart: 1 }, start: 0, end: 10, confidence: 0.9, kind: "quote" };
+    a.heard([quote], "Arise, shine; for thy light is come", true, 0, 0);
+    vi.advanceTimersByTime(3000);
+    expect(shown).toEqual(["Isaiah 60:1"]);
+    vi.useRealTimers();
+  });
+});
