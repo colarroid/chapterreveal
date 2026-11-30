@@ -1261,7 +1261,7 @@ export function Worship({
           <section className="flex min-h-[320px] flex-col overflow-hidden card lg:min-h-0">
             <>
                 <div className="flex h-14 shrink-0 items-center gap-2 px-4">
-                  <h2 className="min-w-0 flex-1 truncate font-bold">{currentSong?.title ?? "Song"}</h2>
+                  <h2 className="console-title min-w-0 flex-1 truncate">{currentSong?.title ?? "Song"}</h2>
                   {/* Done with this song, or it's the wrong one: off the screen, the background stays. */}
                   {currentSong && (
                     <button
