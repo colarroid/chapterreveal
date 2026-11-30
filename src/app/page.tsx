@@ -10,6 +10,7 @@ import { Intro } from "@/components/landing/intro";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
 import { TrustSlider } from "@/components/landing/trust";
+import { onApp } from "@/lib/app-host";
 import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL, SOCIAL } from "@/lib/brand";
 import { DEFAULT_PRICE, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { JsonLd } from "@/lib/seo";
@@ -82,7 +83,7 @@ const HOW = [
 
 // Getting started, under How it works.
 const STEPS = [
-  { href: "/signup", title: "Create your church's account", body: "Free, with no card. Pick the Bible translations your church reads." },
+  { href: onApp("/signup"), title: "Create your church's account", body: "Free, with no card. Pick the Bible translations your church reads." },
   { href: "/faq#getting-started", title: "Connect the sound desk", body: "A feed from the desk, or a microphone, into the media computer's browser." },
   { href: "/features#screens", title: "Start the service", body: "Open the output on the projector and press Start. Verses and lyrics follow." },
 ];
