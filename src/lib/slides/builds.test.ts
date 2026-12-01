@@ -82,27 +82,7 @@ describe("an imported element built a paragraph at a time", () => {
   });
 });
 
-import { motionsOf } from "./pptx";
-
-describe("what moves by itself on an imported slide", () => {
-  // A slide's timing as PowerPoint writes it: a fade as it opens, a shape turning for good, one gliding there and back.
-  const slide = `<p:sld><p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>
-    <p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>
-      <p:par><p:cTn id="5" presetID="42" presetClass="path" presetSubtype="0" repeatCount="indefinite" autoRev="1" fill="hold" nodeType="withEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:animMotion origin="layout" path="M 0 0 L 0.5 0.25 " pathEditMode="relative"><p:cBhvr><p:cTn id="6" dur="2500" fill="hold"/><p:tgtEl><p:spTgt spid="94"/></p:tgtEl></p:cBhvr></p:animMotion></p:childTnLst></p:cTn></p:par>
-      <p:par><p:cTn id="9" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" nodeType="withEffect"><p:stCondLst><p:cond delay="300"/></p:stCondLst><p:childTnLst><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="11" dur="500"/><p:tgtEl><p:spTgt spid="82"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par>
-      <p:par><p:cTn id="12" presetID="8" presetClass="emph" presetSubtype="0" repeatCount="indefinite" fill="hold" nodeType="withEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:animRot by="-21600000"><p:cBhvr><p:cTn id="13" dur="40000" fill="hold"/><p:tgtEl><p:spTgt spid="84"/></p:tgtEl></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par>
-    </p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>
-    <p:par><p:cTn id="20" fill="hold"><p:childTnLst><p:par><p:cTn id="21" presetID="10" presetClass="entr" nodeType="clickEffect"><p:childTnLst><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="22" dur="500"/><p:tgtEl><p:spTgt spid="99"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>
-  </p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>`;
-
-  it("reads a fade as the slide opens, a turn for good and a glide there and back; a click's effect isn't one", () => {
-    const m = motionsOf(slide);
-    expect(m.get("82")).toEqual({ intro: { effect: "fade", delay: 300, ms: 500 } });
-    expect(m.get("84")).toEqual({ loop: { spin: { seconds: 40, dir: -1 } } });
-    expect(m.get("94")).toEqual({ loop: { glide: { dx: 960, dy: 270, seconds: 2.5, back: true } } });
-    expect(m.has("99")).toBe(false);
-  });
-
+describe("what moves by itself on a slide imported before every animation came in (intro, loop)", () => {
   it("keeps them through what every screen reads, within limits", () => {
     const doc = parseCanvas({
       v: 1,

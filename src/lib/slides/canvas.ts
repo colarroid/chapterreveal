@@ -10,6 +10,7 @@
 // plain colours, and pictures from this app's own storage.
 
 import { CHART_KINDS, CHART_PALETTE, MAX_POINTS, type ChartKind, type ChartPoint } from "./chart";
+import { cleanFx, fxClicks, type Fx } from "./fx";
 
 export const CANVAS_W = 1920;
 export const CANVAS_H = 1080;
@@ -48,6 +49,12 @@ interface Base {
   intro?: LayerIntro;
   /** Moves the whole time the page is up: turning, or gliding there and back (an imported deck's moving background). */
   loop?: LayerLoop;
+  /**
+   * Its animations as PowerPoint designed them (lib/slides/fx.ts): every
+   * entrance, exit, emphasis and path, by click, wait and length. An
+   * imported layer's; it then has no build, leave, intro or loop.
+   */
+  fx?: Fx[];
 }
 
 /** A layer coming in by itself as the page goes up: how, after how long, and how long it takes. */
@@ -339,6 +346,10 @@ function base(o: Record<string, unknown>): Base {
     ...(typeof o.leave === "number" && Number.isInteger(o.leave) && o.leave >= 1 && o.leave <= MAX_STEPS && { leave: o.leave }),
     ...cleanIntro(o.intro),
     ...cleanLoop(o.loop),
+    ...(() => {
+      const fx = cleanFx(o.fx);
+      return fx ? { fx } : {};
+    })(),
   };
 }
 
@@ -410,7 +421,7 @@ const firstStep = (b: LayerBuild) => (b.lines ? (b.lines.some((d) => d < 0) ? 0 
 function lastStep(l: Layer): number {
   if (l.hidden) return 0;
   const inAt = !l.build ? 0 : l.build.lines ? l.build.step + Math.max(0, ...l.build.lines) : paragraphStep(l, l.type === "text" && l.build.paragraphs ? paragraphsOf(l.text).length - 1 : 0);
-  return Math.max(inAt, l.leave ?? 0);
+  return Math.max(inAt, l.leave ?? 0, fxClicks(l.fx));
 }
 
 /** How many clicks the page's builds take (0: none, the page shows all at once). */
