@@ -15,7 +15,7 @@ const shape = shapeOf(kjv);
 const indexes = [{ index: await VerseTextIndex.build(kjv, Infinity), id: "kjv" }];
 for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".txt"))) {
   const s = readSermonText(fs.readFileSync(path.join(dir, f), "utf8"));
-  const c = checkSermon(s, shape, indexes);
+  const c = checkSermon(s, shape, indexes, (b, ch, v) => kjv.books[b]?.[ch - 1]?.[v - 1]);
   console.log(`\n=== ${s.title || f}\n${c.lines} lines | found ${c.found.length} (${c.found.filter((x) => x.kind === "reference").length} references, ${c.found.filter((x) => x.kind === "quote").length} quotes) | sounds like scripture, unplaced ${c.unplaced.length} | names a book, unplaced ${c.named.length}`);
   console.log("\n-- FOUND");
   for (const x of c.found) console.log(`${clock(x.at)}  ${x.label.padEnd(18)} ${x.kind.padEnd(9)} ${x.confidence.toFixed(2)}  ${x.text.slice(0, 140)}`);

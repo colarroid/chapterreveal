@@ -1,6 +1,7 @@
 import { soundsLikeScripture } from "@/lib/live/paraphrase-cue";
 import { BOOKS } from "./books";
-import { contextAfterReading, detectWithCarry, formatRef, unfinishedTail, type BibleShape, type ParseContext } from "./parser";
+import { contextAfterWords, followupByWords } from "./followup-words";
+import { contextAfterReading, detectWithCarry, formatRef, unfinishedTail, type BibleShape, type Detection, type ParseContext } from "./parser";
 import { recogniseQuote, withLineBefore, type VerseTextIndex } from "./verse-text";
 
 // A sermon's transcript from a text file (one sermon per file), to check
@@ -112,7 +113,7 @@ const BOOK_WORDS = new Map(BOOKS.filter((b) => !b.commonWord && !b.deutero).flat
 const BOOK_RE = new RegExp(`\\b(${[...BOOK_WORDS.keys()].sort((a, b) => b.length - a.length).map((w) => w.replace(/\s+/g, "\\s+")).join("|")})\\b`, "i");
 
 /** The sermon read as a console would read it live. */
-export function checkSermon(sermon: SermonFile, shape: BibleShape, indexes: { index: VerseTextIndex; id: string }[]): SermonCheck {
+export function checkSermon(sermon: SermonFile, shape: BibleShape, indexes: { index: VerseTextIndex; id: string }[], verseText?: (book: number, chapter: number, verse: number) => string | undefined): SermonCheck {
   const found: SermonFinding[] = [];
   const unplaced: SermonCheck["unplaced"] = [];
   const named: SermonCheck["named"] = [];
@@ -122,6 +123,16 @@ export function checkSermon(sermon: SermonFile, shape: BibleShape, indexes: { in
   let current: { book: number; chapter: number; verse: number } | null = null;
   for (const l of sermon.lines) {
     const res = detectWithCarry(l.text, shape, ctx, carry);
+    // As the console: a "verse N" whose words are another recent chapter's verse N is that one's.
+    if (verseText) {
+      let moved: Detection | undefined;
+      res.detections = res.detections.map((d) => {
+        const m = followupByWords(d, l.text, ctx.recent, verseText);
+        if (m !== d) moved = m;
+        return m;
+      });
+      res.context = contextAfterWords(res.context, moved);
+    }
     ctx = res.context;
     carry = unfinishedTail(carry ? `${carry} ${l.text}` : l.text);
     for (const d of res.detections) found.push({ at: l.start_ms, text: l.text, kind: "reference", label: formatRef(d.ref), confidence: d.confidence });

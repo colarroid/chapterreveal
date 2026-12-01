@@ -84,6 +84,20 @@ export interface ParseContext {
   chapter?: number;
   /** A book named at the very end of the last text, waiting for its numbers. */
   pendingBook?: number;
+  /**
+   * The chapters named or read lately, newest first (the current one
+   * included): a "verse N" whose words are another of these chapters' verse
+   * N is that one's (lib/scripture/followup-words.ts).
+   */
+  recent?: [book: number, chapter: number][];
+}
+
+/** How many chapters `recent` keeps. */
+const RECENT_CHAPTERS = 6;
+/** The context with `book` and `chapter` (when known) first in its recent chapters. */
+function remember(recent: ParseContext["recent"], book: number | undefined, chapter: number | undefined): ParseContext["recent"] {
+  if (book === undefined || chapter === undefined) return recent;
+  return [[book, chapter] as [number, number], ...(recent ?? []).filter(([b, c]) => b !== book || c !== chapter)].slice(0, RECENT_CHAPTERS);
 }
 
 /**
@@ -96,7 +110,7 @@ export interface ParseContext {
 export const READING_SETS_CHAPTER = 0.85;
 export function contextAfterReading(ctx: ParseContext, read: { ref: VerseRef; confidence: number } | null | undefined): ParseContext {
   if (!read || read.confidence < READING_SETS_CHAPTER) return ctx;
-  return { ...ctx, book: read.ref.book, chapter: read.ref.chapter };
+  return { ...ctx, book: read.ref.book, chapter: read.ref.chapter, recent: remember(ctx.recent, read.ref.book, read.ref.chapter) };
 }
 
 /** Chapter and verse counts, read from whichever translation is loaded. */
@@ -530,7 +544,7 @@ export function detect(
   ctx: ParseContext = {},
   mode: Mode = "speech",
 ): { detections: Detection[]; context: ParseContext; missing: Missing[] } {
-  const tokens = tokenize(text);
+  const tokens = possessiveBooks(tokenize(text));
   // "Exodus chapter two base five" (Grace Assembly, 2026-11-08): "verse"
   // misheard, right after "chapter" and its number.
   if (mode === "speech") {
@@ -598,7 +612,7 @@ export function detect(
       }
       if (mode === "search") {
         out.push({ ref: { book: m.book, chapter: 1 }, start: tokens[i].start, end: tokens[m.end - 1].end, confidence: 1, kind: "explicit" });
-        return { detections: out, context: { book: m.book, chapter: 1 }, missing };
+        return { detections: out, context: { book: m.book, chapter: 1, recent: remember(ctx.recent, m.book, 1) }, missing };
       }
       // Named with numbers that don't exist in it ("2 Peter chapter 4": it has
       // three). Those numbers are this book's, so they must not fall through
@@ -849,7 +863,7 @@ export function detect(
   // Harvesting Faith, 2026-11-22, then "Chapter twenty verse twenty two" in the next line): still waiting.
   const echo = bare && tokens.slice(bare.end).every((t) => t.punct || ECHO_WORDS.has(t.text) || bookWords(bare!.book).has(t.text));
   const pendingBook = bare && (bare.end >= tokens.length - 1 || echo) ? bare.book : undefined;
-  return { detections: out, context: { book, chapter, pendingBook }, missing };
+  return { detections: out, context: { book, chapter, pendingBook, recent: remember(ctx.recent, book, chapter) }, missing };
 }
 
 /** Said after a book's name while the chapter is coming: not the chapter, nor another book. */
@@ -875,6 +889,28 @@ function saidAsCorrection(text: string, d: Detection): boolean {
 
 /** "Verse" misheard after "chapter two": "base five". */
 const MISHEARD_VERSE = new Set(["base", "bass", "vase"]);
+
+/** The books said as "Mark's gospel", "Paul's letter"-style: a gospel, and the letters by their writer's name. */
+const POSSESSIVE_BOOKS = new Set(["matthew", "mark", "luke", "john", "james", "jude", "peter"]);
+const POSSESSIVE_NOUNS = new Set(["gospel", "letter", "epistle", "book", "account"]);
+/**
+ * "Mark's gospel chapter three verse nine" (Peter Alabi, 2026-11): "mark's"
+ * isn't a book's name, so the chapter went to the book before (1 Timothy
+ * 3:9). The book's name and its noun become the book's name, as "the gospel
+ * of Mark" already is.
+ */
+function possessiveBooks(tokens: Token[]): Token[] {
+  const out: Token[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    const name = t.text.endsWith("'s") ? t.text.slice(0, -2) : null;
+    if (name && POSSESSIVE_BOOKS.has(name) && POSSESSIVE_NOUNS.has(tokens[i + 1]?.text ?? "")) {
+      out.push({ ...t, text: name, end: tokens[i + 1].end });
+      i += 1;
+    } else out.push(t);
+  }
+  return out;
+}
 /** Said between "verse" and its number while the preacher checks. */
 const HESITATION = new Set(["i", "think", "is", "it", "um", "uh", "er", "eh", "erm", "hmm", "like", "let", "let's", "me", "see", "okay", "ok", "oh", "guess", "believe", "say", "was", "if", "i'm", "not", "mistaken", "correct", "am", "right"]);
 /** Just before a number that corrects the verse: "sorry, eighteen", "no, eighteen". */
