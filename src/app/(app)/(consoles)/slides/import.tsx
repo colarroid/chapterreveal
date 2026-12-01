@@ -79,7 +79,7 @@ export function ImportPresentation<S>({
   onCancel: () => void;
   /** A picture from the file (a layer that moves), into the church's storage. */
   uploadPicture: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>;
-  /** Its videos kept on this computer, to play from here (the plans that have video slides; else left out, and said). */
+  /** Its videos kept on this computer, to play from here (every plan: nothing is uploaded). Off: left out, and said. */
   keepVideos?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });

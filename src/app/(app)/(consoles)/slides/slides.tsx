@@ -1711,7 +1711,7 @@ export function Slides({
           {adding === "import" ? (
             <div className="canvas-dots grid flex-1 place-items-center rounded-2xl p-6 ring-1 ring-line">
               <div className="w-full max-w-[480px]">
-                <ImportPresentation<SavedSlide> churchId={churchId} deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} keepVideos={limits.videoSlides} />
+                <ImportPresentation<SavedSlide> churchId={churchId} deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} keepVideos />
               </div>
             </div>
           ) : uploading !== null ? (
