@@ -1377,14 +1377,6 @@ export function Worship({
                     arranging={arranging}
                     canArrange={/^[0-9a-f-]{36}$/i.test(currentSong.id) && !inService}
                     onArrange={() => setArranging(true)}
-                    onEditLyrics={
-                      original
-                        ? () => {
-                            setEditAt(null);
-                            setEditing(original);
-                          }
-                        : undefined
-                    }
                   />
                 )}
                 {currentSong && arranging ? (
@@ -1718,7 +1710,7 @@ const LibraryRow = memo(function LibraryRow({
       {/* On hover (or keyboard focus): edit and delete. */}
       {onEdit && (
         <span className="flex shrink-0 items-center opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
-          <IconButton label="Edit song" onClick={() => onEdit(song.id)} className="h-8 w-8 hover:bg-ink/10!">
+          <IconButton label="Edit lyrics" onClick={() => onEdit(song.id)} className="h-8 w-8 hover:bg-ink/10!">
             <Pencil size={14} />
           </IconButton>
           {onReset && song.edited && (
@@ -1747,36 +1739,25 @@ const LibraryRow = memo(function LibraryRow({
 
 /**
  * Above a song's slides: Arrange, and a note when the church has arranged it.
+ * (Its lyrics are edited from each card's pencil, or the song list's.)
  */
 function OrderBar({
   source,
   arranging,
   canArrange,
   onArrange,
-  onEditLyrics,
 }: {
   source: OrderSource;
   arranging: boolean;
   canArrange: boolean;
   onArrange: () => void;
-  /** The whole song's lyrics, in the editor on the right. */
-  onEditLyrics?: () => void;
 }) {
   const note = source === "arranged" ? "As you arranged it" : "";
-  if (arranging) return null;
+  // Nothing to say or do: no empty row above the slides.
+  if (arranging || (!note && !canArrange)) return null;
   return (
     <div className="mx-3 mb-2 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5">
       <span className="min-w-0 flex-1 truncate text-xs text-muted">{note}</span>
-      {onEditLyrics && (
-        <button
-          type="button"
-          onClick={onEditLyrics}
-          title="Edit the whole song's lyrics, on the right"
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 console-action text-muted transition hover:bg-surface-3 hover:text-ink active:scale-[0.97]"
-        >
-          <Pencil size={13} /> Edit lyrics
-        </button>
-      )}
       {canArrange && (
         <button
           type="button"
