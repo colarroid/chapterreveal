@@ -1601,7 +1601,7 @@ export function Worship({
               open(id);
             }}
           />
-          <SearchField label="Search songs" inputRef={searchBox} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())} placeholder="Search songs" />
+          <SearchField label="Find a song" inputRef={searchBox} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())} placeholder="Find a song" />
           <ol className="min-h-0 flex-1 overflow-y-auto">
             {matches.slice(0, SHOWN).map((s) => (
               <LibraryRow
@@ -1650,6 +1650,20 @@ export function Worship({
                 ) : (
                   "No songs match, here or in the ReedArk library."
                 )}
+              </li>
+            )}
+            {/* Found some, but not the one: the same search online. */}
+            {query.trim().length >= 2 && (matches.length > 0 || publicMatches.length > 0) && !publicSearch.searching && (
+              <li className="mx-3 mt-4 mb-2 border-t border-line pt-4 text-center text-sm text-muted">
+                <SongWebSearch
+                  key={query.trim()}
+                  query={query.trim()}
+                  hint="Not this song?"
+                  onFound={(song) => {
+                    setDraft(song);
+                    setEditing("new");
+                  }}
+                />
               </li>
             )}
             {library.length === 0 && !query.trim() && (
