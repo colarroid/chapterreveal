@@ -418,11 +418,12 @@ function effect(ctn: Node, at: number, click: number, out: Map<string, Fx[]>, bo
     const hold = (c?.attrs.fill ?? ctn.attrs.fill) !== "remove";
     let fx: Fx;
     if (asOne) {
-      // Its frames placed in the effect's own time; before its start and after its end, as it was then.
+      // Its frames placed in the effect's own time. Before its start it does nothing (as in PowerPoint: what
+      // else acts on the shape shows through; a hide at the end of a repeated exit mustn't hide it all along,
+      // Hope Centre's fireworks, 2026-12-01); after its end, as it ended.
       const s = wait / period;
       const e = (wait + dur) / period;
       const frames = own.map((f) => ({ ...f, t: s + (e - s) * f.t }));
-      if (s > 0) frames.unshift({ ...own[0], t: 0 });
       if (e < 1) frames.push({ ...own[own.length - 1], t: 1 });
       fx = { click, at, dur: period, repeat: repeatAll, hold, frames };
       if (backAll) fx.back = true;
