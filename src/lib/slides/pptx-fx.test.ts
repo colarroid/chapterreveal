@@ -58,6 +58,12 @@ describe("PowerPoint's animations, by their building blocks", () => {
     expect(e.frames).toEqual([{ t: 0, sx: 1, sy: 1 }, { t: 1, sx: 1.1, sy: 1.1 }]);
   });
 
+  it("a repeating exit: its hide at the end of each round doesn't hide it before then", () => {
+    const exit = effect("exit", "withEffect", fade("5", "out", 3000) + set("5", "hidden", 2999), ' repeatCount="indefinite"');
+    const hide = read(slide(group(exit, false))).find((e) => e.frames.some((f) => f.show !== undefined))!;
+    expect(hide.frames[0].t).toBeGreaterThan(0.99);
+  });
+
   it("a paragraph at a time: each its own click", () => {
     const fx = read(slide(group(effect("entr", "clickEffect", set("5", "visible", 0, 0))), group(effect("entr", "clickEffect", set("5", "visible", 0, 1)))));
     expect(fx.map((e) => [e.click, e.p])).toEqual([
