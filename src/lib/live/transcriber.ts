@@ -19,7 +19,8 @@ export interface TranscriberEvents {
    * `lagMs` is how far the text trails the audio we have sent: the time from
    * a word being spoken to it reaching us.
    */
-  onPartial(text: string, lagMs: number): void;
+  /** The line being said, so far; `offline`: read on this computer, to show only (no commands, no verses). */
+  onPartial(text: string, lagMs: number, offline?: boolean): void;
   /** A stretch of speech the transcriber will not revise again. */
   /** `offline`: heard by this computer's own model while the connection was down (lib/live/local-listen.ts). */
   onFinal(text: string, lagMs: number, offline?: boolean): void;
@@ -54,6 +55,8 @@ export interface LocalEars {
   stopHearing(tailBytes: number): void;
   /** Words heard, and when the speech they're from began and ended (ms since 1970). */
   onHeard: ((text: string, from: number, to: number) => void) | null;
+  /** The line being said now, as far as it's been read (provisional, to show). */
+  onPartial?: ((text: string) => void) | null;
   /** Gets ready (when listening starts) and lets go (when it ends). */
   start?(): void;
   stop?(): void;
@@ -164,7 +167,16 @@ export class Transcriber {
         // now: words heard here that are older than a moment (it was behind)
         // go to the record only.
         if (!this.hearingHere && Date.now() - to > FRESH_AFTER_BACK_MS) this.ev.onLate?.(text, from);
-        else this.ev.onFinal(text, Math.max(0, Date.now() - to), true);
+        else {
+          // The provisional words give way to the finished line.
+          if (this.hearingHere) this.ev.onPartial("", 0, true);
+          this.ev.onFinal(text, Math.max(0, Date.now() - to), true);
+        }
+      };
+    // The line being said, read here while the connection's down: shown as it comes, nothing acted on.
+    if (local)
+      local.onPartial = (text) => {
+        if (!this.closing && this.hearingHere) this.ev.onPartial(text, 0, true);
       };
   }
 

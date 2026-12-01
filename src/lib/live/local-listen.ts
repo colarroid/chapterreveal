@@ -168,6 +168,18 @@ export class Pieces {
     return piece;
   }
 
+  /** What's gathered and not yet a piece (the line being said now), for a provisional reading; null when too little. */
+  peek(minSeconds: number): Float32Array | null {
+    if (this.length < minSeconds * this.sampleRate || !this.parts.some((p) => p.rms >= SILENT_RMS)) return null;
+    const audio = new Float32Array(this.length);
+    let o = 0;
+    for (const p of this.parts) {
+      audio.set(p.f, o);
+      o += p.f.length;
+    }
+    return audio;
+  }
+
   /** Bytes (16-bit) held that aren't in a piece yet. */
   get pendingBytes(): number {
     return this.length * 2;
@@ -197,6 +209,25 @@ export const LISTEN_SPEED = "reedark-listen-speed";
 export const V2_MIN = 2;
 /** Speech waiting this long for v2: it's falling behind, and Moonshine base takes over for the rest of the service. */
 export const V2_BEHIND_S = 15;
+/**
+ * While a line is still being said, it's read every this often and shown as
+ * provisional words (grey), so the operator sees the sermon as it goes rather
+ * than only when the preacher pauses (up to 9 s, then the model): only when
+ * nothing finished is waiting, and only if it's quick (PARTIAL_MAX_S), so a
+ * finished line is never held up. Verses and commands come from finished
+ * lines only, as before.
+ */
+export const PARTIAL_EVERY_MS = 2000;
+/**
+ * A provisional reading longer than this (at this computer's speed) isn't
+ * started: the finished line would wait for it. On the 49-minute test sermon
+ * at 3.5x (2026-12-01): a line's first words seen after 1.9 s typically (9
+ * in 10 within 3.2 s), not 6.2 s (11.1 s), and finished lines as quick as
+ * without (1.4 s after the pause); at 1.2 s they came later (1.6 s).
+ */
+const PARTIAL_MAX_S = 0.8;
+/** Too little said yet to read. */
+const PARTIAL_MIN_S = 1;
 /** The clip is timed once a day, not every service. */
 const SPEED_EVERY_MS = 24 * 3600_000;
 
@@ -276,7 +307,14 @@ export class LocalListener implements LocalEars {
   private heardS = 0;
   private busyMs = 0;
   private sentAt = 0;
+  /** How fast the model reads here (times real time), from the finished lines: whether a provisional reading is quick enough. */
+  private rate = 0;
+  /** The provisional reading out now, if any, and whether a finished line has come since it was sent (then it's out of date). */
+  private partial: { id: number; stale: boolean } | null = null;
+  private partialAt = -Infinity;
   onHeard: ((text: string, from: number, to: number) => void) | null = null;
+  /** The line being said now, as far as it's been read: provisional, replaced by the finished line. */
+  onPartial: ((text: string) => void) | null = null;
 
   get ready() {
     return this.loaded;
@@ -296,6 +334,8 @@ export class LocalListener implements LocalEars {
         const first = !this.loaded;
         this.loaded = true;
         this.model = msg.model;
+        // Its speed here from the daily timing, until finished lines say (for provisional words from the start).
+        this.rate ||= listenSpeed()?.[msg.model] ?? 0;
         if (first) this.timeIt();
         else if (msg.model === "v2") this.worker?.postMessage({ type: "calibrate" });
       } else if (msg.type === "speed") this.timed(msg.model, msg.times);
@@ -310,6 +350,13 @@ export class LocalListener implements LocalEars {
           return;
         }
         this.failed(msg.error);
+      } else if (msg.type === "heard" && this.partial?.id === msg.id) {
+        // A provisional reading: shown unless a finished line came meanwhile.
+        const { stale } = this.partial;
+        this.partial = null;
+        this.busy = false;
+        if (!stale && msg.text) this.onPartial?.(fixHeard(msg.text));
+        this.next();
       } else if (msg.type === "heard") {
         const piece = this.sent.get(msg.id);
         this.sent.delete(msg.id);
@@ -317,6 +364,8 @@ export class LocalListener implements LocalEars {
         if (piece) {
           this.heardS += piece.secs;
           this.busyMs += performance.now() - this.sentAt;
+          const took = (performance.now() - this.sentAt) / 1000;
+          if (took > 0) this.rate = this.rate ? this.rate * 0.7 + (piece.secs / took) * 0.3 : piece.secs / took;
         }
         // Its usual slips over references put right first ("look 179": Luke 1:79).
         if (piece && msg.text) this.onHeard?.(fixHeard(msg.text), piece.from, piece.to);
@@ -373,8 +422,13 @@ export class LocalListener implements LocalEars {
   hear(pcm: ArrayBuffer, at: number) {
     if (!this.loaded) return;
     setHearing(true);
-    for (const piece of this.pieces.push(pcm, at)) this.queue.push(piece);
+    for (const piece of this.pieces.push(pcm, at)) {
+      this.queue.push(piece);
+      // A finished line: the provisional words out now are out of date.
+      if (this.partial) this.partial.stale = true;
+    }
     this.next();
+    this.readSoFar();
   }
 
   private next() {
@@ -388,6 +442,20 @@ export class LocalListener implements LocalEars {
     this.sent.set(id, { ...piece, audio: new Float32Array(0), secs: piece.audio.length / 16000 });
     this.sentAt = performance.now();
     this.worker.postMessage({ type: "hear", id, audio: piece.audio }, [piece.audio.buffer]);
+  }
+
+  /** The line being said now, read for provisional words: when the model's free and it'd be quick (PARTIAL_EVERY_MS). */
+  private readSoFar() {
+    if (!this.onPartial || !this.worker || this.busy || this.queue.length || !this.rate) return;
+    const now = performance.now();
+    if (now - this.partialAt < PARTIAL_EVERY_MS) return;
+    const audio = this.pieces.peek(PARTIAL_MIN_S);
+    if (!audio || audio.length / 16000 / this.rate > PARTIAL_MAX_S) return;
+    this.partialAt = now;
+    this.busy = true;
+    const id = this.nextId++;
+    this.partial = { id, stale: false };
+    this.worker.postMessage({ type: "hear", id, audio }, [audio.buffer]);
   }
 
   /**
@@ -420,6 +488,7 @@ export class LocalListener implements LocalEars {
     this.queue = [];
     this.sent.clear();
     this.busy = false;
+    this.partial = null;
     this.pieces.drop();
     this.onHeard = null;
     setHearing(false);
