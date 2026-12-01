@@ -37,7 +37,7 @@ import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
 import { DEFAULT_LOCAL_VIDEO, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
-import { showingTasks, startTask } from "@/lib/background-tasks";
+import { Cancelled, showingTasks, startTask, stopIfCancelled } from "@/lib/background-tasks";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
@@ -109,7 +109,7 @@ const isTimer = (s: SavedSlide): s is SavedSlide & { kind: "countdown" | "clock"
 const isLocal = (s: SavedSlide) => s.kind === "local_video";
 
 /** Uploads one file to Cloudinary; returns its id there. `adding`: to an existing slide. */
-async function uploadFile(file: File, video: boolean, adding: boolean, onProgress: (f: number) => void): Promise<string> {
+async function uploadFile(file: File, video: boolean, adding: boolean, onProgress: (f: number) => void, signal?: AbortSignal): Promise<string> {
   const signRes = await fetch("/api/slides/sign", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -120,8 +120,12 @@ async function uploadFile(file: File, video: boolean, adding: boolean, onProgres
   const form = new FormData();
   for (const [k, v] of Object.entries(signed.fields as Record<string, string>)) form.append(k, v);
   form.append("file", file, file.name);
+  stopIfCancelled(signal);
   const uploaded = await new Promise<{ public_id: string }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    // Stopped from the pill (lib/background-tasks): cut off.
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.onabort = () => reject(new Cancelled());
     xhr.open("POST", signed.url);
     xhr.upload.onprogress = (e) => e.total && onProgress(e.loaded / e.total);
     xhr.onload = () => {
@@ -771,7 +775,7 @@ export function Slides({
   }
 
   /** Uploads several files one after another, with one progress bar for all (and the same share to `onShare`, if given). */
-  async function uploadAll(files: File[], adding: boolean, onShare?: (share: number) => void): Promise<string[]> {
+  async function uploadAll(files: File[], adding: boolean, onShare?: (share: number) => void, signal?: AbortSignal): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < files.length; i++) {
       const video = files[i].type.startsWith("video/");
@@ -779,7 +783,7 @@ export function Slides({
         await uploadFile(files[i], video, adding, (f) => {
           setUploading((i + f) / files.length);
           onShare?.((i + f) / files.length);
-        }),
+        }, signal),
       );
     }
     return ids;
@@ -812,9 +816,10 @@ export function Slides({
     }
     const video = files[0].type.startsWith("video/");
     // Carries on in another console: the pill at the bottom says how far, and how it ended (lib/background-tasks).
-    const task = startTask("slides", video ? "Uploading a video slide" : files.length > 1 ? `Uploading ${files.length} pictures` : "Uploading a picture slide", "/slides");
+    const task = startTask("slides", video ? "Uploading a video slide" : files.length > 1 ? `Uploading ${files.length} pictures` : "Uploading a picture slide", "/slides", true);
     try {
-      const ids = await uploadAll(files, false, (share) => task.progress(share));
+      const ids = await uploadAll(files, false, (share) => task.progress(share), task.signal);
+      stopIfCancelled(task.signal);
       const res = await fetch("/api/slides", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -827,6 +832,8 @@ export function Slides({
       setAdding(null);
       task.done(video ? "Video slide added." : "Picture slide added.");
     } catch (e) {
+      // Stopped from the pill: nothing saved, nothing to say.
+      if (e instanceof Cancelled) return;
       const message = e instanceof Error ? e.message : "Upload failed.";
       setError(message);
       task.failed(`Upload failed: ${message}`);

@@ -14,7 +14,7 @@ import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import { publishToConsoles } from "@/lib/live/screen";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { showingTasks, startTask } from "@/lib/background-tasks";
+import { Cancelled, showingTasks, startTask } from "@/lib/background-tasks";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 
 type Kind = keyof DisplaySettings;
@@ -145,18 +145,24 @@ export function DisplayEditor({
   async function uploadBand(file: File) {
     setError("");
     setProgress(0);
-    const task = startTask("design", "Uploading a lower third picture");
+    const task = startTask("design", "Uploading a lower third picture", undefined, true);
     try {
       const item = toUpload(
-        await uploadLowerThirdPicture(file, (f) => {
-          setProgress(f);
-          task.progress(f);
-        }),
+        await uploadLowerThirdPicture(
+          file,
+          (f) => {
+            setProgress(f);
+            task.progress(f);
+          },
+          task.signal,
+        ),
       );
       setUploads((u) => [item, ...u]);
       setLower({ band: { type: "image", url: item.url } });
       task.done(open.current ? "Lower third picture uploaded." : "Lower third picture uploaded. Choose it in Design, Livestream.");
     } catch (e) {
+      // Stopped from the pill: nothing to say.
+      if (e instanceof Cancelled) return;
       const message = e instanceof Error ? e.message : "Upload failed.";
       setError(message);
       task.failed(`Upload failed: ${message}`);
@@ -179,7 +185,7 @@ export function DisplayEditor({
       problems.push(`The ${planName(plan)} plan has room for ${room} more, so ${files.length - take.length === 1 ? "1 wasn't" : `${files.length - take.length} weren't`} uploaded.`);
     let first = true;
     let uploaded = 0;
-    const task = take.length ? startTask("design", take.length > 1 ? `Uploading ${take.length} backgrounds` : "Uploading a background") : null;
+    const task = take.length ? startTask("design", take.length > 1 ? `Uploading ${take.length} backgrounds` : "Uploading a background", undefined, true) : null;
     for (let i = 0; i < take.length; i++) {
       const file = take[i];
       setBatch(take.length > 1 ? { at: i + 1, of: take.length } : null);
@@ -187,22 +193,30 @@ export function DisplayEditor({
       task?.progress(i / take.length, take.length > 1 ? `Uploading background ${i + 1} of ${take.length}` : undefined);
       try {
         const item = toUpload(
-          await uploadBackground(file, (f) => {
-            setProgress(f);
-            task?.progress((i + f) / take.length);
-          }),
+          await uploadBackground(
+            file,
+            (f) => {
+              setProgress(f);
+              task?.progress((i + f) / take.length);
+            },
+            undefined,
+            task?.signal,
+          ),
         );
         setUploads((u) => [item, ...u]);
         if (first) setBackground({ type: item.video ? "video" : "image", url: item.url });
         first = false;
         uploaded++;
       } catch (e) {
+        // Stopped from the pill: the ones already up stay; the rest don't go.
+        if (e instanceof Cancelled) break;
         problems.push(`${file.name}: ${e instanceof Error ? e.message : "Upload failed."}`);
       }
     }
     setProgress(null);
     setBatch(null);
     if (problems.length) setError(problems.join(" "));
+    if (task?.signal.aborted) return;
     if (task) {
       const what = uploaded === 1 ? "Background uploaded." : `${uploaded} backgrounds uploaded.`;
       if (!uploaded) task.failed(`Upload failed: ${problems[0] ?? "try again."}`);

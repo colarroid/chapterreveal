@@ -9,7 +9,7 @@ import { Docked } from "@/components/notice-dock";
 // while the operator is in Scriptures, a background uploading after the
 // Design window closed. One quiet line in the notices' dock at the bottom
 // (components/notice-dock), above them: how far, then how it ended. Nothing while the task's own
-// progress is on the screen.
+// progress is on the screen. An import or upload can be stopped from it (Cancel).
 
 /** A finished one stays this long, then goes. */
 const DONE_MS = 10_000;
@@ -53,7 +53,15 @@ export function BackgroundTasksPill() {
               Open
             </button>
           )}
-          {t.state !== "running" ? (
+          {t.state === "running" && t.stoppable ? (
+            <button
+              type="button"
+              onClick={() => backgroundTasks.cancel(t.id)}
+              className="shrink-0 rounded-full bg-surface-3 px-2.5 py-1 font-mono text-[10.5px] font-medium tracking-[0.06em] uppercase hover:bg-ink/15"
+            >
+              Cancel
+            </button>
+          ) : t.state !== "running" ? (
             <button type="button" aria-label="Dismiss" onClick={() => backgroundTasks.dismiss(t.id)} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/10 hover:text-ink">
               <X size={13} />
             </button>

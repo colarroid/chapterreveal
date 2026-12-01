@@ -7,7 +7,7 @@ import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
 import { importPptx, saveGroups } from "@/lib/slides/pptx-import";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { showingTasks, startTask, type TaskHandle } from "@/lib/background-tasks";
+import { Cancelled, showingTasks, startTask, stopIfCancelled, type TaskHandle } from "@/lib/background-tasks";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useConsoleActive } from "../active";
 
@@ -94,6 +94,13 @@ export function ImportPresentation<S>({
   const task = useRef<TaskHandle | null>(null);
   const consoleActive = useConsoleActive();
   useEffect(() => showingTasks("slides", consoleActive), [consoleActive]);
+  /** Stopped from the pill (its Cancel): throws Cancelled, between the import's steps. */
+  const stopIfStopped = () => stopIfCancelled(task.current?.signal);
+  /** Stopped: back as it was, nothing to say. */
+  const stopped = () => {
+    task.current = null;
+    setPhase({ kind: "idle" });
+  };
   const imported = (slides: S[], note?: string) => {
     setPhase({ kind: "idle" });
     const said = note ?? `${slides.length} slide${slides.length === 1 ? "" : "s"} imported.`;
@@ -114,11 +121,19 @@ export function ImportPresentation<S>({
   /** A PowerPoint, read here: every slide a page of layers, saved a few at a time. With what to tell the operator. */
   async function importEditable(bytes: Uint8Array): Promise<{ slides: S[]; note?: string }> {
     setPhase({ kind: "words", done: 0, of: 0 });
-    const made = await importPptx(bytes, { churchId, uploadPicture, uploadFont, progress: (d, of) => setPhase({ kind: "words", done: d, of }) });
+    const made = await importPptx(bytes, { churchId, uploadPicture, uploadFont, progress: (d, of) => {
+        stopIfStopped();
+        setPhase({ kind: "words", done: d, of });
+      } });
     if (!made.length) throw new Error("No slides");
     setPhase({ kind: "adding" });
     const added: S[] = [];
     for (const group of saveGroups(made.map(({ title, doc }) => ({ title, doc })))) {
+      // Stopped part way: the ones saved stay (and are said).
+      if (task.current?.signal.aborted) {
+        if (!added.length) throw new Cancelled();
+        return { slides: added, note: `Stopped: ${added.length} of its ${made.length} slides were imported.` };
+      }
       try {
         const r = await post<{ slides: S[] }>({ action: "designed", deck_id: deckId, designed: group });
         added.push(...r.slides);
@@ -152,7 +167,7 @@ export function ImportPresentation<S>({
           // Read, but not saved: the reason, not a second try as pictures
           // (a big file with a video in it then failed at Cloudinary with
           // nothing said: The Hope Nation Church, 2026-11-29).
-          if (e instanceof SaveFailed) throw e;
+          if (e instanceof SaveFailed || e instanceof Cancelled) throw e;
           // Not readable that way: as it is, below.
           fellBack = true;
         }
@@ -171,12 +186,17 @@ export function ImportPresentation<S>({
           pages = null;
         }
       }
+      stopIfStopped();
       const signed = await post<{ url: string; fields: Record<string, string>; public_id: string }>({ action: "sign", file: file.name });
       const form = new FormData();
       for (const [k, v] of Object.entries(signed.fields)) form.append(k, v);
       form.append("file", file, file.name);
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        const signal = task.current?.signal;
+        if (signal?.aborted) return reject(new Cancelled());
+        signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+        xhr.onabort = () => reject(new Cancelled());
         xhr.open("POST", signed.url);
         xhr.upload.onprogress = (e) => e.total && setPhase({ kind: "uploading", progress: e.loaded / e.total });
         xhr.onload = () => {
@@ -197,12 +217,14 @@ export function ImportPresentation<S>({
       setPhase({ kind: office ? "converting" : "adding" });
       const started = Date.now();
       for (;;) {
+        stopIfStopped();
         const r = await post<{ pending?: boolean; slides: S[]; pages: number; capped: boolean }>({ action: "add", public_id: signed.public_id, deck_id: deckId, title: file.name, ...(pages && { pages }) });
         if (!r.pending) return done(r, fellBack);
         if (Date.now() - started > CONVERT_MAX_MS) throw new Error("The conversion is taking too long. Save the PowerPoint as a PDF and import that instead.");
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
     } catch (e) {
+      if (e instanceof Cancelled) return stopped();
       setPhase({ kind: "idle" });
       setError(e instanceof Error ? e.message : "The import didn't work. Try again.");
     }
@@ -221,11 +243,13 @@ export function ImportPresentation<S>({
     try {
       copy = await post<{ url: string; public_id: string; title: string }>({ action: "link-pptx", url, deck_id: deckId });
       if (copy.title) setSource(copy.title);
-      const res = await fetch(copy.url);
+      stopIfStopped();
+      const res = await fetch(copy.url, { signal: task.current?.signal });
       if (!res.ok) throw new Error("Couldn't read it");
       const added = await importEditable(new Uint8Array(await res.arrayBuffer()));
       return imported(added.slides, added.note);
     } catch (e) {
+      if (e instanceof Cancelled || (e instanceof DOMException && e.name === "AbortError")) return stopped();
       // Not shared: no way in either way. Say how. (Read but not saved: the reason.)
       if (e instanceof SaveFailed || (!copy && e instanceof Error && /share|Paste the link/i.test(e.message))) {
         setPhase({ kind: "idle" });
@@ -235,9 +259,11 @@ export function ImportPresentation<S>({
       if (copy) void post({ action: "drop", public_id: copy.public_id, deck_id: deckId }).catch(() => {});
     }
     try {
+      stopIfStopped();
       setPhase({ kind: "adding" });
       done(await post<{ slides: S[]; pages: number; capped: boolean }>({ action: "link", url, deck_id: deckId }), true);
     } catch (e) {
+      if (e instanceof Cancelled) return stopped();
       setPhase({ kind: "idle" });
       setError(e instanceof Error ? e.message : "The import didn't work. Try again.");
     }
@@ -248,7 +274,7 @@ export function ImportPresentation<S>({
   // The task follows the import: how far while it runs, and why it stopped if it fails.
   useEffect(() => {
     if (!busy) return;
-    task.current ??= startTask("slides", "Importing a presentation", "/slides");
+    task.current ??= startTask("slides", "Importing a presentation", "/slides", true);
     task.current.progress(share, `Importing ${source || "a presentation"}`);
   }, [busy, share, source]);
   useEffect(() => {
