@@ -2326,8 +2326,9 @@ function EmptyAction({ label, onClick, children }: { label: string; onClick: () 
     <button
       type="button"
       onClick={onClick}
-      // Dark on a light page, light on a dark one (the page's colour decides: data-light above).
-      className="flex h-24 w-28 flex-col items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold text-white ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.97] in-data-light:bg-black/[0.04] in-data-light:text-ink in-data-light:ring-black/10 in-data-light:hover:bg-black/[0.08]"
+      // Dark on a light page, light on a dark one (the page's colour decides: data-light above). Fixed colours: the
+      // console's own ink is light (it's dark), and the page here is the slide, not the console.
+      className="flex h-24 w-28 flex-col items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold text-white ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.97] in-data-light:bg-black/[0.04] in-data-light:text-neutral-900 in-data-light:ring-black/10 in-data-light:hover:bg-black/[0.08]"
     >
       {children}
       {label}
