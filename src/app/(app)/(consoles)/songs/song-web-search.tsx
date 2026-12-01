@@ -59,7 +59,7 @@ export function SongWebSearch({ query, hint, onFound }: { query: string; /** Sho
         </span>
       ) : (
         <Button size="sm" variant="secondary" className="mt-1" onClick={() => void search()}>
-          <Globe size={13} /> Search online
+          <Globe size={13} /> Find it online
         </Button>
       )}
       {problem && <p className="text-xs text-negative">{problem}</p>}
