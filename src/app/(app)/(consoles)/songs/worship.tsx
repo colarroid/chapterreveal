@@ -1,27 +1,8 @@
 "use client";
 
 import { SearchField, focusSearch } from "@/components/search-field";
-import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import {
-  AudioLines,
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  EarOff,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  ListOrdered,
-  Maximize,
-  Mic,
-  Pencil,
-  Plus,
-  Trash2,
-  Undo2,
-  WifiOff,
-  X,
-} from "lucide-react";
+import { AudioLines, BookOpen, ChevronLeft, ChevronRight, EarOff, ExternalLink, Eye, EyeOff, ListOrdered, Maximize, Mic, Pencil, Plus, Presentation, Trash2, Undo2, WifiOff, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
@@ -1559,11 +1540,11 @@ export function Worship({
                         )}
                         {projectorOpen ? (
                           <Button size="sm" variant="secondary" className="h-10" onClick={stopPresenting} title="Close the projector window">
-                            <CardsThree size={16} weight="fill" /> Stop projecting
+                            <Presentation size={16} /> Stop projecting
                           </Button>
                         ) : (
                           <Button size="sm" className="h-10" loading={presenting} onClick={present}>
-                            <CardsThree size={16} weight="bold" /> Project
+                            <Presentation size={16} /> Project
                           </Button>
                         )}
                         {canEditDisplay && !notStarted && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} />}

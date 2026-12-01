@@ -1,7 +1,6 @@
 "use client";
 
-import { CardsThree } from "@phosphor-icons/react";
-import { BookOpen, Church, History, LoaderCircle, LogOut, Music, Settings } from "lucide-react";
+import { BookOpen, Church, GalleryVerticalEnd, History, LoaderCircle, LogOut, Music, Settings } from "lucide-react";
 import type { ComponentType } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
@@ -55,13 +54,8 @@ const NAV_STEP = 54;
 const NAV = [
   { href: "/scriptures", label: "Scriptures", icon: BookOpen },
   { href: "/songs", label: "Song Lyrics", icon: Music },
-  { href: "/slides", label: "Slides", icon: SlidesIcon },
+  { href: "/slides", label: "Slides", icon: GalleryVerticalEnd },
 ];
-
-/** Slides: the projector cards, as the Project button (Phosphor, so drawn a touch bolder to sit with the line icons). */
-function SlidesIcon({ size = 16 }: { size?: number }) {
-  return <CardsThree size={size} weight="bold" />;
-}
 
 // Everything that is not a live view lives in the account menu.
 const MENU = [

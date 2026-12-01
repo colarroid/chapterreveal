@@ -1,39 +1,8 @@
 "use client";
 
 import { BibleArt } from "@/components/console-art";
-import { CardsThree } from "@phosphor-icons/react";
 import { ScreenReceipts, screensFollowing } from "@/components/screen-receipts";
-import {
-  ArrowUp,
-  AudioLines,
-  BookOpen,
-  Laptop,
-  LoaderCircle,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  Circle,
-  CircleCheck,
-  CircleOff,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Languages,
-  ListOrdered,
-  Maximize,
-  Mic,
-  Pencil,
-  Pin,
-  Play,
-  Plus,
-  Square,
-  Timer,
-  TriangleAlert,
-  Undo2,
-  WifiOff,
-  X,
-} from "lucide-react";
+import { ArrowUp, AudioLines, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, CircleCheck, CircleOff, ExternalLink, Eye, EyeOff, Languages, Laptop, ListOrdered, LoaderCircle, Maximize, Mic, Pencil, Pin, Play, Plus, Presentation, Square, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { confirmDialog } from "@/components/confirm";
@@ -2429,12 +2398,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     {projectorOpen ? (
                       <Tooltip label="Stop projecting: close the projector window">
                         <Button size="sm" variant="secondary" className="h-10" onClick={stopPresenting} aria-label="Stop projecting">
-                          <CardsThree size={16} weight="fill" /> <span className={BUTTON_LABEL}>Stop projecting</span>
+                          <Presentation size={16} /> <span className={BUTTON_LABEL}>Stop projecting</span>
                         </Button>
                       </Tooltip>
                     ) : (
                       <Button size="sm" className="h-10" loading={presenting} onClick={present} title="Open on the projector">
-                        <CardsThree size={16} weight="bold" /> Project
+                        <Presentation size={16} /> Project
                       </Button>
                     )}
                     {canEditDisplay && !notStarted && <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} labelClassName={BUTTON_LABEL} />}
@@ -2861,7 +2830,7 @@ export function PreServiceChecks({
             screens.length > 0,
             screens.length ? `Showing on ${screens.length === 1 ? screens[0] : `${screens.length} screens`}` : "No screen connected yet",
             <Button size="sm" variant="outline" className="h-8!" loading={presenting} onClick={onPresent}>
-              <CardsThree size={14} weight="bold" /> Project
+              <Presentation size={14} /> Project
             </Button>,
           )}
     </ul>
