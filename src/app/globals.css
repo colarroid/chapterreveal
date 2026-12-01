@@ -1529,6 +1529,32 @@ html {
 
 /* A layer coming in on a click (lib/slides/canvas.ts builds, components/canvas-view.tsx).
    Distances are shares of the page's width (the page is a size container). */
+/* A layer that's just there, after its wait (canvas-view.tsx introAnimation). */
+@keyframes build-appear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+/* What moves the whole time its page is up (canvas-view.tsx Moving): a turn, and a glide there and back. */
+@keyframes loop-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes loop-glide {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(var(--glide-x), var(--glide-y));
+  }
+}
 @keyframes build-fade {
   from {
     opacity: 0;

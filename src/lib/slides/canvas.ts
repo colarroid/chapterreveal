@@ -44,6 +44,33 @@ interface Base {
   build?: LayerBuild;
   /** Goes from the screen on this click (at once). */
   leave?: number;
+  /** Comes in by itself as the page goes up, after a moment (PowerPoint's With or After Previous on opening). */
+  intro?: LayerIntro;
+  /** Moves the whole time the page is up: turning, or gliding there and back (an imported deck's moving background). */
+  loop?: LayerLoop;
+}
+
+/** A layer coming in by itself as the page goes up: how, after how long, and how long it takes. */
+export interface LayerIntro {
+  effect: BuildEffect;
+  from?: BuildFrom;
+  /** From the page going up, in ms. */
+  delay: number;
+  /** In ms. */
+  ms: number;
+}
+
+/**
+ * A layer moving the whole time its page is up (PowerPoint's Spin and motion
+ * paths, repeated until the next slide): turning about its centre, or
+ * gliding to a point and back. Played on the screens and in the console's
+ * preview; the editor and thumbnails show it still, where it was placed.
+ */
+export interface LayerLoop {
+  /** A full turn every this many seconds; -1 turns anticlockwise. */
+  spin?: { seconds: number; dir: 1 | -1 };
+  /** To this far away (page units) in this many seconds, and back if `back` (else it starts again). */
+  glide?: { dx: number; dy: number; seconds: number; back: boolean };
 }
 
 /**
@@ -310,7 +337,33 @@ function base(o: Record<string, unknown>): Base {
     ...(typeof o.group === "string" && ID.test(o.group) && { group: o.group }),
     ...cleanBuild(o.build),
     ...(typeof o.leave === "number" && Number.isInteger(o.leave) && o.leave >= 1 && o.leave <= MAX_STEPS && { leave: o.leave }),
+    ...cleanIntro(o.intro),
+    ...cleanLoop(o.loop),
   };
+}
+
+/** A layer's own entrance from anywhere: only what it may be. */
+function cleanIntro(raw: unknown): { intro?: LayerIntro } {
+  const b = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (!b) return {};
+  const effect = pick(b.effect, BUILD_EFFECTS, "fade");
+  return { intro: { effect, ...(effect === "fly" && { from: pick(b.from, BUILD_FROM, "bottom") }), delay: num(b.delay, 0, 60_000, 0), ms: num(b.ms, 0, 20_000, BUILD_MS) } };
+}
+
+/** A layer's movement from anywhere: only what it may be (at most one turn a second, a glide within twice the page). */
+function cleanLoop(raw: unknown): { loop?: LayerLoop } {
+  const b = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (!b) return {};
+  const spin = b.spin && typeof b.spin === "object" ? (b.spin as Record<string, unknown>) : null;
+  const glide = b.glide && typeof b.glide === "object" ? (b.glide as Record<string, unknown>) : null;
+  const loop: LayerLoop = {
+    ...(spin && typeof spin.seconds === "number" && { spin: { seconds: num(spin.seconds, 1, 3600, 40), dir: spin.dir === -1 ? (-1 as const) : (1 as const) } }),
+    ...(glide &&
+      typeof glide.seconds === "number" && {
+        glide: { dx: num(glide.dx, -CANVAS_W * 2, CANVAS_W * 2, 0), dy: num(glide.dy, -CANVAS_H * 2, CANVAS_H * 2, 0), seconds: num(glide.seconds, 0.2, 3600, 3), back: glide.back !== false },
+      }),
+  };
+  return loop.spin || loop.glide ? { loop } : {};
 }
 
 /** A layer's build from anywhere: only what it may be. */

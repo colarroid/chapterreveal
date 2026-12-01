@@ -1,6 +1,6 @@
 import { unzipSync } from "fflate";
 import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer } from "./canvas";
-import { animationOf, buildsOf, notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
+import { animationOf, buildsOf, motionsOf, notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
 
 // A PowerPoint made into designed slides, in the browser, exactly as it was
 // designed. pptx-renderer (Apache-2.0) draws each slide faithfully: text in
@@ -17,7 +17,8 @@ import { animationOf, buildsOf, notesOf, slidesInOrder, titleOf, transitionOf } 
 //     the fonts the file carries, kept once in this app's storage
 //     (deck-fonts) under names of their own.
 //
-// Its animations, transitions, notes and titles come from lib/slides/pptx.ts,
+// Its animations (on clicks, and what moves by itself: entrances as a
+// slide opens, spins and paths repeated), transitions, notes and titles come from lib/slides/pptx.ts,
 // which reads them from the file itself.
 
 export interface ImportedPage {
@@ -237,6 +238,8 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
       // Its own shapes are drawn last, one each, in order (after its layout's and master's).
       const own = drawn.length >= nodes.length ? drawn.slice(drawn.length - nodes.length) : [];
       const builds = buildsOf(xml).builds;
+      // What moves by itself: entrances as the slide opens, and spins and paths repeated until the next slide.
+      const motions = motionsOf(xml);
       const layers: Layer[] = [];
 
       // The background and anything from the layout or master: one locked layer at the bottom.
@@ -281,6 +284,7 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
           ...(el.textContent?.trim() && { words: true }),
           ...(kept.files.length && { files: kept.files }),
           ...anim,
+          ...motions.get(node.id),
         } satisfies HtmlLayer);
       }
       // Named while it's still drawn (sizes are read from the page).
