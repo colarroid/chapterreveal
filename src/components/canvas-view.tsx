@@ -138,6 +138,38 @@ function keyframe(f: FxFrame, unit: (v: number) => string): Keyframe {
 const EASING = { in: "ease-in", out: "ease-out", inOut: "ease-in-out" } as const;
 
 /**
+ * An element's words (or letters), each in a piece of its own to animate
+ * apart (PowerPoint's "by word", "by letter"): split once, the spaces left
+ * between them. Inline blocks, so a piece can move.
+ */
+function piecesOf(el: HTMLElement, unit: "word" | "letter"): HTMLElement[] {
+  const attr = unit === "word" ? "data-w" : "data-l";
+  if (!el.querySelector(`[${attr}]`)) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent?.trim()) texts.push(n as Text);
+    for (const t of texts) {
+      const parts = unit === "word" ? t.textContent!.split(/(\s+)/) : [...t.textContent!].map((c) => c);
+      const frag = document.createDocumentFragment();
+      for (const part of parts) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) {
+          frag.append(part);
+          continue;
+        }
+        const piece = document.createElement("span");
+        piece.setAttribute(attr, "");
+        piece.style.display = "inline-block";
+        piece.textContent = part;
+        frag.append(piece);
+      }
+      t.replaceWith(frag);
+    }
+  }
+  return [...el.querySelectorAll<HTMLElement>(`[${attr}]`)];
+}
+
+/**
  * Plays a layer's animations (lib/slides/fx.ts) on `el` (the layer, or its
  * paragraphs) as the clicks go by: those of the click just reached (and,
  * as the page goes up, those of its opening) from the start, after their
@@ -154,10 +186,11 @@ function useFx(box: React.RefObject<HTMLDivElement | null>, l: Layer, step: numb
     const root = box.current;
     const fx = l.fx;
     if (!root || !fx || !playing || step === undefined || typeof root.animate !== "function") return;
-    // An imported drawing's paragraphs come a moment after the layer (once it's measured): wait for them.
-    if (fx.some((e) => e.p) && !root.querySelector("[data-p]")) {
+    // An imported drawing's paragraphs (and words) come a moment after the layer (once it's measured): wait for them.
+    const waiting = () => (fx.some((e) => e.p) && !root.querySelector("[data-p]")) || (fx.some((e) => e.by) && !root.textContent?.trim());
+    if (waiting()) {
       const watch = new MutationObserver(() => {
-        if (!root.querySelector("[data-p]")) return;
+        if (waiting()) return;
         watch.disconnect();
         setTick((n) => n + 1);
       });
@@ -168,13 +201,15 @@ function useFx(box: React.RefObject<HTMLDivElement | null>, l: Layer, step: numb
     const native = l.type === "html" ? l.nw / l.w : 1;
     const pageUnit = (v: number) => `${((v / CANVAS_W) * 100).toFixed(4)}cqw`;
     const ownUnit = (v: number) => `${(v * native).toFixed(2)}px`;
-    const targets = (e: Fx): HTMLElement[] =>
+    const whole = (e: Fx): HTMLElement[] =>
       e.p ? [...root.querySelectorAll<HTMLElement>("[data-p]")].filter((el) => Number(el.dataset.p) >= e.p![0] && Number(el.dataset.p) <= e.p![1]) : [root];
+    // By word or letter: each piece of them, in turn.
+    const targets = (e: Fx): HTMLElement[] => (e.by ? whole(e).flatMap((el) => piecesOf(el, e.by!.unit)) : whole(e));
     // Before their entrance, hidden (the layer, or those paragraphs).
     root.style.setProperty("visibility", startsHidden(fx) ? "hidden" : "");
     for (const range of new Set(fx.filter((e) => e.p).map((e) => e.p!.join("-")))) {
       const p = range.split("-").map(Number) as [number, number];
-      for (const el of targets({ p } as Fx)) el.style.setProperty("visibility", startsHidden(fx, p) ? "hidden" : "");
+      for (const el of whole({ p } as Fx)) el.style.setProperty("visibility", startsHidden(fx, p) ? "hidden" : "");
     }
     const first = !opened.current;
     opened.current = true;
@@ -208,10 +243,12 @@ function useFx(box: React.RefObject<HTMLDivElement | null>, l: Layer, step: numb
         return look;
       });
       const made: Animation[] = [];
-      for (const el of targets(e)) {
-        if (moves.some((k) => "transform" in k)) made.push(el.animate(moves, { ...timing, composite: "add" }));
-        if (looks.some((k) => Object.keys(k).length > 1)) made.push(el.animate(looks, timing));
-      }
+      targets(e).forEach((el, n) => {
+        // By word or letter: each its gap after the one before.
+        const own = e.by ? { ...timing, delay: (timing.delay as number) + n * e.by.gap } : timing;
+        if (moves.some((k) => "transform" in k)) made.push(el.animate(moves, { ...own, composite: "add" }));
+        if (looks.some((k) => Object.keys(k).length > 1)) made.push(el.animate(looks, own));
+      });
       // Jumped in or gone back: as it ended (one that repeats for good just runs).
       if (!fresh && e.repeat !== 0) made.forEach((a) => a.finish());
       running.current.set(i, made);

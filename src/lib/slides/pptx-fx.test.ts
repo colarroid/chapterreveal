@@ -90,6 +90,25 @@ describe("PowerPoint's animations, by their building blocks", () => {
     expect(fx[3].frames.map((f) => f.b)).toEqual([1, 1.25]);
   });
 
+  it("by word: each word a share of the effect's length after the one before", () => {
+    const byWord = effect("entr", "clickEffect", set("5", "visible") + fade("5", "in", 500)).replace("<p:childTnLst>", '<p:iterate type="wd"><p:tmPct val="30000"/></p:iterate><p:childTnLst>');
+    const fx = read(slide(group(byWord)));
+    expect(fx.map((e) => e.by)).toEqual([
+      { unit: "word", gap: 150 },
+      { unit: "word", gap: 150 },
+    ]);
+    expect(cleanFx(fx)?.[0].by).toEqual({ unit: "word", gap: 150 });
+  });
+
+  it("what a shape's click starts plays on clicks of its own, after the slide's", () => {
+    const trigger = (spid: string) =>
+      `<p:seq concurrent="1" nextAc="seek"><p:cTn nodeType="interactiveSeq" fill="hold"><p:stCondLst><p:cond evt="onClick" delay="0"><p:tgtEl><p:spTgt spid="9"/></p:tgtEl></p:cond></p:stCondLst><p:childTnLst>${group(effect("entr", "clickEffect", set(spid, "visible")))}${group(effect("exit", "clickEffect", set(spid, "hidden")))}</p:childTnLst></p:cTn></p:seq>`;
+    const xml = slide(group(effect("entr", "clickEffect", set("7", "visible")))).replace("</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>", `</p:seq>${trigger("5")}</p:childTnLst></p:cTn></p:par></p:tnLst>`);
+    const all = fxOf(xml, () => box);
+    expect(all.get("7")?.map((e) => e.click)).toEqual([1]);
+    expect(all.get("5")?.map((e) => e.click)).toEqual([2, 3]);
+  });
+
   it("a slide with no animations, or broken timing, has none", () => {
     expect(fxOf("<p:sld/>", () => box).size).toBe(0);
     expect(fxOf("<p:sld><p:timing><p:tnLst><p:par><p:cTn", () => box).size).toBe(0);
