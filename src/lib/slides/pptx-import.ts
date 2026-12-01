@@ -1,6 +1,7 @@
 import { unzipSync } from "fflate";
 import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer } from "./canvas";
-import { animationOf, buildsOf, motionsOf, notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
+import { notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
+import { fxOf, type Box } from "./pptx-fx";
 
 // A PowerPoint made into designed slides, in the browser, exactly as it was
 // designed. pptx-renderer (Apache-2.0) draws each slide faithfully: text in
@@ -237,9 +238,13 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
       const nodes = (slide.nodes ?? []) as { id: string }[];
       // Its own shapes are drawn last, one each, in order (after its layout's and master's).
       const own = drawn.length >= nodes.length ? drawn.slice(drawn.length - nodes.length) : [];
-      const builds = buildsOf(xml).builds;
-      // What moves by itself: entrances as the slide opens, and spins and paths repeated until the next slide.
-      const motions = motionsOf(xml);
+      // Its animations, every kind, by shape (lib/slides/pptx-fx.ts): read with each shape's place on the slide.
+      const boxes = new Map<string, Box>();
+      own.forEach((el, k) => {
+        const id = nodes[k]?.id;
+        if (id) boxes.set(id, { x: (parseFloat(el.style.left) || 0) / W, y: (parseFloat(el.style.top) || 0) / H, w: (parseFloat(el.style.width) || el.offsetWidth || 1) / W, h: (parseFloat(el.style.height) || el.offsetHeight || 1) / H });
+      });
+      const animations = fxOf(xml, (spid) => boxes.get(spid) ?? null);
       const layers: Layer[] = [];
 
       // The background and anything from the layout or master: one locked layer at the bottom.
@@ -260,12 +265,9 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
         const h = parseFloat(el.style.height) || el.offsetHeight || 1;
         const copy = el.cloneNode(true) as HTMLElement;
         Object.assign(copy.style, { left: "0px", top: "0px" });
-        const anim = animationOf(builds, node.id);
-        // Built a paragraph at a time: each paragraph marked, and the click it comes in on.
-        if (anim.build?.paragraphs) {
-          const lines = paragraphClicks(copy, builds, node.id, anim.build.step);
-          if (lines) anim.build = { ...anim.build, lines };
-        }
+        const fx = animations.get(node.id);
+        // Animated a paragraph at a time: each paragraph marked, for the screens to find.
+        if (fx?.some((e) => e.p)) markParagraphs(copy);
         const kept = await keep(copy);
         media += kept.media;
         if (kept.html.length > MAX_HTML) continue;
@@ -283,8 +285,7 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
           opacity: 1,
           ...(el.textContent?.trim() && { words: true }),
           ...(kept.files.length && { files: kept.files }),
-          ...anim,
-          ...motions.get(node.id),
+          ...(fx && { fx }),
         } satisfies HtmlLayer);
       }
       // Named while it's still drawn (sizes are read from the page).
@@ -341,19 +342,9 @@ function asPng(src: string): Promise<Blob> {
   });
 }
 
-/**
- * A text box built a paragraph at a time: its paragraphs (the drawing's
- * column of lines) marked data-p, and each one's click counted from the
- * box's first (-1: there from the start). Null when it has no such column.
- */
-function paragraphClicks(box: HTMLElement, builds: ReturnType<typeof buildsOf>["builds"], spid: string, first: number): number[] | null {
+/** A text box animated a paragraph at a time: its paragraphs (the drawing's column of lines) marked data-p, numbered from 0 as PowerPoint counts them. */
+function markParagraphs(box: HTMLElement) {
   const column = [...box.querySelectorAll<HTMLElement>("div")].find((d) => d.style.flexDirection === "column" && d.children.length > 0);
-  if (!column) return null;
-  const paragraphs = [...column.children] as HTMLElement[];
-  const ins = builds.filter((b) => b.spid === spid && b.kind === "in" && b.click > 0 && b.paragraphs);
-  paragraphs.forEach((p, i) => p.setAttribute("data-p", String(i)));
-  return paragraphs.map((_, i) => {
-    const b = ins.find((x) => i >= x.paragraphs![0] && i <= x.paragraphs![1]);
-    return b ? Math.max(0, b.click - first) : -1;
-  });
+  if (!column) return;
+  ([...column.children] as HTMLElement[]).forEach((p, i) => p.setAttribute("data-p", String(i)));
 }

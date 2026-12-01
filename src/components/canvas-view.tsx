@@ -6,6 +6,7 @@ import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
 import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
 import { drawChart } from "@/lib/slides/chart";
+import { startsHidden, type Fx, type FxFrame } from "@/lib/slides/fx";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
 
 // Draws a canvas slide (lib/slides/canvas.ts), the same everywhere: the
@@ -109,6 +110,129 @@ function Moving({ layer: l, children }: { layer: Layer; children: React.ReactNod
       </div>
     );
   return <>{out}</>;
+}
+
+/**
+ * A frame as CSS: its offset and size as a transform (in page units, as a
+ * share of the page's width, so the same on every screen; or, inside an
+ * imported drawing, in its own units), its turn, and what it shows.
+ */
+function keyframe(f: FxFrame, unit: (v: number) => string): Keyframe {
+  const k: Keyframe = { offset: f.t };
+  const parts: string[] = [];
+  if (f.x !== undefined || f.y !== undefined) parts.push(`translate(${unit(f.x ?? 0)}, ${unit(f.y ?? 0)})`);
+  if (f.r !== undefined) parts.push(`rotate(${f.r}deg)`);
+  if (f.sx !== undefined || f.sy !== undefined) parts.push(`scale(${f.sx ?? 1}, ${f.sy ?? 1})`);
+  if (parts.length) k.transform = parts.join(" ");
+  if (f.o !== undefined) k.opacity = String(f.o);
+  if (f.b !== undefined) k.filter = `brightness(${f.b})`;
+  if (f.clip) k.clipPath = f.clip;
+  if (f.show !== undefined) k.visibility = f.show ? "visible" : "hidden";
+  return k;
+}
+
+const EASING = { in: "ease-in", out: "ease-out", inOut: "ease-in-out" } as const;
+
+/**
+ * Plays a layer's animations (lib/slides/fx.ts) on `el` (the layer, or its
+ * paragraphs) as the clicks go by: those of the click just reached (and,
+ * as the page goes up, those of its opening) from the start, after their
+ * wait; earlier ones as they ended (jumping in, or going back); later ones
+ * not at all. One that repeats until the next slide keeps going across
+ * clicks rather than starting over.
+ */
+function useFx(box: React.RefObject<HTMLDivElement | null>, l: Layer, step: number | undefined, entering: number | null, playing: boolean) {
+  const running = useRef(new Map<number, Animation[]>());
+  const opened = useRef(false);
+  /** Bumped when an imported drawing's paragraphs have come, to play their animations. */
+  const [tick, setTick] = useState(0);
+  useLayoutEffect(() => {
+    const root = box.current;
+    const fx = l.fx;
+    if (!root || !fx || !playing || step === undefined || typeof root.animate !== "function") return;
+    // An imported drawing's paragraphs come a moment after the layer (once it's measured): wait for them.
+    if (fx.some((e) => e.p) && !root.querySelector("[data-p]")) {
+      const watch = new MutationObserver(() => {
+        if (!root.querySelector("[data-p]")) return;
+        watch.disconnect();
+        setTick((n) => n + 1);
+      });
+      watch.observe(root, { childList: true, subtree: true });
+      return () => watch.disconnect();
+    }
+    // Paragraphs of an imported drawing are in its own units, scaled to the layer.
+    const native = l.type === "html" ? l.nw / l.w : 1;
+    const pageUnit = (v: number) => `${((v / CANVAS_W) * 100).toFixed(4)}cqw`;
+    const ownUnit = (v: number) => `${(v * native).toFixed(2)}px`;
+    const targets = (e: Fx): HTMLElement[] =>
+      e.p ? [...root.querySelectorAll<HTMLElement>("[data-p]")].filter((el) => Number(el.dataset.p) >= e.p![0] && Number(el.dataset.p) <= e.p![1]) : [root];
+    // Before their entrance, hidden (the layer, or those paragraphs).
+    root.style.setProperty("visibility", startsHidden(fx) ? "hidden" : "");
+    for (const range of new Set(fx.filter((e) => e.p).map((e) => e.p!.join("-")))) {
+      const p = range.split("-").map(Number) as [number, number];
+      for (const el of targets({ p } as Fx)) el.style.setProperty("visibility", startsHidden(fx, p) ? "hidden" : "");
+    }
+    const first = !opened.current;
+    opened.current = true;
+    fx.forEach((e, i) => {
+      const have = running.current.get(i);
+      if (e.click > step) {
+        // Not reached (or gone back past it): as before it.
+        have?.forEach((a) => a.cancel());
+        running.current.delete(i);
+        return;
+      }
+      if (have) return;
+      const fresh = e.click === entering || (e.click === 0 && first);
+      const timing: KeyframeAnimationOptions = {
+        duration: e.dur,
+        delay: fresh ? e.at : 0,
+        iterations: e.repeat === 0 ? Infinity : e.back ? e.repeat * 2 : e.repeat,
+        direction: e.back ? "alternate" : "normal",
+        easing: e.ease ? EASING[e.ease] : "linear",
+        // Nothing while it waits (a hide at the end of an exit mustn't hide it from the start: before an entrance,
+        // the layer's already hidden); afterwards, as it ended if it holds.
+        fill: e.hold ? "forwards" : "none",
+      };
+      const unit = e.p ? ownUnit : pageUnit;
+      const frames = e.frames.map((f) => keyframe(f, unit));
+      // Movement adds to whatever else moves it; what shows is the latest said.
+      const moves = frames.map((k) => ({ offset: k.offset, ...(k.transform !== undefined && { transform: k.transform }) }));
+      const looks = frames.map((k) => {
+        const look = { ...k };
+        delete look.transform;
+        return look;
+      });
+      const made: Animation[] = [];
+      for (const el of targets(e)) {
+        if (moves.some((k) => "transform" in k)) made.push(el.animate(moves, { ...timing, composite: "add" }));
+        if (looks.some((k) => Object.keys(k).length > 1)) made.push(el.animate(looks, timing));
+      }
+      // Jumped in or gone back: as it ended (one that repeats for good just runs).
+      if (!fresh && e.repeat !== 0) made.forEach((a) => a.finish());
+      running.current.set(i, made);
+    });
+  }, [box, l, step, entering, playing, tick]);
+  // A new page (or its animations changed): start again.
+  useLayoutEffect(() => {
+    const map = running.current;
+    return () => {
+      map.forEach((list) => list.forEach((a) => a.cancel()));
+      map.clear();
+      opened.current = false;
+    };
+  }, [l.fx]);
+}
+
+/** A layer with PowerPoint's animations (canvas.ts fx), played while its page is shown. */
+function FxLayer({ layer: l, step, entering, playing, children }: { layer: Layer; step?: number; entering: number | null; playing: boolean; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useFx(box, l, step, entering, playing);
+  return (
+    <div ref={box} className="h-full w-full">
+      {children}
+    </div>
+  );
 }
 
 /** A run of words styled apart from the rest of their layer (its marks). */
@@ -415,6 +539,12 @@ const PageLayer = memo(function PageLayer({ layer: l, step, entering }: { layer:
       </div>
     );
   if (playing && l.loop) body = <Moving layer={l}>{body}</Moving>;
+  if (playing && l.fx)
+    body = (
+      <FxLayer layer={l} step={step} entering={entering} playing={playing}>
+        {body}
+      </FxLayer>
+    );
   if (playing && l.intro)
     body = (
       <div className="h-full w-full" style={introAnimation(l.intro)}>
