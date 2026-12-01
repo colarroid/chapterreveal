@@ -75,6 +75,42 @@ export function buildAnimation(b: LayerBuild): CSSProperties | undefined {
   return { animation: `${name} ${BUILD_MS}ms cubic-bezier(0.2, 0.7, 0.2, 1) both` };
 }
 
+/** A layer coming in by itself as the page goes up (canvas.ts LayerIntro): its effect, after its wait. */
+function introAnimation(i: NonNullable<Layer["intro"]>): CSSProperties {
+  const name = i.effect === "appear" ? "build-appear" : i.effect === "fly" ? `build-fly-${i.from ?? "bottom"}` : `build-${i.effect}`;
+  return { animation: `${name} ${Math.max(1, i.ms)}ms cubic-bezier(0.2, 0.7, 0.2, 1) ${i.delay}ms both` };
+}
+
+/**
+ * A layer moving the whole time its page is up (canvas.ts LayerLoop): a
+ * glide there and back (its distance as a share of the layer's own size, so
+ * it's the same on every screen), and a turn about its centre inside it.
+ */
+function Moving({ layer: l, children }: { layer: Layer; children: React.ReactNode }) {
+  const { spin, glide } = l.loop ?? {};
+  let out = children;
+  if (spin)
+    out = (
+      <div className="h-full w-full" style={{ animation: `loop-spin ${spin.seconds}s linear infinite${spin.dir < 0 ? " reverse" : ""}` }}>
+        {out}
+      </div>
+    );
+  if (glide)
+    out = (
+      <div
+        className="h-full w-full"
+        style={{
+          ["--glide-x" as string]: `${(glide.dx / l.w) * 100}%`,
+          ["--glide-y" as string]: `${(glide.dy / l.h) * 100}%`,
+          animation: `loop-glide ${glide.seconds}s ease-in-out infinite${glide.back ? " alternate" : ""}`,
+        }}
+      >
+        {out}
+      </div>
+    );
+  return <>{out}</>;
+}
+
 /** A run of words styled apart from the rest of their layer (its marks). */
 const markStyle = (s: MarkStyle): CSSProperties | undefined =>
   Object.keys(s).length
@@ -363,20 +399,31 @@ function Background({ doc }: { doc: CanvasDoc }) {
 
 /** One layer in its place: drawn again only when it (or the click on screen) changes, so moving one layer redraws just that one. */
 const PageLayer = memo(function PageLayer({ layer: l, step, entering }: { layer: Layer; step?: number; entering: number | null }) {
+  const still = useContext(Still);
   if (l.hidden) return null;
+  // Shown on a screen (or the console's preview), not edited or drawn small: what moves by itself moves.
+  const playing = step !== undefined && !still;
   // Not in yet (or gone): drawn unseen, so a picture is loaded the moment it's needed.
   const unseen = step !== undefined && !shownAt(l, step);
   const byLine = !!l.build?.paragraphs && (l.type === "text" || !!l.build.lines);
   const moving = step !== undefined && !unseen && !byLine && l.build && entering === l.build.step ? buildAnimation(l.build) : undefined;
+  let body = <LayerBody layer={l} />;
+  if (moving)
+    body = (
+      <div className="h-full w-full" style={moving}>
+        {body}
+      </div>
+    );
+  if (playing && l.loop) body = <Moving layer={l}>{body}</Moving>;
+  if (playing && l.intro)
+    body = (
+      <div className="h-full w-full" style={introAnimation(l.intro)}>
+        {body}
+      </div>
+    );
   return (
     <div data-layer={l.id} style={unseen ? { ...layerStyle(l), visibility: "hidden" } : layerStyle(l)}>
-      {moving ? (
-        <div className="h-full w-full" style={moving}>
-          <LayerBody layer={l} />
-        </div>
-      ) : (
-        <LayerBody layer={l} />
-      )}
+      {body}
     </div>
   );
 });

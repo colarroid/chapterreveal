@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped } from "fflate";
-import type { Layer, LayerBuild, Transition, TransitionEffect, TransitionSpeed } from "./canvas";
+import { CANVAS_H, CANVAS_W, type Layer, type LayerBuild, type LayerIntro, type LayerLoop, type Transition, type TransitionEffect, type TransitionSpeed } from "./canvas";
 
 // A PowerPoint file, read in the browser before it's imported (slides/
 // import.tsx). The import turns every slide into a picture (Cloudinary
@@ -231,6 +231,67 @@ export function buildsOf(slideXml: string): { builds: Build[]; clicks: number; m
   }
   const clicks = builds.reduce((n, b) => Math.max(n, b.click), 0);
   return { builds, clicks, moves };
+}
+
+/**
+ * What moves by itself on a slide, by shape (spid), from its main sequence
+ * before the first click: entrances that play as the slide opens (With or
+ * After Previous), and Spin and motion paths repeated until the next slide
+ * (a moving background: Hope Centre's deck, 2026-12-01, every slide turning
+ * ten groups and gliding two). Effects on a click, and a spin or path that
+ * plays only once, aren't here.
+ */
+export function motionsOf(slideXml: string): Map<string, { intro?: LayerIntro; loop?: LayerLoop }> {
+  const out = new Map<string, { intro?: LayerIntro; loop?: LayerLoop }>();
+  const timing = element(slideXml, "p:timing");
+  if (!timing) return out;
+  const xml = slideXml.slice(timing.start, timing.end);
+  const seqStart = xml.search(/<p:cTn\b[^>]*nodeType="mainSeq"/);
+  if (seqStart < 0) return out;
+  const list = element(xml, "p:childTnLst", seqStart);
+  if (!list) return out;
+  let at = list.start + list.open.length;
+  for (let g = element(xml, "p:par", at); g && g.end <= list.end; g = element(xml, "p:par", at)) {
+    at = g.end;
+    const body = xml.slice(g.start, g.end);
+    // From the first click on, it's the clicks' (buildsOf).
+    if (/nodeType="clickEffect"/.test(body)) break;
+    // This group's own wait (After Previous with a delay), then each effect's.
+    const groupDelay = Number(body.match(/<p:cond\b[^>]*\bdelay="(\d+)"/)?.[1] ?? 0);
+    for (const eff of body.matchAll(/<p:cTn\b[^>]*presetClass="(entr|emph|path)"[^>]*>/g)) {
+      const effEl = element(xml, "p:cTn", g.start + (eff.index ?? 0));
+      if (!effEl) continue;
+      const effXml = xml.slice(effEl.start, effEl.end);
+      const spid = effXml.match(/<p:spTgt\b[^>]*spid="([^"]+)"/)?.[1];
+      if (!spid) continue;
+      const own = { ...out.get(spid) };
+      const delay = groupDelay + Number(effXml.match(/<p:cond\b[^>]*\bdelay="(\d+)"/)?.[1] ?? 0);
+      const forever = attr(eff[0], "repeatCount") === "indefinite";
+      // The behaviour's own length (its inner cTn), not the effect's.
+      const dur = (tag: string) => Number(effXml.match(new RegExp(`<p:${tag}\\b[\\s\\S]*?<p:cTn\\b[^>]*\\bdur="(\\d+)"`))?.[1] ?? 0);
+      if (eff[1] === "entr" && !own.intro) {
+        const b = buildFrom({ spid, paragraphs: null, kind: "in", click: 1, preset: Number(attr(eff[0], "presetID") ?? 0), subtype: Number(attr(eff[0], "presetSubtype") ?? 0) });
+        own.intro = { effect: b.effect, ...(b.from && { from: b.from }), delay, ms: Math.max(dur("animEffect"), dur("anim"), b.effect === "appear" ? 0 : 1) || 500 };
+      } else if (eff[1] === "emph" && forever) {
+        // Spin: an angle in 60,000ths of a degree, a full turn (or more) each time round.
+        const by = Number(effXml.match(/<p:animRot\b[^>]*\bby="(-?\d+)"/)?.[1] ?? 0);
+        const ms = dur("animRot");
+        if (Math.abs(by) >= 21_600_000 && ms > 0) own.loop = { ...own.loop, spin: { seconds: (ms / 1000) * (21_600_000 / Math.abs(by)), dir: by < 0 ? -1 : 1 } };
+      } else if (eff[1] === "path" && forever) {
+        // A straight path, in shares of the slide: from its first point to its last.
+        const path = effXml.match(/<p:animMotion\b[^>]*\bpath="([^"]+)"/)?.[1] ?? "";
+        const pts = [...path.matchAll(/(-?[\d.]+(?:E-?\d+)?)\s+(-?[\d.]+(?:E-?\d+)?)/gi)].map((m) => [Number(m[1]), Number(m[2])]);
+        const ms = dur("animMotion");
+        if (pts.length >= 2 && ms > 0) {
+          const [x0, y0] = pts[0];
+          const [x1, y1] = pts[pts.length - 1];
+          own.loop = { ...own.loop, glide: { dx: (x1 - x0) * CANVAS_W, dy: (y1 - y0) * CANVAS_H, seconds: ms / 1000, back: attr(eff[0], "autoRev") === "1" } };
+        }
+      }
+      out.set(spid, own);
+    }
+  }
+  return out;
 }
 
 /** The kinds of shape in a slide's tree. */
