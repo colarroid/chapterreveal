@@ -15,7 +15,9 @@ import { getSessionUser } from "@/lib/supabase/server";
 // allowance is refused: a console needs a handful; scraping needs many.
 
 /** A day's allowance per person: Bible files, song libraries, single songs, keys. */
-export const DAILY = { bible: 60, songs: 30, song: 400, key: 20 } as const;
+// Songs: the whole library comes down each time a console opens (a copy older than two minutes), so a
+// busy day of reloads (a Sunday, or testing) went past 30 and the console waited on it (2026-12-01).
+export const DAILY = { bible: 60, songs: 150, song: 400, key: 20 } as const;
 export type DownloadKind = keyof typeof DAILY;
 
 export interface Staff {
