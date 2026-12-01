@@ -773,8 +773,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   // ---- Transcription events ------------------------------------------------
 
-  const onPartial = useCallback((text: string, lagMs: number) => {
+  const onPartial = useCallback((text: string, lagMs: number, offline?: boolean) => {
     const b = bibleRef.current;
+    // Read on this computer while the connection's down: the words, shown as they come; no commands, no verses (those come from its finished lines).
+    if (offline && text) {
+      if (segStart.current === 0 || !segOpen.current) segStart.current = Date.now();
+      segOpen.current = true;
+      lastSpeech.current = Date.now();
+      setPartial({ text, detections: [] });
+      return;
+    }
     if (!text) {
       setPartial({ text: "", detections: [] });
       // The transcriber cleared what it had: a finished line follows, or
@@ -1179,9 +1187,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // Every word heard here goes to the consoles following too.
     const t = new Transcriber(
       {
-        onPartial: (text, lagMs) => {
-          onPartial(text, lagMs);
-          for (const f of followers) if (f !== me.current) f.heard(text, false, lagMs, 0);
+        onPartial: (text, lagMs, offline) => {
+          onPartial(text, lagMs, offline);
+          // Provisional words read here aren't passed on: the other consoles follow finished lines.
+          if (!offline) for (const f of followers) if (f !== me.current) f.heard(text, false, lagMs, 0);
         },
         onFinal: (text, lagMs, offline) => {
           onFinal(text, lagMs, undefined, offline);

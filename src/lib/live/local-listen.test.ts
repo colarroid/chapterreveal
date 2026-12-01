@@ -179,3 +179,91 @@ describe("LocalListener picks its model when listening starts", () => {
     expect(loads(asked)).toEqual(["v2"]);
   });
 });
+
+describe("LocalListener shows the line being said, provisionally", () => {
+  /** A worker that loads at once and holds each piece sent to it until answered. */
+  function setUp(speed: number) {
+    const sent: { id: number; secs: number }[] = [];
+    let worker: { onmessage: ((e: { data: unknown }) => void) | null } | null = null;
+    class FakeWorker {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      constructor() {
+        worker = this;
+      }
+      postMessage(msg: { type: string; id?: number; audio?: Float32Array; model?: string }) {
+        if (msg.type === "load") queueMicrotask(() => this.onmessage?.({ data: { type: "ready", model: msg.model } }));
+        if (msg.type === "hear") sent.push({ id: msg.id!, secs: msg.audio!.length / SR });
+      }
+      terminate() {}
+    }
+    const store = new Map<string, string>([["reedark-listen-speed", JSON.stringify({ v2: speed, base: speed * 2, at: Date.now() })]]);
+    Object.assign(globalThis, {
+      Worker: FakeWorker,
+      location: { origin: "https://app.reedark.com" },
+      localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
+      caches: { open: async () => ({ match: async () => ({}) }) },
+    });
+    const answer = (id: number, text: string) => worker!.onmessage?.({ data: { type: "heard", id, text } });
+    return { sent, answer };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  let clock = 0;
+  const speak = (l: LocalListener, tenths: number, loud = true) => {
+    for (let i = 0; i < tenths; i++) {
+      clock += 100;
+      l.hear(frame(loud), clock);
+    }
+  };
+
+  it("reads the line so far every couple of seconds, and the finished line replaces it", async () => {
+    const { sent, answer } = setUp(3.5);
+    const l = new LocalListener();
+    const partials: string[] = [];
+    const finals: string[] = [];
+    l.onPartial = (t) => partials.push(t);
+    l.onHeard = (t) => finals.push(t);
+    l.start();
+    await settle();
+    speak(l, 12);
+    expect(sent.length).toBe(1);
+    expect(sent[0].secs).toBeGreaterThanOrEqual(1);
+    answer(sent[0].id, "Turn with me");
+    expect(partials).toEqual(["Turn with me"]);
+    // More of the line, then the preacher pauses: the finished line goes to the model, and it replaces the provisional words.
+    speak(l, 13);
+    speak(l, 6, false);
+    const final = sent[sent.length - 1];
+    answer(final.id, "Turn with me to John 3:16.");
+    expect(finals).toEqual(["Turn with me to John 3:16."]);
+  });
+
+  it("drops a provisional reading that comes back after its line finished, and never holds up the finished line", async () => {
+    const { sent, answer } = setUp(3.5);
+    const l = new LocalListener();
+    const partials: string[] = [];
+    l.onPartial = (t) => partials.push(t);
+    l.onHeard = () => {};
+    l.start();
+    await settle();
+    speak(l, 25);
+    expect(sent.length).toBe(1);
+    // The line finishes while the provisional reading is out.
+    speak(l, 6, false);
+    expect(sent.length).toBe(1);
+    answer(sent[0].id, "Turn with");
+    expect(partials).toEqual([]);
+    // The finished line goes straight after.
+    expect(sent.length).toBe(2);
+  });
+
+  it("not on a computer too slow for a quick reading", async () => {
+    // Moonshine base, the faster, at 0.6x here: a second of speech would take 1.7 s to read.
+    const { sent } = setUp(0.3);
+    const l = new LocalListener();
+    l.onPartial = () => {};
+    l.start();
+    await settle();
+    speak(l, 12);
+    expect(sent.length).toBe(0);
+  });
+});
