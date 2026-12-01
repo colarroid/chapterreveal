@@ -2,6 +2,7 @@
 
 // A church's uploaded backgrounds, in the browser. Files go straight to
 // Cloudinary with a signature from our server; the server then records them.
+import { Cancelled, stopIfCancelled } from "@/lib/background-tasks";
 import { GRADIENTS } from "@/lib/display/theme";
 import type { Plan } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -113,17 +114,18 @@ async function pictureSize(file: File): Promise<{ w: number; h: number } | null>
 }
 
 /** A picture for behind a lower third's words: a JPG, PNG or WebP, wide (landscape, at least 2:1). */
-export async function uploadLowerThirdPicture(file: File, onProgress?: (fraction: number) => void): Promise<UploadedBackground> {
+export async function uploadLowerThirdPicture(file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<UploadedBackground> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Use a JPG, PNG or WebP picture.");
   const size = await pictureSize(file);
   if (!size) throw new Error("That picture can't be read. Save it again as a JPG or PNG.");
   if (size.w < size.h * LOWER_THIRD_MIN_RATIO) {
     throw new Error(`That picture is ${size.w} × ${size.h}. Use a landscape one, 1584 × 396.`);
   }
-  return uploadBackground(file, onProgress, LOWER_THIRD_PICTURE);
+  return uploadBackground(file, onProgress, LOWER_THIRD_PICTURE, signal);
 }
 
-export async function uploadBackground(file: File, onProgress?: (fraction: number) => void, name?: string): Promise<UploadedBackground> {
+/** `signal`: stops it (the pill's Cancel): the upload is cut off, and nothing is recorded. */
+export async function uploadBackground(file: File, onProgress?: (fraction: number) => void, name?: string, signal?: AbortSignal): Promise<UploadedBackground> {
   const video = file.type.startsWith("video/");
   if (!/^(image\/(jpeg|png|webp)|video\/(mp4|webm|quicktime))$/.test(file.type)) throw new Error("Use a JPG, PNG or WebP picture, or an MP4, MOV or WebM video.");
   if (!video && file.size > IMAGE_MAX) throw new Error("That picture is over 8 MB. Save a smaller copy (1920 pixels wide is plenty).");
@@ -138,7 +140,8 @@ export async function uploadBackground(file: File, onProgress?: (fraction: numbe
   const signed = await signRes.json().catch(() => ({}));
   if (!signRes.ok) throw new Error(signed.error ?? "Couldn't start the upload.");
 
-  const uploaded = await sendToCloudinary(signed.url, signed.fields as Record<string, string>, file, onProgress);
+  const uploaded = await sendToCloudinary(signed.url, signed.fields as Record<string, string>, file, onProgress, signal);
+  stopIfCancelled(signal);
 
   const res = await fetch("/api/backgrounds", {
     method: "POST",
@@ -157,9 +160,12 @@ interface CloudinaryResult {
 }
 
 /** One request, with progress (XMLHttpRequest: fetch can't report upload progress). */
-function post(url: string, form: FormData, headers: Record<string, string>, onProgress: (loaded: number) => void): Promise<CloudinaryResult & { done?: boolean }> {
+function post(url: string, form: FormData, headers: Record<string, string>, onProgress: (loaded: number) => void, signal?: AbortSignal): Promise<CloudinaryResult & { done?: boolean }> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Cancelled());
     const xhr = new XMLHttpRequest();
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.onabort = () => reject(new Cancelled());
     xhr.open("POST", url);
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
     xhr.upload.onprogress = (e) => onProgress(e.loaded);
@@ -178,14 +184,14 @@ function post(url: string, form: FormData, headers: Record<string, string>, onPr
  * same signed fields on each, tied together by an upload id). The last
  * piece's answer describes the whole file.
  */
-async function sendToCloudinary(url: string, fields: Record<string, string>, file: File, onProgress?: (fraction: number) => void): Promise<CloudinaryResult> {
+async function sendToCloudinary(url: string, fields: Record<string, string>, file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<CloudinaryResult> {
   const form = (blob: Blob) => {
     const f = new FormData();
     for (const [k, v] of Object.entries(fields)) f.append(k, v);
     f.append("file", blob, file.name);
     return f;
   };
-  if (file.size <= CHUNK) return post(url, form(file), {}, (loaded) => onProgress?.(loaded / file.size));
+  if (file.size <= CHUNK) return post(url, form(file), {}, (loaded) => onProgress?.(loaded / file.size), signal);
 
   const uploadId = crypto.randomUUID();
   let result: CloudinaryResult | null = null;
@@ -193,6 +199,7 @@ async function sendToCloudinary(url: string, fields: Record<string, string>, fil
     const end = Math.min(start + CHUNK, file.size);
     result = await post(url, form(file.slice(start, end)), { "X-Unique-Upload-Id": uploadId, "Content-Range": `bytes ${start}-${end - 1}/${file.size}` }, (loaded) =>
       onProgress?.((start + loaded) / file.size),
+      signal,
     );
   }
   return result!;

@@ -23,11 +23,25 @@ export interface Task {
   note: string;
   /** Where to see the result (a console's path), if anywhere. */
   open?: string;
+  /** Can be stopped from the pill (the work listens to its handle's `signal`). */
+  stoppable: boolean;
+}
+
+/** Thrown by work that was stopped (the pill's Cancel): not an error to show. */
+export class Cancelled extends Error {
+  constructor() {
+    super("Cancelled");
+  }
+}
+/** Throws Cancelled if the work was stopped: between its steps. */
+export function stopIfCancelled(signal: AbortSignal | undefined) {
+  if (signal?.aborted) throw new Cancelled();
 }
 
 let tasks: readonly Task[] = [];
 let nextId = 1;
 const shown = new Map<string, number>();
+const stops = new Map<number, AbortController>();
 const watchers = new Set<() => void>();
 const changed = () => {
   for (const w of watchers) w();
@@ -47,21 +61,38 @@ export const backgroundTasks = {
   inView: (owner: string) => (shown.get(owner) ?? 0) > 0,
   /** Takes a finished task off the pill. */
   dismiss(id: number) {
+    stops.delete(id);
     tasks = tasks.filter((t) => t.id !== id);
     changed();
   },
+  /** Stops a running task (its work sees its signal) and takes it off the pill: what it had finished stays. */
+  cancel(id: number) {
+    stops.get(id)?.abort();
+    backgroundTasks.dismiss(id);
+  },
 };
 
-/** Starts a task; the handle moves it on and ends it. */
-export function startTask(owner: string, label: string, open?: string) {
+/**
+ * Starts a task; the handle moves it on and ends it. `stoppable`: the pill
+ * offers Cancel, which aborts `signal` (the work stops at its next step, or
+ * its upload is cut off) and takes the task away.
+ */
+export function startTask(owner: string, label: string, open?: string, stoppable = false) {
   const id = nextId++;
-  tasks = [...tasks.filter((t) => t.state === "running"), { id, owner, label, progress: null, state: "running", note: "", open }];
+  const stop = new AbortController();
+  stops.set(id, stop);
+  tasks = [...tasks.filter((t) => t.state === "running"), { id, owner, label, progress: null, state: "running", note: "", open, stoppable }];
   changed();
+  const end = (patch: Partial<Task>) => {
+    stops.delete(id);
+    update(id, patch);
+  };
   return {
     id,
+    signal: stop.signal,
     progress: (progress: number | null, label?: string) => update(id, { progress, ...(label && { label }) }),
-    done: (note: string) => update(id, { state: "done", note, progress: 1 }),
-    failed: (note: string) => update(id, { state: "failed", note }),
+    done: (note: string) => end({ state: "done", note, progress: 1 }),
+    failed: (note: string) => end({ state: "failed", note }),
   };
 }
 export type TaskHandle = ReturnType<typeof startTask>;
