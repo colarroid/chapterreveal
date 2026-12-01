@@ -12,6 +12,7 @@ import { soundsLikeScripture, wordsAfterCue } from "@/lib/live/paraphrase-cue";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { LocalListener } from "@/lib/live/local-listen";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
+import { contextAfterWords, followupByWords } from "@/lib/scripture/followup-words";
 import { contextAfterReading, detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { verseIndexFor } from "@/lib/scripture/index-store";
@@ -27,6 +28,9 @@ import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { LiveValue } from "@/lib/live/live-value";
 import { AUTO_PARAPHRASE_CONFIDENCE, LATE_MS } from "@/lib/live/auto-show";
 import { watchStalls } from "@/lib/live/stalls";
+
+/** A verse's words in the Bible loaded, for telling which chapter a "verse N" means by them. */
+const verseIn = (b: Translation) => (book: number, chapter: number, verse: number) => b.books[book]?.[chapter - 1]?.[verse - 1];
 
 export interface Segment {
   seq: number;
@@ -327,7 +331,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const ctxRef = useRef<ParseContext>({});
   /** Where follow-ups ("verse 17") point now: set when a verse goes up. */
   const setContext = useCallback((ctx: ParseContext) => {
-    ctxRef.current = ctx;
+    // The chapters named lately stay (lib/scripture/followup-words.ts).
+    ctxRef.current = { ...ctx, recent: ctx.recent ?? ctxRef.current.recent };
   }, []);
   const context = useCallback(() => ctxRef.current, []);
   // The end of the last stretch when it stopped mid-reference ("…Psalm
@@ -801,7 +806,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const plan = plannedRef.current?.() ?? [];
     const inTranslation = plannedTranslationsRef.current?.() ?? [];
     let dets = b
-      ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections.map((d) => unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()))
+      ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections.map((d) => followupByWords(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()), text, ctxRef.current.recent, verseIn(b)))
       : [];
     if (b && !dets.length) {
       const quote = quoteDetection(text, false);
@@ -833,6 +838,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // A day's passage: clear when referred to, and in the translation chosen for it.
       const inTranslation = plannedTranslationsRef.current?.() ?? [];
       res.detections = res.detections.map((d) => unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, now));
+      // "Verse N" whose words are another recent chapter's verse N: that chapter's, and the next "verse N" too.
+      if (b) {
+        let moved: Detection | undefined;
+        res.detections = res.detections.map((d) => {
+          const m = followupByWords(d, text, ctxRef.current.recent, verseIn(b));
+          if (m !== d) moved = m;
+          return m;
+        });
+        res.context = contextAfterWords(res.context, moved);
+      }
       // Heard by this computer while offline: a verse number it may have misheard (Detection.offline).
       if (offline) res.detections = res.detections.map((d) => (d.kind === "explicit" || d.kind === "followup" ? { ...d, offline: true } : d));
       chaptersHeard.current = chaptersNamed(chaptersHeard.current, res.detections, now);
