@@ -151,7 +151,7 @@ export function Tooltip({ label, children, side = "top" }: { label: string; chil
           <span
             id={id}
             role="tooltip"
-            className="tooltip-in pointer-events-none fixed z-[100] rounded-lg bg-ink px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-bg shadow-pop"
+            className="tooltip-in pointer-events-none fixed z-[100] rounded-lg bg-ink px-2.5 py-1 text-xs font-normal whitespace-nowrap text-bg shadow-pop"
             style={{
               left: at.x,
               top: at.y,
@@ -239,7 +239,7 @@ export function InfoTip({ label, children, attention = false, side = "bottom" }:
           <span
             id={id}
             role="tooltip"
-            className="tooltip-in fixed z-[100] w-max max-w-[264px] rounded-lg bg-ink px-3 py-2 text-left text-xs leading-relaxed font-semibold whitespace-normal text-bg shadow-pop"
+            className="tooltip-in fixed z-[100] w-max max-w-[264px] rounded-lg bg-ink px-3 py-2 text-left text-xs leading-relaxed font-normal whitespace-normal text-bg shadow-pop"
             style={{
               left: at.x,
               top: at.y,
