@@ -23,6 +23,12 @@ describe("fixHeard", () => {
     expect(fixHeard("Luch after 8 was 14 talking about")).toBe("Luke chapter 8 verse 14 talking about");
   });
 
+  it("'vs' between numbers, and a range cut at its comma (a test at Grace Assembly, 2026-11-30; Acts 20:20-24, 2026-11-22)", () => {
+    expect(fixHeard("Second Corinthians 2 vs 11")).toBe("Second Corinthians 2 verse 11");
+    expect(fixHeard("Mark 4 vs. 8")).toBe("Mark 4 verse 8");
+    expect(fixHeard("Acts chapter twenty, verse twenty, to twenty-four.")).toBe("Acts chapter twenty, verse twenty to twenty-four.");
+  });
+
   it("leaves ordinary words alone", () => {
     for (const t of [
       "look at verse 4 and the journey it",
@@ -34,6 +40,9 @@ describe("fixHeard", () => {
       "he looked after 8 children",
       "it was 10 to 12 when we started",
       "after 2 years in chapter 3 was the hardest",
+      "it was England vs France",
+      "we scored 2 vs their 3",
+      "from verse 4, to the end",
     ])
       expect(fixHeard(t)).toBe(t);
   });

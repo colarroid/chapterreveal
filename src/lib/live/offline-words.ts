@@ -8,7 +8,8 @@
 // "some four for seven", "Ezekiel 3:9" "a z-kel 3 and verse 9". And at The
 // Habitat Church (2026-11-29, a whole service heard on the computer): "Hosea
 // 10:12" as "osseus chapter 10 verse 12" and "osia 10 12", "Luke chapter 8
-// verse 14" as "Luch after 8 was 14". Each fix needs the numbers of a
+// verse 14" as "Luch after 8 was 14". And "2 vs 11", and "verse twenty,
+// to twenty-four" (a range cut at its comma). Each fix needs the numbers of a
 // reference right after it, so "look at verse 4" or "some things" are left
 // alone.
 
@@ -53,6 +54,10 @@ export function fixHeard(text: string): string {
   });
   // "chapter 8 was 14": "verse" heard as "was", between a chapter and its verse.
   out = out.replace(new RegExp(`\\b(chapter\\s+${NUM})\\s+was\\s+(${NUM})\\b`, "gi"), "$1 verse $2");
+  // "2 vs 11": "verse" written as "vs", between two numbers.
+  out = out.replace(new RegExp(`\\b(${NUM})\\s+vs\\.?\\s+(${NUM})\\b`, "gi"), "$1 verse $2");
+  // "verse twenty, to twenty-four": a pause written as a comma inside a range, which cut it to its first verse (Acts 20:20-24, 2026-11-22).
+  out = out.replace(new RegExp(`\\b(verses?\\s+${NUM}),\\s+(to|through|till)\\s+(${NUM})\\b`, "gi"), "$1 $2 $3");
   // "Psalm 4 for 7": the "verse" heard as "for".
   out = out.replace(FOR_AS_VERSE, (...m) => {
     const g = m[m.length - 1] as { book: string; ch: string; v: string };
