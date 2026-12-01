@@ -3,7 +3,7 @@
 import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, Copy, CopyPlus, GripVertical, Megaphone, Presentation, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -351,7 +351,7 @@ export function Slides({
   const [error, setError] = useState("");
   /** "Video slides are Pro": shown when a Free church presses Video. */
   const [upsell, setUpsell] = useState<null | "video" | "import">(null);
-  /** "12 slides imported.", for a few seconds after an import. */
+  /** "12 slides imported." (or "Copied to …"), for a few seconds after. */
   const [imported, setImported] = useState("");
   useEffect(() => {
     if (!imported) return;
@@ -784,6 +784,40 @@ export function Slides({
     if (e) return setError(e.message);
     if (liveRef.current && selected === s.id) void screen.current?.show(null);
     setSlides((list) => list.map((x) => (x.id === s.id ? { ...x, deck_id: targetId, position } : x)));
+  }
+
+  /**
+   * A copy of a slide at the end of another presentation (or Quick slides),
+   * with its notes and look; its pictures and videos are shared with the
+   * original (a file goes only when no slide shows it). The database checks
+   * the plan's room. A video from this computer isn't copied: its file is
+   * found by the slide it was picked for.
+   */
+  async function copyToDeck(s: SavedSlide, to: string) {
+    setError("");
+    const target = to === QUICK.id ? QUICK : decks.find((d) => d.id === to);
+    const targetId = to === QUICK.id ? null : to;
+    if (!target || isLocal(s)) return;
+    const inTarget = all.filter((x) => x.deck_id === targetId);
+    if (inTarget.length >= limits.deckSlides) return setError(`"${target.name}" has ${limits.deckSlides} slides, the most on the ${planName(plan)} plan.`);
+    const pictures = s.kind === "image" ? (s.images?.length ?? 1) : 0;
+    const targetPictures = inTarget.reduce((n, x) => n + (x.kind === "image" ? (x.images?.length ?? 1) : 0), 0);
+    if (pictures && targetPictures + pictures > limits.deckImages) return setError(`"${target.name}" has room for ${Math.max(0, limits.deckImages - targetPictures)} more picture${limits.deckImages - targetPictures === 1 ? "" : "s"} on the ${planName(plan)} plan.`);
+    const supabase = supabaseBrowser();
+    // Every column as saved (some aren't loaded here), less what makes it this slide.
+    const { data: source, error: readError } = await supabase.from("slides").select("*").eq("id", s.id).single();
+    if (readError || !source) return setError(readError?.message ?? "Couldn't copy the slide.");
+    const row = { ...(source as Record<string, unknown>) };
+    for (const k of ["id", "created_at", "updated_at", "expires_at", "created_by", "deck_id", "position"]) delete row[k];
+    const position = inTarget.length ? Math.max(...inTarget.map((x) => x.position)) + 1 : 0;
+    const { data, error: e } = await supabase
+      .from("slides")
+      .insert({ ...row, deck_id: targetId, position, created_by: userId })
+      .select("id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, canvas, updated_at, notes, transition")
+      .single();
+    if (e || !data) return setError(e?.message ?? "Couldn't copy the slide.");
+    setSlides((list) => [...list, data as SavedSlide]);
+    setImported(`Copied to "${target.name}".`);
   }
 
   /** Checks picked files: pictures (up to the plan's per-slide number) or one video. */
@@ -1732,7 +1766,10 @@ export function Slides({
                         <Copy size={15} />
                       </ToolbarButton>
                       {decks.filter((d) => d.id !== designSlide.deck_id).length > 0 && (
-                        <MoveMenu label="Move to…" options={decks.filter((d) => d.id !== designSlide.deck_id)} onPick={(id) => void moveToDeck(designSlide, id)} />
+                        <>
+                          <MoveMenu label="Copy to…" copy options={decks.filter((d) => d.id !== designSlide.deck_id)} onPick={(id) => void copyToDeck(designSlide, id)} />
+                          <MoveMenu label="Move to…" options={decks.filter((d) => d.id !== designSlide.deck_id)} onPick={(id) => void moveToDeck(designSlide, id)} />
+                        </>
                       )}
                       <span aria-hidden className="mx-0.5 h-5 w-px bg-line-strong" />
                       <ToolbarButton label="Delete this slide" danger onClick={() => remove(designSlide)}>
@@ -1794,6 +1831,9 @@ export function Slides({
                       </ToolbarButton>
                     </>
                   )}
+                  {!isLocal(current) && [QUICK, ...decks].filter((d) => d.id !== deckId).length > 0 && (
+                    <MoveMenu label="Copy to…" copy options={[QUICK, ...decks].filter((d) => d.id !== deckId)} onPick={(id) => void copyToDeck(current, id)} />
+                  )}
                   {[QUICK, ...decks].filter((d) => d.id !== deckId).length > 0 && (
                     <MoveMenu
                       label={isQuick(deck) ? "Save to a presentation" : "Move to…"}
@@ -1824,8 +1864,12 @@ export function Slides({
                   onFind={() => void findLocalVideo(current)}
                 />
               )}
-              <div className="mt-3">
-                <SpeakerNotes key={current.id} slide={slides.findIndex((x) => x.id === current.id) + 1} readOnly={isLive} value={current.notes ?? ""} onChange={(notes) => changeNotes(current, notes)} />
+              <div className="mt-3 flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <SpeakerNotes key={current.id} slide={slides.findIndex((x) => x.id === current.id) + 1} readOnly={isLive} value={current.notes ?? ""} onChange={(notes) => changeNotes(current, notes)} />
+                </div>
+                {/* Presenting: what Next brings, the slide's next click or the next slide. */}
+                {isLive && <UpNext slide={current} step={buildStep} next={slides[slides.findIndex((x) => x.id === current.id) + 1]} theme={display.slides} />}
               </div>
               <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
@@ -2110,7 +2154,8 @@ function ToolbarButton({ label, danger = false, disabled, onClick, children }: {
 }
 
 /** "Save to" / "Move to": an icon in the toolbar that opens the places a slide can go. */
-function MoveMenu({ label, options, onPick }: { label: string; options: SlideDeck[]; onPick: (id: string) => void }) {
+/** Another presentation to move (or, `copy`, copy) a slide to. */
+function MoveMenu({ label, options, onPick, copy = false }: { label: string; options: SlideDeck[]; onPick: (id: string) => void; copy?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -2134,7 +2179,7 @@ function MoveMenu({ label, options, onPick }: { label: string; options: SlideDec
   return (
     <div ref={box} className="relative">
       <ToolbarButton label={label} onClick={() => setOpen((o) => !o)}>
-        <FolderInput size={15} />
+        {copy ? <CopyPlus size={15} /> : <FolderInput size={15} />}
       </ToolbarButton>
       {open && (
         <div role="menu" aria-label={label} className="absolute right-0 bottom-full z-30 mb-2 w-60 overflow-hidden rounded-xl bg-bg p-1 shadow-pop ring-1 ring-line">
@@ -2234,6 +2279,23 @@ const Cover = memo(function Cover({ slide, theme }: { slide?: SavedSlide; theme:
     </span>
   );
 });
+
+/** While presenting, beside the notes: what Next brings (the slide's next click, or the next slide, small). */
+function UpNext({ slide, step, next, theme }: { slide: SavedSlide; step: number; next?: SavedSlide; theme: DisplaySettings["slides"] }) {
+  const clicks = slide.kind === "canvas" ? pageSteps(canvasOf(slide)) : 0;
+  const click = step < clicks ? step + 1 : 0;
+  return (
+    <section aria-label="Up next" className="w-40 shrink-0 card p-2">
+      <p className="console-label px-0.5 pb-1.5 text-muted">{click ? `Next: click ${click} of ${clicks}` : next ? "Up next" : "Last slide"}</p>
+      {!click && next && (
+        <div className="relative aspect-video overflow-hidden rounded-md bg-black ring-1 ring-line">
+          <Cover slide={next} theme={theme} />
+        </div>
+      )}
+      {!click && next && <p className="mt-1.5 truncate px-0.5 text-xs text-muted">{nameOf(next)}</p>}
+    </section>
+  );
+}
 
 /** A presentation's name, changed where it shows (Enter or leaving the box saves it). */
 function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => Promise<string | void> }) {
