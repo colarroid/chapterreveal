@@ -15,7 +15,6 @@ import { modelSource } from "@/lib/model-sources";
 import { warmTranslation } from "@/lib/scripture/bible";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { warmWordStudy } from "@/lib/scripture/words";
-import { saveVideo } from "@/lib/slides/device-video";
 
 export type KitKey = "bibles" | "pictures" | "verses" | "listening";
 
@@ -236,7 +235,7 @@ export function offlineReadiness(p: KitPart[]): { state: "getting" | "ready" | "
 export const LOADER_WAITS: ReadonlySet<KitKey> = new Set(["bibles", "pictures"]);
 
 /** Starts getting everything (once a page); resolves when each part is in or has failed. */
-export function prepareOfflineKit(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }, pictures: Promise<string[]>, videos: Promise<string[]> = Promise.resolve([])): Promise<void> {
+export function prepareOfflineKit(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }, pictures: Promise<string[]>): Promise<void> {
   started ??= (async () => {
     if (typeof caches === "undefined") {
       for (const p of parts) set(p.key, { state: "failed" });
@@ -256,10 +255,6 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
       await quietly(LISTEN_CACHE, FALLBACK_FILES).catch((e) => console.warn("Couldn't download the fallback listening model", e));
     })();
     await run("pictures", async () => savePictures(await pictures));
-    // The slides' videos (an imported PowerPoint's), one at a time behind the console: each plays from this computer's copy.
-    void videos.then(async (urls) => {
-      for (const url of urls) await saveVideo(url);
-    });
     await models;
   })();
   return started;

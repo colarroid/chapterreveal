@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { churchFolder, cloudinaryConfig, destroy } from "@/lib/cloudinary";
-import { canvasFileIds, canvasVideoIds } from "@/lib/slides/canvas";
+import { canvasFileIds } from "@/lib/slides/canvas";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { SlideImage } from "../media";
@@ -47,9 +47,8 @@ export async function POST(req: Request) {
   for (const s of (media ?? []) as { id: string; kind: string; public_id: string | null; images: SlideImage[] | null; deck_id: string | null; canvas: unknown }[]) {
     // A designed slide's pictures are its uploads (only this church's own folder is ever deleted).
     const own = [...(s.public_id ? [s.public_id] : []), ...(s.images ?? []).map((i) => i.public_id), ...canvasFileIds(s.canvas).filter((f) => f.startsWith(`${churchFolder(member.churchId)}/`))];
-    const videos = new Set(canvasVideoIds(s.canvas));
     for (const f of own) {
-      if (going(s)) files.set(f, s.kind === "video" || videos.has(f) ? "video" : "image");
+      if (going(s)) files.set(f, s.kind === "video" ? "video" : "image");
       else kept.add(f);
     }
   }

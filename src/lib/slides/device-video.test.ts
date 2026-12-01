@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { slideVideoUrls } from "./device-video";
+import { fingerprint } from "./device-video";
 
-describe("the videos fetched ahead", () => {
-  it("the slides' video layers (on Cloudinary), each once; nothing else", () => {
-    const v = "https://res.cloudinary.com/own/video/upload/q_auto/c/v.mp4";
-    const data = { initial: [{ canvas: { layers: [{ type: "video", src: v }, { type: "image", src: "https://res.cloudinary.com/own/image/upload/c/p" }] } }, { canvas: { layers: [{ type: "video", src: v }, { type: "video", src: "https://evil.example/x.mp4" }] } }] };
-    expect(slideVideoUrls(data)).toEqual([v]);
-    expect(slideVideoUrls(null)).toEqual([]);
+describe("a video's fingerprint", () => {
+  it("the same file, the same; another file (even the same size), another", async () => {
+    const a = new Blob([new Uint8Array(3_000_000).fill(1)], { type: "video/mp4" });
+    const same = new Blob([new Uint8Array(3_000_000).fill(1)], { type: "video/mp4" });
+    const end = new Uint8Array(3_000_000).fill(1);
+    end[end.length - 1] = 2;
+    const other = new Blob([end], { type: "video/mp4" });
+    expect(await fingerprint(a)).toMatch(/^[0-9a-f]{64}$/);
+    expect(await fingerprint(same)).toBe(await fingerprint(a));
+    expect(await fingerprint(other)).not.toBe(await fingerprint(a));
   });
 });

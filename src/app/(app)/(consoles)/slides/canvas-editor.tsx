@@ -54,6 +54,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { fingerprint, storeVideo, useHasVideo } from "@/lib/slides/device-video";
 import { CanvasView, HtmlBody, layerStyle, StyledWords } from "@/components/canvas-view";
 import { SpeakerNotes } from "./speaker-notes";
 import { CHART_KINDS, CHART_PALETTE, MAX_POINTS, type ChartKind, type ChartPoint } from "@/lib/slides/chart";
@@ -113,6 +114,7 @@ import {
   type Fit,
   type CanvasFont,
   type Layer,
+  type VideoLayer,
   type TextLayer,
   type Weight,
 } from "@/lib/slides/canvas";
@@ -1961,7 +1963,7 @@ function LayerSettingsPanel({
             <input type="checkbox" checked={l.muted} onChange={(e) => set({ muted: e.target.checked })} className="h-4 w-4 accent-[var(--accent-fill)]" />
             Sound off
           </label>
-          <p className="mt-2 text-xs text-muted">Each computer plays its own copy, downloaded once.</p>
+          <VideoHere layer={l} />
         </Group>
       )}
 
@@ -2262,6 +2264,36 @@ function IconToggle({ label, on, onClick, children }: { label: string; on: boole
 }
 
 // ── Small parts ──
+
+/**
+ * Whether this computer has the video to play (it's never uploaded:
+ * lib/slides/device-video.ts), and, if not, choosing its file here: the
+ * same file (by its fingerprint) is kept to play from this computer too.
+ */
+function VideoHere({ layer: l }: { layer: VideoLayer }) {
+  const here = useHasVideo(l.key);
+  const [problem, setProblem] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    setProblem("");
+    if ((await fingerprint(file)) !== l.key) return setProblem(`That's a different file. Choose ${l.name || "the presentation's video"}${l.size ? ` (${Math.round(l.size / 1e6)} MB)` : ""}.`);
+    if (!(await storeVideo(file))) setProblem("This computer has no room to keep it.");
+  };
+  if (here === null) return null;
+  return here ? (
+    <p className="mt-2 text-xs text-muted">Plays from this computer (never uploaded). Other computers show its first frame until the video is chosen there.</p>
+  ) : (
+    <div className="mt-2.5 rounded-md bg-surface-2 p-2.5 text-xs">
+      <p className="text-muted">Not on this computer: its screens show the first frame. Choose the video file{l.name ? ` (${l.name})` : ""}, or import the presentation here.</p>
+      <input ref={input} type="file" accept="video/*" className="hidden" onChange={(e) => void choose(e.target.files?.[0])} />
+      <button type="button" onClick={() => input.current?.click()} className="mt-2 inline-flex h-8 w-full items-center justify-center rounded-md bg-surface-3 font-semibold hover:bg-ink/15">
+        Choose the video file
+      </button>
+      {problem && <p className="mt-1.5 text-negative">{problem}</p>}
+    </div>
+  );
+}
 
 const BUILD_NAMES: Record<BuildEffect, string> = { appear: "Appear", fade: "Fade in", fly: "Fly in", zoom: "Zoom in", wipe: "Wipe" };
 

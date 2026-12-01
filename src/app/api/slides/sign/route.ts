@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   if (member instanceof NextResponse) return member;
   const config = cloudinaryConfig();
   if (!config) return NextResponse.json({ error: "Uploads aren't set up yet (Cloudinary keys missing)." }, { status: 500 });
-  const { kind, adding, canvas } = (await req.json().catch(() => ({}))) as { kind?: unknown; adding?: unknown; canvas?: unknown };
+  const { kind, adding } = (await req.json().catch(() => ({}))) as { kind?: unknown; adding?: unknown };
   const video = kind === "video";
 
   // The Free plan's allowance, checked before a big upload starts (the
@@ -30,12 +30,10 @@ export async function POST(req: Request) {
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
   ]);
   const limits = PLAN_LIMITS[plan as Plan] ?? PLAN_LIMITS.free;
-  // Video slides play from the computer (the Slides console's Video button): never uploaded. A
-  // PowerPoint's own videos are (on the plans with video slides), and each computer plays its own copy.
-  if (video && canvas !== true) {
+  // Video slides play from the computer (the Slides console's Video button): never uploaded.
+  if (video) {
     return NextResponse.json({ error: "Videos play from this computer and aren't uploaded. Use Video, then choose the file." }, { status: 400 });
   }
-  if (video && !limits.videoSlides) return NextResponse.json({ error: "Videos in a presentation need a paid plan." }, { status: 402 });
   // Adding a picture to an existing slide doesn't make another slide.
   const limit = limits.slide;
   if (!adding && (count ?? 0) >= limit) {
@@ -50,7 +48,5 @@ export async function POST(req: Request) {
   return NextResponse.json({
     url: `https://api.cloudinary.com/v1_1/${config.cloudName}/${video ? "video" : "image"}/upload`,
     fields: { ...fields, api_key: config.apiKey, signature: sign(params, config.apiSecret) },
-    // How a video is delivered (the copy prepared above), for the browser to name it.
-    ...(video && { transform: VIDEO_TRANSFORM }),
   });
 }

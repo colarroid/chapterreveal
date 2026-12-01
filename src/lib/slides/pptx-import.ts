@@ -1,5 +1,5 @@
 import { unzipSync } from "fflate";
-import { Cancelled } from "@/lib/background-tasks";
+import { storeVideo } from "./device-video";
 import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer, type VideoLayer } from "./canvas";
 import { notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
 import { fxOf, mediaOf, type Box } from "./pptx-fx";
@@ -26,7 +26,7 @@ import { fxOf, mediaOf, type Box } from "./pptx-fx";
 export interface ImportedPage {
   title: string;
   doc: CanvasDoc;
-  /** Videos or sounds on the slide that couldn't come in (a sound, a linked or online video, one too big, or no video uploads on the plan). */
+  /** Videos or sounds on the slide that couldn't come in (a sound, a linked or online video, no room on this computer, or no videos on the plan). */
   media?: number;
 }
 
@@ -40,16 +40,29 @@ export function compactNumbers(html: string): string {
   return html.replace(/<[^>]+>/g, (tag) => tag.replace(/(-?\d+\.\d)\d{2,}/g, (n) => String(Math.round(parseFloat(n) * 100) / 100)));
 }
 
-/** A video the renderer drew (its file's address, while the file is open): uploaded, or null. */
-async function keepVideo(src: string, upload: NonNullable<ImportTools["uploadVideo"]>): Promise<Pick<VideoLayer, "src" | "poster" | "public_id"> | null> {
+/**
+ * A video the renderer drew (its file's and first frame's addresses, while
+ * the file is open): kept on this computer to play from here, never uploaded
+ * (lib/slides/device-video.ts); its first frame uploaded as a picture, for the
+ * thumbnails and computers without it. Null when it can't be kept.
+ */
+async function keepVideo(video: HTMLVideoElement, uploadPicture: ImportTools["uploadPicture"], name: string): Promise<Pick<VideoLayer, "key" | "name" | "size" | "poster" | "public_id"> | null> {
   try {
-    const blob = await (await fetch(src)).blob();
-    const ext = /webm/.test(blob.type) ? "webm" : /quicktime/.test(blob.type) ? "mov" : /x-ms-wmv|wmv/.test(blob.type) ? "wmv" : /avi/.test(blob.type) ? "avi" : "mp4";
-    const up = await upload(new File([blob], `video.${ext}`, { type: blob.type || "video/mp4" }));
-    return "url" in up ? { src: up.url, poster: up.poster, public_id: up.public_id } : null;
-  } catch (e) {
-    // Stopped (the pill's Cancel): the import stops.
-    if (e instanceof Cancelled) throw e;
+    const blob = await (await fetch(video.src)).blob();
+    const key = await storeVideo(blob);
+    if (!key) return null;
+    let poster: { url: string; public_id: string } | null = null;
+    if (video.poster) {
+      try {
+        const pic = await (await fetch(video.poster)).blob();
+        const up = await uploadPicture(new File([pic], "poster", { type: pic.type || "image/png" }));
+        poster = "url" in up ? up : null;
+      } catch {
+        poster = null;
+      }
+    }
+    return { key, name: name.slice(0, 255) || "Video", size: blob.size, ...(poster && { poster: poster.url, public_id: poster.public_id }) };
+  } catch {
     return null;
   }
 }
@@ -58,11 +71,8 @@ export interface ImportTools {
   churchId: string;
   /** A picture into the church's storage (lib Cloudinary): its address and name, or why not. */
   uploadPicture: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>;
-  /**
-   * A video into the church's storage: the projector copy, its first frame
-   * and its name, or why not. None: videos are left out (and counted).
-   */
-  uploadVideo?: (file: File) => Promise<{ url: string; poster: string; public_id: string } | { error: string }>;
+  /** Its videos kept on this computer to play from here (never uploaded). Off: left out (and counted). */
+  keepVideos?: boolean;
   /** A font file into deck-fonts at this path (`<church>/<hash>.<ext>`): its public address, or null. */
   uploadFont: (path: string, data: Uint8Array) => Promise<string | null>;
   /** Slides prepared so far, of how many. */
@@ -287,10 +297,10 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
         const copy = el.cloneNode(true) as HTMLElement;
         Object.assign(copy.style, { left: "0px", top: "0px" });
         const fx = animations.get(node.id);
-        // A video the file carries: into the church's storage, played from each computer's copy.
+        // A video the file carries: kept on this computer and played from here.
         const video = copy.querySelector("video");
-        if (video?.src && tools.uploadVideo) {
-          const layer = await keepVideo(video.src, tools.uploadVideo);
+        if (video?.src && tools.keepVideos) {
+          const layer = await keepVideo(video, tools.uploadPicture, (node as { name?: string }).name ?? "");
           if (layer) {
             const play = plays.get(node.id);
             layers.push({

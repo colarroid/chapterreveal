@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CanvasDoc, addLayer, canvasFileIds, canvasVideoIds, countdownWithWords, DEFAULT_TRANSITION, forScreens, hasContent, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
+import { type CanvasDoc, addLayer, canvasFileIds, countdownWithWords, DEFAULT_TRANSITION, forScreens, hasContent, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
 
 const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/p.jpg";
 const media = (u: unknown) => u === OWN;
@@ -169,13 +169,14 @@ describe("speaker notes and transitions", () => {
 
 describe("a video on the page (an imported PowerPoint's)", () => {
   const own = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://res.cloudinary.com/own/");
-  const video = { id: "v", type: "video", x: 0, y: 0, w: 960, h: 540, rotation: 0, opacity: 1, src: "https://res.cloudinary.com/own/video/upload/q_auto/c/v.mp4", poster: "https://res.cloudinary.com/own/video/upload/so_0/c/v.jpg", public_id: "c/v", play: 2, at: 300, loops: true, muted: false };
-  it("only the church's own, as an .mp4; its click and wait in range; its file named for deleting as a video", () => {
-    const doc = parseCanvas({ v: 1, layers: [video, { ...video, id: "w", src: "https://evil.example/v.mp4" }, { ...video, id: "x", src: "https://res.cloudinary.com/own/video/upload/c/v.mov" }, { ...video, id: "y", play: 999, at: -5 }] }, own);
-    expect(doc.layers.map((l) => l.id)).toEqual(["v", "y"]);
-    expect(doc.layers[0]).toMatchObject({ type: "video", play: 2, at: 300, loops: true, muted: false, poster: video.poster });
-    expect(doc.layers[1]).toMatchObject({ play: 60, at: 0 });
-    expect(canvasFileIds({ layers: [video] })).toEqual(["c/v"]);
-    expect(canvasVideoIds({ layers: [video, { type: "image", public_id: "c/p" }] })).toEqual(["c/v"]);
+  const key = "a".repeat(64);
+  const video = { id: "v", type: "video", x: 0, y: 0, w: 960, h: 540, rotation: 0, opacity: 1, key, name: "Welcome.mp4", size: 5e8, poster: "https://res.cloudinary.com/own/image/upload/c/p", public_id: "c/p", play: 2, at: 300, loops: true, muted: false };
+  it("named by its file's fingerprint (it's on the computer, not uploaded); its click and wait in range; only its first frame is a file of ours", () => {
+    const doc = parseCanvas({ v: 1, layers: [video, { ...video, id: "w", key: "https://evil.example/v.mp4" }, { ...video, id: "x", poster: "https://evil.example/p.jpg" }, { ...video, id: "y", play: 999, at: -5 }] }, own);
+    expect(doc.layers.map((l) => l.id)).toEqual(["v", "x", "y"]);
+    expect(doc.layers[0]).toMatchObject({ type: "video", key, name: "Welcome.mp4", size: 5e8, play: 2, at: 300, loops: true, muted: false, poster: video.poster });
+    expect(doc.layers[1]).not.toHaveProperty("poster");
+    expect(doc.layers[2]).toMatchObject({ play: 60, at: 0 });
+    expect(canvasFileIds({ layers: [video] })).toEqual(["c/p"]);
   });
 });

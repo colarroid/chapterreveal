@@ -205,17 +205,21 @@ export interface ShapeLayer extends Base {
 }
 
 /**
- * A video on the page (one a PowerPoint brought with it): kept in the
- * church's storage, and played on each computer from its own copy, fetched
- * once (lib/slides/device-video.ts), so a service doesn't stream it.
+ * A video on the page (one a PowerPoint brought with it): never uploaded.
+ * It's kept on the computer that imported it, in the browser, and played
+ * there from that copy (lib/slides/device-video.ts); elsewhere its first
+ * frame shows until its file is chosen there.
  */
 export interface VideoLayer extends Base {
   type: "video";
-  /** The projector copy (Cloudinary, .mp4). */
-  src: string;
-  /** Its first frame, shown until it plays (and in thumbnails). */
+  /** Its file's fingerprint (device-video.ts), to find this computer's copy. */
+  key: string;
+  /** The file's name and size, to say which file it is. */
+  name: string;
+  size: number;
+  /** Its first frame (uploaded: a picture), shown until it plays, on a computer without it, and in thumbnails. */
   poster?: string;
-  /** Cloudinary's name for the file, to delete it with the slide. */
+  /** Cloudinary's name for that picture, to delete it with the slide. */
   public_id?: string;
   /** The click it starts on (0: as the page goes up); after it, in ms. */
   play: number;
@@ -629,12 +633,13 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
     };
   }
   if (o.type === "video") {
-    // Only this app's own uploads reach a screen.
-    if (!media(o.src) || !/\.mp4$/.test(o.src as string)) return null;
+    if (typeof o.key !== "string" || !/^[0-9a-f]{64}$/.test(o.key)) return null;
     return {
       ...base(o),
       type: "video",
-      src: o.src as string,
+      key: o.key,
+      name: typeof o.name === "string" ? o.name.slice(0, 255) : "",
+      size: num(o.size, 0, 1e12, 0),
       ...(media(o.poster) && { poster: o.poster as string }),
       ...(typeof o.public_id === "string" && o.public_id.length < 300 && { public_id: o.public_id }),
       play: Math.round(num(o.play, 0, MAX_STEPS, 0)),
@@ -1076,14 +1081,6 @@ export const canvasPictures = (doc: CanvasDoc): string[] => [
  * picture layers), read straight from what's stored: for deleting a file
  * once no slide shows it any more.
  */
-/** Of a designed slide's files, the videos (Cloudinary deletes them as videos). */
-export function canvasVideoIds(raw: unknown): string[] {
-  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  return (Array.isArray(o.layers) ? o.layers : [])
-    .map((l) => (l && typeof l === "object" && (l as Record<string, unknown>).type === "video" ? (l as Record<string, unknown>).public_id : null))
-    .filter((v): v is string => typeof v === "string" && v.length > 0 && v.length < 300);
-}
-
 export function canvasFileIds(raw: unknown): string[] {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const ids: unknown[] = [];
