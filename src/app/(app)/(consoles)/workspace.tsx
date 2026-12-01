@@ -14,7 +14,6 @@ import { Console } from "./scriptures/console";
 import { ConsoleLoader } from "./console-loader";
 import { useLoaded } from "./load-steps";
 import { pictureUrls, prepareOfflineKit } from "@/lib/offline-kit";
-import { slideVideoUrls } from "@/lib/slides/device-video";
 import { ConsoleSkeleton } from "./skeleton";
 import { Slides } from "./slides/slides";
 import { runningConsole } from "./scriptures/use-live-service";
@@ -83,11 +82,9 @@ export function Workspace({
     setOpened((o) => [...o, ...CONSOLE_PATHS.filter((p) => !o.includes(p))]);
     // The pictures the slides, songs and themes use, saved for a quick reload and for the screens offline.
     const pictures = Promise.all([slides, songs].map((p) => p.catch(() => null))).then((lists) => pictureUrls([lists, display]));
-    // And their videos (an imported PowerPoint's), each played from this computer's copy.
-    const videos = slides.then(slideVideoUrls, () => []);
     void scripture.then(
-      (d) => prepareOfflineKit(d, pictures, videos),
-      () => prepareOfflineKit({ translationId: "", translations: [], starred: [] }, pictures, videos),
+      (d) => prepareOfflineKit(d, pictures),
+      () => prepareOfflineKit({ translationId: "", translations: [], starred: [] }, pictures),
     );
   }, [deskOnly, scripture, slides, songs, display]);
 

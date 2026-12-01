@@ -184,7 +184,7 @@ function post(url: string, form: FormData, headers: Record<string, string>, onPr
  * same signed fields on each, tied together by an upload id). The last
  * piece's answer describes the whole file.
  */
-export async function sendToCloudinary(url: string, fields: Record<string, string>, file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<CloudinaryResult> {
+async function sendToCloudinary(url: string, fields: Record<string, string>, file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<CloudinaryResult> {
   const form = (blob: Blob) => {
     const f = new FormData();
     for (const [k, v] of Object.entries(fields)) f.append(k, v);

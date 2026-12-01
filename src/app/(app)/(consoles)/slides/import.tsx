@@ -71,7 +71,7 @@ export function ImportPresentation<S>({
   onAdded,
   onCancel,
   uploadPicture,
-  uploadVideo,
+  keepVideos = false,
 }: {
   churchId: string;
   deckId: string;
@@ -79,8 +79,8 @@ export function ImportPresentation<S>({
   onCancel: () => void;
   /** A picture from the file (a layer that moves), into the church's storage. */
   uploadPicture: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>;
-  /** A video from the file, into the church's storage (on the plans that have video slides; none: left out, and said). */
-  uploadVideo?: (file: File, signal?: AbortSignal) => Promise<{ url: string; poster: string; public_id: string } | { error: string }>;
+  /** Its videos kept on this computer, to play from here (the plans that have video slides; else left out, and said). */
+  keepVideos?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   /** What's coming in (shown while it does). */
@@ -124,7 +124,7 @@ export function ImportPresentation<S>({
   /** A PowerPoint, read here: every slide a page of layers, saved a few at a time. With what to tell the operator. */
   async function importEditable(bytes: Uint8Array): Promise<{ slides: S[]; note?: string }> {
     setPhase({ kind: "words", done: 0, of: 0 });
-    const made = await importPptx(bytes, { churchId, uploadPicture, ...(uploadVideo && { uploadVideo: (file: File) => uploadVideo(file, task.current?.signal) }), uploadFont, progress: (d, of) => {
+    const made = await importPptx(bytes, { churchId, uploadPicture, keepVideos, uploadFont, progress: (d, of) => {
         stopIfStopped();
         setPhase({ kind: "words", done: d, of });
       } });
@@ -151,8 +151,8 @@ export function ImportPresentation<S>({
     return {
       slides: added,
       note: media
-        ? uploadVideo
-          ? `${count} ${media === 1 ? "A video or sound in it" : `${media} videos or sounds in it`} couldn't come in (linked, online, or over 100 MB): add ${media === 1 ? "it" : "them"} as a video slide.`
+        ? keepVideos
+          ? `${count} ${media === 1 ? "A video or sound in it" : `${media} videos or sounds in it`} couldn't come in (linked or online, or no room on this computer): add ${media === 1 ? "it" : "them"} as a video slide.`
           : `${count} Videos in a presentation need a paid plan, so ${media === 1 ? "its video was" : `its ${media} videos were`} left out.`
         : undefined,
     };

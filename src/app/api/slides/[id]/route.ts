@@ -3,7 +3,7 @@ import { cloudinaryConfig, destroy } from "@/lib/cloudinary";
 import { supabaseServer } from "@/lib/supabase/server";
 import { filesInUse, imageEntry, ownPublicId, type SlideImage } from "../media";
 import { churchMember } from "../member";
-import { canvasFileIds, canvasVideoIds } from "@/lib/slides/canvas";
+import { canvasFileIds } from "@/lib/slides/canvas";
 
 export const dynamic = "force-dynamic";
 
@@ -69,13 +69,12 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   }
   // A designed slide's uploaded pictures: once the slide is gone, unless another slide shows them.
   const canvasFiles = slide.kind === "canvas" ? canvasFileIds(slide.canvas).filter((f) => ownPublicId(member.churchId, f)) : [];
-  const videos = new Set(slide.kind === "canvas" ? canvasVideoIds(slide.canvas) : []);
   const { error } = await supabase.from("slides").delete().eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   if (canvasFiles.length) {
     const config = cloudinaryConfig();
     const used = await filesInUse(supabase, member.churchId, null);
-    if (config) await Promise.allSettled(canvasFiles.filter((f) => !used.has(f)).map((f) => destroy(config, videos.has(f) ? "video" : "image", f)));
+    if (config) await Promise.allSettled(canvasFiles.filter((f) => !used.has(f)).map((f) => destroy(config, "image", f)));
   }
   return NextResponse.json({ ok: true });
 }

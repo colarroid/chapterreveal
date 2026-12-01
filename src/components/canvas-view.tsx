@@ -5,7 +5,7 @@ import { cleanHtml } from "@/lib/slides/clean-html";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
 import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
-import { hasVideo, keepVideo, useDeviceVideo } from "@/lib/slides/device-video";
+import { useDeviceVideo } from "@/lib/slides/device-video";
 import { drawChart } from "@/lib/slides/chart";
 import { startsHidden, type Fx, type FxFrame } from "@/lib/slides/fx";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
@@ -501,21 +501,18 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
 }
 
 /**
- * A video on the page: on a screen, played from this computer's copy
- * (lib/slides/device-video.ts; from the internet only until it has one) on
- * its click, after its wait. Elsewhere (the editor, thumbnails, the console's
- * preview) its first frame.
+ * A video on the page: on a screen, played on its click, after its wait,
+ * from this computer's copy (lib/slides/device-video.ts: never from the
+ * internet). On a computer without it, and elsewhere (the editor, thumbnails,
+ * the console's preview), its first frame.
  */
 function VideoBody({ layer: l }: { layer: VideoLayer }) {
   const { step, entering } = useContext(Steps);
   const still = useContext(Still);
   const silent = useContext(Silent);
   const shown = step !== undefined && !still && !silent;
-  const local = useDeviceVideo(shown ? l.src : null);
-  // The address it started from stays (switching to the copy part way would start it again).
-  const [from, setFrom] = useState<string | null>(null);
+  const src = useDeviceVideo(shown ? l.key : null);
   const due = shown && (step ?? 0) >= l.play;
-  const src = from ?? local;
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
@@ -536,24 +533,10 @@ function VideoBody({ layer: l }: { layer: VideoLayer }) {
       });
     }, wait);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- by when it's due (and has somewhere to play from), not every click
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by when it's due (and found), not every click
   }, [due, src]);
-  // Where it plays from, chosen once: this computer's copy when it has one (read from its store if
-  // need be); else, when it's due, the internet, while the copy comes in for next time.
-  useEffect(() => {
-    if (from || local || !shown || !due) return;
-    let live = true;
-    void hasVideo(l.src).then(async (kept) => {
-      const url = kept ? await keepVideo(l.src) : null;
-      if (live) setFrom((f) => f ?? url ?? l.src);
-    });
-    return () => {
-      live = false;
-    };
-  }, [from, shown, local, due, l.src]);
-  if (!shown)
-    return l.poster ? <Picture src={l.poster} fit="contain" /> : <div className="h-full w-full bg-black" />;
-  return <video ref={ref} src={src ?? undefined} poster={l.poster} playsInline preload="auto" loop={l.loops} muted={l.muted} className="h-full w-full object-contain" />;
+  if (!shown || !src) return l.poster ? <Picture src={l.poster} fit="contain" /> : <div className="h-full w-full bg-black" />;
+  return <video ref={ref} src={src} poster={l.poster} playsInline preload="auto" loop={l.loops} muted={l.muted} className="h-full w-full object-contain" />;
 }
 
 /** Pictures' own sizes, once known (for tile and actual size, which draw a picture at its pixels). */

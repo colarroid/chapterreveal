@@ -38,7 +38,6 @@ import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
 import { DEFAULT_LOCAL_VIDEO, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
 import { Cancelled, showingTasks, startTask, stopIfCancelled } from "@/lib/background-tasks";
-import { sendToCloudinary } from "@/lib/display/backgrounds";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
@@ -148,29 +147,6 @@ async function uploadCanvasPicture(file: File, onProgress: (done: number) => voi
     (id) => ({ url: `https://res.cloudinary.com/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/image/upload/f_auto,q_auto,w_1920,c_limit/${id}`, public_id: id }),
     (e: unknown) => ({ error: e instanceof Error ? e.message : "Upload failed." }),
   );
-}
-
-/** A PowerPoint's own videos: up to this size each (Cloudinary's plan takes 100 MB). */
-const CANVAS_VIDEO_MAX = 100 * 1024 * 1024;
-
-/**
- * A video from an imported PowerPoint, into the church's storage: the
- * projector copy's address and its first frame. Each computer plays its own
- * copy (lib/slides/device-video.ts).
- */
-async function uploadCanvasVideo(file: File, signal?: AbortSignal): Promise<{ url: string; poster: string; public_id: string } | { error: string }> {
-  if (file.size > CANVAS_VIDEO_MAX) return { error: "over 100 MB" };
-  try {
-    const signRes = await fetch("/api/slides/sign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "video", canvas: true }), signal });
-    const signed = (await signRes.json().catch(() => ({}))) as { url?: string; fields?: Record<string, string>; transform?: string; error?: string };
-    if (!signRes.ok || !signed.url || !signed.fields) return { error: signed.error ?? "Couldn't start the upload." };
-    const up = await sendToCloudinary(signed.url, signed.fields, file, undefined, signal);
-    const base = `https://res.cloudinary.com/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/video/upload`;
-    return { url: `${base}/${signed.transform ?? "q_auto,w_1920,c_limit"}/${up.public_id}.mp4`, poster: `${base}/so_0,w_1920,c_limit/${up.public_id}.jpg`, public_id: up.public_id };
-  } catch (e) {
-    if (e instanceof Cancelled) throw e;
-    return { error: e instanceof Error ? e.message : "Upload failed." };
-  }
 }
 
 /** Pictures a designed slide no longer shows: deleted from storage unless another slide shows them (api/slides/canvas-files). */
@@ -1735,7 +1711,7 @@ export function Slides({
           {adding === "import" ? (
             <div className="canvas-dots grid flex-1 place-items-center rounded-2xl p-6 ring-1 ring-line">
               <div className="w-full max-w-[480px]">
-                <ImportPresentation<SavedSlide> churchId={churchId} deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} uploadVideo={limits.videoSlides ? uploadCanvasVideo : undefined} />
+                <ImportPresentation<SavedSlide> churchId={churchId} deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} keepVideos={limits.videoSlides} />
               </div>
             </div>
           ) : uploading !== null ? (
