@@ -184,11 +184,11 @@ describe("LocalListener shows the line being said, provisionally", () => {
   /** A worker that loads at once and holds each piece sent to it until answered. */
   function setUp(speed: number) {
     const sent: { id: number; secs: number }[] = [];
-    let worker: { onmessage: ((e: { data: unknown }) => void) | null } | null = null;
+    const workers: { onmessage: ((e: { data: unknown }) => void) | null }[] = [];
     class FakeWorker {
       onmessage: ((e: { data: unknown }) => void) | null = null;
       constructor() {
-        worker = this;
+        workers.push(this);
       }
       postMessage(msg: { type: string; id?: number; audio?: Float32Array; model?: string }) {
         if (msg.type === "load") queueMicrotask(() => this.onmessage?.({ data: { type: "ready", model: msg.model } }));
@@ -203,7 +203,7 @@ describe("LocalListener shows the line being said, provisionally", () => {
       localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
       caches: { open: async () => ({ match: async () => ({}) }) },
     });
-    const answer = (id: number, text: string) => worker!.onmessage?.({ data: { type: "heard", id, text } });
+    const answer = (id: number, text: string) => workers[workers.length - 1].onmessage?.({ data: { type: "heard", id, text } });
     return { sent, answer };
   }
   const settle = () => new Promise((r) => setTimeout(r, 20));
