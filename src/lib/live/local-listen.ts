@@ -67,7 +67,11 @@ export class Pieces {
   /** The loudest recent moment, fading: speech is near it, a pause far below. */
   private peak = 0;
 
-  constructor(private sampleRate = 16000) {}
+  constructor(
+    private sampleRate = 16000,
+    /** When a piece without a pause is cut (LONG_PIECE_S, MAX_PIECE_S): settable to measure other lengths. */
+    private limits = { long: LONG_PIECE_S, max: MAX_PIECE_S },
+  ) {}
 
   /** Audio captured at `at` (ms since 1970, its start); the pieces it completes. */
   push(pcm: ArrayBuffer, at: number): Piece[] {
@@ -93,7 +97,7 @@ export class Pieces {
       const piece = this.take(this.parts.length);
       return piece ? [piece] : [];
     }
-    if (seconds >= LONG_PIECE_S) {
+    if (seconds >= this.limits.long) {
       // No pause: a short gap between words (GAP_S, quiet), else, out of
       // time, the quietest moment since MIN_PIECE_S. The rest starts the next piece.
       const gap = Math.max(1, Math.round((GAP_S * this.sampleRate) / f.length));
@@ -108,7 +112,7 @@ export class Pieces {
         if (into < MIN_PIECE_S * this.sampleRate) continue;
         if (run >= gap) cut = i + 1;
       }
-      if (cut < 0 && seconds >= MAX_PIECE_S) {
+      if (cut < 0 && seconds >= this.limits.max) {
         into = 0;
         for (let i = 0; i < this.parts.length - 1; i++) {
           into += this.parts[i].f.length;
