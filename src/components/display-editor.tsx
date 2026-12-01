@@ -333,7 +333,7 @@ export function DisplayEditor({
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 ${variant === "page" ? "mt-2" : "sticky top-0 z-10 -mx-5 -mt-5 border-b border-line bg-bg px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6"}`}>
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-medium tracking-[-0.02em]">Display</h1>
-          <p className="mt-0.5 text-sm text-muted">How the projector and livestream look. Scripture and songs each have their own look; slides keep the look they were designed with.</p>
+          <p className="mt-0.5 text-sm text-muted">Customise how your screens and livestream look.</p>
         </div>
         {/* Which look is being edited: a solid switch, unlike the section tabs below. */}
         <div role="radiogroup" aria-label="Look to edit" className="inline-flex gap-1 rounded-xl bg-surface p-1 ring-1 ring-line">
