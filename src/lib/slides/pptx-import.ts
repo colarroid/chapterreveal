@@ -1,7 +1,8 @@
 import { unzipSync } from "fflate";
-import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer } from "./canvas";
+import { Cancelled } from "@/lib/background-tasks";
+import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer, type VideoLayer } from "./canvas";
 import { notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
-import { fxOf, type Box } from "./pptx-fx";
+import { fxOf, mediaOf, type Box } from "./pptx-fx";
 
 // A PowerPoint made into designed slides, in the browser, exactly as it was
 // designed. pptx-renderer (Apache-2.0) draws each slide faithfully: text in
@@ -25,7 +26,7 @@ import { fxOf, type Box } from "./pptx-fx";
 export interface ImportedPage {
   title: string;
   doc: CanvasDoc;
-  /** Videos or sounds on the slide that couldn't come in (the screens can't play them from the file). */
+  /** Videos or sounds on the slide that couldn't come in (a sound, a linked or online video, one too big, or no video uploads on the plan). */
   media?: number;
 }
 
@@ -39,10 +40,29 @@ export function compactNumbers(html: string): string {
   return html.replace(/<[^>]+>/g, (tag) => tag.replace(/(-?\d+\.\d)\d{2,}/g, (n) => String(Math.round(parseFloat(n) * 100) / 100)));
 }
 
+/** A video the renderer drew (its file's address, while the file is open): uploaded, or null. */
+async function keepVideo(src: string, upload: NonNullable<ImportTools["uploadVideo"]>): Promise<Pick<VideoLayer, "src" | "poster" | "public_id"> | null> {
+  try {
+    const blob = await (await fetch(src)).blob();
+    const ext = /webm/.test(blob.type) ? "webm" : /quicktime/.test(blob.type) ? "mov" : /x-ms-wmv|wmv/.test(blob.type) ? "wmv" : /avi/.test(blob.type) ? "avi" : "mp4";
+    const up = await upload(new File([blob], `video.${ext}`, { type: blob.type || "video/mp4" }));
+    return "url" in up ? { src: up.url, poster: up.poster, public_id: up.public_id } : null;
+  } catch (e) {
+    // Stopped (the pill's Cancel): the import stops.
+    if (e instanceof Cancelled) throw e;
+    return null;
+  }
+}
+
 export interface ImportTools {
   churchId: string;
   /** A picture into the church's storage (lib Cloudinary): its address and name, or why not. */
   uploadPicture: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>;
+  /**
+   * A video into the church's storage: the projector copy, its first frame
+   * and its name, or why not. None: videos are left out (and counted).
+   */
+  uploadVideo?: (file: File) => Promise<{ url: string; poster: string; public_id: string } | { error: string }>;
   /** A font file into deck-fonts at this path (`<church>/<hash>.<ext>`): its public address, or null. */
   uploadFont: (path: string, data: Uint8Array) => Promise<string | null>;
   /** Slides prepared so far, of how many. */
@@ -245,6 +265,7 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
         if (id) boxes.set(id, { x: (parseFloat(el.style.left) || 0) / W, y: (parseFloat(el.style.top) || 0) / H, w: (parseFloat(el.style.width) || el.offsetWidth || 1) / W, h: (parseFloat(el.style.height) || el.offsetHeight || 1) / H });
       });
       const animations = fxOf(xml, (spid) => boxes.get(spid) ?? null);
+      const plays = mediaOf(xml);
       const layers: Layer[] = [];
 
       // The background and anything from the layout or master: one locked layer at the bottom.
@@ -266,6 +287,31 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
         const copy = el.cloneNode(true) as HTMLElement;
         Object.assign(copy.style, { left: "0px", top: "0px" });
         const fx = animations.get(node.id);
+        // A video the file carries: into the church's storage, played from each computer's copy.
+        const video = copy.querySelector("video");
+        if (video?.src && tools.uploadVideo) {
+          const layer = await keepVideo(video.src, tools.uploadVideo);
+          if (layer) {
+            const play = plays.get(node.id);
+            layers.push({
+              id: `s${n}-${node.id}`.slice(0, 40),
+              type: "video",
+              ...layer,
+              x: ox + x * scale,
+              y: oy + y * scale,
+              w: w * scale,
+              h: h * scale,
+              rotation: 0,
+              opacity: 1,
+              play: play?.play ?? 0,
+              at: play?.at ?? 0,
+              loops: play?.loops ?? false,
+              muted: play?.muted ?? false,
+              ...(fx && { fx }),
+            } satisfies VideoLayer);
+            continue;
+          }
+        }
         // Animated a paragraph at a time: each paragraph marked, for the screens to find.
         if (fx?.some((e) => e.p)) markParagraphs(copy);
         const kept = await keep(copy);

@@ -24,7 +24,9 @@ const STATIC = "scripture-static-v1";
 const PAGES = "scripture-pages-v1";
 const MEDIA = "scripture-media-v1"; // Same name as MEDIA_CACHE in src/lib/offline-kit.ts.
 const FILES = "scripture-files-v1";
-const KEEP = [BIBLES, STATIC, PAGES, MEDIA, FILES];
+// Videos on designed slides, each computer's own copy (src/lib/slides/device-video.ts keeps them; this worker leaves them be).
+const VIDEOS = "scripture-videos-v1"; // Same name as VIDEO_CACHE there.
+const KEEP = [BIBLES, STATIC, PAGES, MEDIA, FILES, VIDEOS];
 const MEDIA_MAX = 600;
 const PAGE_WAIT_MS = 4000;
 
@@ -45,10 +47,10 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Signing out clears the stored pages and pictures: they hold the church's details.
+// Signing out clears the stored pages, pictures and videos: they hold the church's details.
 self.addEventListener("message", (event) => {
   // The pictures are the church's too.
-  if (event.data === "sign-out") event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(MEDIA)]));
+  if (event.data === "sign-out") event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(MEDIA), caches.delete(VIDEOS)]));
 });
 
 // Bibles (/api/bible: encrypted for the church, so they're safe to keep)

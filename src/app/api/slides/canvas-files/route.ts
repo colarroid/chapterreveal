@@ -23,6 +23,7 @@ export async function POST(req: Request) {
   const supabase = await supabaseServer();
   const used = await filesInUse(supabase, member.churchId, null);
   const going = ids.filter((f) => !used.has(f));
-  const results = await Promise.all(going.map((f) => destroy(config, "image", f)));
+  // A picture or a video (an imported PowerPoint's): the editor doesn't say which, and the other answers "not found".
+  const results = await Promise.all(going.map(async (f) => (await Promise.all([destroy(config, "image", f), destroy(config, "video", f)])).every(Boolean)));
   return NextResponse.json({ deleted: results.filter(Boolean).length });
 }

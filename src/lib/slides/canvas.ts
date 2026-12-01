@@ -205,6 +205,27 @@ export interface ShapeLayer extends Base {
 }
 
 /**
+ * A video on the page (one a PowerPoint brought with it): kept in the
+ * church's storage, and played on each computer from its own copy, fetched
+ * once (lib/slides/device-video.ts), so a service doesn't stream it.
+ */
+export interface VideoLayer extends Base {
+  type: "video";
+  /** The projector copy (Cloudinary, .mp4). */
+  src: string;
+  /** Its first frame, shown until it plays (and in thumbnails). */
+  poster?: string;
+  /** Cloudinary's name for the file, to delete it with the slide. */
+  public_id?: string;
+  /** The click it starts on (0: as the page goes up); after it, in ms. */
+  play: number;
+  at: number;
+  /** Starts again at its end (PowerPoint's "Loop until stopped"). */
+  loops: boolean;
+  muted: boolean;
+}
+
+/**
  * A countdown on the page: the time left, counting down live (lib/slides/timer.ts):
  * to a time of day ("at"), or for some minutes from when it goes up ("in"). It
  * takes a text layer's look. `until` is the exact instant, set by the console
@@ -270,7 +291,7 @@ export interface DeckFont {
   style: "normal" | "italic";
 }
 
-export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer | HtmlLayer | ChartLayer;
+export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer | HtmlLayer | ChartLayer | VideoLayer;
 
 /** How a page comes onto the screen: the effect, and how quickly. */
 export const TRANSITIONS = ["none", "fade", "push", "zoom", "wipe"] as const;
@@ -421,7 +442,7 @@ const firstStep = (b: LayerBuild) => (b.lines ? (b.lines.some((d) => d < 0) ? 0 
 function lastStep(l: Layer): number {
   if (l.hidden) return 0;
   const inAt = !l.build ? 0 : l.build.lines ? l.build.step + Math.max(0, ...l.build.lines) : paragraphStep(l, l.type === "text" && l.build.paragraphs ? paragraphsOf(l.text).length - 1 : 0);
-  return Math.max(inAt, l.leave ?? 0, fxClicks(l.fx));
+  return Math.max(inAt, l.leave ?? 0, fxClicks(l.fx), l.type === "video" ? l.play : 0);
 }
 
 /** How many clicks the page's builds take (0: none, the page shows all at once). */
@@ -605,6 +626,21 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       ...(typeof o.public_id === "string" && o.public_id.length < 300 && { public_id: o.public_id }),
       fit: pick(o.fit, FITS, "cover"),
       radius: num(o.radius, 0, 1000, 0),
+    };
+  }
+  if (o.type === "video") {
+    // Only this app's own uploads reach a screen.
+    if (!media(o.src) || !/\.mp4$/.test(o.src as string)) return null;
+    return {
+      ...base(o),
+      type: "video",
+      src: o.src as string,
+      ...(media(o.poster) && { poster: o.poster as string }),
+      ...(typeof o.public_id === "string" && o.public_id.length < 300 && { public_id: o.public_id }),
+      play: Math.round(num(o.play, 0, MAX_STEPS, 0)),
+      at: num(o.at, 0, 600_000, 0),
+      loops: o.loops === true,
+      muted: o.muted === true,
     };
   }
   if (o.type === "html") {
@@ -1030,6 +1066,7 @@ export function canvasWords(doc: CanvasDoc): string {
 export const canvasPictures = (doc: CanvasDoc): string[] => [
   ...(doc.background.image ? [doc.background.image] : []),
   ...doc.layers.filter((l): l is ImageLayer => l.type === "image" && !l.hidden).map((l) => l.src),
+  ...doc.layers.flatMap((l) => (l.type === "video" && !l.hidden && l.poster ? [l.poster] : [])),
   // An imported element's pictures (its img and background addresses).
   ...doc.layers.flatMap((l) => (l.type === "html" && !l.hidden ? [...l.html.matchAll(/(?:src="|url\(&quot;|url\(")(https:\/\/res\.cloudinary\.com\/[^"&)]+)/g)].map((m) => m[1]) : [])),
 ];
@@ -1039,6 +1076,14 @@ export const canvasPictures = (doc: CanvasDoc): string[] => [
  * picture layers), read straight from what's stored: for deleting a file
  * once no slide shows it any more.
  */
+/** Of a designed slide's files, the videos (Cloudinary deletes them as videos). */
+export function canvasVideoIds(raw: unknown): string[] {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return (Array.isArray(o.layers) ? o.layers : [])
+    .map((l) => (l && typeof l === "object" && (l as Record<string, unknown>).type === "video" ? (l as Record<string, unknown>).public_id : null))
+    .filter((v): v is string => typeof v === "string" && v.length > 0 && v.length < 300);
+}
+
 export function canvasFileIds(raw: unknown): string[] {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const ids: unknown[] = [];
@@ -1047,7 +1092,7 @@ export function canvasFileIds(raw: unknown): string[] {
   for (const l of Array.isArray(o.layers) ? o.layers : []) {
     if (!l || typeof l !== "object") continue;
     const layer = l as Record<string, unknown>;
-    if (layer.type === "image") ids.push(layer.public_id);
+    if (layer.type === "image" || layer.type === "video") ids.push(layer.public_id);
     if (layer.type === "html" && Array.isArray(layer.files)) ids.push(...layer.files);
     // An imported text's words picture.
     if (layer.picture && typeof layer.picture === "object") ids.push((layer.picture as Record<string, unknown>).public_id);

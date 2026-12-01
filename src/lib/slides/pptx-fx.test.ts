@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanFx, startsHidden, type Fx } from "./fx";
-import { formula, fxOf, pathPoints } from "./pptx-fx";
+import { formula, fxOf, mediaOf, pathPoints } from "./pptx-fx";
 
 /** A slide's timing as PowerPoint writes it: `groups` are the main sequence's (each a click, or what plays as the slide opens). */
 const slide = (...groups: string[]) =>
@@ -93,6 +93,18 @@ describe("PowerPoint's animations, by their building blocks", () => {
   it("a slide with no animations, or broken timing, has none", () => {
     expect(fxOf("<p:sld/>", () => box).size).toBe(0);
     expect(fxOf("<p:sld><p:timing><p:tnLst><p:par><p:cTn", () => box).size).toBe(0);
+  });
+});
+
+describe("a slide's videos", () => {
+  it("plays on its cue's click, after its wait; loops and sound from its media node; one with no cue plays as the slide goes up", () => {
+    const cue = `<p:par><p:cTn presetID="1" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn dur="4000" fill="hold"/>${target("5")}</p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par>`;
+    const xml = slide(group(effect("entr", "clickEffect", set("7", "visible"))), group(cue))
+      .replace("</p:childTnLst></p:cTn></p:par></p:tnLst>", `<p:video><p:cMediaNode vol="80000" mute="1"><p:cTn id="9" repeatCount="indefinite" fill="hold" display="0"/>${target("5")}</p:cMediaNode></p:video><p:video><p:cMediaNode vol="80000"><p:cTn id="10" fill="hold"/>${target("6")}</p:cMediaNode></p:video></p:childTnLst></p:cTn></p:par></p:tnLst>`);
+    const plays = mediaOf(xml);
+    expect(plays.get("5")).toEqual({ play: 2, at: 0, loops: true, muted: true });
+    expect(plays.get("6")).toEqual({ play: 0, at: 0, loops: false, muted: false });
+    expect(mediaOf("<p:sld/>").size).toBe(0);
   });
 });
 
