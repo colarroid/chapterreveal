@@ -3,7 +3,6 @@
 import { Check, Plus } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { Button, Dots } from "@/components/ui";
-import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Every song in ReedArk (one copy of each, migration 0037): searched by title
 // or any line alongside the church's own library (one search box, in
@@ -31,19 +30,12 @@ export function usePublicSongSearch(query: string): { results: PublicSong[] | nu
     if (q.length < 2) return;
     let live = true;
     const t = setTimeout(async () => {
-      const escape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
-      const pattern = `%${escape(q)}%`;
-      // The words column (migration 0038) holds the lyrics in lower case
-      // without punctuation, indexed for this search; the query is folded
-      // the same way. Before that migration runs, the plain lyrics.
-      const folded = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-      const base = () => supabaseBrowser().from("songs").select("id, title, author, first_line").is("church_id", null).order("title").limit(LIMIT);
-      const [byTitle, indexed] = await Promise.all([base().ilike("title", pattern), base().ilike("words", `%${escape(folded)}%`)]);
-      const byWords = indexed.error ? await base().ilike("body", pattern) : indexed;
+      // Searched on the server: the lyrics are locked away from the browser (migration 0103), and a line
+      // of them is what an operator often remembers (api/songs/search). Titles and first lines come back.
+      const res = await fetch(`/api/songs/search?q=${encodeURIComponent(q)}`, { cache: "no-store" }).catch(() => null);
+      const data = ((await res?.json().catch(() => null)) ?? {}) as { songs?: PublicSong[] };
       if (!live) return;
-      const seen = new Map<string, PublicSong>();
-      for (const r of [...(byTitle.data ?? []), ...(byWords.data ?? [])] as PublicSong[]) if (!seen.has(r.id)) seen.set(r.id, r);
-      setFound({ q, songs: [...seen.values()].slice(0, LIMIT) });
+      setFound({ q, songs: (data.songs ?? []).slice(0, LIMIT) });
     }, 250);
     return () => {
       live = false;
