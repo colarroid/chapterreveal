@@ -1,7 +1,7 @@
 "use client";
 
 import { CardsThree } from "@phosphor-icons/react";
-import { BookOpen, ChevronDown, ExternalLink, Info, Keyboard, Languages, Lock, Mic, Music, Palette, Plus, Presentation, Search, Square, Timer } from "lucide-react";
+import { BookOpen, ChevronDown, ExternalLink, Info, Keyboard, Languages, Lock, Mic, Music, Palette, Plus, Search, Square, Timer } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { BibleArt } from "@/components/console-art";
@@ -276,7 +276,7 @@ export function ConsoleDemo() {
                     <Music size={18} />
                   </span>
                   <span className="grid h-11 w-11 place-items-center rounded-full bg-bg shadow-card">
-                    <Presentation size={18} />
+                    <CardsThree size={18} weight="bold" />
                   </span>
                 </span>
                 <span className="flex flex-col items-center gap-3">
