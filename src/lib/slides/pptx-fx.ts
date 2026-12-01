@@ -365,6 +365,60 @@ export function fxOf(slideXml: string, boxOf: (spid: string) => Box | null): Map
   return out;
 }
 
+/** How a video (or sound) on the slide plays: on which click and after how long, looped, without its sound. */
+export interface MediaPlay {
+  play: number;
+  at: number;
+  loops: boolean;
+  muted: boolean;
+}
+
+/**
+ * A slide's videos, by shape (spid): when each starts (its Play cue in the
+ * click sequence; one with none plays as the slide goes up) and how (its
+ * media node: "Loop until stopped", muted).
+ */
+export function mediaOf(slideXml: string): Map<string, MediaPlay> {
+  const out = new Map<string, MediaPlay>();
+  const timingAt = slideXml.indexOf("<p:timing");
+  if (timingAt < 0) return out;
+  const end = slideXml.indexOf("</p:timing>", timingAt);
+  const tree = parseXml(slideXml.slice(timingAt, end < 0 ? undefined : end + 11));
+  if (!tree) return out;
+  const play = (spid: string) => out.get(spid) ?? { play: 0, at: 0, loops: false, muted: false };
+  // Each media node: its loop and sound.
+  const nodes = (n: Node) => {
+    if (n.name === "p:cMediaNode") {
+      const spid = find(n, "p:spTgt")?.attrs.spid;
+      if (spid) out.set(spid, { ...play(spid), loops: kid(n, "p:cTn")?.attrs.repeatCount === "indefinite", muted: n.attrs.mute === "1" || n.attrs.mute === "true" });
+    }
+    n.kids.forEach(nodes);
+  };
+  nodes(tree);
+  // Its Play cue in the main sequence: the click it's in, and its wait there.
+  const seqCtn = findCtn(tree, "mainSeq");
+  if (!seqCtn) return out;
+  let click = 0;
+  const cues = (ctn: Node | undefined, base: number) => {
+    for (const child of kid(ctn, "p:childTnLst")?.kids ?? []) {
+      const c = kid(child, "p:cTn");
+      if (!c) continue;
+      const at = base + delayOf(c);
+      if (c.attrs.presetClass === "mediacall") {
+        const cmd = find(c, "p:cmd");
+        const spid = cmd && find(cmd, "p:spTgt")?.attrs.spid;
+        if (spid && /^play/i.test(cmd.attrs.cmd ?? "")) out.set(spid, { ...play(spid), play: click, at });
+      } else cues(c, at);
+    }
+  };
+  for (const group of kids(kid(seqCtn, "p:childTnLst"), "p:par")) {
+    const groupCtn = kid(group, "p:cTn");
+    if (groupCtn && hasClickEffect(groupCtn)) click++;
+    cues(groupCtn, 0);
+  }
+  return out;
+}
+
 function findCtn(n: Node, nodeType: string): Node | undefined {
   if (n.name === "p:cTn" && n.attrs.nodeType === nodeType) return n;
   for (const k of n.kids) {

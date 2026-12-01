@@ -4,7 +4,8 @@ import { createContext, memo, useContext, useSyncExternalStore, useEffect, useLa
 import { cleanHtml } from "@/lib/slides/clean-html";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
+import { hasVideo, keepVideo, useDeviceVideo } from "@/lib/slides/device-video";
 import { drawChart } from "@/lib/slides/chart";
 import { startsHidden, type Fx, type FxFrame } from "@/lib/slides/fx";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
@@ -68,6 +69,9 @@ const Still = createContext(false);
  * everything shows (the editor, a thumbnail).
  */
 const Steps = createContext<{ step?: number; entering?: number | null }>({});
+
+/** A preview (the console's): videos show their first frame and stay silent, the screens play them. */
+const Silent = createContext(false);
 
 /** How a layer (or a paragraph of one) moves in. "Appear": it's just there. */
 export function buildAnimation(b: LayerBuild): CSSProperties | undefined {
@@ -391,6 +395,7 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
   if (l.type === "countdown") return <CountdownBody layer={l} />;
   if (l.type === "chart") return <ChartBody layer={l} />;
   if (l.type === "html") return <HtmlBody layer={l} />;
+  if (l.type === "video") return <VideoBody layer={l} />;
   if (l.type === "text") {
     // An imported text box's words as designed (its own font): a picture until they're edited.
     // (Just imported, its see-through picture not worked out yet: drawn as text meanwhile.)
@@ -456,6 +461,62 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
       }}
     />
   );
+}
+
+/**
+ * A video on the page: on a screen, played from this computer's copy
+ * (lib/slides/device-video.ts; from the internet only until it has one) on
+ * its click, after its wait. Elsewhere (the editor, thumbnails, the console's
+ * preview) its first frame.
+ */
+function VideoBody({ layer: l }: { layer: VideoLayer }) {
+  const { step, entering } = useContext(Steps);
+  const still = useContext(Still);
+  const silent = useContext(Silent);
+  const shown = step !== undefined && !still && !silent;
+  const local = useDeviceVideo(shown ? l.src : null);
+  // The address it started from stays (switching to the copy part way would start it again).
+  const [from, setFrom] = useState<string | null>(null);
+  const due = shown && (step ?? 0) >= l.play;
+  const src = from ?? local;
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || !src) return;
+    if (!due) {
+      v.pause();
+      v.currentTime = 0;
+      return;
+    }
+    // Its wait, when its click was just reached (or the page just went up); jumped to, at once.
+    const wait = entering === l.play || (l.play === 0 && entering === null) ? l.at : 0;
+    const t = setTimeout(() => {
+      v.muted = l.muted;
+      v.play().catch(() => {
+        // The browser wants a click in the window first: muted rather than not at all.
+        v.muted = true;
+        void v.play().catch(() => {});
+      });
+    }, wait);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by when it's due (and has somewhere to play from), not every click
+  }, [due, src]);
+  // Where it plays from, chosen once: this computer's copy when it has one (read from its store if
+  // need be); else, when it's due, the internet, while the copy comes in for next time.
+  useEffect(() => {
+    if (from || local || !shown || !due) return;
+    let live = true;
+    void hasVideo(l.src).then(async (kept) => {
+      const url = kept ? await keepVideo(l.src) : null;
+      if (live) setFrom((f) => f ?? url ?? l.src);
+    });
+    return () => {
+      live = false;
+    };
+  }, [from, shown, local, due, l.src]);
+  if (!shown)
+    return l.poster ? <Picture src={l.poster} fit="contain" /> : <div className="h-full w-full bg-black" />;
+  return <video ref={ref} src={src ?? undefined} poster={l.poster} playsInline preload="auto" loop={l.loops} muted={l.muted} className="h-full w-full object-contain" />;
 }
 
 /** Pictures' own sizes, once known (for tile and actual size, which draw a picture at its pixels). */
@@ -583,6 +644,7 @@ export function CanvasView({
   pageClassName = "",
   letterbox = true,
   still = false,
+  silent = false,
   step,
   entering = null,
 }: {
@@ -595,6 +657,8 @@ export function CanvasView({
   letterbox?: boolean;
   /** Drawn small and still: a thumbnail (see Still). */
   still?: boolean;
+  /** A preview: its videos show their first frame, silent (see Silent). */
+  silent?: boolean;
   /** The click of the page's builds to show; none: everything (the editor, thumbnails). */
   step?: number;
   /** The click just reached going forward: what it brings in moves in. */
@@ -604,6 +668,7 @@ export function CanvasView({
   return (
     <Steps.Provider value={{ step, entering }}>
     <Still.Provider value={still}>
+    <Silent.Provider value={silent}>
     <div className="absolute inset-0 grid place-items-center [container-type:size]" style={letterbox ? { background: doc.background.color, overflow: "hidden" } : undefined}>
       <div
         ref={pageRef}
@@ -619,6 +684,7 @@ export function CanvasView({
         {children}
       </div>
     </div>
+    </Silent.Provider>
     </Still.Provider>
     </Steps.Provider>
   );

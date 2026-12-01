@@ -667,7 +667,7 @@ export const SlideView = memo(function SlideView({
             style={t.effect === "none" ? undefined : { animation: `canvas-in-${t.effect} ${ms}ms ${t.effect === "push" ? "ease-in-out" : "ease-out"} both` }}
             onAnimationEnd={(e) => e.target === e.currentTarget && setPages((p) => (p.previous ? { ...p, previous: null } : p))}
           >
-            <CanvasView doc={slide.canvas} still={still} step={still ? undefined : pageStep} entering={steps.entering} />
+            <CanvasView doc={slide.canvas} still={still} silent={muted} step={still ? undefined : pageStep} entering={steps.entering} />
           </div>
         </div>
       </div>

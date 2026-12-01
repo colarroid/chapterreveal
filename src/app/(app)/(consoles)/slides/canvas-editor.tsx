@@ -1943,6 +1943,28 @@ function LayerSettingsPanel({
 
       {l.type === "chart" && <ChartSettings layer={l} set={set} />}
 
+      {l.type === "video" && (
+        <Group title="Video">
+          <Field label="Starts">
+            <Select
+              label="Starts"
+              value={String(l.play)}
+              options={Array.from({ length: Math.max(10, l.play + 1) }, (_, i): [string, ReactNode] => [String(i), i === 0 ? "With the slide" : `On click ${i}`])}
+              onChange={(v) => set({ play: Number(v) })}
+            />
+          </Field>
+          <label className="mt-2.5 flex items-center gap-2 text-[13px]">
+            <input type="checkbox" checked={l.loops} onChange={(e) => set({ loops: e.target.checked })} className="h-4 w-4 accent-[var(--accent-fill)]" />
+            Play again at the end
+          </label>
+          <label className="mt-2 flex items-center gap-2 text-[13px]">
+            <input type="checkbox" checked={l.muted} onChange={(e) => set({ muted: e.target.checked })} className="h-4 w-4 accent-[var(--accent-fill)]" />
+            Sound off
+          </label>
+          <p className="mt-2 text-xs text-muted">Each computer plays its own copy, downloaded once.</p>
+        </Group>
+      )}
+
       {l.type === "shape" && (
         <Group title={l.shape === "ellipse" ? "Circle" : "Rectangle"}>
           <Field label="Fill">
@@ -2249,12 +2271,13 @@ function layerName(l: Layer): string {
   if (l.type === "image") return "Picture";
   if (l.type === "html") return (l.words && htmlWords(l.html).split("\n")[0]) || "Shape";
   if (l.type === "chart") return l.title.trim() || "Chart";
+  if (l.type === "video") return "Video";
   return l.shape === "ellipse" ? "Circle" : "Rectangle";
 }
 
 function LayerIcon({ layer: l }: { layer: Layer }) {
   const Icon =
-    l.type === "text" || (l.type === "html" && l.words) ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.type === "html" ? Shapes : l.type === "chart" ? ChartColumnBig : l.shape === "ellipse" ? Circle : Square;
+    l.type === "text" || (l.type === "html" && l.words) ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.type === "html" ? Shapes : l.type === "chart" ? ChartColumnBig : l.type === "video" ? Film : l.shape === "ellipse" ? Circle : Square;
   return <Icon size={14} className="shrink-0 opacity-70" />;
 }
 
