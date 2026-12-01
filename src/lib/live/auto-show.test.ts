@@ -536,6 +536,24 @@ describe("a church that takes recognised verses down", () => {
     expect(t.cardsOnly("next")).toBe(false);
   });
 
+  it("two quote cards put up by hand while they're cards: Auto shows quotes again (SOGIZ, 2026-11-29)", () => {
+    const t = new TakeDowns();
+    // Before any take-downs, a card shown by hand changes nothing.
+    t.shownByHand("svc", "quote");
+    t.record("svc", "quote", 6000);
+    t.record("svc", "quote", 6000);
+    expect(t.cardsOnly("svc")).toBe(true);
+    t.shownByHand("svc", "explicit");
+    t.shownByHand("svc", "quote");
+    expect(t.cardsOnly("svc")).toBe(true);
+    t.shownByHand("svc", "paraphrase");
+    expect(t.cardsOnly("svc")).toBe(false);
+    // Taken down twice more: cards again.
+    t.record("svc", "quote", 5000);
+    t.record("svc", "quote", 5000);
+    expect(t.cardsOnly("svc")).toBe(true);
+  });
+
   it("only counts quick ones, and only quotes and paraphrases", () => {
     const t = new TakeDowns();
     t.record("svc", "quote", QUICK_TAKEDOWN_MS + 1000);

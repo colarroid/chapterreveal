@@ -233,18 +233,41 @@ export const QUICK_TAKEDOWN_MS = 15_000;
  */
 export const TAKEDOWNS_BEFORE_CARDS = 2;
 
+/**
+ * The operator putting this many quote or paraphrase cards up by hand while
+ * they're cards (as above) means the church wants them shown after all: Auto
+ * puts them up again. At SOGIZ (2026-11-29) quotes became cards after an hour
+ * in which the operator went on to put four of them up by hand.
+ */
+export const HAND_SHOWN_TO_RESUME = 2;
+
 /** Counts the operator's quick take-downs of recognised verses, for one service. */
 export class TakeDowns {
   private count = 0;
+  private byHand = 0;
   private service: string | null = null;
+
+  private forService(service: string | null) {
+    if (service === this.service) return;
+    this.service = service;
+    this.count = 0;
+    this.byHand = 0;
+  }
 
   /** Auto's pick (`kind`, up for `upMs`) replaced or cleared by the operator. */
   record(service: string | null, kind: Detection["kind"] | undefined, upMs: number) {
-    if (service !== this.service) {
-      this.service = service;
-      this.count = 0;
-    }
+    this.forService(service);
     if ((kind === "quote" || kind === "paraphrase") && upMs <= QUICK_TAKEDOWN_MS) this.count++;
+  }
+
+  /** A card of `kind` put up by the operator: two quotes so, while they're cards, and Auto shows them again. */
+  shownByHand(service: string | null, kind: Detection["kind"] | undefined) {
+    this.forService(service);
+    if ((kind !== "quote" && kind !== "paraphrase") || this.count < TAKEDOWNS_BEFORE_CARDS) return;
+    if (++this.byHand >= HAND_SHOWN_TO_RESUME) {
+      this.count = 0;
+      this.byHand = 0;
+    }
   }
 
   /** Whether quotes and paraphrases are cards for the rest of `service`. */

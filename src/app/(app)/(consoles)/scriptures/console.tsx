@@ -178,6 +178,9 @@ const POINT_SCRIPTURE_MS = 5 * 60_000;
 /** Since a verse was last heard being read: a point heard now waits rather than cut the reading off. */
 const POINT_AFTER_READING_MS = 8_000;
 
+/** Two references (by refKey) starting at the same verse: "Acts 19:2" and "Acts 19:2" picked again, or "Luke 11:13-54" and "Luke 11:13". */
+const sameStart = (a: string, b: string) => a.split(".").slice(0, 3).join(".") === b.split(".").slice(0, 3).join(".");
+
 export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown: initialTakeDown }: Props) {
   // A Bible uploaded again on the admin site (a new NLT) reaches an open
   // console without a reload: its new version's address replaces the old.
@@ -741,7 +744,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (source !== "detected") handAt.current = Date.now();
       // The operator replacing Auto's pick soon after: it was wrong.
       const auto0 = lastAuto.current;
-      if (auto0 && (source !== "detected" || byOperator.current) && Date.now() - auto0.at < CORRECTED_MS && refKey(sel.ref) !== auto0.key) {
+      // (The same verse picked again, or the passage narrowed to its first verse, isn't a correction: at
+      // SOGIZ on 2026-11-29, Acts 19:2 picked again counted as a take-down, and with the next one Auto stopped
+      // putting quotes up for the rest of the service; the operator then put four up by hand.)
+      if (auto0 && (source !== "detected" || byOperator.current) && Date.now() - auto0.at < CORRECTED_MS && !sameStart(refKey(sel.ref), auto0.key)) {
         logDecision(auto0.label, "corrected", { reason: formatRef(sel.ref) });
         takeDowns.current.record(serviceIdRef.current, auto0.kind, Date.now() - auto0.at);
         lastAuto.current = null;
@@ -1157,6 +1163,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [showRef]);
   const showCard = useCallback((s: Suggestion) => {
     byOperator.current = true;
+    // Quote cards put up by hand while Auto keeps them as cards: the church wants them after all (TakeDowns).
+    takeDowns.current.shownByHand(serviceIdRef.current, s.kind);
     try {
       return showRefLatest.current(s.ref, "detected", s);
     } finally {
