@@ -18,8 +18,12 @@
 //   p:animClr      a colour change (here a brightness change: an imported
 //                  shape is a drawing and can't be recoloured)
 // each with its own wait and length, repeats, there-and-back and easing,
-// and the effect's own repeats over all of them. Media cues and triggers
-// (a shape clicked to start one) aren't here: a projector has no pointer.
+// and the effect's own repeats over all of them, and by word or letter
+// (p:iterate). What starts when a shape is clicked (a trigger: an
+// interactive sequence) plays on clicks of its own after the slide's main
+// sequence, one per click of its shape, in the order the slide has them: a
+// projector has no pointer, so Next brings them in. Videos' Play cues are
+// read by mediaOf.
 
 import { CANVAS_H, CANVAS_W } from "./canvas";
 import type { Fx, FxFrame } from "./fx";
@@ -353,16 +357,39 @@ export function fxOf(slideXml: string, boxOf: (spid: string) => Box | null): Map
   // Attribute names are text inside <p:attrName>: kept on the node as __text.
   const xml = slideXml.slice(timingAt, end < 0 ? undefined : end + 11).replace(/<p:attrName>([^<]*)<\/p:attrName>/g, (_m, t: string) => `<p:attrName __text="${t.trim()}"/>`);
   const tree = parseXml(xml);
-  const seqCtn = tree && findCtn(tree, "mainSeq");
-  if (!seqCtn) return out;
+  if (!tree) return out;
+  for (const { ctn, click } of clickGroups(tree)) walk(ctn, 0, click, out, boxOf);
+  return out;
+}
+
+/**
+ * The slide's groups with the click each plays on: the main sequence's (a
+ * click starts one, unless it plays by itself: then it's part of the click
+ * before, or the slide's start), then each trigger's, a click for each time
+ * its shape would be clicked.
+ */
+function clickGroups(tree: Node): { ctn: Node | undefined; click: number }[] {
+  const out: { ctn: Node | undefined; click: number }[] = [];
   let click = 0;
+  const seqCtn = findCtn(tree, "mainSeq");
   for (const group of kids(kid(seqCtn, "p:childTnLst"), "p:par")) {
-    const groupCtn = kid(group, "p:cTn");
-    // A click starts it, unless it plays by itself (then it's part of the click before, or the slide's start).
-    if (groupCtn && hasClickEffect(groupCtn)) click++;
-    walk(groupCtn, 0, click, out, boxOf);
+    const ctn = kid(group, "p:cTn");
+    if (ctn && hasClickEffect(ctn)) click++;
+    out.push({ ctn, click });
+  }
+  for (const seq of findAll(tree, (n) => n.name === "p:cTn" && n.attrs.nodeType === "interactiveSeq")) {
+    for (const group of kids(kid(seq, "p:childTnLst"), "p:par")) {
+      click++;
+      out.push({ ctn: kid(group, "p:cTn"), click });
+    }
   }
   return out;
+}
+
+function findAll(n: Node, test: (n: Node) => boolean, found: Node[] = []): Node[] {
+  if (test(n)) found.push(n);
+  for (const k of n.kids) findAll(k, test, found);
+  return found;
 }
 
 /** How a video (or sound) on the slide plays: on which click and after how long, looped, without its sound. */
@@ -395,10 +422,7 @@ export function mediaOf(slideXml: string): Map<string, MediaPlay> {
     n.kids.forEach(nodes);
   };
   nodes(tree);
-  // Its Play cue in the main sequence: the click it's in, and its wait there.
-  const seqCtn = findCtn(tree, "mainSeq");
-  if (!seqCtn) return out;
-  let click = 0;
+  // Its Play cue: the click it's in (a trigger's after the main sequence's), and its wait there.
   const cues = (ctn: Node | undefined, base: number) => {
     for (const child of kid(ctn, "p:childTnLst")?.kids ?? []) {
       const c = kid(child, "p:cTn");
@@ -411,10 +435,10 @@ export function mediaOf(slideXml: string): Map<string, MediaPlay> {
       } else cues(c, at);
     }
   };
-  for (const group of kids(kid(seqCtn, "p:childTnLst"), "p:par")) {
-    const groupCtn = kid(group, "p:cTn");
-    if (groupCtn && hasClickEffect(groupCtn)) click++;
-    cues(groupCtn, 0);
+  let click = 0;
+  for (const g of clickGroups(tree)) {
+    click = g.click;
+    cues(g.ctn, 0);
   }
   return out;
 }
@@ -455,6 +479,12 @@ function effect(ctn: Node, at: number, click: number, out: Map<string, Fx[]>, bo
     return { b, c, wait: delayOf(c), dur: Number.isFinite(dur) && dur > 0 ? dur : 1 };
   });
   const period = Math.max(1, ...timed.map((x) => x.wait + x.dur));
+  // By word or letter: each starts a share of the effect's length (or a time) after the one before.
+  const iterate = kid(ctn, "p:iterate");
+  const unit = iterate?.attrs.type === "wd" ? "word" : iterate?.attrs.type === "lt" ? "letter" : null;
+  const gapPct = Number(kid(iterate, "p:tmPct")?.attrs.val);
+  const gapAbs = Number(kid(iterate, "p:tmAbs")?.attrs.val);
+  const by: Fx["by"] = unit ? { unit, gap: Number.isFinite(gapAbs) ? gapAbs : Number.isFinite(gapPct) ? (period * gapPct) / 100_000 : period / 10 } : undefined;
   const repeatAll = repeats(ctn.attrs.repeatCount);
   const backAll = ctn.attrs.autoRev === "1" || ctn.attrs.autoRev === "true";
   // The effect itself repeats (or goes there and back): all of its behaviours together, over its whole length.
@@ -488,6 +518,7 @@ function effect(ctn: Node, at: number, click: number, out: Map<string, Fx[]>, bo
     const ease = easeOf(c) ?? easeOf(ctn);
     if (ease) fx.ease = ease;
     if (p) fx.p = p;
+    if (by) fx.by = by;
     out.set(spid, [...(out.get(spid) ?? []), fx]);
   }
 }

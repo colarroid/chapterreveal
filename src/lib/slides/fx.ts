@@ -52,6 +52,8 @@ export interface Fx {
   frames: FxFrame[];
   /** Only these paragraphs of the layer's words (from 0): PowerPoint's "by paragraph". */
   p?: [number, number];
+  /** A word (or letter) at a time, each this many ms after the one before: PowerPoint's "by word", "by letter". */
+  by?: { unit: "word" | "letter"; gap: number };
 }
 
 /** More than any layer needs; a pasted runaway can't fill the database. */
@@ -115,6 +117,8 @@ export function cleanFx(raw: unknown): Fx[] | undefined {
     };
     if (e.back === true) fx.back = true;
     if (e.ease === "in" || e.ease === "out" || e.ease === "inOut") fx.ease = e.ease;
+    const by = e.by && typeof e.by === "object" ? (e.by as Record<string, unknown>) : null;
+    if (by && (by.unit === "word" || by.unit === "letter")) fx.by = { unit: by.unit, gap: num(by.gap, 0, 10_000) ?? 0 };
     if (Array.isArray(e.p) && e.p.length === 2 && e.p.every((n) => Number.isInteger(n) && n >= 0 && n < 500) && e.p[0] <= e.p[1]) fx.p = [e.p[0], e.p[1]];
     out.push(fx);
   }
