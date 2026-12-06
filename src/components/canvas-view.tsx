@@ -393,6 +393,11 @@ export function HtmlBody({ layer: l, editable }: { layer: HtmlLayer; editable?: 
       p.style.animation = step !== undefined && entering === at ? String(buildAnimation(l.build)?.animation ?? "") : "";
     }
   }, [html, size, step, entering, lines, l]);
+  // Words in a font no screen can be sure to have: the picture the importing computer drew (canvas.ts HtmlLayer.picture).
+  if (l.picture && !editable) {
+    // eslint-disable-next-line @next/next/no-img-element -- drawn at the layer's own size, from this app's storage
+    return <img src={l.picture.src} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full select-none" />;
+  }
   return (
     <div ref={box} className="relative h-full w-full">
       {size && (

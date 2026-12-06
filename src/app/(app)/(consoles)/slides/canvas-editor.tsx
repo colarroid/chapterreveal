@@ -105,6 +105,7 @@ import {
   htmlWords,
   markWords,
   rebaseMarks,
+  scaleFontSizes,
   styledRuns,
   type MarkStyle,
   type HtmlLayer,
@@ -973,7 +974,7 @@ export function CanvasEditor({
                   onDone={() => setTyping(null)}
                 />
               )}
-              {typedHtml && <HtmlTypingBox layer={typedHtml} onDone={(html) => (html !== typedHtml.html && change(typedHtml.id, { html }), setTyping(null))} />}
+              {typedHtml && <HtmlTypingBox layer={typedHtml} onDone={(html) => (html !== typedHtml.html && change(typedHtml.id, { html, picture: undefined }), setTyping(null))} />}
               {/* Several picked: each outlined, and the box round them all. */}
               {picked.length > 1 && !typing && (
                 <>
@@ -1788,10 +1789,28 @@ function LayerSettingsPanel({
       {l.type === "html" && l.words && (
         <Group title="Content">
           <p className="max-h-32 overflow-y-auto rounded-md bg-surface-2 px-2.5 py-2 text-[13px] leading-snug whitespace-pre-wrap">{htmlWords(l.html)}</p>
-          <p className="mt-2 text-[11px] leading-relaxed text-muted">As designed, in its own fonts. Double-click the words on the page to change them.</p>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">
+            {l.picture ? "Shown exactly as designed: its font isn't one every screen has, so it's a picture of the words. Changing the words or their size draws them in the nearest font." : "As designed, in its own fonts. Double-click the words on the page to change them."}
+          </p>
           <button type="button" onClick={editWords} className="mt-2 inline-flex h-8 w-full items-center justify-center rounded-md bg-surface-2 text-xs font-semibold hover:bg-surface-3">
             Edit the words
           </button>
+          {/* Every size in it smaller or larger together; the box stays (the words wrap in it). */}
+          <div className="mt-2 flex items-center gap-1.5">
+            <span className="flex-1 text-xs text-muted">Text size</span>
+            {([["Smaller", 1 / 1.1, "A−"], ["Larger", 1.1, "A+"]] as const).map(([label, k, mark]) => (
+              <button
+                key={label}
+                type="button"
+                title={`${label} text`}
+                aria-label={`${label} text`}
+                onClick={() => change({ html: scaleFontSizes(l.html, k), picture: undefined }, "size")}
+                className="inline-flex h-8 min-w-10 items-center justify-center rounded-md bg-surface-2 px-2 text-xs font-semibold hover:bg-surface-3"
+              >
+                {mark}
+              </button>
+            ))}
+          </div>
         </Group>
       )}
       {l.type === "text" && l.picture && (

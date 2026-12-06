@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CanvasDoc, addLayer, canvasFileIds, countdownWithWords, DEFAULT_TRANSITION, forScreens, hasContent, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, snapMove, updateLayer } from "./canvas";
+import { type CanvasDoc, addLayer, canvasFileIds, countdownWithWords, DEFAULT_TRANSITION, forScreens, hasContent, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, scaleFontSizes, snapMove, updateLayer } from "./canvas";
 
 const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/p.jpg";
 const media = (u: unknown) => u === OWN;
@@ -178,5 +178,22 @@ describe("a video on the page (an imported PowerPoint's)", () => {
     expect(doc.layers[1]).not.toHaveProperty("poster");
     expect(doc.layers[2]).toMatchObject({ play: 60, at: 0 });
     expect(canvasFileIds({ layers: [video] })).toEqual(["c/p"]);
+  });
+});
+
+describe("imported words: their size, and a picture of them", () => {
+  it("makes every size in the words larger or smaller together", () => {
+    const html = `<div style="font-size: 40px"><span style="font-size:18.5pt; color: red">A</span><span style="FONT-SIZE: 1.2em">B</span></div>`;
+    expect(scaleFontSizes(html, 1.1)).toBe(`<div style="font-size: 44px"><span style="font-size: 20.35pt; color: red">A</span><span style="font-size: 1.32em">B</span></div>`);
+    expect(scaleFontSizes(`<p style="font-size: 1px">x</p>`, 0.5)).toBe(`<p style="font-size: 1px">x</p>`);
+  });
+
+  it("keeps a picture of the words from the church's own storage, and names its file", () => {
+    const words = { type: "html", html: "<p>Hi</p>", nw: 100, nh: 50, words: true };
+    const doc = parseCanvas({ layers: [{ ...words, picture: { src: OWN, public_id: "scriptures/backgrounds/c/w" } }, { ...words, picture: { src: "https://evil.example/x.png" } }] }, media);
+    const [kept, dropped] = doc!.layers as { picture?: unknown }[];
+    expect(kept.picture).toEqual({ src: OWN, public_id: "scriptures/backgrounds/c/w" });
+    expect(dropped.picture).toBeUndefined();
+    expect(canvasPictures(doc!)).toContain(OWN);
   });
 });
