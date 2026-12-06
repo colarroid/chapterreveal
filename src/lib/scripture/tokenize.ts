@@ -7,6 +7,8 @@ export interface Token {
   text: string;
   /** Numeric value when the token is a number (digits or words). */
   num?: number;
+  /** Said with "hundred" ("one hundred and ninety four"): one number, never digits run together. */
+  hundred?: boolean;
   /** True when the token is punctuation such as ":" or ",". */
   punct?: boolean;
   start: number;
@@ -163,7 +165,8 @@ export function tokenize(text: string): Token[] {
       if (n) {
         const first = raw[i];
         const last = raw[i + n.used - 1];
-        out.push({ text: String(n.value), num: n.value, start: first.start, end: last.end });
+        const hundred = raw.slice(i, i + n.used).some((t) => t.text === "hundred");
+        out.push({ text: String(n.value), num: n.value, start: first.start, end: last.end, ...(hundred && { hundred }) });
         i += n.used;
         continue;
       }

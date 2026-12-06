@@ -1,3 +1,4 @@
+import { doing } from "@/lib/live/stalls";
 import { unzipSync } from "fflate";
 import { storeVideo } from "./device-video";
 import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer, type VideoLayer } from "./canvas";
@@ -128,6 +129,15 @@ const PICTURE_TYPES = /^image\/(png|jpeg|webp)$/;
 
 /** Reads a PowerPoint into designed pages. Throws when it can't be read at all. */
 export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise<ImportedPage[]> {
+  const done = doing("presentation import");
+  try {
+    return await importing(bytes, tools);
+  } finally {
+    done();
+  }
+}
+
+async function importing(bytes: Uint8Array, tools: ImportTools): Promise<ImportedPage[]> {
   const R = await import("@aiden0z/pptx-renderer");
   const files = await R.parseZip(bytes.slice().buffer, R.RECOMMENDED_ZIP_LIMITS);
   const pres = R.buildPresentation(files);

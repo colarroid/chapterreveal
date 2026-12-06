@@ -224,6 +224,8 @@ interface NumberParse {
   clamped: boolean;
   /** A verse said that the chapter doesn't have. */
   pastEnd?: number;
+  /** The chapter said with "hundred": one number, not digits run together (fixMergedDigits). */
+  whole?: boolean;
 }
 
 const num = (t: Token | undefined) => t?.num;
@@ -278,6 +280,7 @@ function parseNumbers(
     return finishVerses(tokens, res, mode, bible, book);
   }
   res.chapter = ch;
+  if (tokens[k].hundred) res.whole = true;
   k += 1;
   res.end = k;
 
@@ -369,8 +372,10 @@ function finishVerses(tokens: Token[], res: NumberParse, mode: Mode, bible: Bibl
 
 // The transcriber may write "three sixteen" as "316". If the chapter does
 // not exist, try splitting the digits into chapter and verse.
+// Not one said with "hundred": "Psalm one hundred and ninety four" (RCCG LP70, 2026-12-06: Psalm 100,
+// verse 4, misheard) isn't Psalm 19:4. Left as a chapter Psalms doesn't have, the words read next find it.
 function fixMergedDigits(res: NumberParse, book: number, bible: BibleShape): NumberParse {
-  if (res.verses.length > 0 || res.chapter <= bible.chapters(book) || res.chapter < 100) return res;
+  if (res.whole || res.verses.length > 0 || res.chapter <= bible.chapters(book) || res.chapter < 100) return res;
   const s = String(res.chapter);
   for (let p = 1; p < s.length; p++) {
     if (s[p] === "0") continue;

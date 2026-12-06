@@ -234,7 +234,42 @@ export function offlineReadiness(p: KitPart[]): { state: "getting" | "ready" | "
 /** The parts the loading screen waits for: the models download behind the console. */
 export const LOADER_WAITS: ReadonlySet<KitKey> = new Set(["bibles", "pictures"]);
 
-/** Starts getting everything (once a page); resolves when each part is in or has failed. */
+/** A model that couldn't download is tried again this often, and at once when the internet comes back. */
+const MODEL_RETRY_MS = 60_000;
+
+/** Waits for the next try: the retry interval, or the computer coming back online. */
+function nextTry(): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(t);
+      window.removeEventListener("online", done);
+      resolve();
+    };
+    const t = setTimeout(done, MODEL_RETRY_MS);
+    window.addEventListener("online", done);
+  });
+}
+
+/**
+ * A model, tried until it's in: offline listening and the verse finder must
+ * be on this computer for a service with the internet gone (Harvesting Faith,
+ * 2026-12-03: they weren't, and three and a half hours went unheard). While it
+ * can't, the part is "failed" (the console says to connect to the internet).
+ */
+async function untilIn(key: KitKey, job: () => Promise<void>) {
+  for (;;) {
+    try {
+      await job();
+      return;
+    } catch (e) {
+      console.warn("Couldn't download", key, e);
+      set(key, { state: "failed" });
+    }
+    await nextTry();
+  }
+}
+
+/** Starts getting everything (once a page); resolves when the Bibles and pictures are in or have failed (the models go on trying until they're in). */
 export function prepareOfflineKit(info: { translationId: string; translations: TranslationInfo[]; starred: string[] }, pictures: Promise<string[]>): Promise<void> {
   started ??= (async () => {
     if (typeof caches === "undefined") {
@@ -248,14 +283,15 @@ export function prepareOfflineKit(info: { translationId: string; translations: T
     // The Bibles first: the console needs one.
     await run("bibles", () => fetchBibles(info));
     // The models from now, behind the loading screen and then the console, while the pictures come in.
+    // Each tried until it's in (untilIn); the kit's promise doesn't wait for the retries.
     const models = (async () => {
-      await run("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
+      await untilIn("verses", () => cacheFiles("verses", VERSE_CACHE, VERSE_FILES, { cacheName: LISTEN_CACHE, paths: [RUNTIME] }));
       // v2 first, all of it: then offline listening is ready. Moonshine base, the fallback, after it, quietly.
-      await run("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
+      await untilIn("listening", () => cacheFiles("listening", LISTEN_CACHE, LISTEN_FILES));
       await quietly(LISTEN_CACHE, FALLBACK_FILES).catch((e) => console.warn("Couldn't download the fallback listening model", e));
     })();
     await run("pictures", async () => savePictures(await pictures));
-    await models;
+    void models;
   })();
   return started;
 }

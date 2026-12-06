@@ -9,6 +9,7 @@
 // They come from the server (api/songs/library) encrypted with the church's
 // key, and the copy kept in the browser is encrypted the same way: only this
 // console can read it (lib/scripture/bible-crypto). Signing out clears them.
+import { doing } from "@/lib/live/stalls";
 import { decryptBible, sealHere } from "@/lib/scripture/bible-crypto";
 
 export type { FullSong, TagRow } from "./full-song";
@@ -40,7 +41,14 @@ export async function storedSongs(churchId: string): Promise<FullSong[] | null> 
   void globalThis.caches?.delete(OLD_STORE).catch(() => {});
   try {
     const hit = await (await caches.open(STORE)).match(storeKey(churchId));
-    return hit ? (JSON.parse(await decryptBible(await hit.arrayBuffer(), true)) as FullSong[]) : null;
+    if (!hit) return null;
+    const plain = await decryptBible(await hit.arrayBuffer(), true);
+    const done = doing("song library");
+    try {
+      return JSON.parse(plain) as FullSong[];
+    } finally {
+      done();
+    }
   } catch {
     return null;
   }
@@ -67,7 +75,13 @@ export async function fetchAllSongs(churchId: string): Promise<FullSong[]> {
   void churchId;
   const res = await fetch("/api/songs/library", { cache: "no-store" });
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Could not load the songs.");
-  return JSON.parse(await decryptBible(await res.arrayBuffer(), true)) as FullSong[];
+  const plain = await decryptBible(await res.arrayBuffer(), true);
+  const done = doing("song library");
+  try {
+    return JSON.parse(plain) as FullSong[];
+  } finally {
+    done();
+  }
 }
 
 /** One library song's words as the library has them (a song just added, or put back), from the server. */

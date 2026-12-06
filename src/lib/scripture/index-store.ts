@@ -8,6 +8,7 @@
 // index is never read by code that builds them differently. Not kept in
 // development, where the code changes without a new release.
 
+import { doing } from "@/lib/live/stalls";
 import { LOADED_BUILD } from "@/lib/release";
 import type { Translation } from "./bible";
 import { VerseTextIndex } from "./verse-text";
@@ -38,7 +39,8 @@ export async function verseIndexFor(t: Translation): Promise<VerseTextIndex> {
       if (index) return index;
     } catch {}
   }
-  const index = await VerseTextIndex.build(t);
+  const done = doing("verse index");
+  const index = await VerseTextIndex.build(t).finally(done);
   if (keep) {
     void caches
       .open(STORE)

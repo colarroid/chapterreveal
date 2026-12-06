@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleCheck, MessageCircle, MessagesSquare, X } from "lucide-react";
+import { CircleCheck, MessageCircle, MessagesSquare, WifiOff, X } from "lucide-react";
+import { Docked } from "@/components/notice-dock";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/components/ui";
 import { WHATSAPP as BRAND_WHATSAPP } from "@/lib/brand";
@@ -37,12 +38,30 @@ function OfflineReady() {
   return (
     <span
       role="status"
-      title={state === "failed" ? "The offline models couldn't download. They'll try again next time the console opens with the internet." : "The verse finder and offline listening, kept on this computer for a service with the internet gone."}
+      title={state === "failed" ? "The offline models couldn't download. They try again every minute, and as soon as the internet is back." : "The verse finder and offline listening, kept on this computer for a service with the internet gone."}
       className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] text-muted tabular-nums"
     >
       {state === "ready" && <CircleCheck size={11} className="shrink-0 text-accent" />}
       <span className="truncate">{text}</span>
     </span>
+  );
+}
+
+/**
+ * The offline models couldn't download (they keep trying: lib/offline-kit.ts):
+ * one line at the bottom, once for the whole page, until they're in. Without
+ * them, a service with the internet gone goes unheard.
+ */
+export function OfflineDownloadNotice() {
+  const parts = useSyncExternalStore(offlineKit.subscribe, offlineKit.get, offlineKit.get);
+  if (offlineReadiness(parts).state !== "failed") return null;
+  return (
+    <Docked role="status">
+      <div className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-menu py-1.5 pr-3 pl-2.5 text-xs text-ink shadow-pop ring-1 ring-line-strong">
+        <WifiOff size={12} className="shrink-0 text-muted" aria-hidden />
+        <span>Offline listening isn&apos;t downloaded. Connect to the internet.</span>
+      </div>
+    </Docked>
   );
 }
 

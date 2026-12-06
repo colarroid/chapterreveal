@@ -1,3 +1,4 @@
+import { doing } from "@/lib/live/stalls";
 import { BOOKS } from "./books";
 import { formatRef, type BibleShape, type VerseRef } from "./parser";
 import type { DisplayTheme } from "@/lib/display/theme";
@@ -296,7 +297,15 @@ export function loadTranslation(info: TranslationInfo): Promise<Translation> {
       .then(async (r) => {
         if (!r.ok) throw new Error(`Could not load ${info.id}`);
         // Licensed text arrives (and is kept offline) encrypted for this church.
-        if (info.encrypted) return JSON.parse(await decryptBible(await r.arrayBuffer(), r.headers.get("x-bible-encoding") === "gzip")) as Translation;
+        if (info.encrypted) {
+          const plain = await decryptBible(await r.arrayBuffer(), r.headers.get("x-bible-encoding") === "gzip");
+          const done = doing("bible");
+          try {
+            return JSON.parse(plain) as Translation;
+          } finally {
+            done();
+          }
+        }
         return r.json() as Promise<Translation>;
       })
       .then((t) => ({ ...t, id: info.id, short: info.short, copyright: info.copyright }));
