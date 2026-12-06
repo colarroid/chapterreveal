@@ -59,4 +59,19 @@ describe("from real services (auto_decisions, Oct–Nov 2026)", () => {
   it("'where we read Romans 5:20' points back to it: up (the operator kept it)", () => {
     expect(of("And you can understand it well because you see where we read Romans 5:20.", "Romans 5:20", verse(44, 5, 20))).toBe("back");
   });
+
+  it("talked about, not read (2026-12 services): a card", () => {
+    const card = (line: string, ref: string, v: string[]) => expect(intentShows(of(line, ref, v))).toBe(false);
+    card("Isaiah 40 verse 28 was talking about the one who made all things.", "Isaiah 40 verse 28", verse(22, 40, 28));
+    card("Because what Joshua 1:8 is saying is this, you will only be successful on this premise that you are able to observe this law and do all of it.", "Joshua 1:8", verse(5, 1, 8));
+    card("And we explained that from 2 Corinthians 4:3 and 4 from Romans 1:18 to 21 from John 1:10.", "2 Corinthians 4:3", verse(46, 4, 3));
+    card("Luke 22:32, Acts 4:31.", "Luke 22:32", verse(41, 22, 32));
+    card("If you read James 3:2 and you read down to verse 10, you see the tongue.", "James 3:2", verse(58, 3, 2));
+  });
+
+  it("still read: 'I declare', 'Remember… John writing said', 'I want to quote it to you'", () => {
+    expect(intentShows(of("I declare 2 Corinthians 6:2, behold, now is the accepted time; behold, now is the day of salvation.", "2 Corinthians 6:2", verse(46, 6, 2)))).toBe(true);
+    expect(of("Remember also in John 1, John 1:10, John writing said, He was in the world, and this is just to further emphasize what Paul said in Romans 1.", "John 1:10", verse(42, 1, 10))).toBe("back");
+    expect(intentShows(of("I want to quote it to you, Matthew 13:14, by hearing ye shall hear, and shall not understand.", "Matthew 13:14", verse(39, 13, 14)))).toBe(true);
+  });
 });

@@ -27,15 +27,17 @@ export const intentShows = (i: ScriptureIntent) => i !== "discuss" && i !== "com
 /** Pointing back to a passage already read: it goes up again ("as we saw earlier in Genesis 12"). */
 const BACK = /\b(?:we (?:read|saw|looked at|started|said)|as (?:we|i) (?:said|saw|read)|remember|earlier|where we (?:started|read)|(?:go|going|get|come|coming) back to|previous(?:ly)?|last (?:week|service|sunday))\b/i;
 /** Asking the church to go there, or to see it. */
-const TURN = /\b(?:turn|open|look(?:ing)? at|let'?s (?:read|look|see|go)|go(?:ing)? to|read(?:ing)?|show (?:them|me|us)|on the screen|our (?:text|scripture)|taken from|consider|watch|jump to|start (?:from|at)|from verse|together|please)\b/i;
+const TURN = /\b(?:turn|open|look(?:ing)? at|let'?s (?:read|look|see|go)|go(?:ing)? to|read(?:ing)?|show (?:them|me|us)|on the screen|our (?:text|scripture)|taken from|consider|watch|jump to|start (?:from|at)|from verse|together|please|i (?:want|will|'ll|'m going) (?:to )?(?:quote|read)(?: it)?(?: to you)?)\b/i;
 /** Likening it to another passage. */
 const COMPARE = /\b(?:similar|similarly|likewise|compare[ds]?|comparing|parallel|same thing|(?:like|as) (?:it'?s |is )?(?:described|said|written|recorded)|also (?:is )?(?:in|found)|another (?:place|scripture|passage))\b/i;
 /** Not going to read it: "I'm not about to ask you what John 3:16 says", "if you read James 3…". */
 const NOT_NOW = /\b(?:not (?:about|going) to|won'?t|will not|don'?t (?:have time|want) to|no time to|if you read)\b/i;
 /** The preacher's own story about a passage: what it did for them, not reading it. */
-const STORY = /\b(?:struck me|i declare|i saw|when i (?:saw|read)|the lord (?:told|showed|gave) me|came to my (?:heart|mind|spirit)|that'?s (?:paul|jesus|peter|david|moses) (?:speaking|talking)|i knew (?:that )?scripture)\b/i;
+const STORY = /\b(?:struck me|i saw|when i (?:saw|read)|the lord (?:told|showed|gave) me|came to my (?:heart|mind|spirit)|that'?s (?:paul|jesus|peter|david|moses) (?:speaking|talking)|i knew (?:that )?scripture)\b/i;
 /** Words after the reference that report what it says rather than say it. */
-const ABOUT = /^\s*(?:,\s*)?(?:(?:it |he |she |paul |jesus |the bible )?(?:says?|said|tells us|talks about|teaches|shows us)\s+(?:that|about|us that|how)\b|talks about|is (?:our|the|a|about|where|what)\b|and you (?:see|will see)|here\b|you see\b)/i;
+const ABOUT = /^\s*(?:,\s*)?(?:(?:it |he |she |paul |jesus |the bible )?(?:says?|said|tells us|talks about|teaches|shows us)\s+(?:that|about|us that|how)\b|talks about|is (?:our|the|a|about|where|what)\b|and you (?:see|will see)|here\b|you see\b|(?:is|was) (?:talking|speaking) about\b|(?:is|was) describing\b|describes\b|(?:is|was) saying\b|(?:is|was) a promise\b|,?\s*we see that\b)/i;
+/** Going back over passages already explained: "we explained that from…", "we've seen from Romans 3 that…" (Peter Alabi, 2026-11). */
+const RECAP = /\bwe(?:'ve| have)? (?:explained|seen|established)(?: that)? (?:from|in)\b/i;
 
 
 /** The share of the words said (that could pick out a verse) found in the passage's text, in any wording given. */
@@ -90,8 +92,15 @@ export function scriptureIntent(input: { before: string; line: string; start: nu
   if (quoted(after, verses) >= READ_SHARE || covered(after, verses) >= READ_SHARE) return "read";
   if (quoted(`${before} ${lead}`, verses) >= READ_SHARE && covered(`${before} ${lead}`, verses) >= SUMMARY_SHARE) return "read";
   if (NOT_NOW.test(near)) return "discuss";
+  // Pointed to for reading later, anywhere before it in the line: "If you read James chapter 3 verse 2 and you read down to verse 10…".
+  if (/\b(?:if you (?:are )?read(?:ing)?\b(?!\s+(?:with|along))|you can read it\b|ask you to read\b|if you doubt,? read\b)/i.test(lead)) return "discuss";
+  if (RECAP.test(near)) return "discuss";
+  // A list of passages, none of it read: "Luke 22:32, Acts 4:31." "That's why you have Ephesians 3:16, Colossians 1:11, Ephesians 1:7 and more."
+  if (new Set(line.match(/\b\d{1,3}\s*:\s*\d{1,3}\b/g)?.map((r) => r.replace(/\s/g, "")) ?? []).size >= 2 && quoted(after, verses) < SUMMARY_SHARE && covered(after, verses) < SUMMARY_SHARE && !TURN.test(lead)) return "discuss";
   // Pointed to for later, not read now: "you can read it from verse 1 to 25", "I'm going to omit reading Ephesians 3:16".
   if (/\b(?:you can (?:read|check) it|omit(?:ting)? reading|(?:read|check) it (?:yourself|later)|bookmark)\b/i.test(`${near} ${after}`)) return "discuss";
+  // ("Remember also in John 1, John 1:10, John writing said…": going back to it, not likening it.)
+  if (/^\W*(?:and |so |now )?remember\b/i.test(lead)) return "back";
   if (COMPARE.test(near)) return "compare";
   if (BACK.test(near)) return "back";
   if (TURN.test(near)) return "turn";
