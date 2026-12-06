@@ -2,6 +2,7 @@
 
 import { createContext, memo, useContext, useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { cleanHtml } from "@/lib/slides/clean-html";
+import { loadWebFonts } from "@/lib/slides/web-fonts";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
 import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
@@ -426,6 +427,17 @@ function useDeckFonts(fonts: DeckFont[] | undefined) {
   }, [key]);
 }
 
+// The fonts imported drawings name but the deck didn't bring: from Google Fonts, on every screen and in the editor (lib/slides/web-fonts.ts).
+function useWebFonts(doc: CanvasDoc) {
+  const htmls = doc.layers.flatMap((l) => (l.type === "html" ? [l.html] : []));
+  const own = (doc.fonts ?? []).map((f) => f.family).join("|");
+  const key = `${own}#${htmls.length}#${htmls.reduce((n, h) => n + h.length, 0)}`;
+  useEffect(() => {
+    if (htmls.length) loadWebFonts(htmls, new Set(own.split("|")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by what they are, not the array
+  }, [key]);
+}
+
 /** One layer, as it shows. */
 export function LayerBody({ layer: l }: { layer: Layer }) {
   const { step, entering } = useContext(Steps);
@@ -685,6 +697,7 @@ export function CanvasView({
   entering?: number | null;
 }) {
   useDeckFonts(doc.fonts);
+  useWebFonts(doc);
   return (
     <Steps.Provider value={{ step, entering }}>
     <Still.Provider value={still}>
