@@ -28,6 +28,7 @@ import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { LiveValue } from "@/lib/live/live-value";
 import { AUTO_PARAPHRASE_CONFIDENCE, LATE_MS } from "@/lib/live/auto-show";
 import { watchStalls } from "@/lib/live/stalls";
+import { CHATTER_ANSWER_MS, ChatterWatch } from "@/lib/live/chatter";
 
 /** A verse's words in the Bible loaded, for telling which chapter a "verse N" means by them. */
 const verseIn = (b: Translation) => (book: number, chapter: number, verse: number) => b.books[book]?.[chapter - 1]?.[verse - 1];
@@ -372,6 +373,17 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const clipSince = useRef<number | null>(null);
   const lastClip = useRef(0);
   const endRef = useRef<(reason: "operator" | "silence") => Promise<void>>(async () => {});
+  // Talk that isn't a service (lib/live/chatter.ts), and when the operator was asked about it.
+  const chatter = useRef<ChatterWatch | null>(null);
+  const [chatterAsk, setChatterAsk] = useState<number | null>(null);
+  const chatterAskRef = useRef<number | null>(null);
+  useEffect(() => {
+    chatterAskRef.current = chatterAsk;
+  }, [chatterAsk]);
+  const keepListening = useCallback(() => {
+    chatter.current?.keep(Date.now());
+    setChatterAsk(null);
+  }, []);
   // This console, as the other one sees it when taking over listening (see Handoff).
   const suspendFn = useRef<() => void>(() => {});
   const self = useRef({ suspend: () => suspendFn.current() });
@@ -825,6 +837,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const now = Date.now();
       lastSpeech.current = now;
       soundCheck.current.words(text);
+      chatter.current?.line(text, now);
       if (lagMs <= LATE_MS) {
         fireCommands(text);
         // The short ones ("Next.", "Twenty six.") only from a finished sentence that is nothing else.
@@ -1518,6 +1531,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           if (row.end_reason === "replaced" || (row.listening_on && row.listening_on !== listenerId)) stopReplacedRef.current();
         });
     }, 10_000);
+    // Talk that isn't a service (lib/live/chatter.ts), judged from now.
+    chatter.current = new ChatterWatch(Date.now());
     // Minutes of low or unclear sound (lib/live/sound-check.ts). A dropped
     // connection has its own notice and starts the count again.
     soundCheck.current.reset(Date.now());
@@ -1540,7 +1555,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // Habitat (2026-11-22) three services ended themselves that way, ten minutes into each drop,
       // and someone had to notice and press Start again.
       if (!transcriberUp.current) return;
-      if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) void endRef.current("silence");
+      if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) return void endRef.current("silence");
+      // Only talk, no service, for half an hour: asked; no answer in 5 minutes and still talk, listening
+      // stops (recorded as silence: the service was over). A service's words heard meanwhile, and it isn't asked.
+      const now = Date.now();
+      if (!chatter.current?.chatter(now)) return setChatterAsk((a) => (a === null ? a : null));
+      if (chatterAskRef.current === null) return setChatterAsk(now);
+      if (now - chatterAskRef.current >= CHATTER_ANSWER_MS) void endRef.current("silence");
     }, 30_000);
     // Someone using Settings in another tab counts as the service going on.
     const others = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CONSOLE_CHANNEL);
@@ -1557,6 +1578,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       clearInterval(sound);
       if (poorSince !== null) logGap(serviceRef.current, poorSince, Date.now(), "poor_sound");
       setPoorSound(false);
+      setChatterAsk(null);
       others?.close();
     };
   }, [phase, silenceEndMinutes, logGap, listenerId]);
@@ -1634,6 +1656,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     /** The church's service time (null until known, or before migration 0050), and whether Free's is used up. */
     serviceTime,
     timeUp,
+    /** When the console asked whether the service is still going (only talk heard for half an hour), or null (lib/live/chatter.ts). */
+    chatterAsk,
+    /** "Keep listening": it is a service; judged afresh from now. */
+    keepListening,
     updateSession,
     setContext,
     context,
