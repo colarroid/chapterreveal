@@ -72,6 +72,16 @@ const MAX_SUGGESTIONS = 40;
 const MAX_NOT_FOUND = 3;
 const MAX_SEGMENTS_SHOWN = 60;
 const SILENT_RMS = 0.003;
+/**
+ * Louder than this (RMS) is music or a voice, not a room's hum. Singing often
+ * comes out as no words, so silence alone ended services mid-song: Harvesting
+ * Faith's (2026-12-06) three times, during the choir and two ministrations,
+ * each pressed Start again minutes later; 66 such restarts at 9 churches in
+ * the month before.
+ */
+const LOUD_RMS = 0.015;
+/** Sound but no words for this long ends a service all the same (music left playing after it). */
+const WORDLESS_END_MINUTES = 45;
 const WARN_AFTER_MS = 10_000;
 /**
  * Starting again within this long of the last service ending (same day)
@@ -372,6 +382,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const transcriber = useRef<Transcriber | null>(null);
   const capture = useRef<Capture | null>(null);
   const lastSpeech = useRef(0);
+  /** When the input was last loud (music, a choir): the room isn't quiet, words or none. */
+  const lastLoud = useRef(0);
+  const loudRun = useRef(0);
   const soundCheck = useRef(new SoundCheck());
   const transcriberUp = useRef(false);
   const segStart = useRef(0);
@@ -645,6 +658,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     levelRef.current = { rms, peak };
     soundCheck.current.level(rms);
     const now = Date.now();
+    // Loud for a second or more (25 readings of 40 ms): music or a voice, not a door or a dropped mic.
+    loudRun.current = rms >= LOUD_RMS ? loudRun.current + 1 : 0;
+    if (loudRun.current >= 25) lastLoud.current = now;
     if (rms < SILENT_RMS) quietSince.current ??= now;
     else quietSince.current = null;
     setSilent(quietSince.current !== null && now - quietSince.current > WARN_AFTER_MS);
@@ -1572,9 +1588,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // With the offline model hearing the room, its quiet is the church's: at Harvesting Faith
       // (2026-12-06) the cloud kept failing, the service ended at 17:47, and the console stayed
       // live, retrying, for over an hour. Ended, it's started again if needed.
-      const quietFor = Date.now() - lastSpeech.current;
+      const quietFor = Date.now() - Math.max(lastSpeech.current, lastLoud.current);
+      const wordless = Date.now() - lastSpeech.current;
       const hearsRoom = transcriberUp.current || !!transcriber.current?.listeningHere;
       if (quietFor > (hearsRoom ? silenceEndMinutes : Math.max(silenceEndMinutes, DOWN_SILENCE_MINUTES)) * 60_000) return void endRef.current("silence");
+      if (wordless > Math.max(silenceEndMinutes, WORDLESS_END_MINUTES) * 60_000) return void endRef.current("silence");
       if (!transcriberUp.current) return;
       // Only talk, no service, for half an hour: asked; no answer in 5 minutes and still talk, listening
       // stops (end_reason "chatter", migration 0108). A service's words heard meanwhile, and it isn't asked.
