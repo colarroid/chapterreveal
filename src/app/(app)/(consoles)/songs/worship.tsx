@@ -48,6 +48,8 @@ import { SideColumn, useMemberQr } from "../member-card";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { SongEditor, type SongFields } from "./song-editor";
 import { SongWebSearch } from "./song-web-search";
+import { Unsettled } from "@/lib/songs/unsettled";
+import { learnDwell, nextDue, type Dwell, type Shown } from "@/lib/songs/dwell";
 
 export interface LibrarySong {
   id: string;
@@ -769,6 +771,7 @@ export function Worship({
   // A verse said in prayer, between songs (lib/songs/prayer-verse.ts): offered to open in Scriptures.
   const prayer = useRef(new PrayerVerse());
 
+  const unsettled = useRef(new Unsettled());
   const onText = useCallback(
     (text: string, final: boolean, lagMs = 0) => {
       const recent = `${sung.current} ${text}`.trim();
@@ -797,6 +800,11 @@ export function Worship({
         setUnknownHeard(now >= unknownQuietUntil.current && likely);
         const verse = prayer.current.hear(text, matched || likely, now);
         if (verse) setPrayerVerse(verse);
+      }
+      // Words read and then given up (never a finished line): kept for measuring (lib/songs/unsettled.ts).
+      const dropped = unsettled.current.hear(text, final);
+      if (dropped && alone && lagMs <= LATE_MS) {
+        logDetection.current?.({ kind: "unsettled", heard: dropped.slice(-600), current_song_id: cur?.id ?? null, current_slide: cur?.slide ?? null });
       }
       // One log line per finished line of singing (not the sermon heard while Scriptures has the screen).
       if (final && alone) {
@@ -834,6 +842,42 @@ export function Worship({
   useEffect(() => {
     sungRef.current = sungSlide;
   }, [sungSlide]);
+
+  // How long this church keeps each card up (lib/songs/dwell.ts), from its
+  // past services: once the card up now has been up that long, the next
+  // card is pointed at ("Next · due"). Most singing isn't heard clearly
+  // enough to follow (only the lead's mic reaches the laptop); time is.
+  const [dwell, setDwell] = useState<Dwell | null>(null);
+  useEffect(() => {
+    let on = true;
+    void supabaseBrowser()
+      .from("song_detections")
+      .select("service_id, song_id, slide, at")
+      .eq("church_id", churchId)
+      .eq("kind", "shown")
+      .order("at", { ascending: false })
+      .limit(5000)
+      .then(({ data, error }) => {
+        if (on && !error && data) setDwell(learnDwell(data as Shown[]));
+      });
+    return () => {
+      on = false;
+    };
+  }, [churchId]);
+  /** When the card up now went up, and a clock to see it age. */
+  const [cardSince, setCardSince] = useState(() => Date.now());
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const now = Date.now();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the card changed: its time starts now
+    setCardSince(now);
+    setClock(now);
+  }, [current?.id, current?.slide, current?.pos]);
+  useEffect(() => {
+    if (!dwell || !current) return;
+    const t = setInterval(() => setClock(Date.now()), 2000);
+    return () => clearInterval(t);
+  }, [dwell, current]);
   // Not started yet: the Design button sits on the mic row (below the preview once started).
   const notStarted = live.phase === "idle" || live.phase === "starting";
   // During worship, a calmer console: what changes the library at a click (delete, putting a
@@ -1444,6 +1488,12 @@ export function Worship({
                     onAir={!!onAir}
                     // While listening: the slide of this song being sung now, as heard.
                     sung={sungSlide}
+                    // Up its usual time and no other card heard: the next one.
+                    due={
+                      onAir && current && dwell && (sungSlide === undefined || sungSlide === current.slide) && nextDue(dwell, current.id, current.slide, clock - cardSince)
+                        ? (current.pos ?? positionOf(currentOrder.order, current.slide)) + 1
+                        : undefined
+                    }
                     onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
                     onEdit={(i, text) => editSlide(currentSong.id, i, text)}
                     // The song's own words, not today's changes, open in the editor on the right.
@@ -1820,11 +1870,14 @@ const SlideGrid = memo(function SlideGrid({
   active,
   onAir,
   sung,
+  due,
   onPick,
   onEdit,
   onEditSong,
 }: {
   song: FullSong;
+  /** The position of the next card when the one up has been up its usual time (lib/songs/dwell.ts). */
+  due?: number;
   /**
    * The slide being sung now, as heard (its index in the song): outlined in
    * soft green, for the operator to put up. With automatic following off
@@ -1880,7 +1933,9 @@ const SlideGrid = memo(function SlideGrid({
               : "bg-accent-fill/15 shadow-[inset_0_0_0_1px_var(--accent-fill)]"
             : pos === sungAt
               ? "bg-surface-2 hover:bg-surface-3 shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--accent-fill)_75%,transparent),0_0_18px_color-mix(in_oklab,var(--accent-fill)_18%,transparent)]"
-              : "bg-surface-2 hover:bg-surface-3";
+              : pos === due
+                ? "bg-surface-2 hover:bg-surface-3 shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--accent-fill)_45%,transparent)]"
+                : "bg-surface-2 hover:bg-surface-3";
         if (editing?.i === i && editing.pos === pos) {
           return (
             <li key={pos} className="flex flex-col gap-2 rounded-lg bg-surface-2 p-2 shadow-[inset_0_0_0_1px_var(--accent-fill)]">
@@ -1930,6 +1985,11 @@ const SlideGrid = memo(function SlideGrid({
                 {again && <span>again</span>}
                 {changed && <span className="text-warning">Edited</span>}
                 {pos === sungAt && pos !== active && <span className="font-mono text-[10px] font-medium tracking-[0.08em] text-accent uppercase" title="Press G to put it up">Being sung · G</span>}
+                {pos === due && pos !== sungAt && pos !== active && (
+                  <span className="font-mono text-[10px] font-medium tracking-[0.08em] text-faint uppercase" title="The card up now has been up as long as it usually is">
+                    Next · due
+                  </span>
+                )}
               </span>
               <span className="text-sm leading-snug whitespace-pre-line">{s.text}</span>
             </button>
