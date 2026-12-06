@@ -105,6 +105,37 @@ describe("transcriber audio backlog", () => {
     expect(t.audioSeconds).toBeCloseTo(400 / 32000);
   });
 
+  it("refused at the door again and again: tries without the extra hints, until the hints change", async () => {
+    const t = new Transcriber(events(), { mode: "sermon", keyterms: ["Chineke", "Olorun"] });
+    await t.start();
+    const asked = () => (fetch as unknown as { mock: { calls: [string, { body: string }][] } }).mock.calls.map((c) => JSON.parse(c[1].body).keyterms);
+    // Three sockets closed before they ever opened (Harvesting Faith: 1006, every try).
+    for (let i = 0; i < 3; i++) {
+      FakeSocket.instances.at(-1)!.drop();
+      await vi.advanceTimersByTimeAsync(6000);
+    }
+    expect(asked().slice(0, 3)).toEqual([["Chineke", "Olorun"], ["Chineke", "Olorun"], ["Chineke", "Olorun"]]);
+    expect(asked()[3]).toEqual([]);
+    expect(t.downBecause).toMatch(/extra hints left off/);
+    // It opens without them; new hints are tried again.
+    FakeSocket.instances.at(-1)!.open();
+    await t.update({ mode: "sermon", keyterms: ["Jehovah"] });
+    expect(asked().at(-1)).toEqual(["Jehovah"]);
+  });
+
+  it("a socket that opened and then dropped isn't a refusal: the hints stay", async () => {
+    const t = new Transcriber(events(), { mode: "sermon", keyterms: ["Chineke"] });
+    await t.start();
+    for (let i = 0; i < 4; i++) {
+      const ws = FakeSocket.instances.at(-1)!;
+      ws.open();
+      ws.drop();
+      await vi.advanceTimersByTimeAsync(6000);
+    }
+    const calls = (fetch as unknown as { mock: { calls: [string, { body: string }][] } }).mock.calls;
+    expect(calls.every((c) => JSON.parse(c[1].body).keyterms[0] === "Chineke")).toBe(true);
+  });
+
   it("opens a new socket for new hints and keeps the audio from between", async () => {
     const t = new Transcriber(events(), { mode: "worship", keyterms: ["old"] });
     await t.start();

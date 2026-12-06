@@ -82,6 +82,8 @@ export const OPEN_TIMEOUT_MS = 8_000;
  * replaced, and audio from then on waits in the backlog for the new one.
  */
 export const SILENT_SOCKET_MS = 15_000;
+/** Sockets refused in a row before the extra hints are left off (Transcriber.plain). */
+export const REFUSED_BEFORE_PLAIN = 3;
 
 async function fetchSession(request: SessionRequest): Promise<SessionInfo> {
   const res = await fetch("/api/transcription/session", {
@@ -141,6 +143,13 @@ export class Transcriber {
    */
   private why = "";
   private tries = 0;
+  /**
+   * Sockets in a row closed before they opened: refused at the door. After a
+   * few, this service's extra hints are left off (a hint the transcriber
+   * won't take refuses every try alike), until the hints next change.
+   */
+  private refused = 0;
+  private plain = false;
   /** Bytes of audio sent, for usage tracking. */
   bytesSent = 0;
   /** Bytes sent on the current connection; Deepgram's timestamps restart with each one. */
@@ -209,7 +218,7 @@ export class Transcriber {
   private async connect(): Promise<void> {
     let info: SessionInfo;
     try {
-      info = await fetchSession(this.request);
+      info = await fetchSession(this.plain ? { ...this.request, keyterms: [] } : this.request);
     } catch (e) {
       // No internet at all when listening starts: with this computer able to
       // listen for itself, it starts anyway and the connection is tried again
@@ -237,7 +246,10 @@ export class Transcriber {
       }
     }, OPEN_TIMEOUT_MS);
 
+    let opened = false;
     ws.onopen = () => {
+      opened = true;
+      this.refused = 0;
       this.attempt = 0;
       this.why = "";
       this.tries = 0;
@@ -332,6 +344,10 @@ export class Transcriber {
         return;
       }
       console.warn("Transcription socket closed", e.code, e.reason);
+      if (!opened && ++this.refused >= REFUSED_BEFORE_PLAIN && !this.plain && this.request.keyterms?.length) {
+        console.warn("Transcription refused", this.refused, "times - trying without the extra hints");
+        this.plain = true;
+      }
       // 1006: closed without a word, most often the network; 1008/1011 and the 4xxx codes come from the service.
       this.failed(
         typeof navigator !== "undefined" && navigator.onLine === false
@@ -352,6 +368,8 @@ export class Transcriber {
    */
   async update(request: SessionRequest): Promise<void> {
     this.request = request;
+    this.plain = false;
+    this.refused = 0;
     if (this.closing || !this.ws) return;
     const old = this.ws;
     this.ws = null;
@@ -439,7 +457,7 @@ export class Transcriber {
 
   /** Why the connection is down now, with how many tries ("" when it isn't). */
   get downBecause(): string {
-    return this.why ? `${this.why}${this.tries > 1 ? ` (${this.tries} tries)` : ""}` : "";
+    return this.why ? `${this.why}${this.tries > 1 ? ` (${this.tries} tries)` : ""}${this.plain ? " (extra hints left off)" : ""}` : "";
   }
 
   private scheduleRetry() {
