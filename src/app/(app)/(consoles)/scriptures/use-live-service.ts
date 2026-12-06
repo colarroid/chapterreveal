@@ -95,6 +95,10 @@ const RUNNING_KEY = "reedark.runningService";
 const RUNNING_FOR_MS = 12 * 60 * 60_000;
 /** An open service that has heard nothing for this long was left open by a console that closed. */
 const LEFT_OPEN_MS = 30 * 60_000;
+/** The listening console says it still is this often (services.listening_at, migration 0109)… */
+const LISTENING_BEAT_MS = 30_000;
+/** …so one that hasn't for this long has closed or lost the internet. */
+const LISTENING_STALE_MS = 2 * 60_000;
 /**
  * This computer, as services.listening_on names it (migration 0078): kept in
  * the browser, so a reload is still "this computer" and picks its own service
@@ -1120,8 +1124,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const listeningElsewhere = async (row: { id: string; started_at: string }) => {
       if (opts?.takeOver) return false;
       const { data } = await supabase.from("services").select("*").eq("id", row.id).maybeSingle();
-      const on = (data as { listening_on?: string | null; ended_at?: string | null } | null) ?? null;
+      const on = (data as { listening_on?: string | null; listening_at?: string | null; ended_at?: string | null } | null) ?? null;
       if (!on || on.ended_at || !on.listening_on || on.listening_on === listenerId) return false;
+      // It says it's listening, connection or no, words or none (migration 0109).
+      if (on.listening_at) return Date.now() - new Date(on.listening_at).getTime() < LISTENING_STALE_MS;
       const { data: lastSeg } = await supabase.from("transcript_segments").select("created_at").eq("service_id", row.id).order("seq", { ascending: false }).limit(1).maybeSingle();
       return Date.now() - new Date(lastSeg?.created_at ?? row.started_at).getTime() < LEFT_OPEN_MS;
     };
@@ -1153,12 +1159,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // start another (Habitat, 2026-11-15: two laptops, five services). The
     // other computer sees it's no longer the one listening and stops.
     if (!svc) {
-      const { data: running } = await services().is("ended_at", null).order("started_at", { ascending: false }).limit(1).maybeSingle();
+      const { data: running } = await supabase.from("services").select("id, started_at, ended_at, audio_seconds, listening_at").eq("church_id", churchId).is("ended_at", null).order("started_at", { ascending: false }).limit(1).maybeSingle();
       if (running) {
         const { data: lastSeg } = await supabase.from("transcript_segments").select("seq, created_at").eq("service_id", running.id).order("seq", { ascending: false }).limit(1).maybeSingle();
         const heard = new Date(lastSeg?.created_at ?? running.started_at).getTime();
-        if (Date.now() - heard < LEFT_OPEN_MS) {
-          if (await listeningElsewhere(running)) return askFirst(running);
+        const elsewhereNow = await listeningElsewhere(running);
+        if (elsewhereNow) return askFirst(running);
+        const beat = (running as { listening_at?: string | null }).listening_at;
+        const alive = !!beat && Date.now() - new Date(beat).getTime() < LISTENING_STALE_MS;
+        // Taking over one still listening elsewhere (quiet, or its connection down): the same service.
+        if (Date.now() - heard < LEFT_OPEN_MS || (opts?.takeOver && alive)) {
           svc = running;
           resumed = true;
           resumedSeq = lastSeg?.seq ?? 0;
@@ -1513,10 +1523,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // .then() sends it: a Supabase query does nothing until it's awaited.
       void supabaseBrowser()
         .from("services")
-        .update({ audio_seconds: Math.round(audioBaseRef.current + transcriber.current.audioSeconds), ...(stalls && { ui_stalls: stalls.read() }) })
+        .update({ audio_seconds: Math.round(audioBaseRef.current + transcriber.current.audioSeconds), listening_at: new Date().toISOString(), ...(stalls && { ui_stalls: stalls.read() }) })
         .eq("id", service)
         .then(() => {});
-    }, 30_000);
+    }, LISTENING_BEAT_MS);
     // Another computer took over listening (or, before migration 0078, ended
     // this service to start its own): stop here, so the two never transcribe
     // the same service for long.
@@ -1529,9 +1539,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         .eq("id", service)
         .maybeSingle()
         .then(({ data }) => {
-          const row = data as { end_reason?: string | null; listening_on?: string | null } | null;
+          const row = data as { ended_at?: string | null; end_reason?: string | null; listening_on?: string | null } | null;
           if (serviceRef.current !== service || !row) return;
-          if (row.end_reason === "replaced" || (row.listening_on && row.listening_on !== listenerId)) stopReplacedRef.current();
+          // Ended elsewhere too (another computer started its own, or it was closed from History):
+          // still listening here, it went on paying for a service no one saw (Harvesting Faith, 2026-12-06).
+          if (row.ended_at || row.end_reason === "replaced" || (row.listening_on && row.listening_on !== listenerId)) stopReplacedRef.current();
         });
     }, 10_000);
     // Talk that isn't a service (lib/live/chatter.ts), judged from now.
