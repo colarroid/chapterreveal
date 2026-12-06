@@ -1131,7 +1131,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // The one this browser was running (a refresh or crash cut it off), else
     // the church's latest.
     const mine = svc ? null : runningHere(churchId);
-    const services = () => supabase.from("services").select("id, started_at, ended_at, audio_seconds").eq("church_id", churchId);
+    const services = () => supabase.from("services").select("id, started_at, ended_at, end_reason, audio_seconds").eq("church_id", churchId);
     const { data: own } = mine ? await services().eq("id", mine).maybeSingle() : { data: null };
     const { data: last } = svc ? { data: null } : own ? { data: own } : await services().order("started_at", { ascending: false }).limit(1).maybeSingle();
     // Listening on another computer now (it named itself in listening_on and
@@ -1163,7 +1163,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       ]);
       if (!reopenErr) {
         // Ended and started again: the time between wasn't heard.
-        if (endedAt) logGap(last.id, endedAt.getTime(), Date.now(), "restarted");
+        // With what ended it (cleared on the row just now): silence, the operator, left open…
+        if (endedAt) logGap(last.id, endedAt.getTime(), Date.now(), "restarted", last.end_reason ? `ended: ${last.end_reason}` : undefined);
         svc = last;
         resumed = true;
         resumedSeq = lastSeg?.seq ?? 0;
