@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { artistFromHits, cutLyrics, GoogleResults, hostnameOf, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page, type SearchHit } from "./web-search-results";
+import { artistFromHits, cutLyrics, enoughPages, GoogleResults, hostnameOf, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page, type SearchHit } from "./web-search-results";
 
 // Looking a song up on the internet, when it isn't in the church's library or
 // ReedArk's. Google's results come through Serper and the best pages are opened,
@@ -20,7 +20,7 @@ const MOST_TURNS = 6;
 const TIME_LIMIT_MS = 100_000;
 /** Each step's limit, leaving time for the backup if a step hangs. */
 const GOOGLE_LIMIT_MS = 8_000;
-const DIRECT_LIMIT_MS = 6_000;
+const DIRECT_LIMIT_MS = 4_000;
 const PAGE_LIMIT_MS = 10_000;
 /** More than a page of lyrics needs, and stops anything huge being read. */
 const MOST_BYTES = 2_000_000;
@@ -30,6 +30,9 @@ const FEWEST_LINES = 8;
 const POINT_LIMIT_MS = 30_000;
 /** Pages opened from the results. */
 const PAGES = 4;
+/** Pages read before Kimi looks: two, or what's in this long after the first. */
+const ENOUGH_PAGES = 2;
+const PAGE_GRACE_MS = 1_500;
 
 const NOT_FOUND = "Couldn't find that song online. Try the title with the artist, or paste the lyrics yourself.";
 
@@ -218,8 +221,7 @@ async function searchGoogleOnce(query: string, keys: { serper: string; kimi: str
   // Nothing to read isn't the same as the song not being online, so the backup has a go.
   if (!links.length) throw new Error(`no pages to open after ${googled - began} ms`);
 
-  const opened = await Promise.all(links.map((link) => openPage(link, keys.kimi, overall, steps)));
-  const pages = opened.filter((page): page is Page => page !== null);
+  const pages = await enoughPages(links.map((link) => openPage(link, keys.kimi, overall, steps)), ENOUGH_PAGES, PAGE_GRACE_MS);
   const fetched = Date.now();
   if (!pages.length) throw new Error(`none of the ${links.length} pages could be read`);
 

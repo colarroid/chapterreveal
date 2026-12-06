@@ -225,3 +225,40 @@ export function artistFromHits(query: string, hits: SearchHit[]): string | null 
   if (folded(best.name).split(" ").some((w) => w.length > 2 && typed.has(w))) return null;
   return best.name;
 }
+
+/**
+ * The pages read, without waiting for the slowest: as soon as `enough` are
+ * in, or `graceMs` after the first one, or when all have answered. Waiting
+ * for every page held a search up to the slowest site (up to 16 s: tried
+ * directly, then through Kimi's fetch), though one good page is all it needs.
+ * In the tasks' order (Google's: the first results are the likeliest).
+ */
+export function enoughPages<T>(tasks: Promise<T | null>[], enough: number, graceMs: number): Promise<T[]> {
+  return new Promise((resolve) => {
+    const got: { i: number; page: T }[] = [];
+    let left = tasks.length;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      resolve([...got].sort((a, b) => a.i - b.i).map((g) => g.page));
+    };
+    if (!left) return finish();
+    tasks.forEach((task, i) => {
+      task
+        .catch(() => null)
+        .then((page) => {
+          if (done) return;
+          left--;
+          if (page !== null) {
+            got.push({ i, page });
+            if (got.length >= enough) return finish();
+            timer ??= setTimeout(finish, graceMs);
+          }
+          if (!left) finish();
+        });
+    });
+  });
+}
