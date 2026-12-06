@@ -828,6 +828,12 @@ export function Worship({
   const session = useCallback(() => ({ mode: "worship" as const, keyterms: songKeyterms(hintSongs.current) }), []);
 
   const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, name: "/songs", ready: true });
+  // While listening: the slide of the song up now being sung, as heard (outlined green; G puts it up).
+  const sungSlide = live.phase === "idle" || !currentSong ? undefined : suggestions.find((x) => x.id === currentSong.id)?.slide;
+  const sungRef = useRef(sungSlide);
+  useEffect(() => {
+    sungRef.current = sungSlide;
+  }, [sungSlide]);
   // Not started yet: the Design button sits on the mic row (below the preview once started).
   const notStarted = live.phase === "idle" || live.phase === "starting";
   // During worship, a calmer console: what changes the library at a click (delete, putting a
@@ -955,11 +961,40 @@ export function Worship({
         putUp(currentRef.current.id, currentRef.current.slide);
       }
       else if ((e.key === "w" || e.key === "W") && currentRef.current) clearSong();
+      // G: the card being sung (outlined green) goes up.
+      else if ((e.key === "g" || e.key === "G") && currentRef.current && sungRef.current !== undefined) {
+        e.preventDefault();
+        putUp(currentRef.current.id, sungRef.current, "suggestion");
+      }
+      // 1 to 9: that card of the song, as the cards are numbered on screen.
+      else if (/^[1-9]$/.test(e.key) && currentRef.current) {
+        const cur = currentRef.current;
+        const order = orderOfRef.current(songById(cur.id)).order;
+        const at = Number(e.key) - 1;
+        if (at < order.length) {
+          e.preventDefault();
+          putUp(cur.id, order[at], "operator", at);
+        }
+      }
+      // C: the next chorus (from the top again after the last).
+      else if ((e.key === "c" || e.key === "C") && currentRef.current) {
+        const cur = currentRef.current;
+        const song = songById(cur.id);
+        const order = orderOfRef.current(song).order;
+        const from = cur.pos ?? positionOf(order, cur.slide);
+        const isChorus = (p: number) => song?.slides[order[p]]?.label === "Chorus";
+        const ahead = order.findIndex((_, p) => p > from && isChorus(p));
+        const at = ahead >= 0 ? ahead : order.findIndex((_, p) => isChorus(p));
+        if (at >= 0) {
+          e.preventDefault();
+          putUp(cur.id, order[at], "operator", at);
+        }
+      }
       else focusSearch(e, searchBox.current);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, step, clear, putUp, toggleLive, clearSong]);
+  }, [active, step, clear, putUp, toggleLive, clearSong, songById]);
   // Esc or B in another console: the words come off here if they're up.
   useEffect(() => {
     const off = () => liveRef.current && clear();
@@ -1408,7 +1443,7 @@ export function Worship({
                     active={current ? (current.pos ?? positionOf(currentOrder.order, current.slide)) : -1}
                     onAir={!!onAir}
                     // While listening: the slide of this song being sung now, as heard.
-                    sung={live.phase === "idle" ? undefined : suggestions.find((x) => x.id === currentSong.id)?.slide}
+                    sung={sungSlide}
                     onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
                     onEdit={(i, text) => editSlide(currentSong.id, i, text)}
                     // The song's own words, not today's changes, open in the editor on the right.
@@ -1894,7 +1929,7 @@ const SlideGrid = memo(function SlideGrid({
                 {s.label && <span className={s.label === "Chorus" ? "text-accent" : ""}>{s.label}</span>}
                 {again && <span>again</span>}
                 {changed && <span className="text-warning">Edited</span>}
-                {pos === sungAt && pos !== active && <span className="font-mono text-[10px] font-medium tracking-[0.08em] text-accent uppercase">Being sung</span>}
+                {pos === sungAt && pos !== active && <span className="font-mono text-[10px] font-medium tracking-[0.08em] text-accent uppercase" title="Press G to put it up">Being sung · G</span>}
               </span>
               <span className="text-sm leading-snug whitespace-pre-line">{s.text}</span>
             </button>

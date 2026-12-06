@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { searchSongOnline } from "./web-search";
-import { artistFromHits, cutLyrics, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
+import { artistFromHits, cutLyrics, enoughPages, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
 
 vi.mock("server-only", () => ({}));
 
@@ -262,3 +262,25 @@ describe("artistFromHits", () => {
   });
 });
 
+
+describe("pages read without waiting for the slowest", () => {
+  const after = <T,>(ms: number, v: T) => new Promise<T>((r) => setTimeout(() => r(v), ms));
+
+  it("goes on once two are in, in Google's order", async () => {
+    const began = Date.now();
+    const got = await enoughPages([after(40, "b"), after(10_000, "slow"), after(20, "a")], 2, 1_500);
+    expect(got).toEqual(["b", "a"]);
+    expect(Date.now() - began).toBeLessThan(1_000);
+  });
+
+  it("with only one, waits a little for another, then goes on", async () => {
+    const began = Date.now();
+    const got = await enoughPages([after(10, "a"), after(10_000, "slow"), after(5, null)], 2, 100);
+    expect(got).toEqual(["a"]);
+    expect(Date.now() - began).toBeLessThan(1_000);
+  });
+
+  it("none readable: all answered, nothing", async () => {
+    expect(await enoughPages([after(5, null), Promise.reject(new Error("x"))], 2, 100)).toEqual([]);
+  });
+});
