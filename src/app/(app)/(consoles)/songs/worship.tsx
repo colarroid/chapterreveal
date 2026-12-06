@@ -744,8 +744,11 @@ export function Worship({
   );
 
   // ---- Following the singing -----------------------------------------------
-  // Always on: the screen following the singing is what ReedArk is for (the switch, its A key and the saved choice are gone).
-  const auto = true;
+  // Off for every church for now (2026-12-06): following moved the lyrics while operators stepped
+  // them by hand (Hope Nation, 30 of its 40 moves within 30 s of the operator's), which confused the
+  // service. The song and line heard are only suggested (the Sounds like cards); the operator puts them up.
+  // Back on: true here (lib/songs/engine.ts holds a slide put up by hand, and yields when it's undone).
+  const auto = false;
   const autoRef = useRef(auto);
 
   useEffect(() => {
