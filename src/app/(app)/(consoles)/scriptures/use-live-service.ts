@@ -180,7 +180,7 @@ interface Lead {
   startedAt: number;
   levelRef: { current: { rms: number; peak: number } };
   deviceId: string;
-  end: (reason: "operator" | "silence") => Promise<void>;
+  end: (reason: "operator" | "silence" | "chatter") => Promise<void>;
   setDevice: (id: string) => void;
   updateSession: () => void;
 }
@@ -372,7 +372,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const quietSince = useRef<number | null>(null);
   const clipSince = useRef<number | null>(null);
   const lastClip = useRef(0);
-  const endRef = useRef<(reason: "operator" | "silence") => Promise<void>>(async () => {});
+  const endRef = useRef<(reason: "operator" | "silence" | "chatter") => Promise<void>>(async () => {});
   // Talk that isn't a service (lib/live/chatter.ts), and when the operator was asked about it.
   const chatter = useRef<ChatterWatch | null>(null);
   const [chatterAsk, setChatterAsk] = useState<number | null>(null);
@@ -1320,7 +1320,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   }, [ready, churchId, name, refreshInputs]);
 
   const end = useCallback(
-    async (reason: "operator" | "silence") => {
+    async (reason: "operator" | "silence" | "chatter") => {
       // Following: End ends the service for every console.
       if (followingRef.current) return followingRef.current.end(reason);
       const service = serviceRef.current;
@@ -1557,11 +1557,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       if (!transcriberUp.current) return;
       if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) return void endRef.current("silence");
       // Only talk, no service, for half an hour: asked; no answer in 5 minutes and still talk, listening
-      // stops (recorded as silence: the service was over). A service's words heard meanwhile, and it isn't asked.
+      // stops (end_reason "chatter", migration 0108). A service's words heard meanwhile, and it isn't asked.
       const now = Date.now();
       if (!chatter.current?.chatter(now)) return setChatterAsk((a) => (a === null ? a : null));
       if (chatterAskRef.current === null) return setChatterAsk(now);
-      if (now - chatterAskRef.current >= CHATTER_ANSWER_MS) void endRef.current("silence");
+      if (now - chatterAskRef.current >= CHATTER_ANSWER_MS) void endRef.current("chatter");
     }, 30_000);
     // Someone using Settings in another tab counts as the service going on.
     const others = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CONSOLE_CHANNEL);
