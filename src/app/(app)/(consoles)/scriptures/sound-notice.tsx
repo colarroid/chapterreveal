@@ -54,10 +54,17 @@ export function NotHearingNotice({ since }: { since: number | null }) {
   return (
     <Docked role="alert">
       {/* Kept to a word or two: the operator has a service to run. */}
-      <div className={`pointer-events-auto flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2 text-xs font-medium text-white shadow-pop ${hearing ? "bg-menu !text-ink ring-1 ring-line-strong" : "bg-negative"}`}>
-        <WifiOff size={12} aria-hidden />
+      {/* Heard on this computer: still working, but its model mishears more
+          (Harvesting Faith, 2026-12-06: "seven" lost from Psalm 107), so the
+          operator is told to keep an eye on it, in amber, not a quiet grey. */}
+      <div className={`pointer-events-auto flex items-center gap-1.5 rounded-full py-1.5 pr-3 pl-2.5 text-xs font-semibold shadow-pop ${hearing ? "bg-warning text-bg" : "bg-negative text-white"}`}>
+        <WifiOff size={13} aria-hidden />
         {/* The internet up, the transcriber not answering (a church network blocking it, say): not "offline". */}
-        <span>{hearing ? (navigator.onLine ? "Transcriber unreachable · still listening" : "Offline · still listening") : `${navigator.onLine ? "Transcriber unreachable" : "Offline"} · not listening ${took}`}</span>
+        <span>
+          {hearing
+            ? `${navigator.onLine ? "Cloud captions down" : "Offline"} · backup on, less accurate · ${took}`
+            : `${navigator.onLine ? "Cloud captions down" : "Offline"} · not listening · ${took}`}
+        </span>
       </div>
     </Docked>
   );
