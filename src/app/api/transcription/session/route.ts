@@ -16,14 +16,28 @@ const SAMPLE_RATE = 16000;
 // plain words and phrases get through, and only so many of them.
 const MAX_KEYTERMS = 80;
 const KEYTERM_RE = /^[\p{L}\p{N}' -]{2,40}$/u;
+/**
+ * All the hints together, in letters. The transcriber has a limit on how
+ * much it takes, and past it refuses the connection outright, every try
+ * (the browser only sees "closed, 1006"). Harvesting Faith, 2026-12-04 and
+ * 12-06: hours of failed tries once the songs page's hints (Igbo and Yoruba
+ * words) were added to the sermon's Bible books. The Bible books are about
+ * 900 letters; this keeps the whole well inside the limit.
+ */
+const KEYTERM_LETTERS = 1400;
 
-function cleanKeyterms(raw: unknown): string[] {
+function cleanKeyterms(raw: unknown, already: string[] = []): string[] {
   if (!Array.isArray(raw)) return [];
+  const have = new Set(already);
+  let letters = already.reduce((n, t) => n + t.length, 0);
   const out = new Set<string>();
   for (const t of raw) {
     if (typeof t !== "string") continue;
     const term = t.replace(/\s+/g, " ").trim();
-    if (KEYTERM_RE.test(term)) out.add(term);
+    if (!KEYTERM_RE.test(term) || have.has(term) || out.has(term)) continue;
+    if (letters + term.length > KEYTERM_LETTERS) continue;
+    out.add(term);
+    letters += term.length;
     if (out.size >= MAX_KEYTERMS) break;
   }
   return [...out];
@@ -93,7 +107,8 @@ export async function POST(req: Request) {
     mip_opt_out: "true",
   });
   // Sermons: Bible book names. Worship: the setlist's titles and unusual words.
-  const keyterms = worship ? cleanKeyterms(request.keyterms) : [...transcriptionKeyterms(), ...cleanKeyterms(request.keyterms)];
+  const bible = worship ? [] : transcriptionKeyterms();
+  const keyterms = [...bible, ...cleanKeyterms(request.keyterms, bible)];
   for (const term of keyterms) params.append("keyterm", term);
 
   return NextResponse.json({
