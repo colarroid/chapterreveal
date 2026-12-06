@@ -51,7 +51,7 @@ import { SideColumn, useMemberQr } from "../member-card";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
-import { NotHearingNotice, SoundNotice } from "./sound-notice";
+import { NotHearingNotice, ChatterNotice, SoundNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type NotFound, type Suggestion, type VoiceCommand } from "./use-live-service";
 import { onSite } from "@/lib/app-host";
@@ -1972,6 +1972,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
+        {!live.following && live.phase === "live" && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
         {/* The panels and the transcript under them, covered together until the service starts. */}
         <div className="relative flex min-h-0 flex-1 flex-col gap-4">
         {notStarted && (

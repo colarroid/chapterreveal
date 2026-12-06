@@ -1,6 +1,7 @@
 "use client";
 
-import { Mic, WifiOff, X } from "lucide-react";
+import { Mic, MessageCircleQuestion, WifiOff, X } from "lucide-react";
+import { CHATTER_ANSWER_MS } from "@/lib/live/chatter";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { listeningHere } from "@/lib/live/local-listen";
 import { Docked } from "@/components/notice-dock";
@@ -57,6 +58,38 @@ export function NotHearingNotice({ since }: { since: number | null }) {
         <WifiOff size={12} aria-hidden />
         {/* The internet up, the transcriber not answering (a church network blocking it, say): not "offline". */}
         <span>{hearing ? (navigator.onLine ? "Transcriber unreachable · still listening" : "Offline · still listening") : `${navigator.onLine ? "Transcriber unreachable" : "Offline"} · not listening ${took}`}</span>
+      </div>
+    </Docked>
+  );
+}
+
+/**
+ * Only talk heard for half an hour (lib/live/chatter.ts): the service is
+ * probably over and the console left listening. Asked, with how long until
+ * listening stops by itself; "Keep listening" if it's still a service.
+ */
+export function ChatterNotice({ since, onKeep, onStop }: { since: number | null; onKeep: () => void; onStop: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [since]);
+  if (since === null) return null;
+  const left = Math.max(0, Math.ceil((since + CHATTER_ANSWER_MS - now) / 1000));
+  return (
+    <Docked role="alert">
+      <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-menu py-1.5 pr-1.5 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
+        <MessageCircleQuestion size={15} className="shrink-0 text-muted" aria-hidden />
+        <span>
+          Only talk heard for 30 min. Service over? Stops in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+        </span>
+        <button type="button" onClick={onKeep} className="h-8 shrink-0 rounded-full bg-surface-3 px-3 font-mono text-[10.5px] font-medium tracking-[0.06em] uppercase hover:bg-ink/15">
+          Keep listening
+        </button>
+        <button type="button" onClick={onStop} className="h-8 shrink-0 rounded-full px-3 font-mono text-[10.5px] font-medium tracking-[0.06em] text-muted uppercase hover:bg-ink/10 hover:text-ink">
+          Stop
+        </button>
       </div>
     </Docked>
   );

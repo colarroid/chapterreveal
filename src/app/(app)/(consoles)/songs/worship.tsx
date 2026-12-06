@@ -33,7 +33,7 @@ import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelFill, PreServiceChecks, StartOverlay } from "../scriptures/console";
-import { NotHearingNotice, SoundNotice } from "../scriptures/sound-notice";
+import { NotHearingNotice, ChatterNotice, SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
@@ -1225,6 +1225,7 @@ export function Worship({
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
+        {!live.following && live.phase === "live" && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
         <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
         {/* Covered until worship starts: listening is how songs are followed and detection improves. */}
         <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
