@@ -38,7 +38,13 @@ class FakeSocket {
   }
 }
 
-const chunk = (bytes: number) => new ArrayBuffer(bytes);
+/** Audio with sound in it (silence isn't sent: lib/live/quiet-gate.ts). */
+const chunk = (bytes: number) => {
+  const s = new Int16Array(bytes / 2);
+  s.fill(3000);
+  return s.buffer;
+};
+const silence = (bytes: number) => new ArrayBuffer(bytes);
 const events = () => ({ onPartial: vi.fn(), onFinal: vi.fn(), onStatus: vi.fn() });
 
 describe("transcriber audio backlog", () => {
@@ -67,6 +73,17 @@ describe("transcriber audio backlog", () => {
     t.send(chunk(50));
     expect(ws.audioBytes).toBe(350);
     expect(t.audioSeconds).toBeCloseTo(350 / 32000);
+  });
+
+  it("a muted feed isn't sent (it's paid by the minute), and sound after it is, with what came just before", async () => {
+    const t = new Transcriber(events());
+    await t.start();
+    const ws = FakeSocket.instances[0];
+    ws.open();
+    for (let i = 0; i < 50; i++) t.send(silence(3200)); // 5 s of nothing
+    expect(ws.audioBytes).toBe(0);
+    t.send(chunk(3200));
+    expect(ws.audioBytes).toBe(3200 * 6); // the half second before it, and it
   });
 
   it("keeps what was said during a reconnect and replays it on the new socket", async () => {

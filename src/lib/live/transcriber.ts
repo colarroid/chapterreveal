@@ -1,5 +1,7 @@
 "use client";
 
+import { QuietGate, SentClock } from "./quiet-gate";
+
 // A live transcription socket that survives network blips. On an unexpected
 // close it asks the backend for a new token and reconnects. Audio captured
 // while the socket is down waits here. A short gap goes up first on the new
@@ -154,6 +156,10 @@ export class Transcriber {
   private connStart = 0;
   private backlogBytes = 0;
   sampleRate = 16000;
+  /** Near-silent audio isn't sent (lib/live/quiet-gate.ts). */
+  private gate = new QuietGate();
+  /** When the current connection's sent audio was said, silence left out. */
+  private clock = new SentClock();
 
   constructor(
     private ev: TranscriberEvents,
@@ -266,7 +272,10 @@ export class Transcriber {
       }
       this.hearingHere = null;
       this.connStart = inline[0]?.at ?? Date.now();
-      for (const c of inline) this.push(ws, c.pcm);
+      this.gate.reset();
+      clock = this.clock = new SentClock();
+      clock.start(this.connStart);
+      for (const c of inline) this.push(ws, c.pcm, c.at);
       // Deepgram closes a socket that hears nothing for about 10 s. When no
       // audio is flowing (waiting for a click, a dropped desk feed), keep it
       // open so speech is picked up the moment audio returns.
@@ -284,7 +293,7 @@ export class Transcriber {
       }, 4000);
       this.ev.onStatus("live");
     };
-    const started = () => this.connStart;
+    let clock = this.clock;
     ws.onmessage = (m) => {
       if (typeof m.data !== "string") return;
       let msg: DeepgramResult;
@@ -297,7 +306,7 @@ export class Transcriber {
       const text = msg.channel?.alternatives?.[0]?.transcript ?? "";
       // A socket swapped out for falling behind: its last words are late, for the record only.
       if (late.has(ws)) {
-        if (msg.is_final && text.trim()) this.ev.onLate?.(text.trim(), started() + (msg.start ?? 0) * 1000);
+        if (msg.is_final && text.trim()) this.ev.onLate?.(text.trim(), clock.at(msg.start ?? 0));
         return;
       }
       this.lastHeard = Date.now();
@@ -443,7 +452,8 @@ export class Transcriber {
 
   send(pcm: ArrayBuffer) {
     if (this.ws?.readyState === WebSocket.OPEN) {
-      this.push(this.ws, pcm);
+      const at = Date.now() - (pcm.byteLength / 2 / this.sampleRate) * 1000;
+      for (const c of this.gate.take(pcm, at)) this.push(this.ws, c.pcm, c.at);
       return;
     }
     if (this.closing) return;
@@ -470,7 +480,10 @@ export class Transcriber {
     return this.backlogBytes / 2 / this.sampleRate;
   }
 
-  private push(ws: WebSocket, pcm: ArrayBuffer) {
+  private push(ws: WebSocket, pcm: ArrayBuffer, at: number) {
+    this.clock.resume(this.connBytes / 2 / this.sampleRate, at);
+    // Sending again after a quiet stretch: the transcriber had nothing to answer meanwhile.
+    if (Date.now() - this.lastSend > 4000) this.lastHeard = Date.now();
     ws.send(pcm);
     this.lastSend = Date.now();
     this.bytesSent += pcm.byteLength;
