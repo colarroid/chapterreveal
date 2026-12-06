@@ -42,7 +42,7 @@ const GROUPS: Group[] = [
       ],
       [
         "How does it hear the service?",
-        "Through a microphone or, better, a feed from your sound desk into the computer. The console shows the level and warns you if the sound goes silent or clips.",
+        "Through a microphone or, better, a feed from your sound desk into the computer. For song lyrics to follow along, the feed should include the singers' mics, not only the preacher's: ask your sound person for a mix (an aux or matrix output) with both. The console shows the level and warns you if the sound goes silent or clips.",
       ],
       [
         "Can our whole media team use it?",
