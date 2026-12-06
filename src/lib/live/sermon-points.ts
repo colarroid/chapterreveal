@@ -57,7 +57,8 @@ const NAMED = new RegExp(
  */
 const ORDINAL = new RegExp(
   // "First first first thing you have to understand": a stammer counts as a start.
-  `(?:^|[.!?,:;]\\s+|\\b(?:the|my|our|his|her|this|that|a|and|so|now)\\s+|\\b(?:${Object.keys(ORDINALS).join("|")})\\s+)${ORD}\\s+${NOUN_ONE}\\b`,
+  // ("So your first point of organizing your life is…": Peter Alabi, 2026-11.)
+  `(?:^|[.!?,:;]\\s+|\\b(?:the|my|our|your|his|her|this|that|a|and|so|now)\\s+|\\b(?:${Object.keys(ORDINALS).join("|")})\\s+)${ORD}\\s+${NOUN_ONE}\\b`,
   "gi",
 );
 /** "Number one, faith comes by hearing." Only starting a sentence: not "…an economy that number one, your father knows". */
@@ -470,7 +471,9 @@ export class PointTracker {
     }
     if (cue) {
       const key = `${cue.series}|${cue.number}`;
-      const again = cue.number === 1 && this.done.has(key) && !this.open && this.last && now - this.last.at > RESTART_MS;
+      // (Or straight after the set was closed: "And finally, obedience at all costs." then, a minute on,
+      // "Number one, through the fear of God…": Bishop Oyedepo's second list, 2026-11, missed but for its fifth.)
+      const again = cue.number === 1 && this.done.has(key) && !this.open && this.last && (now - this.last.at > RESTART_MS || (this.ended && cue.strong));
       if (again && cue.strong && (this.lastNumber >= 2 || !this.last!.strong) && !this.maybe) {
         // "Number one" again, minutes after a set of points, or after a
         // "first thing you need to know" that was only the introduction
