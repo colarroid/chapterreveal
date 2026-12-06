@@ -11,7 +11,8 @@
 // two closest were talk too: Habitat's team trying out vMix, and Harvesting
 // Faith's before its vigil. So after 30 minutes of speech with at most one
 // such line the console asks whether the service is still going, and stops
-// listening if nobody answers in 5 minutes and it's still talk.
+// listening if nobody answers in 5 minutes and it's still talk (end_reason
+// "chatter", migration 0108).
 
 /** The stretch looked at. */
 export const CHATTER_WINDOW_MS = 30 * 60_000;
