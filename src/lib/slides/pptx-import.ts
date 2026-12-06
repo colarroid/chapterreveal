@@ -4,6 +4,7 @@ import { storeVideo } from "./device-video";
 import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer, type VideoLayer } from "./canvas";
 import { notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
 import { fxOf, mediaOf, type Box } from "./pptx-fx";
+import { fontsNeedingPicture, wordsPicture } from "./words-picture";
 
 // A PowerPoint made into designed slides, in the browser, exactly as it was
 // designed. pptx-renderer (Apache-2.0) draws each slide faithfully: text in
@@ -337,6 +338,16 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
         const kept = await keep(copy);
         media += kept.media;
         if (kept.html.length > MAX_HTML) continue;
+        // Words in a font the screens may not have: a picture of them too (words-picture.ts).
+        let picture: HtmlLayer["picture"];
+        if (el.textContent?.trim() && !fx?.some((e) => e.p) && !copy.querySelector("img, image, canvas, video, audio, svg image")) {
+          const own = new Set([...familyFor.values()]);
+          if ((await fontsNeedingPicture(kept.html, own)).length) {
+            const png = await wordsPicture(kept.html, w, h, Math.min(3, Math.max(1, 2 / scale)));
+            const up = png && (await tools.uploadPicture(new File([png], "words", { type: "image/png" })).catch(() => null));
+            if (up && "url" in up) picture = { src: up.url, public_id: up.public_id };
+          }
+        }
         layers.push({
           id: `s${n}-${node.id}`.slice(0, 40),
           type: "html",
@@ -351,6 +362,7 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
           opacity: 1,
           ...(el.textContent?.trim() && { words: true }),
           ...(kept.files.length && { files: kept.files }),
+          ...(picture && { picture }),
           ...(fx && { fx }),
         } satisfies HtmlLayer);
       }

@@ -264,6 +264,17 @@ export interface HtmlLayer extends Base {
   words?: boolean;
   /** Cloudinary's names for the pictures in it, to delete them with the slide. */
   files?: string[];
+  /**
+   * Its words in a font no screen can be sure to have (not in the file, not
+   * on Google Fonts, no look-alike): a picture of it as the importing
+   * computer drew it, shown instead until its words or size are changed.
+   */
+  picture?: { src: string; public_id?: string };
+}
+
+/** An imported element's drawing with every font size times `k` (the editor's text size buttons). */
+export function scaleFontSizes(html: string, k: number): string {
+  return html.replace(/font-size\s*:\s*([\d.]+)(px|pt|em|rem)/gi, (_w, n: string, unit: string) => `font-size: ${Math.max(1, Math.round(Number(n) * k * 100) / 100)}${unit}`);
 }
 
 /**
@@ -658,6 +669,11 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       nw: num(o.nw, 1, 20_000, 100),
       nh: num(o.nh, 1, 20_000, 100),
       ...(o.words === true && { words: true }),
+      ...((): { picture?: { src: string; public_id?: string } } => {
+        const p = o.picture && typeof o.picture === "object" ? (o.picture as Record<string, unknown>) : null;
+        if (!p || !media(p.src)) return {};
+        return { picture: { src: p.src as string, ...(typeof p.public_id === "string" && p.public_id.length < 300 && { public_id: p.public_id }) } };
+      })(),
       ...((): { files?: string[] } => {
         const files = (Array.isArray(o.files) ? o.files : []).filter((f): f is string => typeof f === "string" && f.length > 0 && f.length < 300).slice(0, 40);
         return files.length ? { files } : {};
@@ -1073,7 +1089,8 @@ export const canvasPictures = (doc: CanvasDoc): string[] => [
   ...doc.layers.filter((l): l is ImageLayer => l.type === "image" && !l.hidden).map((l) => l.src),
   ...doc.layers.flatMap((l) => (l.type === "video" && !l.hidden && l.poster ? [l.poster] : [])),
   // An imported element's pictures (its img and background addresses).
-  ...doc.layers.flatMap((l) => (l.type === "html" && !l.hidden ? [...l.html.matchAll(/(?:src="|url\(&quot;|url\(")(https:\/\/res\.cloudinary\.com\/[^"&)]+)/g)].map((m) => m[1]) : [])),
+  ...doc.layers.flatMap((l) => (l.type === "html" && !l.hidden && l.picture ? [l.picture.src] : [])),
+  ...doc.layers.flatMap((l) => (l.type === "html" && !l.hidden && !l.picture ? [...l.html.matchAll(/(?:src="|url\(&quot;|url\(")(https:\/\/res\.cloudinary\.com\/[^"&)]+)/g)].map((m) => m[1]) : [])),
 ];
 
 /**
