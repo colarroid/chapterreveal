@@ -1,6 +1,6 @@
 "use client";
 
-import { Mic, MessageCircleQuestion, WifiOff, X } from "lucide-react";
+import { Mic, MessageCircleQuestion, Music, WifiOff, X } from "lucide-react";
 import { CHATTER_ANSWER_MS } from "@/lib/live/chatter";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { listeningHere } from "@/lib/live/local-listen";
@@ -20,6 +20,31 @@ export function SoundNotice({ show, serviceId }: { show: boolean; serviceId: str
           <Mic size={15} />
         </span>
         <span>Sound is low. Connect the desk&apos;s sound feed.</span>
+        <button type="button" aria-label="Close" onClick={() => setClosedFor(serviceId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/10">
+          <X size={15} />
+        </button>
+      </div>
+    </Docked>
+  );
+}
+
+/**
+ * Minutes of music with hardly a word heard, during worship: the laptop is
+ * most likely getting only the main mic, not the singers (lib/live/music-words.ts).
+ * Said once, with what helps; closed, it stays away for the service.
+ */
+export function MusicNotice({ show, serviceId }: { show: boolean; serviceId: string | null }) {
+  const [closedFor, setClosedFor] = useState<string | null>(null);
+  if (!show || closedFor === serviceId) return null;
+  return (
+    <Docked role="status">
+      <div className="pointer-events-auto flex max-w-xl items-center gap-2.5 rounded-2xl bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
+          <Music size={15} />
+        </span>
+        <span className="leading-snug">
+          Hearing music but few words. For lyrics to follow, ask your sound person to send this computer a mix with the singers&apos; mics, not just the main mic.
+        </span>
         <button type="button" aria-label="Close" onClick={() => setClosedFor(serviceId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/10">
           <X size={15} />
         </button>

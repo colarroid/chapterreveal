@@ -33,7 +33,7 @@ import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelFill, PreServiceChecks, StartOverlay } from "../scriptures/console";
-import { NotHearingNotice, ChatterNotice, SoundNotice } from "../scriptures/sound-notice";
+import { NotHearingNotice, ChatterNotice, MusicNotice, SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
@@ -1305,6 +1305,8 @@ export function Worship({
         {live.error && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error}</div>}
 
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
+        {/* Only while a song is on the screen: music between sermon parts isn't worship. */}
+        <MusicNotice show={live.phase === "live" && !live.following && !!onAir && live.warnings.musicNoWords && !live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
         {!live.following && live.phase === "live" && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
@@ -1984,9 +1986,9 @@ const SlideGrid = memo(function SlideGrid({
                 {s.label && <span className={s.label === "Chorus" ? "text-accent" : ""}>{s.label}</span>}
                 {again && <span>again</span>}
                 {changed && <span className="text-warning">Edited</span>}
-                {pos === sungAt && pos !== active && <span className="font-mono text-[10px] font-medium tracking-[0.08em] text-accent uppercase" title="Press G to put it up">Being sung · G</span>}
+                {pos === sungAt && pos !== active && <span className="font-mono text-[10px] font-medium tracking-[0.08em] whitespace-nowrap text-accent uppercase" title="Press G to put it up">Being sung · G</span>}
                 {pos === due && pos !== sungAt && pos !== active && (
-                  <span className="font-mono text-[10px] font-medium tracking-[0.08em] text-faint uppercase" title="The card up now has been up as long as it usually is">
+                  <span className="font-mono text-[10px] font-medium tracking-[0.08em] whitespace-nowrap text-faint uppercase" title="The card up now has been up as long as it usually is">
                     Next · due
                   </span>
                 )}
