@@ -286,6 +286,9 @@ function sameDetections(a: Detection[], b: Detection[]): boolean {
   return a.length === b.length && a.every((d, i) => refKey(d.ref) === refKey(b[i].ref) && d.kind === b[i].kind && d.confidence === b[i].confidence && d.translation === b[i].translation);
 }
 
+/** With the connection down and nothing heard on this computer, quiet this long ends the service. */
+const DOWN_SILENCE_MINUTES = 60;
+
 export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, praying, planned, plannedTranslations, quoteIn, name, ready }: Options) {
   // This computer, as services.listening_on names the one listening (migration 0078).
   const [listenerId] = useState(thisComputer);
@@ -1551,11 +1554,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const silence = setInterval(() => {
       // The listening console ends it; one following only hears.
       if (followingRef.current) return;
-      // Not while the connection is down: it's the connection that's quiet, not the church. At
-      // Habitat (2026-11-22) three services ended themselves that way, ten minutes into each drop,
-      // and someone had to notice and press Start again.
+      // With the connection down and nothing heard on this computer, it's the connection that's
+      // quiet, not (yet) the church: at Habitat (2026-11-22) three services ended themselves ten
+      // minutes into a drop, and someone had to press Start again. So then only after an hour.
+      // With the offline model hearing the room, its quiet is the church's: at Harvesting Faith
+      // (2026-12-06) the cloud kept failing, the service ended at 17:47, and the console stayed
+      // live, retrying, for over an hour. Ended, it's started again if needed.
+      const quietFor = Date.now() - lastSpeech.current;
+      const hearsRoom = transcriberUp.current || !!transcriber.current?.listeningHere;
+      if (quietFor > (hearsRoom ? silenceEndMinutes : Math.max(silenceEndMinutes, DOWN_SILENCE_MINUTES)) * 60_000) return void endRef.current("silence");
       if (!transcriberUp.current) return;
-      if (Date.now() - lastSpeech.current > silenceEndMinutes * 60_000) return void endRef.current("silence");
       // Only talk, no service, for half an hour: asked; no answer in 5 minutes and still talk, listening
       // stops (end_reason "chatter", migration 0108). A service's words heard meanwhile, and it isn't asked.
       const now = Date.now();
