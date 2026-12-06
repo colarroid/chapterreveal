@@ -33,13 +33,21 @@ export const OWN_CLEAR_LEAD = 3;
 /** A song the operator said was wrong isn't put up or suggested again for this long. */
 export const REJECT_MS = 2 * 60_000;
 /**
- * After the operator picks a slide, following doesn't move the same song
- * to another slide for this long, except on to the next one. A verse's
- * first line is often sung again ("Take my life" opens five slides): at a
- * real service Auto and the operator took turns putting up slide 12 and
- * slide 0, seven changes in six seconds.
+ * After the operator picks a slide, following doesn't move the song at all
+ * for this long (each slide picked by hand starts it again): the operator
+ * is driving. A verse's first line is often sung again ("Take my life"
+ * opens five slides): at a real service Auto and the operator took turns
+ * putting up slide 12 and slide 0, seven changes in six seconds. It used to
+ * be 10 s and still let the next slide go up: at Hope Nation (2026-12-06) 30
+ * of following's 40 moves came within 30 s of the operator's own, 17 of
+ * them the next slide 6 s after (racing the operator to it), and the
+ * operator moved it back 20 times.
  */
-export const HAND_HOLD_MS = 10_000;
+export const HAND_HOLD_MS = 30_000;
+/** The operator putting another slide up this soon after following moved: following was wrong… */
+export const UNDO_MS = 10_000;
+/** …so the operator drives the song, following only suggesting, for this long. */
+export const DRIVING_MS = 2 * 60_000;
 /**
  * A song is offered to the operator only when it scores at least this (or
  * is clearly the one): below it, it's talk, prayer or a reading that shares
@@ -120,6 +128,10 @@ export class FollowEngine {
   private rejected = new Map<string, number>();
   /** The slide the operator put up last, and when. */
   private byHand: { id: string; slide: number; at: number } | null = null;
+  /** When following last moved the screen by itself. */
+  private movedAt = -Infinity;
+  /** Following only suggests until then: the operator undid its move (UNDO_MS). */
+  private drivingUntil = -Infinity;
   private positions = new WeakMap<SongIndex, Map<string, number>>();
 
   private pos(idx: SongIndex, id: string): number {
@@ -148,6 +160,8 @@ export class FollowEngine {
     // Picked by hand after all: the operator knows best.
     this.rejected.delete(id);
     if (before?.id !== id) this.follower.lockTo(id, false, now);
+    // Following's move put back by hand straight away: the operator drives for a while.
+    if (byHand && now - this.movedAt < UNDO_MS) this.drivingUntil = now + DRIVING_MS;
     this.byHand = byHand && slide !== undefined ? { id, slide, at: now } : null;
   }
 
@@ -221,13 +235,12 @@ export class FollowEngine {
     }
     // Still finishing the line the screen already moved on from.
     if (f.holdsBack(chosen.id, chosen.slide, now)) return out("hold", []);
-    // The operator just put a slide of this song up: it stays, unless the
-    // singing has moved on to the slide after it.
+    // The operator is driving (put following's move back): its moves are only suggested.
+    if (now < this.drivingUntil && current?.id === chosen.id) return out("suggest", offer(chosen));
+    // The operator just put a slide of this song up: nothing moves it (the next slide included) for a while.
     const hand = this.byHand;
-    if (hand && current && hand.id === current.id && hand.slide === current.slide && chosen.id === current.id && chosen.slide !== current.slide && now - hand.at < HAND_HOLD_MS) {
-      const next = current.next ?? current.slide + 1;
-      if (chosen.slide !== next) return out("hold", []);
-    }
+    const handHeld = !!hand && !!current && hand.id === current.id && now - hand.at < HAND_HOLD_MS;
+    if (handHeld && chosen.id === current!.id && chosen.slide !== current!.slide) return out("hold", []);
     // Move only when the same slide wins twice in a row (or the line is
     // finished), so a half-heard phrase doesn't flick the screen.
     const key = `${chosen.id}:${chosen.slide}`;
@@ -246,6 +259,7 @@ export class FollowEngine {
     }
     if (settled && (current?.id !== chosen.id || current.slide !== chosen.slide)) {
       this.newSong = { id: "", lines: 0 };
+      this.movedAt = now;
       return out("auto", [], { id: chosen.id, slide: chosen.slide, how: "auto" });
     }
     // On the slide being sung, at its last line: the next slide goes up
@@ -255,8 +269,9 @@ export class FollowEngine {
     const song = at >= 0 ? idx!.songs[at] : null;
     // The next slide in the order the church sings it, else as written.
     const next = current?.next ?? (current ? current.slide + 1 : -1);
-    if (song && current && current.id === chosen.id && current.slide === chosen.slide && next >= 0 && next < song.slides.length && idx!.atLastLine(at, current.slide, recent)) {
+    if (!handHeld && now >= this.drivingUntil && song && current && current.id === chosen.id && current.slide === chosen.slide && next >= 0 && next < song.slides.length && idx!.atLastLine(at, current.slide, recent)) {
       f.wentEarly(current.id, current.slide, now);
+      this.movedAt = now;
       return out("early", [], { id: current.id, slide: next, how: "early" });
     }
     return out(settled ? "stay" : "hold", []);
