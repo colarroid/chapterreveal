@@ -571,3 +571,13 @@ describe("a book named on its own line, its chapter said after", () => {
     expect(detectWithCarry("Five verse sixteen to eighteen, yeah.", bible, ctx, null).detections.map((d) => formatRef(d.ref))).toEqual(["1 Thessalonians 5:16-18"]);
   });
 });
+
+describe("a number said with 'hundred'", () => {
+  it("is one number, never digits run together: not Psalm 19:4 (RCCG LP70, 2026-12-06)", () => {
+    const first = detectWithCarry("to give glory on your Psalm one hundred", bible, {}, null);
+    expect(detectWithCarry("and ninety four. It says, enter into his", bible, first.context, "to give glory on your Psalm one hundred").detections.map((d) => formatRef(d.ref))).toEqual([]);
+    expect(detect("Psalm one hundred and nineteen verse 105", bible).detections.map((d) => formatRef(d.ref))).toEqual(["Psalm 119:105"]);
+    // Digits run together are still read as chapter and verse.
+    expect(detect("Psalm 194", bible).detections.map((d) => formatRef(d.ref))).toEqual(["Psalm 19:4"]);
+  });
+});

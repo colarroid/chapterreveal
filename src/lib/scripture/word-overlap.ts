@@ -13,6 +13,7 @@
 // translations the console already has loaded are read; nothing more is
 // downloaded.
 
+import { doing } from "@/lib/live/stalls";
 import type { Translation } from "./bible";
 
 /** Old forms said in today's words, so a KJV verse matches what's said. */
@@ -71,6 +72,15 @@ export class WordOverlap {
 
   /** Built a few thousand verses at a time, giving way in between. */
   static async build(bibles: Translation[], pause: () => Promise<void> = () => new Promise((r) => setTimeout(r, 0))): Promise<WordOverlap> {
+    const done = doing("word overlap");
+    try {
+      return await WordOverlap.building(bibles, pause);
+    } finally {
+      done();
+    }
+  }
+
+  private static async building(bibles: Translation[], pause: () => Promise<void>): Promise<WordOverlap> {
     const df = new Map<string, number>();
     const first = bibles[0];
     let verses = 0;

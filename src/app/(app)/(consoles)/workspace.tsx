@@ -12,6 +12,7 @@ import { querySlides, querySongs } from "./lists";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Console } from "./scriptures/console";
 import { ConsoleLoader } from "./console-loader";
+import { OfflineDownloadNotice } from "./help-cards";
 import { useLoaded } from "./load-steps";
 import { pictureUrls, prepareOfflineKit } from "@/lib/offline-kit";
 import { ConsoleSkeleton } from "./skeleton";
@@ -125,6 +126,8 @@ export function Workspace({
       </div>
       {/* While the open console gets what it needs: the loader, if it takes a moment. */}
       {active && <ConsoleLoader />}
+      {/* The offline models couldn't download (they keep trying): once, for the whole page. */}
+      <OfflineDownloadNotice />
     </MemberCardProvider>
   );
 }
