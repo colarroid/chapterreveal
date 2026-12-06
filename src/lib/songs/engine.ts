@@ -257,6 +257,11 @@ export class FollowEngine {
         return out("suggest", offer(chosen));
       }
     }
+    // Within the song, only on to the next slide by itself: in services replayed (2026-12-06), its
+    // moves to the next slide were right 61 times of 90, its jumps (back a slide, or further either
+    // way) 39 of 253. A jump is only suggested: the slide being sung shows for the operator to put up.
+    const next0 = current ? (current.next ?? current.slide + 1) : -1;
+    if (current?.id === chosen.id && chosen.slide !== current.slide && chosen.slide !== next0) return out(settled ? "suggest" : "hold", settled ? offer(chosen) : []);
     if (settled && (current?.id !== chosen.id || current.slide !== chosen.slide)) {
       this.newSong = { id: "", lines: 0 };
       this.movedAt = now;

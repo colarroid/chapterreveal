@@ -225,13 +225,22 @@ describe("FollowEngine, a slide the operator put up", () => {
     e.shown("hymn", null, 0, true, 0);
     return e;
   };
+  const LINE1 = "take my moments and my days let them flow in ceaseless praise";
   const sung = (recent: string, now: number) => heard(recent, { current: { id: "hymn", slide: 0, next: 1 }, now });
 
   it("stays put for a while, even when the words open another slide too", () => {
     const e = hymn();
     expect(e.hear(sung("take my love my lord i pour at thy feet", 1000)).show).toBeNull();
-    // Long enough after, the singing decides again.
-    expect(e.hear(sung("take my love my lord i pour at thy feet", HAND_HOLD_MS + 2000)).show).toMatchObject({ id: "hymn", slide: 2 });
+    // Long enough after, the singing decides again: a jump past the next slide is only suggested.
+    const o = e.hear(sung("take my love my lord i pour at thy feet", HAND_HOLD_MS + 2000));
+    expect(o.show).toBeNull();
+    expect(o.suggestions[0]).toMatchObject({ id: "hymn", slide: 2 });
+  });
+
+  // Replayed services (2026-12-06): moves to the next slide right 61 of 90, jumps 39 of 253.
+  it("by itself only ever on to the next slide; a jump is suggested", () => {
+    const e = hymn();
+    expect(e.hear(sung("take my moments and my days let them flow in ceaseless praise", HAND_HOLD_MS + 2000)).show).toMatchObject({ id: "hymn", slide: 1 });
   });
 
   // Hope Nation, 2026-12-06: following raced the operator to the next slide, 6 s after their own move, 17 times.
@@ -245,24 +254,24 @@ describe("FollowEngine, a slide the operator put up", () => {
     const e = new FollowEngine();
     e.library = hymns;
     e.shown("hymn", null, 0);
-    // Following moves to slide 2…
-    expect(e.hear(sung("take my love my lord i pour at thy feet", 1000)).show).toMatchObject({ id: "hymn", slide: 2 });
+    // Following moves to slide 1…
+    expect(e.hear(sung(LINE1, 1000)).show).toMatchObject({ id: "hymn", slide: 1 });
     e.shown("hymn", { id: "hymn" }, 1000);
     // …and the operator puts slide 0 back five seconds later.
     e.shown("hymn", { id: "hymn" }, 6000, true, 0);
     const later = HAND_HOLD_MS + 10_000;
-    const o = e.hear(sung("take my love my lord i pour at thy feet", later));
+    const o = e.hear(sung(LINE1, later));
     expect(o.show).toBeNull();
-    expect(o.suggestions[0]).toMatchObject({ id: "hymn", slide: 2 });
+    expect(o.suggestions[0]).toMatchObject({ id: "hymn", slide: 1 });
     // After the while, following moves again.
-    expect(e.hear(sung("take my love my lord i pour at thy feet", 6000 + DRIVING_MS + 1000)).show).toMatchObject({ id: "hymn", slide: 2 });
+    expect(e.hear(sung(LINE1, 6000 + DRIVING_MS + 1000)).show).toMatchObject({ id: "hymn", slide: 1 });
   });
 
   it("doesn't hold a slide following put up", () => {
     const e = new FollowEngine();
     e.library = hymns;
     e.shown("hymn", null, 0);
-    expect(e.hear(sung("take my love my lord i pour at thy feet", 1000)).show).toMatchObject({ id: "hymn", slide: 2 });
+    expect(e.hear(sung(LINE1, 1000)).show).toMatchObject({ id: "hymn", slide: 1 });
   });
 });
 
