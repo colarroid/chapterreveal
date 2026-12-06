@@ -695,3 +695,42 @@ describe("PointTracker on The Hope Nation Church, 2026-11-29", () => {
   });
 });
 
+
+// The sermons of 2026-12-01: a second list straight after "finally", and "your first point".
+describe("a second list, and the ways it's numbered", () => {
+  const points = (lines: [number, string][]) => {
+    const found: string[] = [];
+    const t = new PointTracker((p) => found.push(`${p.label}${p.restart ? " (new set)" : ""}`));
+    lines.forEach(([at, text], i) => {
+      t.heard(text, at);
+      const next = lines[i + 1]?.[0] ?? at + 60_000;
+      for (let n = at + 1000; n < next; n += 1000) t.tick(n);
+    });
+    return found;
+  };
+  const s = 1000;
+
+  it("a new list begins straight after the last was closed with 'finally' (Bishop Oyedepo)", () => {
+    expect(
+      points([
+        [0, "Number one, obedience with delight."],
+        [60 * s, "Number two, willful obedience."],
+        [120 * s, "And finally, obedience at all costs."],
+        [195 * s, "Number one, through the fear of God as a lifestyle."],
+        [270 * s, "Number two, through a meek spirit."],
+      ]),
+    ).toEqual(["Point 1", "Point 2", "Point 3", "Point 1 (new set)", "Point 2"]);
+  });
+
+  it("but not a 'number one' minutes into a list that hasn't ended: an aside, kept until a 'second' shows otherwise", () => {
+    expect(points([[0, "Number one, obedience with delight."], [60 * s, "Number two, willful obedience."], [120 * s, "Number one, your father knows."]])).toEqual(["Point 1", "Point 2"]);
+  });
+
+  it("a point not called a point: 'I'm going to show you the first thing… write it down' (Hope Nation, 2026-12-06)", () => {
+    expect(points([[0, "Now I'm going to show you the first thing. Now you want to write it down. Anytime God ask a question, he is not trying to learn, he's trying to make you understand something. Write it down."]])).toEqual(["Point 1"]);
+  });
+
+  it("'your first point' (Peter Alabi)", () => {
+    expect(cue("So your first point of organizing your life is to organize your spiritual life.")).toBe("point 1");
+  });
+});
