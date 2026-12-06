@@ -845,7 +845,7 @@ export function Worship({
 
   // How long this church keeps each card up (lib/songs/dwell.ts), from its
   // past services: once the card up now has been up that long, the next
-  // card is pointed at ("Next · due"). Most singing isn't heard clearly
+  // card is pointed at ("Next", no outline: little colour during a service). Most singing isn't heard clearly
   // enough to follow (only the lead's mic reaches the laptop); time is.
   const [dwell, setDwell] = useState<Dwell | null>(null);
   useEffect(() => {
@@ -1935,9 +1935,7 @@ const SlideGrid = memo(function SlideGrid({
               : "bg-accent-fill/15 shadow-[inset_0_0_0_1px_var(--accent-fill)]"
             : pos === sungAt
               ? "bg-surface-2 hover:bg-surface-3 shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--accent-fill)_75%,transparent),0_0_18px_color-mix(in_oklab,var(--accent-fill)_18%,transparent)]"
-              : pos === due
-                ? "bg-surface-2 hover:bg-surface-3 shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--accent-fill)_45%,transparent)]"
-                : "bg-surface-2 hover:bg-surface-3";
+              : "bg-surface-2 hover:bg-surface-3";
         if (editing?.i === i && editing.pos === pos) {
           return (
             <li key={pos} className="flex flex-col gap-2 rounded-lg bg-surface-2 p-2 shadow-[inset_0_0_0_1px_var(--accent-fill)]">
@@ -1989,7 +1987,7 @@ const SlideGrid = memo(function SlideGrid({
                 {pos === sungAt && pos !== active && <span className="font-mono text-[10px] font-medium tracking-[0.08em] whitespace-nowrap text-accent uppercase" title="Press G to put it up">Being sung · G</span>}
                 {pos === due && pos !== sungAt && pos !== active && (
                   <span className="font-mono text-[10px] font-medium tracking-[0.08em] whitespace-nowrap text-faint uppercase" title="The card up now has been up as long as it usually is">
-                    Next · due
+                    Next
                   </span>
                 )}
               </span>
