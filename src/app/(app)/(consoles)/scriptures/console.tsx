@@ -27,7 +27,7 @@ import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, screenHeldByOther, TAKEN_E
 import { joinEntry, planKeyterms, readPlanned, splitEntry, type Planned } from "@/lib/scripture/plan";
 import type { SessionRequest } from "@/lib/live/transcriber";
 import { MAX_PLAN, useScripturePlan } from "./use-scripture-plan";
-import { buildSlides, loadTranslation, warmTranslation, shapeOf, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
+import { buildSlides, loadTranslation, mergedAt, warmTranslation, shapeOf, slideForVerse, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { SearchField, focusSearch } from "@/components/search-field";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { bookLabel, completeOnSpace, exactRef, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
@@ -122,7 +122,12 @@ interface Selection {
 function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] {
   if (!oneByOne || r.verseStart === undefined || r.verseEnd === undefined || r.verseEnd <= r.verseStart) return buildSlides(bible, r);
   const out: Slide[] = [];
-  for (let v = r.verseStart; v <= r.verseEnd; v++) out.push(...buildSlides(bible, { ...r, verseStart: v, verseEnd: v }));
+  for (let v = r.verseStart; v <= r.verseEnd; v++) {
+    const slides = buildSlides(bible, { ...r, verseStart: v, verseEnd: v });
+    out.push(...slides);
+    // A block printed as one ("1-5", The Message): its slides once, then the verse after it.
+    v = Math.max(v, ...slides.map((sl) => sl.lines[0]?.through ?? v));
+  }
   return out;
 }
 
@@ -805,7 +810,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           !!cur?.oneByOne && cur.ref.book === r.book && cur.ref.chapter === r.chapter && (cur.ref.verseStart ?? 0) <= r.verseStart! && r.verseStart! <= (cur.ref.verseEnd ?? 0);
         const slides = inRange ? slidesFor(quoted, cur!.ref, true) : slidesFor(quoted, r, false);
         if (!slides.length) return false;
-        const at = inRange ? Math.max(0, slides.findIndex((sl) => sl.lines[0]?.verse === r.verseStart)) : 0;
+        const at = inRange ? Math.max(0, slideForVerse(slides, r.verseStart!)) : 0;
         putUp(inRange ? { ref: cur!.ref, slides, index: at, oneByOne: true } : { ref: r, slides, index: 0 }, source, s);
         setTranslation(quoted.id);
         return true;
@@ -819,7 +824,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const cur = selectionRef.current;
       const sameChapter = !!cur && cur.ref.book === r.book && cur.ref.chapter === r.chapter;
       if (cur?.oneByOne && sameChapter && (r.verseEnd ?? r.verseStart) === r.verseStart) {
-        const at = cur.slides.findIndex((sl) => sl.lines[0]?.verse === r.verseStart);
+        const at = slideForVerse(cur.slides, r.verseStart!);
         if (at >= 0) {
           // Recognised from its words, a verse only moves the range on: the
           // end of the line just read can still be matching the one before.
@@ -832,9 +837,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const oneByOne = r.verseEnd !== undefined && r.verseStart !== undefined && r.verseEnd > r.verseStart;
       const slides = slidesFor(bible, r, oneByOne);
       // Widened ("13 to 15", then "to 17") while being read: it stays on the verse up now.
-      const verseUp = cur?.slides[cur.index]?.lines[0]?.verse;
+      const upNow = cur?.slides[cur.index];
+      const verseUp = upNow ? (upNow.at ?? upNow.lines[0]?.verse) : undefined;
       const widened = oneByOne && sameChapter && cur!.ref.verseStart === r.verseStart && verseUp !== undefined;
-      const from = widened ? Math.max(0, slides.findIndex((sl) => sl.lines[0]?.verse === verseUp)) : 0;
+      const from = widened ? Math.max(0, slideForVerse(slides, verseUp)) : 0;
       if (!slides.length) return false;
       putUp({ ref: r, slides, index: from, oneByOne }, source, s);
       return true;
@@ -1361,8 +1367,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const slides = slidesFor(bible, sel.ref, !!sel.oneByOne);
     if (!slides.length) return;
     // Read along: the same verse in the new wording (its parts may differ).
-    const verse = sel.slides[sel.index]?.lines[0]?.verse;
-    const same = sel.oneByOne ? slides.findIndex((sl) => sl.lines[0]?.verse === verse) : -1;
+    const up = sel.slides[sel.index];
+    const verse = up ? (up.at ?? up.lines[0]?.verse) : undefined;
+    const same = sel.oneByOne && verse !== undefined ? slideForVerse(slides, verse) : -1;
     const next = { ref: sel.ref, slides, index: same >= 0 ? same : Math.min(sel.index, slides.length - 1), oneByOne: sel.oneByOne };
     // Words cleared: the new wording waits here, off the screen.
     if (clearedRef.current) {
@@ -1477,7 +1484,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       // A verse named on its own ("Twenty six."): only within the passage being read.
       const sel = selectionRef.current;
       if (!sel?.oneByOne) return;
-      const index = sel.slides.findIndex((s) => s.lines[0]?.verse === cmd.verse);
+      const index = slideForVerse(sel.slides, cmd.verse);
       if (index >= 0 && index !== sel.index) putUp({ ...sel, index }, "detected");
     };
   });
@@ -3117,8 +3124,12 @@ const ChapterList = memo(function ChapterList({
         </IconButton>
       </div>
       <ol ref={list} className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {verses.map((text, i) => {
+        {verses.map((raw, i) => {
           const v = i + 1;
+          // A block printed as one ("1-5", The Message): one row, numbered 1–5.
+          const block = mergedAt(bible, book, chapter, v);
+          if (block && v !== block.from) return null;
+          const text = block ? block.text : raw;
           const active = on.has(v);
           return (
             <li key={v}>
@@ -3130,7 +3141,7 @@ const ChapterList = memo(function ChapterList({
                   active ? "bg-accent-fill/15 text-ink shadow-[inset_0_0_0_1px_var(--accent-fill)]" : "text-muted hover:bg-ink/5 hover:text-ink"
                 }`}
               >
-                <span className={`w-6 shrink-0 text-right text-xs font-bold tabular-nums ${active ? "text-accent" : "text-faint"}`}>{v}</span>
+                <span className={`${block ? "w-auto min-w-6" : "w-6"} shrink-0 text-right text-xs font-bold tabular-nums ${active ? "text-accent" : "text-faint"}`}>{block ? `${v}–${block.to}` : v}</span>
                 {text ? <span className="font-serif">{text}</span> : <span className="text-faint italic">Not included in this translation</span>}
               </button>
             </li>

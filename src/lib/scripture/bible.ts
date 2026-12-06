@@ -23,7 +23,65 @@ export interface Verse {
   book: number;
   chapter: number;
   verse: number;
+  /** The last verse of a block the translation prints as one ("1-5"): see mergedAt. */
+  through?: number;
   text: string;
+}
+
+/** "1-5 God's Message to his anointed…": the verses a block covers, at the start of its text. */
+const SPAN_PREFIX = /^\s*(\d+)\s*[-–]\s*(\d+)\b[\s.:]*/;
+/** Repeated text shorter than this could be chance ("Selah."): not a block. */
+const SAME_TEXT_MIN = 20;
+
+/**
+ * The block a verse belongs to, in a translation that prints several verses
+ * as one paragraph (The Message: Isaiah 45:1-5 is one). Stored either as the
+ * paragraph in each of its verses, or once, starting "1-5", with the verses
+ * after it empty. Null for a verse of its own.
+ *
+ * At The Habitat Church (2026-12-06) the preacher read Isaiah 45 in The
+ * Message, "Verse three… Four… Five", and every one showed the whole of 1-5,
+ * labelled "1-5" in the list: "It's not changing, you are projecting the same
+ * thing now."
+ */
+export function mergedAt(t: Translation, book: number, chapter: number, v: number): { from: number; to: number; text: string } | null {
+  const ch = t.books[book]?.[chapter - 1];
+  const at = (n: number) => ch?.[n - 1] ?? "";
+  if (!ch || v < 1 || v > ch.length) return null;
+  // Starting "a-b" here, or at a verse before it with only empty verses (or the same text) between.
+  for (let k = v; k >= Math.max(1, v - 40); k--) {
+    const m = SPAN_PREFIX.exec(at(k));
+    if (m && Number(m[1]) === k && Number(m[2]) > k && Number(m[2]) >= v) {
+      const to = Math.min(Number(m[2]), ch.length);
+      return { from: k, to, text: at(k).replace(SPAN_PREFIX, "") };
+    }
+    if (k < v && at(k) !== "" && at(k) !== at(v)) break;
+    if (k === v && at(v) !== "" && v > 1 && at(v - 1) !== at(v) && at(v - 1) !== "") break;
+  }
+  // The same paragraph in each verse.
+  const text = at(v);
+  if (text.length < SAME_TEXT_MIN) return null;
+  let from = v;
+  let to = v;
+  while (from > 1 && at(from - 1) === text) from--;
+  while (to < ch.length && at(to + 1) === text) to++;
+  return to > from ? { from, to, text: text.replace(SPAN_PREFIX, "") } : null;
+}
+
+/**
+ * The slide of `slides` for verse `v`: its own, or in a block printed as one
+ * (mergedAt) the part that stands for it, or the last part before it. -1 if
+ * none has it.
+ */
+export function slideForVerse(slides: Slide[], v: number): number {
+  const exact = slides.findIndex((sl) => (sl.at ?? sl.lines[0]?.verse) === v);
+  if (exact >= 0) return exact;
+  let found = -1;
+  slides.forEach((sl, i) => {
+    const first = sl.lines[0];
+    if (first && first.verse <= v && (first.through ?? first.verse) >= v && (sl.at ?? first.verse) <= v) found = i;
+  });
+  return found;
 }
 
 export function shapeOf(t: Translation): BibleShape {
@@ -41,6 +99,13 @@ export function versesFor(t: Translation, r: VerseRef): Verse[] {
   const e = Math.min(r.verseEnd ?? s, chapter.length);
   const out: Verse[] = [];
   for (let v = s; v <= e; v++) {
+    // A block printed as one ("1-5"): once, whole, wherever in it the reference starts.
+    const block = mergedAt(t, r.book, r.chapter, v);
+    if (block) {
+      out.push({ book: r.book, chapter: r.chapter, verse: block.from, through: block.to, text: block.text });
+      v = block.to;
+      continue;
+    }
     // Modern translations leave out a few verses the KJV has (Acts 8:37,
     // John 5:4...). Say so rather than showing nothing.
     const text = chapter[v - 1] || `This verse is not included in the ${shortOf(t)}.`;
@@ -80,8 +145,14 @@ export function stepVerse(t: Translation, book: number, chapter: number, verse: 
 export interface Slide {
   /** "John 3:16" or "John 3:16-18", with "(1/2)" when a verse spans slides. */
   label: string;
-  /** Verse numbers and their text on this slide. */
-  lines: { verse: number; text: string }[];
+  /** Verse numbers and their text on this slide (`through`: a block printed as one, "1-5"). */
+  lines: { verse: number; through?: number; text: string }[];
+  /**
+   * The verse this part of a block printed as one stands for (mergedAt): its
+   * place in the paragraph, by share, so "verse three" of 1-5 opens about
+   * there. None on any other slide (its first line's verse).
+   */
+  at?: number;
   translation: string;
   copyright?: string;
   /**
@@ -184,11 +255,11 @@ function splitText(text: string, max: number): string[] {
 export function buildSlides(t: Translation, r: VerseRef, max = SLIDE_CHARS): Slide[] {
   const verses = versesFor(t, r);
   const slides: Slide[] = [];
-  let lines: { verse: number; text: string }[] = [];
+  let lines: { verse: number; through?: number; text: string }[] = [];
   let len = 0;
 
-  const label = (ls: { verse: number }[], part?: string) =>
-    formatRef({ book: r.book, chapter: r.chapter, verseStart: ls[0].verse, verseEnd: ls[ls.length - 1].verse }) +
+  const label = (ls: { verse: number; through?: number }[], part?: string) =>
+    formatRef({ book: r.book, chapter: r.chapter, verseStart: ls[0].verse, verseEnd: ls[ls.length - 1].through ?? ls[ls.length - 1].verse }) +
     (part ? ` (${part})` : "");
 
   const flush = () => {
@@ -204,15 +275,17 @@ export function buildSlides(t: Translation, r: VerseRef, max = SLIDE_CHARS): Sli
       parts.forEach((p, i) =>
         slides.push({
           label: label([v], `${i + 1}/${parts.length}`),
-          lines: [{ verse: v.verse, text: p }],
+          lines: [{ verse: v.verse, ...(v.through && { through: v.through }), text: p }],
           translation: shortOf(t),
           copyright: t.copyright,
+          // A block's parts in order through its verses.
+          ...(v.through && { at: v.verse + Math.floor((i * (v.through - v.verse + 1)) / parts.length) }),
         }),
       );
       continue;
     }
     if (len + v.text.length > max) flush();
-    lines.push({ verse: v.verse, text: v.text });
+    lines.push({ verse: v.verse, ...(v.through && { through: v.through }), text: v.text });
     len += v.text.length;
   }
   flush();
