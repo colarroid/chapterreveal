@@ -1407,6 +1407,8 @@ export function Worship({
                     edited={edits[currentSong.id]}
                     active={current ? (current.pos ?? positionOf(currentOrder.order, current.slide)) : -1}
                     onAir={!!onAir}
+                    // While listening: the slide of this song being sung now, as heard.
+                    sung={live.phase === "idle" ? undefined : suggestions.find((x) => x.id === currentSong.id)?.slide}
                     onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
                     onEdit={(i, text) => editSlide(currentSong.id, i, text)}
                     // The song's own words, not today's changes, open in the editor on the right.
@@ -1782,11 +1784,18 @@ const SlideGrid = memo(function SlideGrid({
   edited,
   active,
   onAir,
+  sung,
   onPick,
   onEdit,
   onEditSong,
 }: {
   song: FullSong;
+  /**
+   * The slide being sung now, as heard (its index in the song): outlined in
+   * soft green, for the operator to put up. With automatic following off
+   * (2026-12-06), this is how the console points at the next slide.
+   */
+  sung?: number;
   /** The slides in the order they're sung (repeats included). */
   order: Order;
   /** Slides changed for this service: index → words. */
@@ -1815,6 +1824,12 @@ const SlideGrid = memo(function SlideGrid({
     setEditing(null);
   };
 
+  // Where the slide being sung is in the order: its first place from the one selected on (a chorus comes back).
+  const sungAt = sung === undefined ? -1 : (() => {
+    const ahead = order.findIndex((x, p) => x === sung && p >= active);
+    return ahead >= 0 ? ahead : order.indexOf(sung);
+  })();
+
   return (
     <ol ref={list} className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2 overflow-y-auto px-3 pb-3">
       {order.map((i, pos) => {
@@ -1828,7 +1843,9 @@ const SlideGrid = memo(function SlideGrid({
             ? onAir
               ? "bg-negative/10 shadow-[inset_0_0_0_2px_var(--color-negative)]"
               : "bg-accent-fill/15 shadow-[inset_0_0_0_1px_var(--accent-fill)]"
-            : "bg-surface-2 hover:bg-surface-3";
+            : pos === sungAt
+              ? "bg-surface-2 hover:bg-surface-3 shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--accent-fill)_75%,transparent),0_0_18px_color-mix(in_oklab,var(--accent-fill)_18%,transparent)]"
+              : "bg-surface-2 hover:bg-surface-3";
         if (editing?.i === i && editing.pos === pos) {
           return (
             <li key={pos} className="flex flex-col gap-2 rounded-lg bg-surface-2 p-2 shadow-[inset_0_0_0_1px_var(--accent-fill)]">
@@ -1877,6 +1894,7 @@ const SlideGrid = memo(function SlideGrid({
                 {s.label && <span className={s.label === "Chorus" ? "text-accent" : ""}>{s.label}</span>}
                 {again && <span>again</span>}
                 {changed && <span className="text-warning">Edited</span>}
+                {pos === sungAt && pos !== active && <span className="font-mono text-[10px] font-medium tracking-[0.08em] text-accent uppercase">Being sung</span>}
               </span>
               <span className="text-sm leading-snug whitespace-pre-line">{s.text}</span>
             </button>
