@@ -54,6 +54,12 @@ its `detail`.
   work.
 - Also look in the transcript for the pastor asking for a phrase ("where it
   says…", "in John 3, the verse about…") and check it was found.
+- Look for the pastor asking the desk for a verse ("media, give it to me",
+  "can I have it", "put it up") and check something was shown within a few
+  seconds. Compare the wording with the translation that was up: a quote can
+  be in another translation's words. (Example: The Hope Nation Church,
+  2026-12-06, "close to the brokenhearted", Psalm 34:18. That's the NIV's
+  wording, and the console was on NKJV.)
 
 ### 4. Sermon points
 `sermon_point_events`, `sermon_summaries`, `saved_sermons`.
