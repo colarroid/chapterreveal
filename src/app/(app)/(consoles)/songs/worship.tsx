@@ -32,7 +32,7 @@ import { PrayerVerse } from "@/lib/songs/prayer-verse";
 import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { EndServiceButton, LevelFill, PreServiceChecks, StartOverlay } from "../scriptures/live-controls";
+import { EndServiceButton, LevelFill, OutputLinksButton, PreServiceChecks, StartOverlay } from "../scriptures/live-controls";
 import { NotHearingNotice, ChatterNotice, MusicNotice, SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
@@ -1299,7 +1299,12 @@ export function Worship({
               </Chip>
             )}
             {/* Before worship starts, Design sits on the mic row; once it starts, below the preview. */}
-            {canEditDisplay && notStarted && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} drop="down" />}
+            {notStarted && <OutputLinksButton />}
+            {canEditDisplay && notStarted && (
+              <span data-tour="design" className="inline-flex">
+                <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} drop="down" />
+              </span>
+            )}
             <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
           </div>
         </div>
