@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, ImagePlus, LoaderCircle, Minus, Music, Play, Plus, Presentation, RotateCcw, X } from "lucide-react";
+import { ALargeSmall, AlignCenterHorizontal, AlignEndHorizontal, AlignStartHorizontal, ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, ImagePlus, LoaderCircle, Music, Play, Plus, Presentation, RotateCcw, TextAlignCenter, TextAlignEnd, TextAlignStart, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -429,14 +429,14 @@ export function DisplayEditor({
                 aria-selected={shown === x.key}
                 type="button"
                 onClick={() => setSection(x.key)}
-                className={`-mb-px shrink-0 border-b-2 pt-1 pb-2.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition ${shown === x.key ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
+                className={`-mb-px shrink-0 border-b-2 pt-1 pb-2.5 text-[13px] font-medium transition ${shown === x.key ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
               >
                 {x.label}
               </button>
             ))}
           </div>
 
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 divide-y divide-line card">
             {/* Songs: the theme is how the words are drawn; the font and size are under Text. */}
             {shown === "theme" && kind === "songs" && (
               <Panel title="Theme" hint="Change its font and size under Text.">
@@ -603,10 +603,10 @@ export function DisplayEditor({
                         value={neonOn ? (theme.neonFont ?? NEON_FONT) : theme.font}
                         onChange={(v) => set(neonOn ? { neonFont: v as FontKey } : { font: v as FontKey })}
                         options={FONTS.map((f) => ({ value: f.key, label: f.label }))}
-                        className="mt-1.5 h-10 w-full text-sm"
+                        className="mt-1.5 h-9 w-full text-sm [&_.dropdown-trigger]:rounded-md"
                       />
                     </div>
-                    <SizeStepper label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} onChange={(v) => set({ scale: v / 100 })} />
+                    <NumberField label="Size" icon={<ALargeSmall size={15} />} value={Math.round(theme.scale * 100)} min={70} max={140} step={5} onChange={(v) => set({ scale: v / 100 })} />
                   </div>
                   {/* Neon draws its own colours, capitals and glow. */}
                   {!neonOn && (
@@ -629,9 +629,9 @@ export function DisplayEditor({
                       <Segmented
                         value={theme.position}
                         options={[
-                          ["top", "Top"],
-                          ["middle", "Middle"],
-                          ["bottom", "Bottom"],
+                          ["top", "Top", AlignStartHorizontal],
+                          ["middle", "Middle", AlignCenterHorizontal],
+                          ["bottom", "Bottom", AlignEndHorizontal],
                         ]}
                         onChange={(v) => set({ position: v as DisplayTheme["position"] })}
                       />
@@ -642,8 +642,8 @@ export function DisplayEditor({
                         <Segmented
                           value={theme.align}
                           options={[
-                            ["center", "Centre"],
-                            ["left", "Left"],
+                            ["left", "Left", TextAlignStart],
+                            ["center", "Centre", TextAlignCenter],
                           ]}
                           onChange={(v) => set({ align: v as DisplayTheme["align"] })}
                         />
@@ -659,7 +659,7 @@ export function DisplayEditor({
                       <ColorField label="Translation" value={reference.translationColor ?? theme.textColor} onChange={(c) => setReference({ translationColor: c })} />
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <SizeStepper label="Size" value={Math.round(reference.scale * 100)} min={60} max={200} step={10} onChange={(v) => setReference({ scale: v / 100 })} />
+                      <NumberField label="Size" icon={<ALargeSmall size={15} />} value={Math.round(reference.scale * 100)} min={60} max={200} step={10} onChange={(v) => setReference({ scale: v / 100 })} />
                       <div>
                         <span className="design-label text-muted">Place</span>
                         <Dropdown
@@ -667,7 +667,7 @@ export function DisplayEditor({
                           value={reference.place}
                           onChange={(v) => setReference({ place: v as ReferencePlace })}
                           options={REFERENCE_PLACES.map((p) => ({ value: p.key, label: p.label }))}
-                          className="mt-1.5 h-10 w-full text-sm"
+                          className="mt-1.5 h-9 w-full text-sm [&_.dropdown-trigger]:rounded-md"
                         />
                       </div>
                     </div>
@@ -713,8 +713,8 @@ export function DisplayEditor({
                     <Segmented
                       value={lower.position}
                       options={[
-                        ["top", "Top"],
-                        ["bottom", "Bottom"],
+                        ["top", "Top", AlignStartHorizontal],
+                        ["bottom", "Bottom", AlignEndHorizontal],
                       ]}
                       onChange={(v) => setLower({ position: v as LowerThird["position"] })}
                     />
@@ -724,20 +724,20 @@ export function DisplayEditor({
                     <Segmented
                       value={lower.align}
                       options={[
-                        ["left", "Left"],
-                        ["center", "Centre"],
-                        ["right", "Right"],
+                        ["left", "Left", TextAlignStart],
+                        ["center", "Centre", TextAlignCenter],
+                        ["right", "Right", TextAlignEnd],
                       ]}
                       onChange={(v) => setLower({ align: v as LowerThird["align"] })}
                     />
                   </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <SizeStepper label="Box width" value={lower.width} min={30} max={100} step={5} onChange={(v) => setLower({ width: v })} />
-                  <SizeStepper label="Box height" value={lower.height} min={15} max={60} step={5} onChange={(v) => setLower({ height: v })} />
+                  <NumberField label="Box width" icon="W" value={lower.width} min={30} max={100} step={5} onChange={(v) => setLower({ width: v })} />
+                  <NumberField label="Box height" icon="H" value={lower.height} min={15} max={60} step={5} onChange={(v) => setLower({ height: v })} />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <SizeStepper label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} onChange={(v) => setLower({ scale: v / 100 })} />
+                  <NumberField label="Largest text size" icon={<ALargeSmall size={15} />} value={Math.round(lower.scale * 100)} min={70} max={160} step={5} onChange={(v) => setLower({ scale: v / 100 })} />
                   <ColorField label="Text in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -823,7 +823,7 @@ export function DisplayEditor({
 }
 
 function Shell({ variant, children }: { variant: "page" | "modal"; children: React.ReactNode }) {
-  return variant === "page" ? <main className="mx-auto w-full max-w-6xl px-4 py-8">{children}</main> : <div className="p-5 sm:p-6">{children}</div>;
+  return variant === "page" ? <main className="design-editor mx-auto w-full max-w-6xl px-4 py-8">{children}</main> : <div className="design-editor p-5 sm:p-6">{children}</div>;
 }
 
 type Gradient = Extract<Background, { type: "gradient" }>;
@@ -948,9 +948,10 @@ function GradientControls({
   );
 }
 
+/** A section of the settings: a title, a line on what it's for, its controls. Sections sit in one card, divided by hairlines (as a design tool's inspector). */
 function Panel({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-4 card p-4 sm:p-5">
+    <section className="space-y-3.5 p-4 sm:p-5">
       <div>
         <h2 className="text-sm font-semibold tracking-[-0.01em] text-ink">{title}</h2>
         {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
@@ -960,17 +961,23 @@ function Panel({ title, hint, children }: { title: string; hint?: string; childr
   );
 }
 
-function Segmented({ value, options, onChange }: { value: string; options: [string, string][]; onChange: (v: string) => void }) {
+type SegmentIcon = React.ComponentType<{ size?: number }>;
+
+/** One of a few choices, side by side. With an icon, the icon alone shows (its name on hover). */
+function Segmented({ value, options, onChange }: { value: string; options: ([string, string] | [string, string, SegmentIcon])[]; onChange: (v: string) => void }) {
   return (
-    <div className="inline-flex rounded-full bg-surface-2 p-0.5">
-      {options.map(([v, label]) => (
+    <div className="inline-flex rounded-md bg-surface-2 p-0.5">
+      {options.map(([v, label, Icon]) => (
         <button
           key={v}
           type="button"
+          aria-pressed={value === v}
+          aria-label={Icon ? label : undefined}
+          title={Icon ? label : undefined}
           onClick={() => onChange(v)}
-          className={`h-8 rounded-full px-3.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition ${value === v ? "bg-surface-3 text-ink" : "text-muted hover:text-ink"}`}
+          className={`h-8 rounded-[5px] text-xs font-medium transition ${Icon ? "grid w-9 place-items-center" : "px-3"} ${value === v ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
         >
-          {label}
+          {Icon ? <Icon size={15} /> : label}
         </button>
       ))}
     </div>
@@ -991,41 +998,56 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   return (
     <label className="block">
       <span className="design-label text-muted">{label}</span>
-      <span className="mt-1.5 flex h-10 items-center gap-2.5 rounded-full bg-surface-2 pr-4 pl-1.5 transition hover:bg-surface-3">
-        {/* The browser's colour picker, cropped to a round swatch. */}
-        <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full ring-1 ring-line-strong">
-          <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute -inset-2 h-11 w-11 cursor-pointer border-0 bg-transparent p-0" />
+      <span className="mt-1.5 flex h-9 items-center gap-2 rounded-md bg-surface-2 pr-3 pl-2 transition hover:bg-surface-3">
+        {/* The browser's colour picker, cropped to a small square swatch. */}
+        <span className="relative h-5 w-5 shrink-0 overflow-hidden rounded-[4px] ring-1 ring-line-strong">
+          <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute -inset-2 h-9 w-9 cursor-pointer border-0 bg-transparent p-0" />
         </span>
-        <span className="font-mono text-[11px] tracking-[0.06em] text-muted uppercase">{value}</span>
+        <span className="font-mono text-[13px] text-ink uppercase">{value.replace("#", "")}</span>
       </span>
     </label>
   );
 }
 
 /**
- * A text size: smaller and larger a step at a time, or a size typed in
- * (percent of the usual). A slider was hard to set to an exact size.
+ * A number in percent, in a small box as in a design tool's inspector:
+ * typed, stepped with the arrow keys, or dragged left and right on its
+ * icon. (A slider was hard to set to an exact value.)
  */
-function SizeStepper({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
+function NumberField({ label, icon, value, min, max, step, onChange }: { label: string; icon: React.ReactNode; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
   const [typing, setTyping] = useState<string | null>(null);
+  const drag = useRef<{ x: number; v: number } | null>(null);
   const put = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v))));
   const done = () => {
     const n = Number((typing ?? "").replace(/[^\d.]/g, ""));
     if (typing !== null && n > 0) put(n);
     setTyping(null);
   };
-  const button = "grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink transition hover:bg-surface-3 disabled:text-faint disabled:hover:bg-transparent";
   return (
     <div>
       <span className="design-label text-muted">{label}</span>
-      <div className="mt-1.5 flex h-10 items-center rounded-full bg-surface-2 px-1">
-        <button type="button" aria-label={`${label}: smaller`} disabled={value <= min} onClick={() => put(Math.ceil(value / step) * step - step)} className={button}>
-          <Minus size={16} />
-        </button>
+      <div className="mt-1.5 flex h-9 items-center rounded-md bg-surface-2 pr-3 ring-1 ring-transparent transition focus-within:ring-line-strong hover:bg-surface-3">
+        {/* Drag sideways on it to change the value, a step every few pixels. */}
+        <span
+          aria-hidden
+          title="Drag to change"
+          className="grid h-full w-9 shrink-0 cursor-ew-resize touch-none place-items-center text-xs font-medium text-muted select-none"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { x: e.clientX, v: value };
+          }}
+          onPointerMove={(e) => {
+            if (drag.current) put(drag.current.v + Math.round((e.clientX - drag.current.x) / 6) * step);
+          }}
+          onPointerUp={() => (drag.current = null)}
+          onPointerCancel={() => (drag.current = null)}
+        >
+          {icon}
+        </span>
         <input
           aria-label={`${label}, in percent`}
           inputMode="numeric"
-          value={typing ?? `${value}%`}
+          value={typing ?? String(value)}
           onFocus={(e) => {
             setTyping(String(value));
             requestAnimationFrame(() => e.target.select());
@@ -1039,16 +1061,15 @@ function SizeStepper({ label, value, min, max, step, onChange }: { label: string
               requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
             } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
               e.preventDefault();
-              const next = e.key === "ArrowUp" ? Math.floor(value / step) * step + step : Math.ceil(value / step) * step - step;
+              const by = e.shiftKey ? step * 2 : step;
+              const next = Math.min(max, Math.max(min, e.key === "ArrowUp" ? Math.floor(value / by) * by + by : Math.ceil(value / by) * by - by));
               put(next);
-              setTyping(String(Math.min(max, Math.max(min, next))));
+              setTyping(String(next));
             }
           }}
-          className="h-full min-w-0 flex-1 bg-transparent text-center font-mono text-sm tabular-nums outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[13px] tabular-nums outline-none"
         />
-        <button type="button" aria-label={`${label}: larger`} disabled={value >= max} onClick={() => put(Math.floor(value / step) * step + step)} className={button}>
-          <Plus size={16} />
-        </button>
+        <span className="text-xs text-faint">%</span>
       </div>
     </div>
   );
@@ -1081,7 +1102,7 @@ function Direction({ value, onChange }: { value: number; onChange: (v: number) =
   return (
     <div>
       <span className="design-label text-muted mb-1.5 block">Direction</span>
-      <div role="radiogroup" aria-label="Direction" className="inline-flex flex-wrap gap-1 rounded-full bg-surface-2 p-0.5">
+      <div role="radiogroup" aria-label="Direction" className="inline-flex flex-wrap rounded-md bg-surface-2 p-0.5">
         {DIRECTIONS.map(([angle, Icon, label]) => (
           <button
             key={angle}
@@ -1091,7 +1112,7 @@ function Direction({ value, onChange }: { value: number; onChange: (v: number) =
             aria-label={label}
             title={label}
             onClick={() => onChange(angle)}
-            className={`grid h-8 w-8 place-items-center rounded-full transition ${at === angle ? "bg-surface-3 text-ink" : "text-muted hover:text-ink"}`}
+            className={`grid h-8 w-9 place-items-center rounded-[5px] transition ${at === angle ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
           >
             <Icon size={15} />
           </button>
