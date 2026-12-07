@@ -25,8 +25,10 @@ export const maxDuration = 300;
 const CATCH_UP_DAYS = 31;
 /** How far back a platform admin can reach. */
 const MOST_DAYS = 120;
-/** No new service is started after this long, leaving time for those underway. */
-const START_WITHIN_MS = 25_000;
+/** No new draft is started after this long: one can take up to 4 minutes, and the run has 5. */
+const START_WITHIN_MS = 60_000;
+/** Drafts written at once. All at once (30 on the first run, 2026-12-07) and most came back unwritten. */
+const AT_ONCE = 4;
 /** Fewer lines than this is a sound check or a test: it shouldn't use up a place. */
 const CATCH_UP_MIN_LINES = 40;
 /** A sermon whose summary couldn't be written (the AI down, say) is tried this many times, an hour apart. */
@@ -40,6 +42,8 @@ interface State {
   ranAt?: number;
   /** Failed drafts so far, by service. */
   tries?: Record<string, number>;
+  /** Why each last failed (the AI's answer), to read when checking. */
+  why?: Record<string, string>;
   /** The day (YYYY-MM-DD) the daily emails last went. */
   emailedOn?: string;
 }
@@ -100,16 +104,21 @@ export async function GET(req: NextRequest) {
   const dayOf = (s: { church_id: string; started_at: string }) => `${s.church_id}|${s.started_at.slice(0, 10)}`;
   const started = Date.now();
   const catchUp: { service: string; outcome: string }[] = [];
+  // A few church-days at a time, each one service after another.
+  const pending = [...new Set(queue.map(dayOf))];
   await Promise.all(
-    [...new Set(queue.map(dayOf))].map(async (day) => {
-      for (const s of queue.filter((q) => dayOf(q) === day)) {
+    Array.from({ length: Math.min(AT_ONCE, pending.length) }, async () => {
+      for (let day = pending.shift(); day; day = pending.shift()) for (const s of queue.filter((q) => dayOf(q) === day)) {
         if (covered.has(s.id) || Date.now() - started > START_WITHIN_MS) continue;
         const result = await draftAround(supabase, s.church_id, s.id).catch((e): Awaited<ReturnType<typeof draftAround>> => ({ skip: `error: ${e}` }));
         for (const part of result.parts ?? []) covered.add(part);
         covered.add(s.id);
         if (result.settled) await supabase.from("services").update({ summary_skip: result.skip }).eq("id", s.id);
         // Not written and not settled (the AI didn't answer, say): tried again next hour, a few times.
-        else if (!result.id) tries[s.id] = (tries[s.id] ?? 0) + 1;
+        else if (!result.id) {
+          tries[s.id] = (tries[s.id] ?? 0) + 1;
+          (state.why ??= {})[s.id] = (result.skip ?? "nothing").slice(0, 160);
+        }
         const outcome = result.id ? `drafted ${result.id}` : (result.skip ?? "nothing");
         console.log(`Sermon catch-up ${s.id}: ${outcome}`);
         catchUp.push({ service: s.id, outcome });
@@ -120,6 +129,7 @@ export async function GET(req: NextRequest) {
   // Only the services still in reach are remembered.
   const inReach = new Set((recent ?? []).map((s) => s.id as string));
   for (const id of Object.keys(tries)) if (!inReach.has(id)) delete tries[id];
+  for (const id of Object.keys(state.why ?? {})) if (!(id in tries)) delete state.why![id];
   await save();
 
   // The daily emails: once a day, on the 08:00 UTC run (or when a platform admin runs it).
