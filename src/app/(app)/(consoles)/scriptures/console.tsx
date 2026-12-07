@@ -49,6 +49,7 @@ import { NotHearingNotice, ChatterNotice, SoundNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type Suggestion, type VoiceCommand } from "./use-live-service";
 import { ControlBar, StartOverlay, PreServiceChecks } from "./live-controls";
+import { ConsoleTour } from "./tour";
 import { TranscriptStrip } from "./transcript";
 import { TodayScriptures } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
@@ -2568,7 +2569,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             </p>
           ))}
         {/* Search: the same box as every console's (components/search-field), with the button that shows the verse, and what it found under it. */}
-        <form onSubmit={submitSearch} className="inset-field shrink-0 rounded-xl bg-surface-2">
+        <form data-tour="search" onSubmit={submitSearch} className="inset-field shrink-0 rounded-xl bg-surface-2">
           <SearchField
             flush
             label="Find a verse"
@@ -2682,6 +2683,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         )}
       </aside>
       </SideColumn>
+      {/* A church's first service: bubbles pointing at the controls, one at a time. */}
+      <ConsoleTour churchId={churchId} userId={userId} ready={!!bible && notStarted} active={active} />
     </div>
   );
 }
