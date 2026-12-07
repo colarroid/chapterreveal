@@ -1303,6 +1303,13 @@ html {
   font-weight: 500;
   letter-spacing: 0.01em;
 }
+/* The display editor's pickers (font, the reference's place): plain, as its other fields. */
+.console-dark .design-editor .dropdown-trigger,
+.console-dark .design-editor .dropdown-option {
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: normal;
+}
 .console-dark .field-glow:focus-within,
 .console-dark .field-glow:focus {
   box-shadow: var(--field-focus);
@@ -1344,12 +1351,11 @@ html {
 }
 /* A panel's title, and a small label (a date, a count's name). */
 /* The Display editor's labels: the consoles' small mono capitals, on the settings page as in the consoles' pop-up. */
+/* A setting's name in the display editor: small and plain, as in a design tool's inspector. */
 .design-label {
-  font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  line-height: 16px;
 }
 :is(.console, .console-dark) .console-title,
 :is(.console, .console-dark) .console-label {
