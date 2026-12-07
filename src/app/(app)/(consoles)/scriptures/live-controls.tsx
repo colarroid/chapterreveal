@@ -1,0 +1,323 @@
+"use client";
+
+// The live controls shared by Scriptures and Song Lyrics: the mic bar, the start cover and its checks, End service, the level meter.
+
+import { screensFollowing } from "@/components/screen-receipts";
+import { Circle, CircleCheck, Laptop, LoaderCircle, Maximize, Mic, Play, Presentation, Square, Timer, WifiOff } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { confirmDialog } from "@/components/confirm";
+import { ListeningOrb } from "@/components/listening-orb";
+import { Dropdown } from "@/components/dropdown";
+import { Button, Chip, PixelLoader } from "@/components/ui";
+import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
+import { useLiveValue } from "@/lib/live/live-value";
+import { useUpgrade } from "../../upgrade";
+import { useLiveService } from "./use-live-service";
+import { onSite } from "@/lib/app-host";
+
+export function ControlBar({
+  live,
+  praying = false,
+  design,
+}: {
+  live: ReturnType<typeof useLiveService>;
+  /** In prayer: verses heard wait as cards (lib/live/prayer.ts). */
+  praying?: boolean;
+  /** The Design button, on this row until the service starts. */
+  design?: ReactNode;
+}) {
+  // The service's running time is recorded (History), not shown here.
+
+  return (
+    <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
+      <label className="flex min-w-0 items-center">
+        <span className="sr-only">Audio input</span>
+        {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
+        <Dropdown
+          ariaLabel="Audio input"
+          icon={<Mic size={16} className="shrink-0 text-muted" />}
+          value={live.deviceId}
+          onChange={live.setDeviceId}
+          disabled={live.phase === "starting" || live.phase === "ending"}
+          placeholder="No inputs found"
+          options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
+          // The level fills the picker behind the microphone's name (no bar beside it).
+          backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
+          className="h-9 w-48 max-w-full text-sm font-semibold @[50rem]:w-56 @[64rem]:w-80"
+        />
+      </label>
+      {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
+
+      <div className="ml-auto flex items-center gap-3">
+
+        {praying && (
+          <Chip tone="neutral">
+            <span title="A prayer: verses quoted in it wait as cards for you to put up; a verse named goes up">Prayer · quoted verses wait as cards</span>
+          </Chip>
+        )}
+        {live.phase === "live" && live.status !== "live" && !live.warnings.offline && (
+          <Chip tone="warn">
+            <WifiOff size={13} /> Reconnecting
+          </Chip>
+        )}
+        {live.phase === "ending" && <PixelLoader label="Saving transcript" />}
+        {design}
+        <EndServiceButton live={live} />
+      </div>
+    </div>
+  );
+}
+
+// Covers the cards until the service starts, so the one thing to do next is
+// obvious. The input picker and mic test above it stay usable.
+export function StartOverlay({
+  live,
+  ready,
+  notReadyLabel = "Loading Bible",
+  title = "Ready when the service starts",
+  action = "Start service",
+  checks,
+}: {
+  live: ReturnType<typeof useLiveService>;
+  ready: boolean;
+  notReadyLabel?: string;
+  title?: string;
+  action?: string;
+  /** What to check before starting (PreServiceChecks). */
+  checks?: ReactNode;
+}) {
+  const starting = live.phase === "starting";
+  const { locked, show: showUpgrade } = useUpgrade();
+  // On Free: the service time left, or (used up) why listening won't start.
+  const time = live.serviceTime;
+  const left = time && typeof time.limit === "number" ? time.limit - time.used_before_open : null;
+  // Free's time used (the console is locked, ../../upgrade.tsx): why it won't start.
+  if (live.timeUp || locked)
+    return (
+      <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
+        <div role="dialog" aria-modal="false" aria-labelledby="start-title" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
+            <Timer size={24} />
+          </span>
+          <h2 id="start-title" className="mt-4 text-lg font-bold">Free service time used</h2>
+          <p className="mt-0.5 text-sm leading-snug text-muted">
+            Your church has used the Free plan&apos;s {FREE_SERVICE_HOURS} hours. Upgrade to Pro to get every feature back, with unlimited service time.
+          </p>
+          <button type="button" onClick={showUpgrade} className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-full bg-accent-fill text-sm font-semibold text-on-accent transition hover:brightness-105">
+            Upgrade to Pro
+          </button>
+        </div>
+      </div>
+    );
+  // Start found the service running on another computer (two laptops at
+  // church): ask before taking it over, rather than stopping that laptop's
+  // listening without a word.
+  if (live.elsewhere)
+    return (
+      <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
+        <div role="alertdialog" aria-modal="false" aria-labelledby="elsewhere-title" aria-describedby="elsewhere-body" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-warning/15 text-warning">
+            <Laptop size={24} />
+          </span>
+          <h2 id="elsewhere-title" className="mt-4 text-lg font-bold">Service is running on another computer</h2>
+          <p id="elsewhere-body" className="mt-1 text-sm leading-snug text-muted">
+            It started at {new Date(live.elsewhere.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} and is listening there now. Take control to continue it on this computer: the other one stops listening, and it stays one service in History.
+          </p>
+          <Button className="mt-5 w-full" onClick={live.takeOver} disabled={!ready}>
+            Take control and continue
+          </Button>
+          <Button variant="ghost" className="mt-2 w-full" onClick={live.leaveElsewhere}>
+            Leave it on the other computer
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
+      <div role="dialog" aria-modal="false" aria-labelledby="start-title" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
+        {/* The orb the console listens with, moving with the sound already coming in. */}
+        <span className="flex justify-center">
+          <ListeningOrb levelRef={live.levelRef} size={76} label="" />
+        </span>
+        <h2 id="start-title" className="mt-3 text-lg font-bold">{title}</h2>
+        <p className="mt-0.5 text-sm leading-snug text-muted">Choose your sound input above, then start.</p>
+        {checks}
+        <Button className="mt-5 w-full" onClick={() => void live.start()} loading={starting} disabled={!ready}>
+          {!starting && <Play size={15} className="fill-current" />}
+          {starting ? "Connecting" : ready ? action : notReadyLabel}
+        </Button>
+        {left !== null && (
+          <p className="mt-3 text-xs text-faint">
+            {formatServiceTime(left)} of free service time left.{" "}
+            <a href={onSite("/pricing")} target="_blank" rel="noopener" className="font-semibold text-accent hover:underline">
+              Pro is unlimited
+            </a>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A level this loud, heard while testing: sound is coming in from the desk. */
+export const SOUND_PEAK = 0.05;
+
+/**
+ * On the start card: the two things that go wrong most on a Sunday morning,
+ * checked before the service. Sound coming in (from Test mic), and a screen
+ * showing ReedArk (the projector window, vMix, OBS: the screens that answer
+ * the console, components/screen-receipts.tsx). Each with the one click
+ * that fixes it. Start never waits for them.
+ */
+export function PreServiceChecks({
+  live,
+  projectorOpen,
+  projectorFull,
+  presenting,
+  onPresent,
+  onFill,
+}: {
+  live: ReturnType<typeof useLiveService>;
+  projectorOpen: boolean;
+  projectorFull: boolean;
+  presenting: boolean;
+  onPresent: () => void;
+  onFill: () => void;
+}) {
+  const screens = useLiveValue(screensFollowing);
+  const [sound, setSound] = useState(false);
+  const { testing, levelRef } = live;
+  useEffect(() => {
+    if (!testing) return;
+    const t = setInterval(() => {
+      if (levelRef.current.peak >= SOUND_PEAK) setSound(true);
+    }, 200);
+    return () => clearInterval(t);
+  }, [testing, levelRef]);
+  const row = (ok: boolean, text: string, fix?: ReactNode) => (
+    <li className="flex min-h-9 items-center gap-2.5">
+      {ok ? <CircleCheck size={17} className="shrink-0 text-accent" /> : <Circle size={17} className="shrink-0 text-faint" />}
+      <span className={`min-w-0 flex-1 ${ok ? "text-ink" : "text-muted"}`}>{text}</span>
+      {!ok && fix}
+    </li>
+  );
+  const notFull = projectorOpen && !projectorFull;
+  return (
+    <ul className="mt-4 space-y-1 rounded-lg bg-surface-2 px-3 py-2 text-left text-sm">
+      {row(
+        sound,
+        sound ? "Sound is coming in" : testing ? "Listening… play or speak into the mic" : "Check the sound",
+        !testing && (
+          <Button size="sm" variant="outline" className="h-8!" onClick={() => void live.toggleTest()}>
+            <Mic size={13} /> Test mic
+          </Button>
+        ),
+      )}
+      {notFull
+        ? row(
+            false,
+            "The projector window isn't full screen",
+            <Button size="sm" variant="outline" className="h-8!" onClick={onFill}>
+              <Maximize size={13} /> Fill
+            </Button>,
+          )
+        : row(
+            screens.length > 0,
+            screens.length ? `Showing on ${screens.length === 1 ? screens[0] : `${screens.length} screens`}` : "No screen connected yet",
+            <Button size="sm" variant="outline" className="h-8!" loading={presenting} onClick={onPresent}>
+              <Presentation size={14} /> Project
+            </Button>,
+          )}
+    </ul>
+  );
+}
+
+// End service lives in the sidebar, above the keyboard shortcuts and the
+// account, while a service is running: a round red button, its words on hover.
+export function EndServiceButton({
+  live,
+  label = "End service",
+  confirmTitle = "End this service?",
+  confirmBody = "Listening stops. The transcript and the verses shown are saved to history.",
+}: {
+  live: ReturnType<typeof useLiveService>;
+  label?: string;
+  confirmTitle?: string;
+  confirmBody?: string;
+}) {
+  // On the mic row, where the service is started and heard: only on the
+  // console listening (the others follow it), and only while it runs.
+  if (live.following || (live.phase !== "live" && live.phase !== "ending")) return null;
+  // Red, like stopping a recording: End service and End worship.
+  return (
+    <Button
+      size="sm"
+      variant="danger"
+      className="h-9!"
+      disabled={live.phase === "ending"}
+      onClick={async () => {
+        if (await confirmDialog({ title: confirmTitle, body: confirmBody, confirmLabel: label })) void live.end("operator");
+      }}
+    >
+      {live.phase === "ending" ? <LoaderCircle size={14} className="animate-spin" /> : <Square size={11} className="fill-current" />}
+      {live.phase === "ending" ? "Ending…" : label}
+    </Button>
+  );
+}
+
+/**
+ * The microphone's level, filling the input picker behind its name (the
+ * Dropdown's backdrop): a tint that moves with the sound, red when it's too
+ * loud, and a thin line at the peaks. Drawn straight to the page each frame
+ * (transform only, so nothing is laid out again), never through React.
+ */
+export function LevelFill({
+  levelRef,
+  active,
+}: {
+  levelRef: React.RefObject<{ rms: number; peak: number }>;
+  active: boolean;
+}) {
+  const bar = useRef<HTMLDivElement>(null);
+  const tick = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Speech sits around -30 to -12 dBFS; map -60..0 dB onto the width.
+    const part = (v: number) => (v > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(v) + 60) / 60)) : 0);
+    if (!active) {
+      if (bar.current) bar.current.style.transform = "scaleX(0)";
+      if (tick.current) tick.current.style.opacity = "0";
+      return;
+    }
+    let raf = 0;
+    let wasHot = false;
+    const draw = () => {
+      const { rms, peak } = levelRef.current;
+      const hot = peak >= 0.98;
+      if (bar.current) bar.current.style.transform = `scaleX(${part(rms)})`;
+      if (tick.current) {
+        tick.current.style.opacity = peak > 0 ? "1" : "0";
+        // Kept inside the rounded end.
+        const width = tick.current.parentElement?.clientWidth ?? 0;
+        tick.current.style.transform = `translateX(${Math.min(part(peak) * width, width - 14).toFixed(1)}px)`;
+      }
+      if (hot !== wasHot) {
+        wasHot = hot;
+        bar.current?.classList.toggle("bg-negative/25", hot);
+        bar.current?.classList.toggle("bg-accent-fill/25", !hot);
+        tick.current?.classList.toggle("bg-negative", hot);
+        tick.current?.classList.toggle("bg-accent-fill", !hot);
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [active, levelRef]);
+
+  return (
+    <span className="absolute inset-0 block" title="Input level (red: too loud)">
+      <div ref={bar} className="absolute inset-0 origin-left bg-accent-fill/25 will-change-transform" style={{ transform: "scaleX(0)" }} />
+      <div ref={tick} className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent-fill opacity-0 will-change-transform" />
+    </span>
+  );
+}

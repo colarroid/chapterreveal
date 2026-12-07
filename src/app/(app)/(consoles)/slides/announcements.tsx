@@ -8,7 +8,8 @@ import { Button, Chip, Notice } from "@/components/ui";
 import { isOwnMedia } from "@/lib/display/theme";
 import { cleanLook, DEFAULT_LOOK, MAX_PACE, MAX_TEXT, MIN_PACE, oneLine, paceName, shortTitle, type Ticker, type TickerLook } from "@/lib/live/ticker";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { ColourField, Field, Group, RulerSlider, Segmented } from "./canvas-editor";
+import { ColourField, Field, Group, Segmented } from "./editor-fields";
+import { RulerSlider } from "./editor-panels";
 import { CardMenu } from "./card-menu";
 
 /** An announcement's start, for a hover or a label: not all of it (it can run to 5,000 characters). */

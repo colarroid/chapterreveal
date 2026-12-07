@@ -5,7 +5,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Plan } from "@/lib/plans";
-import type { SavedSlide, SlideDeck } from "./slides/slides";
+import type { SavedSlide, SlideDeck } from "./slides/saved-slides";
 import type { Setlist } from "./songs/setlist";
 import type { LibrarySong } from "./songs/worship";
 
