@@ -8,7 +8,7 @@ import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { Button, IconButton, Notice } from "@/components/ui";
-import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, FONTS, LOOKS, NEON_FONT, PRESETS, SONG_THEMES, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird } from "@/lib/display/theme";
+import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, DEFAULT_REFERENCE, FONTS, REFERENCE_PLACES, LOOKS, NEON_FONT, PRESETS, SONG_THEMES, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird, type ReferencePlace, type ReferenceStyle } from "@/lib/display/theme";
 import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, LOWER_THIRD_PICTURE, saveGradient, uploadBackground, uploadLowerThirdPicture, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
 import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import { publishToConsoles } from "@/lib/live/screen";
@@ -103,6 +103,8 @@ export function DisplayEditor({
   /** Songs on the Neon theme: Text sets its font and size; it draws its own colours, capitals and glow. */
   const neonOn = kind === "songs" && theme.style === "neon";
 
+  const reference = theme.reference ?? DEFAULT_REFERENCE;
+  const setReference = (patch: Partial<ReferenceStyle>) => set({ reference: { ...reference, ...patch } });
   const set = (patch: Partial<DisplayTheme>) => {
     setSaved(false);
     setDraft((d) => ({ ...d, [kind]: { ...d[kind], ...patch, preset: patch.preset ?? "custom" } }));
@@ -603,7 +605,7 @@ export function DisplayEditor({
                   {!neonOn && (
                     <>
                       <ColorField label="Text colour" value={theme.textColor} onChange={(c) => set({ textColor: c })} />
-                      <ColorField label={kind === "scripture" ? "Reference and verse numbers" : kind === "slides" ? "Headings" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
+                      <ColorField label={kind === "scripture" ? "Verse numbers" : kind === "slides" ? "Headings" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
                     </>
                   )}
                 </div>
@@ -645,6 +647,28 @@ export function DisplayEditor({
                     ALL CAPITALS
                   </label>
                 </div>
+                )}
+                {kind === "scripture" && (
+                  // The reference under the verse ("John 3:16 NKJV"): its own colours, size and place.
+                  <div className="space-y-3 border-t border-line pt-4">
+                    <span className="console-label text-muted block">Reference (book and translation)</span>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <ColorField label="Book and verse" value={reference.color ?? theme.accentColor} onChange={(c) => setReference({ color: c })} />
+                      <ColorField label="Translation" value={reference.translationColor ?? theme.textColor} onChange={(c) => setReference({ translationColor: c })} />
+                      <Slider label="Size" value={Math.round(reference.scale * 100)} min={60} max={200} step={10} format={(v) => `${v}%`} onChange={(v) => setReference({ scale: v / 100 })} />
+                      <div>
+                        <span className="console-label text-muted">Place</span>
+                        <Dropdown
+                          ariaLabel="Where the reference goes"
+                          value={reference.place}
+                          onChange={(v) => setReference({ place: v as ReferencePlace })}
+                          options={REFERENCE_PLACES.map((p) => ({ value: p.key, label: p.label }))}
+                          className="mt-1.5 h-10 w-full text-sm"
+                        />
+                      </div>
+                    </div>
+                    {reference.place.includes("-") && <p className="text-xs text-muted">In a corner on the projector. On the livestream it stays under the verse.</p>}
+                  </div>
                 )}
               </Panel>
             )}
