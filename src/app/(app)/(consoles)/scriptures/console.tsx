@@ -2683,8 +2683,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         )}
       </aside>
       </SideColumn>
-      {/* A church's first service: bubbles pointing at the controls, one at a time. */}
-      <ConsoleTour churchId={churchId} userId={userId} ready={!!bible && notStarted} active={active} started={!notStarted} />
+      {/* The getting-started guide: bubbles pointing at the controls, one at a time, once for everyone. */}
+      <ConsoleTour userId={userId} ready={!!bible && notStarted} active={active} started={!notStarted} />
     </div>
   );
 }

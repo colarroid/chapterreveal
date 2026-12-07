@@ -1,17 +1,18 @@
 "use client";
 
-// The guide for a church's first service: a few bubbles, one at a time, each
-// pointing at the real control it's about (the microphone, Test mic,
-// Project, Start, the verse search), with the rest of the console still in
-// view and usable. Shown in Scriptures until the church has run a service,
-// once per person on this computer (Skip or Done ends it). It can be opened
-// again from the keyboard shortcuts list (shortcuts.tsx). Each control is
-// found by its data-tour name; a step whose control isn't on screen just
-// isn't shown.
+// The getting-started guide: a few bubbles, one at a time, each pointing at
+// the real control it's about (the microphone, Test mic, Project, Screen
+// links, Design, Start, the verse search), with the rest of the console
+// still in view and usable. Everyone sees it once, in Scriptures before a
+// service, every church, new or not: it can't be skipped or closed, only
+// finished (Done), and it's kept as seen on the person's account, so another
+// computer doesn't show it again. Started mid-guide, the service closes it,
+// and it comes back next time until it's finished. It can be opened again
+// from the keyboard shortcuts list (shortcuts.tsx). Each control is found by
+// its data-tour name; a step whose control isn't on screen isn't shown.
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 const STEPS = [
@@ -27,6 +28,8 @@ const STEPS = [
 /** Opens the guide again (the keyboard shortcuts list). */
 export const TOUR_EVENT = "reedark:tour";
 const seenKey = (userId: string) => `reedark.tour.scriptures:${userId}`;
+/** On the person's account (auth user_metadata.guide_seen): a new version of the guide is a new value. */
+const GUIDE = "scriptures-1";
 const BUBBLE_W = 300;
 const GAP = 12;
 const EDGE = 12;
@@ -45,31 +48,32 @@ function find(target: string): DOMRect | null {
  * `active`: Scriptures is the console on screen; on another, it waits.
  * `started`: the service has started; the guide closes.
  */
-export function ConsoleTour({ churchId, userId, ready, active, started }: { churchId: string; userId: string; ready: boolean; active: boolean; started: boolean }) {
+export function ConsoleTour({ userId, ready, active, started }: { userId: string; ready: boolean; active: boolean; started: boolean }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const [box, setBox] = useState<DOMRect | null>(null);
 
-  // First time only: a church that hasn't run a service, a person who hasn't seen it here.
+  // Until this person has finished it: this computer remembers, and so does their account.
   useEffect(() => {
     if (!ready) return;
-    let seen = false;
     try {
-      seen = localStorage.getItem(seenKey(userId)) === "1";
+      if (localStorage.getItem(seenKey(userId)) === GUIDE) return;
     } catch {}
-    if (seen) return;
     let live = true;
     void supabaseBrowser()
-      .from("services")
-      .select("id", { count: "exact", head: true })
-      .eq("church_id", churchId)
-      .then(({ count, error }) => {
-        if (live && !error && count === 0) setOpen(true);
+      .auth.getUser()
+      .then(({ data, error }) => {
+        if (!live || error || !data.user) return;
+        if ((data.user.user_metadata as { guide_seen?: unknown } | undefined)?.guide_seen === GUIDE) {
+          try {
+            localStorage.setItem(seenKey(userId), GUIDE);
+          } catch {}
+        } else setOpen(true);
       });
     return () => {
       live = false;
     };
-  }, [ready, churchId, userId]);
+  }, [ready, userId]);
 
   // And whenever it's asked for again.
   useEffect(() => {
@@ -84,11 +88,13 @@ export function ConsoleTour({ churchId, userId, ready, active, started }: { chur
   // The service started: the guide has done its job.
   if (open && started) setOpen(false);
 
-  const close = () => {
+  // Done: seen, here and on the account.
+  const finish = () => {
     setOpen(false);
     try {
-      localStorage.setItem(seenKey(userId), "1");
+      localStorage.setItem(seenKey(userId), GUIDE);
     } catch {}
+    void supabaseBrowser().auth.updateUser({ data: { guide_seen: GUIDE } });
   };
 
   // Follows the control as the page moves or resizes; skips a step whose control isn't there.
@@ -97,7 +103,8 @@ export function ConsoleTour({ churchId, userId, ready, active, started }: { chur
     const place = () => {
       let i = at;
       while (i < STEPS.length && !find(STEPS[i].target)) i++;
-      if (i >= STEPS.length) return close();
+      // None of its controls on screen (a service already under way): put away for next time.
+      if (i >= STEPS.length) return setOpen(false);
       if (i !== at) return setAt(i);
       const r = find(STEPS[i].target);
       setBox((b) => (b && r && b.x === r.x && b.y === r.y && b.width === r.width && b.height === r.height ? b : r));
@@ -106,20 +113,11 @@ export function ConsoleTour({ churchId, userId, ready, active, started }: { chur
     const timer = setInterval(place, 250);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        close();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
     return () => {
       clearInterval(timer);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
-      window.removeEventListener("keydown", onKey, true);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- close only writes state and storage
   }, [open, at, active]);
 
   if (!open || !active || !box) return null;
@@ -158,26 +156,18 @@ export function ConsoleTour({ churchId, userId, ready, active, started }: { chur
           className={`absolute h-3 w-3 rotate-45 bg-menu ${below ? "-top-1.5 border-t border-l" : "-bottom-1.5 border-r border-b"} border-line-strong`}
           style={{ left: arrow - 6 }}
         />
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 text-sm font-semibold">{step.title}</p>
-          <button type="button" aria-label="Close the guide" onClick={close} className="-mt-1 -mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
-            <X size={14} />
-          </button>
-        </div>
+        <p className="text-sm font-semibold">{step.title}</p>
         <p className="mt-1 text-sm leading-snug text-muted">{step.body}</p>
         <div className="mt-3 flex items-center gap-2">
           <span className="text-xs text-faint tabular-nums">
             {number} of {shown.length}
           </span>
-          <button type="button" onClick={close} className="ml-auto h-8 rounded-md px-2.5 text-xs font-medium text-muted hover:text-ink">
-            Skip
-          </button>
           {back >= 0 && (
-            <button type="button" onClick={() => setAt(back)} className="h-8 rounded-md bg-surface-2 px-3 text-xs font-semibold hover:bg-surface-3">
+            <button type="button" onClick={() => setAt(back)} className="ml-auto h-8 rounded-md bg-surface-2 px-3 text-xs font-semibold hover:bg-surface-3">
               Back
             </button>
           )}
-          <button type="button" onClick={() => (last ? close() : setAt(at + 1))} className="h-8 rounded-md bg-accent-fill px-3 text-xs font-semibold text-on-accent hover:brightness-105">
+          <button type="button" onClick={() => (last ? finish() : setAt(at + 1))} className={`h-8 rounded-md bg-accent-fill px-3 text-xs font-semibold text-on-accent hover:brightness-105 ${back < 0 ? "ml-auto" : ""}`}>
             {last ? "Done" : "Next"}
           </button>
         </div>
