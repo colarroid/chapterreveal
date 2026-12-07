@@ -5,22 +5,22 @@ import Link from "next/link";
 import { APP_NAME } from "@/lib/brand";
 
 // The consoles are media-desk tools: a laptop or desktop with the projector
-// on a second screen. On a phone (or a tablet held upright) they don't fit
+// on a second screen. On a phone they don't fit
 // and shouldn't be run, so, as Figma's editor does, a short page takes
 // their place and points to what does work there: History, Settings and
-// the projector page. Decided by the window's size (and, under 1024 wide,
-// a mouse), not by guessing the device, so a tablet on its side and a
-// computer's half-screen window still get the console.
+// the projector page. Decided by the window's size, not by guessing the
+// device, so a tablet (upright, on its side, or sharing the screen with
+// another app) and a computer's half-screen window still get the console.
 
 /**
  * Wide enough for a console. Read on the client only, once the page is up
- * (workspace.tsx). A screen 1024 wide (a tablet on its side, a laptop), or
- * a computer's window from 640 wide and 480 tall: half a screen, when the
- * console shares it with another app (split screen), and the console keeps
- * its two columns down to there. Phones (a touch screen, not a mouse) stay
- * on the short page, upright or on their side.
+ * (workspace.tsx). A screen 1024 wide, or a window from 640 wide and 480
+ * tall: a tablet, or half a screen when the console shares it with another
+ * app (split screen); the console keeps its two columns down to there.
+ * Phones stay on the short page: narrower than 640 upright, and under 480
+ * tall on their side.
  */
-export const WIDE_SCREEN = "(min-width: 1024px), (min-width: 640px) and (min-height: 480px) and (pointer: fine)";
+export const WIDE_SCREEN = "(min-width: 1024px), (min-width: 640px) and (min-height: 480px)";
 
 export function DeskOnly() {
   return (
