@@ -141,11 +141,10 @@ export function SideColumn({ children }: { children: ReactNode }) {
   const card = use(Card);
   const members = card?.link ? (
     <div className="flex items-center gap-3">
-      <QrCode value={card.link} label="QR code for church members to sign up" className="h-14 w-14 shrink-0 rounded-md ring-1 ring-line lg:h-[84px] lg:w-[84px]" />
+      <QrCode value={card.link} label="QR code for church members to sign up" className="h-[84px] w-[84px] shrink-0 rounded-md ring-1 ring-line" />
       <div className="min-w-0">
         <p className="text-xs font-semibold text-muted">For church members</p>
-        {/* A narrow window (split screen): the QR and its buttons only, so the Bible keeps the room. */}
-        <p className="mt-0.5 hidden text-sm leading-snug font-bold lg:block">{MESSAGE}</p>
+        <p className="mt-0.5 text-sm leading-snug font-bold">{MESSAGE}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Link href={onSite("/your-companion")} target="_blank" className={`${PILL} bg-surface-2 hover:bg-surface-3`}>
             Learn more
@@ -166,7 +165,12 @@ export function SideColumn({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-col gap-4">
       {children}
-      {card && <HelpCards memberCard={members} churchId={card.churchId} userId={card.userId} />}
+      {/* Not in a narrow window (split screen): the console keeps the room. */}
+      {card && (
+        <div className="hidden lg:contents">
+          <HelpCards memberCard={members} churchId={card.churchId} userId={card.userId} />
+        </div>
+      )}
     </div>
   );
 }

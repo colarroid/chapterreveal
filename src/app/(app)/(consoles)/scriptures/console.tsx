@@ -2498,6 +2498,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
       {/* Bible sidebar: find a verse, then browse its chapter. */}
       <SideColumn>
+      {/* Not in a narrow window (split screen): the Bible keeps the room. */}
+      <div className="hidden lg:contents">
       <TodayScriptures
         refs={plan.refs}
         bible={bible}
@@ -2508,6 +2510,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         // In the translation chosen for it, as a verse quoted in it would be.
         onShow={(ref, inTranslation) => showRef(ref, "search", inTranslation ? { key: refKey(ref), ref, confidence: 1, kind: "explicit", at: Date.now(), translation: inTranslation } : undefined)}
       />
+      </div>
       <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 sm:min-h-0">
         <div className="flex items-center gap-2 px-1 pt-1">
           <h2 className="console-title">Bible</h2>
@@ -3296,7 +3299,8 @@ const TranscriptStrip = memo(function TranscriptStrip({
   }, [segments, partialText]);
 
   return (
-    <section className="shrink-0 card">
+    // Not in a narrow window (split screen): the controls keep the room.
+    <section className="hidden shrink-0 card lg:block">
       <PanelTitle title="Live transcript" />
       <div ref={box} className="h-24 overflow-y-auto [@media(max-height:760px)]:h-14 px-4 pb-3 text-[15px] leading-relaxed">
         {segments.length === 0 && !hearing && (
