@@ -140,7 +140,7 @@ export function HelpCards({ memberCard, churchId, userId }: { memberCard: ReactN
             href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hi ReedArk, I need help with")}`}
             target="_blank"
             rel="noopener"
-            className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-full bg-black px-3 font-mono text-[11px] font-medium tracking-[0.06em] text-white uppercase ring-1 ring-line-strong transition hover:ring-[#f5f3f0]/40"
+            className="ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-black px-3 whitespace-nowrap font-mono text-[11px] font-medium tracking-[0.06em] text-white uppercase ring-1 ring-line-strong transition hover:ring-[#f5f3f0]/40"
             title="Get help from the ReedArk team on WhatsApp"
           >
             <MessageCircle size={13} className="fill-[#25d366] text-[#25d366]" /> Get help
@@ -155,7 +155,7 @@ export function HelpCards({ memberCard, churchId, userId }: { memberCard: ReactN
 function SurveyCard({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="grid h-[84px] w-[84px] shrink-0 place-items-center rounded-md bg-accent-fill/12 text-accent">
+      <span className="grid h-14 w-14 shrink-0 place-items-center rounded-md bg-accent-fill/12 text-accent lg:h-[84px] lg:w-[84px]">
         <MessagesSquare size={30} />
       </span>
       <div className="min-w-0">

@@ -1372,7 +1372,7 @@ export function Slides({
       .filter(({ d, inIt }) => !q || d.name.toLowerCase().includes(q) || inIt.some((x) => nameOf(x).toLowerCase().includes(q)))
       .sort((x, y) => editedAt(y.inIt) - editedAt(x.inIt) || x.d.position - y.d.position);
     return (
-      <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
+      <div className="flex flex-col gap-4 py-4 pr-4 sm:h-dvh sm:min-h-[480px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:gap-4 lg:py-4 lg:pr-4">
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
@@ -1396,7 +1396,8 @@ export function Slides({
                   <span className={`grid h-7 w-7 place-items-center rounded-lg transition-colors ${tab === t ? "bg-accent-fill/15 text-accent" : "bg-surface-2 group-hover:bg-surface-3"}`}>
                     <Icon size={15} />
                   </span>
-                  {label}
+                  {/* A narrow window (split screen): the icons only, so the row fits. */}
+                  <span className="sr-only xl:not-sr-only">{label}</span>
                   {t === "presentations" && decks.length > 0 && (
                     <span className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums ${tab === t ? "bg-ink text-bg" : "bg-surface-2 text-muted"}`}>{decks.length}</span>
                   )}
@@ -1410,7 +1411,7 @@ export function Slides({
             </nav>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <SearchField
-                className="w-64"
+                className="w-40 xl:w-64"
                 label={tab === "announcements" ? "Search announcements" : "Search slides"}
                 inputRef={searchBox}
                 value={search}
@@ -1420,7 +1421,7 @@ export function Slides({
               />
               {tab === "announcements" ? (
                 <Button size="sm" className="h-10!" onClick={() => setNewAnnouncement((n) => n + 1)} title="A new announcement, opened to write">
-                  <Plus size={14} /> New announcement
+                  <Plus size={14} /> New<span className="hidden xl:inline"> announcement</span>
                 </Button>
               ) : (
                 <>
@@ -1428,7 +1429,7 @@ export function Slides({
                     <FileUp size={14} /> Import
                   </Button>
                   <Button size="sm" className="h-10!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
-                    <Plus size={14} /> New presentation
+                    <Plus size={14} /> New<span className="hidden xl:inline"> presentation</span>
                   </Button>
                 </>
               )}
@@ -1516,7 +1517,7 @@ export function Slides({
 
   // ---- One presentation: its slides, and the one picked ----
   return (
-    <div className="flex flex-col gap-4 py-4 pr-4 lg:h-dvh lg:min-h-[520px]">
+    <div className="flex flex-col gap-4 py-4 pr-4 sm:h-dvh sm:min-h-[480px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:gap-4 lg:py-4 lg:pr-4">
       <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
       {slideMenu &&
         (() => {
@@ -1553,9 +1554,9 @@ export function Slides({
       </div>
       {notices}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 sm:flex-row sm:gap-3 lg:gap-4">
         {/* The slides, in order: pick one, drag to reorder, drop pictures in. */}
-        <aside className="flex max-h-[50vh] shrink-0 flex-col card p-2 lg:max-h-none lg:w-44 xl:w-52">
+        <aside className="flex max-h-[50vh] shrink-0 flex-col card p-2 sm:max-h-none sm:w-36 lg:w-44 xl:w-52">
           <div className="flex items-center justify-between px-2 pt-1 pb-2">
             <h2 className="console-title text-muted">Slides</h2>
             <span className="console-label text-faint tabular-nums">{slides.length}</span>
@@ -1707,7 +1708,7 @@ export function Slides({
         </aside>
 
         {/* The slide picked: designed ones open to edit; any other shows as it is */}
-        <div className={`flex min-h-[420px] min-w-0 flex-1 flex-col lg:min-h-0 ${adding === "import" || (designing && !designGone && !qr && !isLive && uploading === null) ? "" : "card p-3"}`}>
+        <div className={`flex min-h-[420px] min-w-0 flex-1 flex-col sm:min-h-0 ${adding === "import" || (designing && !designGone && !qr && !isLive && uploading === null) ? "" : "card p-3"}`}>
           {adding === "import" ? (
             <div className="canvas-dots grid flex-1 place-items-center rounded-2xl p-6 ring-1 ring-line">
               <div className="w-full max-w-[480px]">
