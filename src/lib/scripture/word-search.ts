@@ -5,6 +5,7 @@
 // milliseconds, so it runs as you type.
 
 import type { Translation } from "./bible";
+import { BOOKS } from "./books";
 import type { VerseRef } from "./parser";
 
 export interface WordHit {
@@ -57,16 +58,72 @@ export async function warmWords(t: Translation): Promise<void> {
   cache.set(t, all);
 }
 
-/** Up to `limit` verses with every word typed (two words at least). */
-export function findByWords(typed: string, bible: Translation, limit = 5): WordHit[] {
-  const words = norm(typed).split(" ").filter(Boolean);
-  if (words.length < 2 || words.join("").length < 6) return [];
+/** Where a search looks: one book, or one chapter of it. */
+export interface WordScope {
+  book: number;
+  chapter?: number;
+}
+
+const ORDINALS: Record<string, number> = { "1": 1, "2": 2, "3": 3, i: 1, ii: 2, iii: 3, first: 1, second: 2, third: 3, "1st": 1, "2nd": 2, "3rd": 3 };
+/** Each book's names as typed or said ("john", "jn", "song of songs"), without its number. */
+const NAMES = BOOKS.map((b) => new Set([b.ordinal ? b.name.slice(2) : b.name, b.ordinal ? b.short.slice(2) : b.short, ...b.spoken, ...b.abbr].map(norm)));
+// Words that only lead into the phrase ("where it says", "that talks about").
+const LEAD_IN = /^(?:(?:where|that|which|the one|verse|scripture)\s+)?(?:it\s+)?(?:says?|said|talks? about|mentions?)\s+/;
+
+/**
+ * A book (and chapter) named before the words: "John 3 so loved the world",
+ * "in Romans chapter 8 where it says all things", "1 cor love is patient".
+ * The book's name must be whole (a standard short form counts); the words
+ * are what's left. Null when it doesn't start with a book.
+ */
+export function scopeOf(typed: string, bible: Translation): { scope: WordScope; words: string } | null {
+  const t = norm(typed).replace(/^in /, "").split(" ");
+  const ordinal = ORDINALS[t[0]];
+  const from = ordinal ? 1 : 0;
+  // The longest name first ("song of songs" before "song").
+  for (let n = Math.min(3, t.length - from); n >= 1; n--) {
+    const name = t.slice(from, from + n).join(" ");
+    const book = BOOKS.findIndex((b, i) => (b.ordinal ?? 0) === (ordinal ?? 0) && NAMES[i].has(name) && (bible.books[i]?.length ?? 0) > 0);
+    if (book === -1) continue;
+    let rest = t.slice(from + n);
+    if (rest[0] === "chapter" || rest[0] === "ch") rest = rest.slice(1);
+    let chapter: number | undefined;
+    if (/^\d+$/.test(rest[0] ?? "")) {
+      chapter = Number(rest[0]);
+      rest = rest.slice(1);
+      // A chapter it doesn't have: no search, rather than the whole book.
+      if (!bible.books[book][chapter - 1]) return null;
+    }
+    const words = rest.join(" ").replace(LEAD_IN, "");
+    return { scope: { book, ...(chapter && { chapter }) }, words };
+  }
+  return null;
+}
+
+/** A search with or without a book (and chapter) first: "John 3 so loved" looks in John 3 only. */
+export function findTyped(typed: string, bible: Translation, limit = 5): WordHit[] {
+  const scoped = scopeOf(typed, bible);
+  if (scoped) {
+    const hits = findByWords(scoped.words, bible, limit, scoped.scope);
+    if (hits.length) return hits;
+  }
+  return findByWords(typed, bible, limit);
+}
+
+/**
+ * Up to `limit` verses with every word typed (two words at least), in the
+ * whole Bible or (`scope`) one book or chapter, where one word is enough.
+ */
+export function findByWords(typed: string, bible: Translation, limit = 5, scope?: WordScope): WordHit[] {
+  const words = norm(typed).replace(LEAD_IN, "").split(" ").filter(Boolean);
+  if (scope ? !words.length || words.join("").length < 3 : words.length < 2 || words.join("").length < 6) return [];
   const last = words[words.length - 1];
   // Longest first: the rarest, so most verses are passed over at the first check.
   const whole = words.slice(0, -1).sort((a, b) => b.length - a.length);
   const phrase = ` ${words.join(" ")}`;
   const hits: { v: { book: number; chapter: number; verse: number; plain: string }; together: boolean }[] = [];
   for (const v of versesOf(bible)) {
+    if (scope && (v.book !== scope.book || (scope.chapter && v.chapter !== scope.chapter))) continue;
     // The last word may still be being typed: its start is enough.
     if (last.length >= 4 && !v.plain.includes(` ${last}`)) continue;
     if (!whole.every((w) => v.plain.includes(` ${w} `))) continue;
@@ -74,6 +131,7 @@ export function findByWords(typed: string, bible: Translation, limit = 5): WordH
     hits.push({ v, together: v.plain.includes(phrase) });
     if (hits.length > 400) break;
   }
-  hits.sort((a, b) => Number(b.together) - Number(a.together) || a.v.plain.length - b.v.plain.length);
+  // In a chapter, the verses in order: the preacher is reading through it.
+  hits.sort((a, b) => Number(b.together) - Number(a.together) || (scope ? 0 : a.v.plain.length - b.v.plain.length));
   return hits.slice(0, limit).map(({ v }) => ({ ref: { book: v.book, chapter: v.chapter, verseStart: v.verse, verseEnd: v.verse }, text: bible.books[v.book][v.chapter - 1][v.verse - 1] }));
 }

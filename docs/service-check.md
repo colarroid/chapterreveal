@@ -1,0 +1,91 @@
+# Service check (after Sunday and midweek services)
+
+Run when the owner asks to "check the services" or "scan the services".
+There is no schedule: it is always asked for. The point: every problem one
+church hit is fixed for **all** churches, so no other church meets it.
+
+## Rules
+
+- **Leave out Grace Assembly.** It is the owner's own test church.
+- **Fix for all churches**, never one church only. A finding is a pattern to
+  remove, not one church's settings to tweak.
+- **Read only.** Don't disturb live services. Don't read the HTML of churches'
+  slides.
+- **Never commit or print** keys, licensed Bible text, transcripts, or files
+  churches uploaded.
+- **Keep it light.** Use SQL on the logs; no paid AI, no heavy tools.
+- **Report in plain words:** what happened, at which church, how often, the
+  likely cause, and the fix. Ask before anything destructive or outward.
+
+## What to check
+
+Look at each service since the last check (`services`, by `church_id`, with
+`started_at`, `ended_at` and `end_reason`).
+
+### 1. Listening
+`listening_gaps`, with reason `connection`, `restarted` or `poor_sound`, and
+its `detail`.
+- Connection drops: how long they lasted and how often. Was the backup on?
+  Did the "Cloud captions down" banner show?
+- Restarts: was the service ended by silence, or did the operator stop and
+  start it? Did it happen during music?
+- Poor sound, and the music-with-no-words tip (the singers' mics aren't
+  reaching ReedArk).
+- Services that ended on their own while people were still there.
+
+### 2. Scriptures: detection and projection
+`verses_shown` (source, confidence, `to_screen_ms`), `auto_decisions`
+(outcome, reason, heard) and `transcript_segments`.
+- Verses that were said but never shown, and missed references (read the
+  transcript around them).
+- Wrong verses: shown, then corrected or replaced soon after (outcome
+  `corrected` or `wrong`).
+- Slow to the screen: a high `to_screen_ms`.
+- Wrong translation, or one the preacher asked for that the church doesn't
+  have.
+- Reading along a range: did it move with the reader?
+
+### 3. Searches that found nothing
+`verse_searches` (query, found, picked), added in migration 0112.
+- **Every row with `found = 0`** is a search the box couldn't answer: work out
+  why (a phrase, a book and chapter with words, spelling, a translation's
+  wording) and fix the search.
+- Searches where the verse picked wasn't the first one listed: the order needs
+  work.
+- Also look in the transcript for the pastor asking for a phrase ("where it
+  says…", "in John 3, the verse about…") and check it was found.
+
+### 4. Sermon points
+`sermon_point_events`, `sermon_summaries`, `saved_sermons`.
+- Points missed, doubled or wrong compared with the transcript, and points
+  shown late.
+- Summary emails sent (`summary_emails`).
+
+### 5. Songs
+`song_detections` (kinds `heard`, `shown`, `unsettled`, `guess`),
+`songs_shown`, `song_performances`, `church_songs`.
+- Library matches: song heard compared with song shown. Wrong song, or a
+  missed song.
+- Web search: found, the wrong song, or nothing (`lib/songs/web-search`).
+  Lyrics quality.
+- The "Next" guess: `guess` compared with the next `shown`, as accuracy per
+  church. This is the data for turning auto-follow back on.
+- Unsettled words: lead mic only, and backup singers not heard.
+
+### 6. Slides and screens
+`slides`, `slide_moments`, `slide_cues` and `slide_cue_guesses`, `screens`.
+- Import failures (PowerPoint, PDF, Google Slides links), missing pictures or
+  fonts, and anything too big.
+- Display problems: screens dropping, wrong output, take-down timing.
+
+### 7. Errors and feedback
+- Supabase logs (API, auth, Postgres) and the Vercel function errors in that
+  window.
+- New `feedback` rows, `church_messages` and `join_requests`.
+- New sign-ups, and churches that came back or went quiet.
+
+## After the check
+
+1. List the findings, most serious first, with counts and churches.
+2. Fix them with tests (for all churches), check them, then push.
+3. Note here any new log needed to see a problem next time.
