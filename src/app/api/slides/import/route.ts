@@ -181,7 +181,10 @@ export async function POST(req: Request) {
     let uploaded: Record<string, unknown>;
     try {
       uploaded = await uploadFromUrl(config, `https://docs.google.com/presentation/d/${id}/export/pdf`, { public_id: newId(member.churchId) });
-    } catch {
+    } catch (e) {
+      // Shared, but over what the Cloudinary plan takes in one file: the
+      // downloaded PDF is read in the browser a page at a time, with no such limit.
+      if (/too large/i.test(e instanceof Error ? e.message : "")) return NextResponse.json({ error: TOO_BIG }, { status: 413 });
       return NextResponse.json({ error: NOT_SHARED }, { status: 422 });
     }
     const publicId = String(uploaded.public_id ?? "");
@@ -194,6 +197,7 @@ export async function POST(req: Request) {
 
 const LINK_HELP = "Paste the link to a Google Slides presentation (it starts with docs.google.com/presentation).";
 const NOT_SHARED = "Google didn't share that presentation. In Google Slides, click Share, set General access to “Anyone with the link”, then try again. Or download it as PDF (File, Download) and import the file.";
+const TOO_BIG = "This presentation is too big to bring in from the link. In Google Slides, choose File, Download, PDF, and import that file.";
 const googleSlidesId = (url: unknown) => (typeof url === "string" ? url : "").match(/docs\.google\.com\/presentation\/d\/([\w-]{20,})/)?.[1] ?? null;
 
 /** A shared Google Slides presentation's name (its page's title), or "". */
