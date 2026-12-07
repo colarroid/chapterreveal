@@ -29,7 +29,7 @@ export function LaunchConsole() {
 
   return (
     <div>
-      {problem && <p className="mb-2 px-2 text-xs text-negative">{problem}</p>}
+      {problem && <p className="mb-2 px-2 text-xs text-negative-ink">{problem}</p>}
       <button
         type="button"
         disabled={busy}

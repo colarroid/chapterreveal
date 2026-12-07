@@ -68,7 +68,7 @@ export function CardMenu({ items, label = "More" }: { items: MenuItem[]; label?:
                 key={m.label}
                 type="button"
                 role="menuitem"
-                className={`${item} ${m.danger ? "text-negative" : ""}`}
+                className={`${item} ${m.danger ? "text-negative-ink" : ""}`}
                 onClick={() => {
                   setAt(null);
                   m.onClick();

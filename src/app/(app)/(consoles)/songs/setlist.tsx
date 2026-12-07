@@ -92,7 +92,7 @@ export function SetlistPanel({
         {active && (
           <IconButton
             label="Delete playlist"
-            className={`${HOVER} hover:text-negative`}
+            className={`${HOVER} hover:text-negative-ink`}
             disabled={busy !== null}
             onClick={async () => {
               const ok = await confirmDialog({ title: `Delete "${active.name}"?`, body: "The songs stay in the library.", confirmLabel: "Delete", danger: true });
@@ -134,7 +134,7 @@ export function SetlistPanel({
                     <IconButton label="Move down" onClick={() => move(i, 1)} disabled={i === songs.length - 1} className={SMALL}>
                       <ArrowDown size={14} />
                     </IconButton>
-                    <IconButton label="Remove from playlist" onClick={() => onChange(active.id, songs.filter((s) => s !== id))} className={`${SMALL} hover:text-negative`}>
+                    <IconButton label="Remove from playlist" onClick={() => onChange(active.id, songs.filter((s) => s !== id))} className={`${SMALL} hover:text-negative-ink`}>
                       <X size={14} />
                     </IconButton>
                   </span>

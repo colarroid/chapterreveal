@@ -99,7 +99,7 @@ export function SongReport() {
         <Button type="submit" variant="secondary" disabled={state === "running"}>
           {state === "running" ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />} Download CSV
         </Button>
-        {state === "error" && <p className="basis-full text-sm text-negative">The report couldn&apos;t be made. Try again.</p>}
+        {state === "error" && <p className="basis-full text-sm text-negative-ink">The report couldn&apos;t be made. Try again.</p>}
         {state === "empty" && <p className="basis-full text-sm text-muted">No songs were put on screen between those dates.</p>}
       </form>
     </details>

@@ -76,7 +76,7 @@ export function ContextMenu({ x, y, label, items, onClose }: { x: number; y: num
               close.current();
               it.onClick();
             }}
-            className={`flex h-9 w-full items-center gap-3 rounded-lg px-3 text-left text-sm outline-none hover:bg-ink/10 focus-visible:bg-ink/10 ${it.danger ? "text-negative" : ""}`}
+            className={`flex h-9 w-full items-center gap-3 rounded-lg px-3 text-left text-sm outline-none hover:bg-ink/10 focus-visible:bg-ink/10 ${it.danger ? "text-negative-ink" : ""}`}
           >
             {it.icon && <span className={`shrink-0 ${it.danger ? "" : "text-muted"}`}>{it.icon}</span>}
             {it.label}

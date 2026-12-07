@@ -36,7 +36,7 @@ export function BackgroundTasksPill() {
           ) : t.state === "done" ? (
             <CircleCheck size={14} className="shrink-0 text-accent" aria-hidden />
           ) : (
-            <CircleAlert size={14} className="shrink-0 text-negative" aria-hidden />
+            <CircleAlert size={14} className="shrink-0 text-negative-ink" aria-hidden />
           )}
           <span className="min-w-0 truncate">{t.state === "running" ? t.label : t.note}</span>
           {t.state === "running" && t.progress !== null && <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">{Math.round(t.progress * 100)}%</span>}

@@ -1196,7 +1196,7 @@ const EditorTools = memo(function EditorTools({
       </span>
       <div className="ml-1 flex min-w-0 items-center gap-2 border-l border-line px-2 text-xs empty:hidden">
         {status === "failed" ? (
-          <span className="font-semibold text-negative">Not saved</span>
+          <span className="font-semibold text-negative-ink">Not saved</span>
         ) : status === "saving" ? (
           <span className="text-muted">Saving…</span>
         ) : status === "saved" ? (
@@ -1538,7 +1538,7 @@ function LayerMenu({ x, y, onClose, onArrange, onDuplicate, onDelete }: { x: num
       <button type="button" role="menuitem" className={item} onClick={run(onDuplicate)}>
         <Copy size={15} className="text-muted" /> Duplicate <span className="ml-auto text-xs text-faint">Ctrl+D</span>
       </button>
-      <button type="button" role="menuitem" className={`${item} text-negative`} onClick={run(onDelete)}>
+      <button type="button" role="menuitem" className={`${item} text-negative-ink`} onClick={run(onDelete)}>
         <Trash2 size={15} /> Delete <span className="ml-auto text-xs text-faint">Del</span>
       </button>
     </div>
@@ -2266,7 +2266,7 @@ function IconAction({ label, onClick, danger = false, boxed = false, children }:
       title={label}
       aria-label={label}
       onClick={onClick}
-      className={`grid h-8 place-items-center rounded-md transition ${boxed ? "flex-1 bg-surface-2 hover:bg-surface-3" : "w-8 text-muted hover:bg-surface-2 hover:text-ink"} ${danger ? "hover:text-negative" : ""}`}
+      className={`grid h-8 place-items-center rounded-md transition ${boxed ? "flex-1 bg-surface-2 hover:bg-surface-3" : "w-8 text-muted hover:bg-surface-2 hover:text-ink"} ${danger ? "hover:text-negative-ink" : ""}`}
     >
       {children}
     </button>
@@ -2309,7 +2309,7 @@ function VideoHere({ layer: l }: { layer: VideoLayer }) {
       <button type="button" onClick={() => input.current?.click()} className="mt-2 inline-flex h-8 w-full items-center justify-center rounded-md bg-surface-3 font-semibold hover:bg-ink/15">
         Choose the video file
       </button>
-      {problem && <p className="mt-1.5 text-negative">{problem}</p>}
+      {problem && <p className="mt-1.5 text-negative-ink">{problem}</p>}
     </div>
   );
 }

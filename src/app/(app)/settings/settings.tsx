@@ -405,7 +405,7 @@ export function Settings(p: Props) {
                 {p.isAdmin && m.user_id !== p.userId && (
                   <IconButton
                     label={`Remove ${m.email}`}
-                    className="hover:text-negative"
+                    className="hover:text-negative-ink"
                     onClick={async () => {
                       if (await confirmDialog({ title: `Remove ${m.email}?`, body: "They lose access to this church straight away.", confirmLabel: "Remove", danger: true })) {
                         void run(() => supabase.from("church_members").delete().eq("church_id", p.churchId).eq("user_id", m.user_id), "Removed.", `remove-${m.user_id}`);
@@ -475,7 +475,7 @@ export function Settings(p: Props) {
                             </Button>
                             <IconButton
                               label="Cancel invite"
-                              className="hover:text-negative"
+                              className="hover:text-negative-ink"
                               onClick={() => void run(() => supabase.from("church_invites").delete().eq("id", i.id), "Invite cancelled.", `cancel-${i.id}`)}
                             >
                               {busy === `cancel-${i.id}` ? <LoaderCircle size={16} className="animate-spin" /> : <Trash2 size={16} />}

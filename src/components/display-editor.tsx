@@ -1,13 +1,13 @@
 "use client";
 
-import { ALargeSmall, AlignCenterHorizontal, AlignEndHorizontal, AlignStartHorizontal, ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, ImagePlus, LoaderCircle, Music, Play, Plus, Presentation, RotateCcw, TextAlignCenter, TextAlignEnd, TextAlignStart, X } from "lucide-react";
+import { ALargeSmall, AlignCenterHorizontal, AlignEndHorizontal, AlignStartHorizontal, ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, ImagePlus, LoaderCircle, Minus, Music, Play, Plus, Presentation, RotateCcw, TextAlignCenter, TextAlignEnd, TextAlignStart, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
-import { Button, IconButton, Notice } from "@/components/ui";
+import { IconButton, Notice } from "@/components/ui";
 import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, DEFAULT_REFERENCE, FONTS, REFERENCE_PLACES, LOOKS, NEON_FONT, PRESETS, SONG_THEMES, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird, type ReferencePlace, type ReferenceStyle } from "@/lib/display/theme";
 import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, LOWER_THIRD_PICTURE, saveGradient, uploadBackground, uploadLowerThirdPicture, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
 import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
@@ -93,7 +93,6 @@ export function DisplayEditor({
   const [kind, setKind] = useState<Kind>(initialKind === "slides" ? "scripture" : initialKind);
   const [draft, setDraft] = useState(display);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const theme = draft[kind];
   const changed = JSON.stringify(draft) !== JSON.stringify(display);
@@ -106,7 +105,6 @@ export function DisplayEditor({
   const reference = theme.reference ?? DEFAULT_REFERENCE;
   const setReference = (patch: Partial<ReferenceStyle>) => set({ reference: { ...reference, ...patch } });
   const set = (patch: Partial<DisplayTheme>) => {
-    setSaved(false);
     setDraft((d) => ({ ...d, [kind]: { ...d[kind], ...patch, preset: patch.preset ?? "custom" } }));
   };
   const setBackground = (background: Background) => set({ background });
@@ -280,7 +278,6 @@ export function DisplayEditor({
     if (error) return setError(error.message);
     // Open consoles switch to the new look at once, here and on other computers.
     void publishToConsoles(supabase, churchId, { type: "display", display: draft });
-    setSaved(true);
     onSaved?.(draft);
     if (variant === "page") router.refresh();
   }
@@ -349,7 +346,7 @@ export function DisplayEditor({
           <p className="mt-0.5 text-sm text-muted">Customise how your projection looks.</p>
         </div>
         {/* Which look is being edited: a solid switch, unlike the section tabs below. */}
-        <div role="radiogroup" aria-label="Look to edit" className="inline-flex gap-1 rounded-xl bg-surface p-1 ring-1 ring-line">
+        <div role="radiogroup" aria-label="Look to edit" className="inline-flex rounded-md bg-surface-2 p-0.5">
           {KINDS.map((k) => {
             const Icon = ICONS[k];
             return (
@@ -359,24 +356,33 @@ export function DisplayEditor({
                 role="radio"
                 aria-checked={kind === k}
                 onClick={() => setKind(k)}
-                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition ${kind === k ? "bg-surface-3 text-ink ring-1 ring-line-strong" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-[5px] px-3 text-[13px] font-medium transition ${kind === k ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
               >
-                <Icon size={16} />
+                <Icon size={15} />
                 {nameOf(k)}
               </button>
             );
           })}
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" disabled={!changed || saving} onClick={() => setDraft(display)}>
-            <RotateCcw size={14} /> Undo changes
-          </Button>
-          <Button loading={saving} disabled={!changed} onClick={() => void save()}>
-            {saved && !changed ? <Check size={15} /> : null}
-            {saved && !changed ? "Saved" : "Save"}
-          </Button>
+        <div className="flex items-center gap-2">
+          {/* Undo only while there's something to undo. */}
+          {changed && (
+            <button type="button" disabled={saving} onClick={() => setDraft(display)} className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-50">
+              <RotateCcw size={14} /> Undo changes
+            </button>
+          )}
+          {/* Green while there are changes to save; "Saved" when there are none. */}
+          <button
+            type="button"
+            disabled={!changed || saving}
+            onClick={() => void save()}
+            className={`inline-flex h-9 min-w-[5.5rem] items-center justify-center gap-1.5 rounded-md px-4 text-[13px] font-semibold transition ${changed ? "bg-accent-fill text-on-accent hover:brightness-105" : "bg-surface-2 text-muted"}`}
+          >
+            {saving ? <LoaderCircle size={14} className="animate-spin" /> : !changed ? <Check size={14} /> : null}
+            {saving ? "Saving" : changed ? "Save" : "Saved"}
+          </button>
           {onClose && (
-            <IconButton label="Close" onClick={onClose} className="h-11 w-11">
+            <IconButton label="Close" onClick={onClose} className="h-9 w-9">
               <X size={18} />
             </IconButton>
           )}
@@ -944,10 +950,16 @@ function GradientControls({
       </label>
       {/* Keep a custom gradient to pick again later. Only this church sees it. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button variant="outline" size="sm" loading={saving} disabled={alreadySaved || full} onClick={() => void save()}>
-          {alreadySaved ? <Check size={13} /> : <Plus size={13} />}
-          {alreadySaved ? "Saved" : "Save gradient"}
-        </Button>
+        {/* Keeps this gradient among the swatches above, to pick again. */}
+        <button
+          type="button"
+          disabled={alreadySaved || full || saving}
+          onClick={() => void save()}
+          className={`inline-flex items-center gap-1 text-xs font-medium transition ${alreadySaved || full ? "text-muted" : "text-accent hover:underline"}`}
+        >
+          {saving ? <LoaderCircle size={12} className="animate-spin" /> : alreadySaved ? <Check size={12} /> : <Plus size={12} />}
+          {alreadySaved ? "Saved to your gradients" : "Save gradient"}
+        </button>
         {Number.isFinite(gradientLimit) && (
           <span className={`text-xs ${full ? "font-semibold text-warning" : "text-faint"}`}>
             {saved.length} of {limitText("gradient", gradientLimit)} saved on the {planName(plan)} plan{full ? ". Delete one to save another." : "."}
@@ -1020,6 +1032,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
+const STEP_BUTTON = "grid h-7 w-6 place-items-center rounded text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent";
+
 /**
  * A number in percent, in a small box as in a design tool's inspector:
  * typed, stepped with the arrow keys, or dragged left and right on its
@@ -1037,7 +1051,7 @@ function NumberField({ label, icon, value, min, max, step, onChange }: { label: 
   return (
     <div>
       <span className="design-label text-muted">{label}</span>
-      <div className="mt-1.5 flex h-9 items-center rounded-md bg-surface-2 pr-3 ring-1 ring-transparent transition focus-within:ring-line-strong hover:bg-surface-3">
+      <div className="group/num mt-1.5 flex h-9 items-center rounded-md bg-surface-2 pr-1 ring-1 ring-transparent transition focus-within:ring-line-strong hover:bg-surface-3">
         {/* Drag sideways on it to change the value, a step every few pixels. */}
         <span
           aria-hidden
@@ -1081,6 +1095,15 @@ function NumberField({ label, icon, value, min, max, step, onChange }: { label: 
           className="h-full min-w-0 flex-1 bg-transparent font-mono text-[13px] tabular-nums outline-none"
         />
         <span className="text-xs text-faint">%</span>
+        {/* A step down or up in one click: shown on hover or while typing, and always on a touch screen. */}
+        <span className="ml-1 flex opacity-0 transition group-hover/num:opacity-100 group-focus-within/num:opacity-100 [@media(hover:none)]:opacity-100">
+          <button type="button" tabIndex={-1} aria-label={`${label}: less`} disabled={value <= min} onClick={() => put(Math.ceil(value / step) * step - step)} className={STEP_BUTTON}>
+            <Minus size={13} />
+          </button>
+          <button type="button" tabIndex={-1} aria-label={`${label}: more`} disabled={value >= max} onClick={() => put(Math.floor(value / step) * step + step)} className={STEP_BUTTON}>
+            <Plus size={13} />
+          </button>
+        </span>
       </div>
     </div>
   );

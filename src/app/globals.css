@@ -25,6 +25,7 @@
   --accent: #0e8a3e;
   --on-accent: #000000;
   --negative: #dc1616;
+  --negative-ink: #dc1616;
   --warning: #b56500;
   --info: #2a6fd6;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.06);
@@ -53,6 +54,7 @@
   --accent: #0e8a3e;
   --on-accent: #000000;
   --negative: #dc1616;
+  --negative-ink: #dc1616;
   --warning: #b56500;
   --info: #2a6fd6;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.06);
@@ -78,6 +80,8 @@
   --accent: #1ed760;
   --on-accent: #000000;
   --negative: #dc1616;
+  /* Red words and icons on dark: lighter than the red fills (#DC1616 reads at 3.7:1 here, this at 5.5:1). */
+  --negative-ink: #f25555;
   --warning: #ffa42b;
   --info: #539df5;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
@@ -104,6 +108,8 @@
     --accent: #1ed760;
     --on-accent: #000000;
     --negative: #dc1616;
+    /* Red words and icons on dark: lighter than the red fills (#DC1616 reads at 3.7:1 here, this at 5.5:1). */
+    --negative-ink: #f25555;
     --warning: #ffa42b;
     --info: #539df5;
     --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
@@ -129,6 +135,7 @@
   --color-accent-fill: var(--accent-fill);
   --color-on-accent: var(--on-accent);
   --color-negative: var(--negative);
+  --color-negative-ink: var(--negative-ink);
   --color-warning: var(--warning);
   --color-info: var(--info);
   --shadow-card: var(--shadow-card);
@@ -1284,6 +1291,8 @@ html {
   --accent: #1ed760;
   --on-accent: #000000;
   --negative: #dc1616;
+  /* Red words and icons on dark: lighter than the red fills (#DC1616 reads at 3.7:1 here, this at 5.5:1). */
+  --negative-ink: #f25555;
   --warning: #ffa42b;
   --info: #539df5;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
