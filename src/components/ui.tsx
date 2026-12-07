@@ -108,7 +108,7 @@ export function IconButton({ label, className = "", children, ...props }: Button
 
 export function Notice({ tone = "info", children }: { tone?: "info" | "error" | "ok"; children: ReactNode }) {
   const Icon = tone === "error" ? CircleAlert : tone === "ok" ? CircleCheck : Info;
-  const color = tone === "error" ? "text-negative" : tone === "ok" ? "text-accent" : "text-info";
+  const color = tone === "error" ? "text-negative-ink" : tone === "ok" ? "text-accent" : "text-info";
   return (
     <div className="flex gap-2.5 rounded-lg bg-surface-2 px-3.5 py-3 text-sm">
       <Icon size={17} className={`mt-px shrink-0 ${color}`} />
@@ -152,8 +152,8 @@ export function Chip({ tone = "neutral", children }: { tone?: "neutral" | "ok" |
     neutral: "bg-surface-2 text-muted",
     ok: "bg-accent-fill/15 text-accent",
     warn: "bg-warning/15 text-warning",
-    live: "bg-negative/15 text-negative",
-    error: "bg-negative/15 text-negative",
+    live: "bg-negative/15 text-negative-ink",
+    error: "bg-negative/15 text-negative-ink",
   }[tone];
   return <span className={`chip inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold ${styles}`}>{children}</span>;
 }

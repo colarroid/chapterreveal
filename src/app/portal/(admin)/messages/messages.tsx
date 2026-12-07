@@ -112,7 +112,7 @@ export function Messages({ churchId, userId, sent, counts }: { churchId: string;
                 <p className="mt-1 text-sm leading-relaxed whitespace-pre-line text-muted">{m.body}</p>
                 <p className="mt-1.5 text-xs text-faint">{new Date(m.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</p>
               </div>
-              <IconButton label={`Delete ${m.title}`} className="hover:text-negative" onClick={() => void remove(m)}>
+              <IconButton label={`Delete ${m.title}`} className="hover:text-negative-ink" onClick={() => void remove(m)}>
                 <Trash2 size={16} />
               </IconButton>
             </li>

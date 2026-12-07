@@ -33,9 +33,9 @@ function Group({ title, note, children }: { title: string; note?: Note; children
 function Row({ icon: RowIcon, label, value, onClick, href, tone, children }: { icon: Icon; label: string; value?: ReactNode; onClick?: () => void; href?: string; tone?: "danger"; children?: ReactNode }) {
   const inner = (
     <>
-      <RowIcon size={22} className={`shrink-0 ${tone === "danger" ? "text-negative" : "text-ink/70"}`} />
+      <RowIcon size={22} className={`shrink-0 ${tone === "danger" ? "text-negative-ink" : "text-ink/70"}`} />
       <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 border-t border-line py-3 pr-4 group-first/row:border-t-0">
-        <span className={`min-w-0 flex-1 truncate text-[16px] ${tone === "danger" ? "font-medium text-negative" : ""}`}>{label}</span>
+        <span className={`min-w-0 flex-1 truncate text-[16px] ${tone === "danger" ? "font-medium text-negative-ink" : ""}`}>{label}</span>
         {value !== undefined && <span className="min-w-0 truncate text-[15px] text-muted">{value}</span>}
         {children}
         {(href || onClick) && <CaretRight size={16} className="shrink-0 text-faint" />}
@@ -253,7 +253,7 @@ export function MemberSettings({
                   type="button"
                   disabled={leaving !== null}
                   onClick={() => void leaveChurch(c)}
-                  className="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium text-negative transition hover:bg-negative/10 disabled:opacity-50"
+                  className="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium text-negative-ink transition hover:bg-negative/10 disabled:opacity-50"
                 >
                   {leaving === c.id ? "Leaving…" : "Leave"}
                 </button>

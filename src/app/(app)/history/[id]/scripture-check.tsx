@@ -58,7 +58,7 @@ export function ScriptureCheck({ serviceId, startedAt, kjv: kjvInfo }: { service
           {state === "running" ? "Checking" : "Run check"}
         </Button>
       )}
-      {state === "error" && <p className="mt-2 text-xs text-negative">Couldn&apos;t run the check. Try again.</p>}
+      {state === "error" && <p className="mt-2 text-xs text-negative-ink">Couldn&apos;t run the check. Try again.</p>}
       {report && (
         <>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -93,7 +93,7 @@ function List({ title, hint, items, tone }: { title: string; hint: string; items
   if (!items.length) return null;
   return (
     <div className="mt-4">
-      <h4 className={`text-xs font-bold ${tone === "negative" ? "text-negative" : "text-muted"}`}>
+      <h4 className={`text-xs font-bold ${tone === "negative" ? "text-negative-ink" : "text-muted"}`}>
         {title} · {items.length}
       </h4>
       <p className="text-xs text-faint">{hint}</p>

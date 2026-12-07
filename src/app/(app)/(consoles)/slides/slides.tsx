@@ -2123,7 +2123,7 @@ function ToolbarButton({ label, danger = false, disabled, onClick, children }: {
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
-        className={`grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-bg hover:text-ink hover:shadow-card active:scale-[0.94] disabled:pointer-events-none disabled:opacity-40 ${danger ? "hover:text-negative" : ""}`}
+        className={`grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-bg hover:text-ink hover:shadow-card active:scale-[0.94] disabled:pointer-events-none disabled:opacity-40 ${danger ? "hover:text-negative-ink" : ""}`}
       >
         {children}
       </button>
@@ -2302,7 +2302,7 @@ function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => P
         aria-label="Presentation name"
         className="h-9 w-40 min-w-0 rounded-full bg-transparent px-3 text-base font-bold xl:w-56 outline-none placeholder:font-semibold placeholder:text-faint hover:bg-surface-2 focus:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/70"
       />
-      {problem && <span className="text-xs text-negative">{problem}</span>}
+      {problem && <span className="text-xs text-negative-ink">{problem}</span>}
     </span>
   );
 }

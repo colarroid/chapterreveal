@@ -247,7 +247,7 @@ function Survey({ churchId, userId, onClose }: { churchId: string; userId: strin
                 <span>Very likely</span>
               </div>
             </fieldset>
-            {error && <p className="mt-3 text-sm text-negative">{error}</p>}
+            {error && <p className="mt-3 text-sm text-negative-ink">{error}</p>}
             <div className="mt-6 flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => dialog.current?.close()}>
                 Cancel

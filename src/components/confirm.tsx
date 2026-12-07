@@ -90,7 +90,7 @@ export function ConfirmHost() {
         <div className="p-5">
           <div className="flex items-start gap-3.5">
             {shown.danger && (
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-negative/12 text-negative">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-negative/12 text-negative-ink">
                 <TriangleAlert size={18} strokeWidth={2.2} />
               </span>
             )}

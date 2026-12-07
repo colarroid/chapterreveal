@@ -159,7 +159,7 @@ export function ArrangeOrder({
                 label="Take this part out"
                 onClick={() => remove(i)}
                 disabled={items.length < 2}
-                className="h-8 w-8 opacity-60 group-hover:opacity-100 hover:bg-ink/10! hover:text-negative"
+                className="h-8 w-8 opacity-60 group-hover:opacity-100 hover:bg-ink/10! hover:text-negative-ink"
               >
                 <X size={14} />
               </IconButton>

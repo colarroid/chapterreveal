@@ -62,7 +62,7 @@ export function SongWebSearch({ query, hint, onFound }: { query: string; /** Sho
           <Globe size={13} /> Find it online
         </Button>
       )}
-      {problem && <p className="text-xs text-negative">{problem}</p>}
+      {problem && <p className="text-xs text-negative-ink">{problem}</p>}
     </div>
   );
 }

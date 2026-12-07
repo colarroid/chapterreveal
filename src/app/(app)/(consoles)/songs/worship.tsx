@@ -1338,7 +1338,7 @@ export function Worship({
                       type="button"
                       onClick={clearSong}
                       title="Clear song: its words come off the screen and the background stays (W)"
-                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 console-action text-muted transition hover:bg-negative/10 hover:text-negative active:scale-[0.97]"
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 console-action text-muted transition hover:bg-negative/10 hover:text-negative-ink active:scale-[0.97]"
                     >
                       <X size={13} /> <span className="hidden sm:inline">Clear song</span>
                     </button>
@@ -1811,7 +1811,7 @@ const LibraryRow = memo(function LibraryRow({
             </IconButton>
           )}
           {onRemove && (
-            <IconButton label="Delete (a song from the ReedArk library only leaves your library)" onClick={() => onRemove(song.id)} className="h-8 w-8 hover:bg-ink/10! hover:text-negative">
+            <IconButton label="Delete (a song from the ReedArk library only leaves your library)" onClick={() => onRemove(song.id)} className="h-8 w-8 hover:bg-ink/10! hover:text-negative-ink">
               <Trash2 size={14} />
             </IconButton>
           )}

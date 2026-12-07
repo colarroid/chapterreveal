@@ -2016,7 +2016,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   
         {/* Auto put a verse in the preview while Live was off: it isn't on the screen. */}
         {heardOff && !isLive && live.phase === "live" && (
-          <div role="alert" className="flex flex-wrap items-center gap-2.5 rounded-lg bg-negative/10 px-4 py-2.5 text-sm font-semibold text-negative">
+          <div role="alert" className="flex flex-wrap items-center gap-2.5 rounded-lg bg-negative/10 px-4 py-2.5 text-sm font-semibold text-negative-ink">
             <TriangleAlert size={17} className="shrink-0" />
             <span className="min-w-0 flex-1">Live is off: {heardOff.label} was heard but isn&apos;t on the screen.</span>
             {/* Heard while worship had the screen: one click puts the verse up and takes the screen, as Go live. */}
@@ -3192,7 +3192,7 @@ const ChapterList = memo(function ChapterList({
           </span>
         ) : note ? (
           <span
-            className={`inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold ${note.ok ? "bg-accent-fill/15 text-accent" : "bg-negative/15 text-negative"}`}
+            className={`inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold ${note.ok ? "bg-accent-fill/15 text-accent" : "bg-negative/15 text-negative-ink"}`}
           >
             {note.ok ? "→ " : ""}
             {note.text}
@@ -3561,7 +3561,7 @@ function TodayScriptures({
                   {label}
                   {tr && <span className="ml-1 font-semibold text-faint">· {shortOf(tr)}</span>}
                 </button>
-                <button type="button" aria-label={`Remove ${label}`} onClick={() => onSave(refs.filter((x) => x !== r))} className="grid h-8 w-7 place-items-center rounded-full text-muted hover:text-negative">
+                <button type="button" aria-label={`Remove ${label}`} onClick={() => onSave(refs.filter((x) => x !== r))} className="grid h-8 w-7 place-items-center rounded-full text-muted hover:text-negative-ink">
                   <X size={12} />
                 </button>
               </li>
