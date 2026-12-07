@@ -335,7 +335,7 @@ export function DisplayEditor({
   return (
     <Shell variant={variant}>
       {variant === "page" && (
-        <Link href="/settings" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <Link href="/settings" className="touch-hit inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
           <ArrowLeft size={15} /> Settings
         </Link>
       )}

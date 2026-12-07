@@ -14,7 +14,7 @@ export const SpeakerNotes = memo(function SpeakerNotes({ value, onChange, slide,
   const line = value.replace(/\s+/g, " ").trim();
   return (
     <section aria-label="Speaker notes" className="shrink-0 card px-3 py-2">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex h-7 w-full items-center gap-2 text-left text-[13px]">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="touch-hit flex h-7 w-full items-center gap-2 text-left text-[13px]">
         <span className="font-semibold">Speaker notes</span>
         {!!slide && <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-muted tabular-nums ring-1 ring-line">Slide {slide}</span>}
         {!open && line && <span className="min-w-0 truncate text-xs text-muted">{line}</span>}

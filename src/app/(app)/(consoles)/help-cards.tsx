@@ -129,7 +129,7 @@ export function HelpCards({ memberCard, churchId, userId }: { memberCard: ReactN
                 aria-selected={i === shown}
                 aria-label={c.key === "members" ? "For church members" : "Help ReedArk improve"}
                 onClick={() => setAt(i)}
-                className={`h-1.5 rounded-full transition-all ${i === shown ? "w-5 bg-ink" : "w-1.5 bg-ink/25 hover:bg-ink/50"}`}
+                className={`touch-hit h-1.5 rounded-full transition-all ${i === shown ? "w-5 bg-ink" : "w-1.5 bg-ink/25 hover:bg-ink/50"}`}
               />
             ))}
           </div>
