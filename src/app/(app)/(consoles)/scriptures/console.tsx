@@ -1990,11 +1990,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "Input clipping. Turn the desk feed down." });
 
   return (
-    // Two columns on desktop: the console on the left, the Bible (search and
-    // the chapter) in a sidebar on the right, both filling the window under
-    // the header. On narrow screens everything stacks and the page scrolls.
-    <div className="flex flex-col gap-4 py-4 pr-4 lg:grid lg:h-dvh lg:min-h-[660px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
-      <div className="flex min-h-0 flex-col gap-4">
+    // Two columns: the console on the left, the Bible (search and the
+    // chapter) in a sidebar on the right, both filling the window, from 640
+    // wide (half a screen, in split screen: a narrower sidebar, the panels
+    // one above the other, so every control is in view with no scrolling).
+    // Narrower than that, everything stacks and the page scrolls.
+    <div className="flex flex-col gap-4 py-4 pr-4 sm:grid sm:h-dvh sm:min-h-[540px] sm:grid-cols-[minmax(0,1fr)_240px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[600px] lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-4 lg:py-4 lg:pr-4 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="flex min-h-0 flex-col gap-4 sm:gap-3 lg:gap-4">
         <ControlBar
           live={live}
           praying={praying && auto && live.phase === "live"}
@@ -2049,7 +2051,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             checks={<PreServiceChecks live={live} projectorOpen={projectorOpen} projectorFull={projectorFull} presenting={presenting} onPresent={() => void present()} onFill={fillProjectorScreen} />}
           />
         )}
-        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="grid min-h-0 flex-1 gap-4 sm:grid-rows-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-1 lg:gap-4">
           {/* Suggestions */}
           <section className="flex min-h-0 flex-col card">
             <PanelTitle
@@ -2338,8 +2340,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   
           {/* The preview fills the panel at 16:9, with the stepper under it. */}
           <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
-            <div className="flex min-h-0 flex-col lg:flex-1">
-              <div className="flex h-[60vw] items-center justify-center [container-type:size] lg:h-auto lg:min-h-[150px] lg:flex-1">
+            <div className="flex min-h-0 flex-col sm:flex-1">
+              <div className="flex h-[60vw] items-center justify-center [container-type:size] sm:h-auto sm:min-h-[110px] sm:flex-1 lg:min-h-[150px]">
                   <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
                   {/* Like a broadcast monitor: red outline and LIVE when it is on
                       the screen, PREVIEW when it is not. */}
@@ -2506,7 +2508,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         // In the translation chosen for it, as a verse quoted in it would be.
         onShow={(ref, inTranslation) => showRef(ref, "search", inTranslation ? { key: refKey(ref), ref, confidence: 1, kind: "explicit", at: Date.now(), translation: inTranslation } : undefined)}
       />
-      <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
+      <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 sm:min-h-0">
         <div className="flex items-center gap-2 px-1 pt-1">
           <h2 className="console-title">Bible</h2>
           <Dropdown
@@ -2673,7 +2675,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             note={jumpNote}
           />
         ) : (
-          <div className="flex min-h-[200px] flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-line-strong px-6 text-center lg:min-h-0">
+          <div className="flex min-h-[200px] flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-line-strong px-6 text-center sm:min-h-0">
             <BibleArt size={48} className="text-ink" />
             <p className="mt-3 text-sm font-semibold">Search a Bible verse</p>
           </div>
@@ -3183,7 +3185,7 @@ const ChapterList = memo(function ChapterList({
   }, [first, book, chapter]);
 
   return (
-    <div className="flex min-h-[200px] flex-1 flex-col overflow-hidden rounded-lg bg-surface-2 lg:min-h-0">
+    <div className="flex min-h-[200px] flex-1 flex-col overflow-hidden rounded-lg bg-surface-2 sm:min-h-0">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line pr-1.5 pl-4">
         <span className="font-bold whitespace-nowrap">{formatRef({ book, chapter })}</span>
         {/* What's typed shows here as it's typed, then where it landed. */}
@@ -3296,7 +3298,7 @@ const TranscriptStrip = memo(function TranscriptStrip({
   return (
     <section className="shrink-0 card">
       <PanelTitle title="Live transcript" />
-      <div ref={box} className="h-24 overflow-y-auto px-4 pb-3 text-[15px] leading-relaxed">
+      <div ref={box} className="h-24 overflow-y-auto [@media(max-height:760px)]:h-14 px-4 pb-3 text-[15px] leading-relaxed">
         {segments.length === 0 && !hearing && (
           <p className="text-faint">{phase === "live" ? "Waiting for speech." : "The sermon transcript scrolls here during a service."}</p>
         )}

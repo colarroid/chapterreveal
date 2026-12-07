@@ -1271,8 +1271,8 @@ export function Worship({
   }, [dueSlide, current, cardSince]);
 
   return (
-    <div className="flex flex-col gap-4 py-4 pr-4 lg:grid lg:h-dvh lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
-      <div className="flex min-h-0 flex-col gap-4">
+    <div className="flex flex-col gap-4 py-4 pr-4 sm:grid sm:h-dvh sm:min-h-[480px] sm:grid-cols-[minmax(0,1fr)_260px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:gap-4 lg:py-4 lg:pr-4">
+      <div className="flex min-h-0 flex-col gap-4 sm:gap-3 lg:gap-4">
         {/* Controls */}
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
         <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
@@ -1316,7 +1316,7 @@ export function Worship({
         {!live.following && live.phase === "live" && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
         <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
         {/* Covered until worship starts: listening is how songs are followed and detection improves. */}
-        <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="relative grid min-h-0 flex-1 gap-4 sm:grid-rows-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-1 lg:gap-4">
           {notStarted && (
             <StartOverlay
               live={live}
@@ -1328,7 +1328,7 @@ export function Worship({
             />
           )}
           {/* The song */}
-          <section className="flex min-h-[320px] flex-col overflow-hidden card lg:min-h-0">
+          <section className="flex min-h-[320px] flex-col overflow-hidden card sm:min-h-0">
             <>
                 <div className="flex h-14 shrink-0 items-center gap-2 px-4">
                   <h2 className="console-title min-w-0 flex-1 truncate">{currentSong?.title ?? "Song"}</h2>
@@ -1572,8 +1572,8 @@ export function Worship({
                 under it, outside the box sized to it (as in the Scriptures console),
                 so on a narrow screen they wrap below instead of pushing it up. */}
             <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
-              <div className="flex min-h-0 flex-col lg:flex-1">
-                <div className="flex h-[60vw] items-center justify-center [container-type:size] lg:h-auto lg:min-h-[150px] lg:flex-1">
+              <div className="flex min-h-0 flex-col sm:flex-1">
+                <div className="flex h-[60vw] items-center justify-center [container-type:size] sm:h-auto sm:min-h-[110px] sm:flex-1 lg:min-h-[150px]">
                   <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
                     <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
                       {/* After Clear song: the background on its own, as the screen shows it. Before any song: clear, as it was. */}
@@ -1644,7 +1644,7 @@ export function Worship({
           songs can be added and edited before worship starts. */}
       <SideColumn>
       {editing ? (
-        <aside className="flex min-h-[460px] flex-1 flex-col overflow-hidden card lg:min-h-0">
+        <aside className="flex min-h-[460px] flex-1 flex-col overflow-hidden card sm:min-h-0">
           <SongEditor
             key={editing === "new" ? "new" : `${editing.id}:${editAt ?? ""}`}
             initial={editing === "new" ? draft : editing}
@@ -1658,7 +1658,7 @@ export function Worship({
           />
         </aside>
       ) : (
-        <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 lg:min-h-0">
+        <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 sm:min-h-0">
           <div className="flex items-center gap-2 px-1 pt-1">
             <h2 className="sr-only">Songs</h2>
             <span className="console-title">
