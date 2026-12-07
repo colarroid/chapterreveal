@@ -30,6 +30,7 @@ import { LiveValue } from "@/lib/live/live-value";
 import { AUTO_PARAPHRASE_CONFIDENCE, LATE_MS } from "@/lib/live/auto-show";
 import { watchStalls } from "@/lib/live/stalls";
 import { CHATTER_ANSWER_MS, ChatterWatch } from "@/lib/live/chatter";
+import { consoleInfo, type ConsoleInfo } from "@/lib/live/console-info";
 
 /** A verse's words in the Bible loaded, for telling which chapter a "verse N" means by them. */
 const verseIn = (b: Translation) => (book: number, chapter: number, verse: number) => b.books[book]?.[chapter - 1]?.[verse - 1];
@@ -387,6 +388,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const audioBaseRef = useRef(0);
   const seqRef = useRef(0);
   const serviceRef = useRef<string | null>(null);
+  /** What this console runs on, for its service (lib/live/console-info.ts). */
+  const consoleRef = useRef<ConsoleInfo | null>(null);
   const startRef = useRef(0);
   const transcriber = useRef<Transcriber | null>(null);
   const capture = useRef<Capture | null>(null);
@@ -1241,7 +1244,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }
 
     // This computer listens now (missing before migration 0078: then nothing to claim).
-    void supabase.from("services").update({ listening_on: listenerId }).eq("id", svc.id).then(() => {});
+    // And what it runs on: the window, the screen, touch or mouse (lib/live/console-info.ts, migration 0115).
+    consoleRef.current = consoleInfo();
+    void supabase.from("services").update({ listening_on: listenerId, console: consoleRef.current }).eq("id", svc.id).then(() => {});
     serviceRef.current = svc.id;
     rememberRunning(churchId, svc.id, name);
     // Times in the transcript count from the service's first start.
@@ -1575,7 +1580,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // .then() sends it: a Supabase query does nothing until it's awaited.
       void supabaseBrowser()
         .from("services")
-        .update({ audio_seconds: Math.round(audioBaseRef.current + transcriber.current.audioSeconds), listening_at: new Date().toISOString(), ...(stalls && { ui_stalls: stalls.read() }) })
+        .update({
+          audio_seconds: Math.round(audioBaseRef.current + transcriber.current.audioSeconds),
+          listening_at: new Date().toISOString(),
+          ...(stalls && { ui_stalls: stalls.read() }),
+          // The window now, and the narrowest it's been.
+          console: (consoleRef.current = consoleInfo(consoleRef.current?.minW)),
+        })
         .eq("id", service)
         .then(() => {});
     }, LISTENING_BEAT_MS);

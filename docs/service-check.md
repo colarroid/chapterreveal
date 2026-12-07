@@ -84,7 +84,14 @@ its `detail`.
   fonts, and anything too big.
 - Display problems: screens dropping, wrong output, take-down timing.
 
-### 7. Errors and feedback
+### 7. What consoles run on
+`services.console` (migration 0115): window and screen size, the narrowest
+window during the service (`minW`), touch or mouse, device and browser.
+- How many services ran in split screen (`split`, or `minW` under 1024),
+  and on an iPad or other touch screen. Anything that went wrong there
+  (a missed control, a squeezed panel) is a layout fix for all churches.
+
+### 8. Errors and feedback
 - Supabase logs (API, auth, Postgres) and the Vercel function errors in that
   window.
 - New `feedback` rows, `church_messages` and `join_requests`.
