@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, Check, ImagePlus, LoaderCircle, Minus, Music, Play, Plus, Presentation, RotateCcw, X } from "lucide-react";
+import { ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, ImagePlus, LoaderCircle, Minus, Music, Play, Plus, Presentation, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -583,7 +583,12 @@ export function DisplayEditor({
                     />
                   </div>
                 )}
-                <Slider label="Darken behind the words" value={Math.round(theme.dim * 100)} min={0} max={80} step={5} format={(v) => `${v}%`} onChange={(v) => set({ dim: v / 100 })} />
+                {/* How much the background is dimmed: a few clear steps, not a slider to drag. */}
+                <div className="border-t border-line pt-4">
+                  <span className="design-label text-muted mb-1.5 block">Dim the background</span>
+                  <Segmented value={String(nearest(DIM_STEPS, Math.round(theme.dim * 100)))} options={DIM_STEPS.map((v) => [String(v), DIM_LABELS[v]])} onChange={(v) => set({ dim: Number(v) / 100 })} />
+                  <p className="mt-1.5 text-xs text-muted">Darkens the background so the words stand out on a busy picture or video.</p>
+                </div>
               </Panel>
             )}
 
@@ -728,8 +733,8 @@ export function DisplayEditor({
                   </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Slider label="Box width" value={lower.width} min={30} max={100} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ width: v })} />
-                  <Slider label="Box height" value={lower.height} min={15} max={60} step={1} format={(v) => `${v}%`} onChange={(v) => setLower({ height: v })} />
+                  <SizeStepper label="Box width" value={lower.width} min={30} max={100} step={5} onChange={(v) => setLower({ width: v })} />
+                  <SizeStepper label="Box height" value={lower.height} min={15} max={60} step={5} onChange={(v) => setLower({ height: v })} />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <SizeStepper label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} onChange={(v) => setLower({ scale: v / 100 })} />
@@ -914,8 +919,8 @@ function GradientControls({
       <div className="grid gap-3 sm:grid-cols-2">
         <ColorField label="From" value={background.from} onChange={(c) => set({ from: c })} />
         <ColorField label="To" value={background.to} onChange={(c) => set({ to: c })} />
-        <Slider label="Direction" value={background.angle} min={0} max={360} step={5} format={(v) => `${v}°`} onChange={(v) => set({ angle: v })} />
       </div>
+      <Direction value={background.angle} onChange={(v) => set({ angle: v })} />
       <label className="flex items-center gap-2 text-sm font-medium">
         <input
           type="checkbox"
@@ -1049,38 +1054,49 @@ function SizeStepper({ label, value, min, max, step, onChange }: { label: string
   );
 }
 
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  step,
-  format,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  format: (v: number) => string;
-  onChange: (v: number) => void;
-}) {
+/** The background's dimming, in percent: none, then three clear steps. */
+const DIM_STEPS = [0, 25, 45, 65];
+const DIM_LABELS: Record<number, string> = { 0: "None", 25: "Light", 45: "Medium", 65: "Strong" };
+
+/** The step closest to a value (a dimming saved before the steps, e.g. 30%, shows as Light). */
+function nearest(steps: number[], v: number): number {
+  return steps.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+}
+
+/** The gradient's direction: eight arrows, the way it runs, instead of degrees on a slider. */
+const DIRECTIONS = [
+  [315, ArrowUpLeft, "Up and left"],
+  [0, ArrowUp, "Up"],
+  [45, ArrowUpRight, "Up and right"],
+  [270, ArrowLeft, "Left"],
+  [90, ArrowRight, "Right"],
+  [225, ArrowDownLeft, "Down and left"],
+  [180, ArrowDown, "Down"],
+  [135, ArrowDownRight, "Down and right"],
+] as const;
+
+function Direction({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  // An angle saved before the arrows (e.g. 160°) shows on the closest one.
+  const at = nearest(DIRECTIONS.map(([a]) => a), ((value % 360) + 360) % 360 > 337 ? 0 : ((value % 360) + 360) % 360);
   return (
-    <label className="block">
-      <span className="design-label text-muted flex items-baseline justify-between">
-        {label}
-        <span className="font-mono text-[11px] text-muted tabular-nums normal-case">{format(value)}</span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-2.5 w-full accent-[var(--color-accent-fill)]"
-      />
-    </label>
+    <div>
+      <span className="design-label text-muted mb-1.5 block">Direction</span>
+      <div role="radiogroup" aria-label="Direction" className="inline-flex flex-wrap gap-1 rounded-full bg-surface-2 p-0.5">
+        {DIRECTIONS.map(([angle, Icon, label]) => (
+          <button
+            key={angle}
+            type="button"
+            role="radio"
+            aria-checked={at === angle}
+            aria-label={label}
+            title={label}
+            onClick={() => onChange(angle)}
+            className={`grid h-8 w-8 place-items-center rounded-full transition ${at === angle ? "bg-surface-3 text-ink" : "text-muted hover:text-ink"}`}
+          >
+            <Icon size={15} />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

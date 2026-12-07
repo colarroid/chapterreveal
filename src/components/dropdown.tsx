@@ -60,6 +60,10 @@ export function Dropdown({
   backdrop?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Opens upwards when there isn't room for it below (near the bottom of a
+  // card, a panel or the window), so it covers what's above instead of
+  // stretching the card or the page.
+  const [up, setUp] = useState(false);
   const [active, setActive] = useState(0);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
@@ -90,7 +94,30 @@ export function Dropdown({
     if (disabled) return;
     setQuery("");
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+    setUp(opensUp());
     setOpen(true);
+  }
+
+  /** True when the menu fits better above the button than below it. */
+  function opensUp(): boolean {
+    const el = root.current;
+    if (!el) return false;
+    const box = el.getBoundingClientRect();
+    // What it can show in: the window, inside any panel that scrolls.
+    let top = 0;
+    let bottom = window.innerHeight;
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY;
+      if (o === "auto" || o === "scroll" || o === "hidden") {
+        const r = p.getBoundingClientRect();
+        top = Math.max(top, r.top);
+        bottom = Math.min(bottom, r.bottom);
+      }
+    }
+    const menu = Math.min(288, options.length * 40) + 12 + (searchable ? 46 : 0) + 6;
+    const below = bottom - box.bottom;
+    const above = box.top - top;
+    return below < menu && above > below;
   }
 
   function close(focusButton = true) {
@@ -201,7 +228,7 @@ export function Dropdown({
 
       {open && (
         <div
-          className={`absolute top-[calc(100%+6px)] ${align === "right" ? "right-0" : "left-0"} z-50 w-max max-w-[min(26rem,calc(100vw-2rem))] min-w-full overflow-hidden rounded-xl bg-menu p-1.5 shadow-pop ring-1 ring-line ${menuClassName}`}
+          className={`absolute ${up ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"} ${align === "right" ? "right-0" : "left-0"} z-50 w-max max-w-[min(26rem,calc(100vw-2rem))] min-w-full overflow-hidden rounded-xl bg-menu p-1.5 shadow-pop ring-1 ring-line ${menuClassName}`}
         >
           {searchable && (
             <label className="mb-1.5 flex h-10 items-center gap-2 rounded-lg bg-surface-2 px-3">
