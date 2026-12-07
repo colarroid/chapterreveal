@@ -31,7 +31,7 @@ import { buildSlides, loadTranslation, mergedAt, warmTranslation, shapeOf, slide
 import { SearchField, focusSearch } from "@/components/search-field";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { bookLabel, completeOnSpace, exactRef, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
-import { findByWords, warmWords } from "@/lib/scripture/word-search";
+import { findTyped, scopeOf, warmWords } from "@/lib/scripture/word-search";
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
@@ -1695,7 +1695,48 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // Not once the book is done ("Psalm " waits for the chapter).
   const bookChoices = useMemo(() => (bible && typingBook(query) && !/\s$/.test(query) ? suggestBooks(query, shapeOf(bible)) : []), [bible, query]);
 
+  // Words, not a verse: "the lord is my shepherd", or "John 3 so loved the
+  // world" (in that chapter), "Romans where it says more than conquerors"
+  // (in that book). A whole reference ("John 3 16") stays a reference.
+  const searching = useDeferredValue(query);
+  useEffect(() => {
+    if (bible) void warmWords(bible);
+  }, [bible]);
+  const wordHits = useMemo(() => {
+    if (!bible || !searching.trim() || (bible && typingBook(searching) && !/\s$/.test(searching))) return [];
+    const ref = parseSearch(searching, shapeOf(bible), {});
+    if (ref?.verseStart) return [];
+    const scoped = scopeOf(searching, bible);
+    if (!/[a-z]{2,}/i.test(scoped ? scoped.words : searching)) return [];
+    return findTyped(searching, bible, 6);
+  }, [bible, searching]);
+  const wordPick = Math.min(pick, Math.max(0, wordHits.length - 1));
+
+  // Searches by words during a service, kept (verse_searches, migration
+  // 0112): the one picked, or one that found nothing and was given up on,
+  // so the after-service check sees what the box couldn't find.
+  const searchesLogged = useRef(new Set<string>());
+  function logSearch(q: string, found: number, picked?: VerseRef) {
+    const serviceId = serviceIdRef.current;
+    const text = q.replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!serviceId || !text || !bible) return;
+    if (!found && parseSearch(text, shapeOf(bible), {})?.verseStart) return;
+    const scoped = scopeOf(text, bible);
+    if (!(scoped ? /[a-z]{2,}/i.test(scoped.words) : /[a-z]{2,}\s+[a-z]{2,}/i.test(text))) return;
+    const label = picked ? formatRef(picked).slice(0, 60) : null;
+    const key = `${text.toLowerCase()}|${label ?? ""}`;
+    if (searchesLogged.current.has(key)) return;
+    searchesLogged.current.add(key);
+    const row = { client_id: crypto.randomUUID(), at: new Date().toISOString(), service_id: serviceId, church_id: churchId, query: text, found, picked: label };
+    setTimeout(() => outbox(supabaseBrowser()).add("verse_searches", row), 0);
+  }
+  /** Leaving the box with words that found nothing. */
+  const gaveUp = () => {
+    if (query.trim() && searching === query && !wordHits.length && !searchRef?.verseStart) logSearch(query, 0);
+  };
+
   function typeQuery(text: string, completedFrom?: string) {
+    if (!text) gaveUp();
     setQuery(text);
     setPick(0);
     setSearchNote(null);
@@ -1725,6 +1766,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && bookChoices.length > 1) {
       e.preventDefault();
       setPick((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + bookChoices.length) % bookChoices.length);
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && wordHits.length > 1) {
+      e.preventDefault();
+      setPick((i) => (Math.min(i, wordHits.length - 1) + (e.key === "ArrowDown" ? 1 : -1) + wordHits.length) % wordHits.length);
     } else if (e.key === "Escape") {
       typeQuery("");
       searchBox.current?.blur();
@@ -1739,8 +1783,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       complete();
       return;
     }
-    if (!searchRef) return;
-    showRef(searchRef, "search");
+    const hit = wordHits[wordPick];
+    if (hit) {
+      logSearch(query, wordHits.length, hit.ref);
+      showRef(hit.ref, "search");
+    } else if (searchRef) showRef(searchRef, "search");
+    else return gaveUp();
     typeQuery("");
     searchBox.current?.blur();
   }
@@ -2514,14 +2562,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             value={query}
             onChange={(e) => typeQuery(e.target.value)}
             onKeyDown={onSearchKey}
+            onBlur={gaveUp}
             aria-autocomplete="list"
             aria-controls={bookChoices.length > 0 ? "search-books" : undefined}
-            placeholder="Find a verse, e.g. John 3 16"
+            placeholder="John 3 16, or words from a verse"
             enterKeyHint="go"
             end={
               <button
                 type="submit"
-                disabled={!searchRef && bookChoices.length === 0}
+                disabled={!searchRef && bookChoices.length === 0 && wordHits.length === 0}
                 aria-label="Show this verse"
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-fill text-on-accent transition hover:brightness-110 disabled:bg-surface-3 disabled:text-faint"
               >
@@ -2555,6 +2604,31 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     </li>
                   ))}
                 </ul>
+              ) : wordHits.length > 0 ? (
+                // The verses with those words: the highlighted one is what Enter shows.
+                <ul role="listbox" aria-label="Verses with those words">
+                  {wordHits.map((h, i) => (
+                    <li key={formatRef(h.ref)} role="option" aria-selected={i === wordPick}>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          logSearch(query, wordHits.length, h.ref);
+                          showRef(h.ref, "search");
+                          typeQuery("");
+                          searchBox.current?.blur();
+                        }}
+                        onMouseEnter={() => setPick(i)}
+                        className={`flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left transition ${i === wordPick ? "bg-ink/5" : ""}`}
+                      >
+                        <p className="line-clamp-2 min-w-0 flex-1">
+                          <span className="font-bold text-accent">{formatRef(h.ref)}</span> <span className="font-serif text-muted">{h.text}</span>
+                        </p>
+                        {i === wordPick && <Kbd>Enter</Kbd>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               ) : searchRef && bible ? (
                 // Clicking the result does the same as pressing Enter.
                 <button
@@ -2570,7 +2644,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <Kbd>Enter</Kbd>
                 </button>
               ) : (
-                <p className="px-3 py-2.5 text-faint">{searchNote ?? "No reference recognised yet."}</p>
+                <p className="px-3 py-2.5 text-faint">{searchNote ?? (/[a-z]{2,}\s+[a-z]{2,}/i.test(query) ? "No verse found with those words." : "No reference recognised yet.")}</p>
               )}
             </div>
           )}
@@ -3341,7 +3415,7 @@ function TodayScriptures({
     const read = exactRef(typedTranslation(searching).text, sh);
     if (read && "note" in read) return { books, rows: [], note: read.note };
     if (read) return { books, rows: [{ ref: read.ref, text: versesFor(bible, read.ref.verseStart ? read.ref : { ...read.ref, verseStart: 1 })[0]?.text ?? "" }] };
-    return { books, rows: findByWords(searching, bible) };
+    return { books, rows: findTyped(searching, bible) };
   }, [bible, searching, typedTranslation]);
   const at = Math.min(pick, Math.max(0, rows.length - 1));
   const choose = (i: number) => {
