@@ -25,9 +25,23 @@ export function soundsLikeScripture(text: string): boolean {
   return CUES.some((re) => re.test(t));
 }
 
-/** Words after the cue: too few, and the verse itself is in the next line. */
+// A word to the media desk in the middle of it ("The Bible says, and media
+// give it to me": The Hope Nation Church, 2026-12-06, before "He says, I am
+// close. To the brokenhearted."): not the verse's words.
+const DESK = String.raw`(?:media(?:\s+team)?|projection(?:ist)?|tech(?:nical)?(?:\s+team)?|screen|operator)`;
+const DESK_ASK = new RegExp(
+  String.raw`[,;]?\s*(?:and\s+)?(?:${DESK}\s*,?\s*(?:please\s*,?\s*)?(?:give|put|bring|show|display|throw|project)\b(?:\s+(?:it|that|this|them|up|on|to|for|me|us|the|screen|please))*|(?:give|put|bring|show|throw)\s+(?:it|that|this)\s+(?:up\s+)?(?:to|for|on)\s+(?:me|us|the\s+screen)\s*,?\s*${DESK}|${DESK}\s*,?\s*(?:can|could|may)\s+(?:i|we)\s+(?:have|get|see)\s+(?:it|that|this))`,
+  "gi",
+);
+
+/** The line without a word to the media desk in it ("and media give it to me"). */
+export function withoutDeskAsk(text: string): string {
+  return text.replace(DESK_ASK, "").replace(/\s+([.,!?])/g, "$1").replace(/\s{2,}/g, " ").replace(/^[\s.,;!?]+/, "").trim();
+}
+
+/** Words after the cue: too few, and the verse itself is in the next line. A word to the media desk doesn't count. */
 export function wordsAfterCue(text: string): number {
-  const t = text.toLowerCase().replace(/[’]/g, "'");
+  const t = withoutDeskAsk(text).toLowerCase().replace(/[’]/g, "'");
   let end = -1;
   for (const re of CUES) {
     const m = re.exec(t);

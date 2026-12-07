@@ -1708,8 +1708,20 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (ref?.verseStart) return [];
     const scoped = scopeOf(searching, bible);
     if (!/[a-z]{2,}/i.test(scoped ? scoped.words : searching)) return [];
-    return findTyped(searching, bible, 6);
-  }, [bible, searching]);
+    const here = findTyped(searching, bible, 6);
+    if (here.length) return here;
+    // Not in this translation's words: the verse in another the church uses ("close to the
+    // brokenhearted" is the NIV; the NKJV says "near to those who have a broken heart"),
+    // shown in this one.
+    for (const other of live.quoteBibles) {
+      if (other.id === bible.id) continue;
+      const there = findTyped(searching, other, 6)
+        .map((h) => ({ ref: h.ref, text: bible.books[h.ref.book]?.[h.ref.chapter - 1]?.[(h.ref.verseStart ?? 1) - 1] ?? "" }))
+        .filter((h) => h.text);
+      if (there.length) return there;
+    }
+    return [];
+  }, [bible, searching, live.quoteBibles]);
   const wordPick = Math.min(pick, Math.max(0, wordHits.length - 1));
 
   // Searches by words during a service, kept (verse_searches, migration
@@ -2565,7 +2577,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             onBlur={gaveUp}
             aria-autocomplete="list"
             aria-controls={bookChoices.length > 0 ? "search-books" : undefined}
-            placeholder="John 3 16, or words from a verse"
+            placeholder="Find a verse, e.g. John 3 16"
             enterKeyHint="go"
             end={
               <button
