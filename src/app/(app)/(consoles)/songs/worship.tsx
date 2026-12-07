@@ -1254,6 +1254,21 @@ export function Worship({
   useEffect(() => {
     picksRef.current = picks;
   });
+  // "Next": the card after the one up, once that one has been up its usual time (lib/songs/dwell.ts).
+  const duePos =
+    onAir && current && dwell && nextDue(dwell, current.id, current.slide, clock - cardSince) ? (current.pos ?? positionOf(currentOrder.order, current.slide)) + 1 : undefined;
+  const dueSlide = duePos === undefined ? undefined : currentOrder.order[duePos];
+  // Each guess kept once per card (song_detections 'guess', migration 0111): how often and how
+  // early "Next" was right, against the operator's moves, is part of deciding when lyrics move
+  // by themselves again.
+  const loggedGuess = useRef("");
+  useEffect(() => {
+    if (dueSlide === undefined || !current) return;
+    const key = `${current.id}:${current.pos ?? current.slide}:${cardSince}`;
+    if (loggedGuess.current === key) return;
+    loggedGuess.current = key;
+    logDetection.current?.({ kind: "guess", decision: "timing", song_id: current.id, slide: dueSlide, current_song_id: current.id, current_slide: current.slide });
+  }, [dueSlide, current, cardSince]);
 
   return (
     <div className="flex flex-col gap-4 py-4 pr-4 lg:grid lg:h-dvh lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
@@ -1479,11 +1494,7 @@ export function Worship({
                     onAir={!!onAir}
                     // Up its usual time: the next one. The only tag on the cards (2026-12-07): what's
                     // heard of singing is too little to say which card is being sung.
-                    due={
-                      onAir && current && dwell && nextDue(dwell, current.id, current.slide, clock - cardSince)
-                        ? (current.pos ?? positionOf(currentOrder.order, current.slide)) + 1
-                        : undefined
-                    }
+                    due={duePos}
                     onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
                     onEdit={(i, text) => editSlide(currentSong.id, i, text)}
                     // The song's own words, not today's changes, open in the editor on the right.
