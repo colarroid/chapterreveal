@@ -13,7 +13,7 @@ import type { Slide } from "@/lib/scripture/bible";
 import { usePlayback, useReducedMotion } from "./use-playback";
 
 // The home page's "in action" panel: the Scriptures console in a browser
-// window, in its dark look, built from the console's own pieces and laid out
+// window, in the website's light or dark look (globals.css, .demo-console), built from the console's own pieces and laid out
 // as it is (the side bar; the mic bar with End service; Heard references and
 // Preview, the live transcript under them; Today's Scriptures, the Bible and
 // the members card down the right), following one sermon. Words arrive in the transcript
@@ -257,18 +257,18 @@ export function ConsoleDemo() {
           style={{ width: WIDTH, transform: `scale(${scale || 0.0001})`, visibility: scale ? undefined : "hidden" } as CSSProperties}
         >
           <div
-            className="console-dark console overflow-hidden rounded-[14px] bg-[var(--page)] text-ink shadow-[0_2px_6px_rgba(0,0,0,0.2),0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10 transition-transform duration-150 ease-out"
+            className="demo-console console overflow-hidden rounded-[14px] bg-[var(--page)] text-ink shadow-[0_2px_6px_rgba(0,0,0,0.12),0_30px_80px_-20px_rgba(0,0,0,0.45)] ring-1 ring-line-strong transition-transform duration-150 ease-out"
             ref={win}
             style={{ transformOrigin: "50% 0%" }}
           >
             {/* The browser's bar: the window's dots, and where the console is. */}
-            <div className="relative flex items-center border-b border-white/[0.06] bg-[#1b1b1e] px-4" style={{ height: CHROME }}>
+            <div className="relative flex items-center border-b border-line bg-surface-2 px-4" style={{ height: CHROME }}>
               <span className="flex gap-2">
                 <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
                 <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
                 <span className="h-3 w-3 rounded-full bg-[#28c840]" />
               </span>
-              <span className="absolute left-1/2 flex h-7 w-[420px] -translate-x-1/2 items-center justify-center gap-1.5 rounded-md bg-white/[0.06] text-[13px] text-white/55 ring-1 ring-white/[0.06]">
+              <span className="absolute left-1/2 flex h-7 w-[420px] -translate-x-1/2 items-center justify-center gap-1.5 rounded-md bg-bg text-[13px] text-muted ring-1 ring-line">
                 <Lock size={11} /> app.reedark.com/scriptures
               </span>
             </div>
