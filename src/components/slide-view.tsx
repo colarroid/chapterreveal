@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
-import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, FONTS, NEON_FONT, type Background, type DisplayTheme } from "@/lib/display/theme";
+import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, DEFAULT_REFERENCE, FONTS, NEON_FONT, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { QrCode } from "./qr-code";
 import { wordKey } from "@/lib/scripture/words";
@@ -376,6 +376,23 @@ export const SlideView = memo(function SlideView({
       ? `calc(min(40cqh, 9cqw) * ${(cqw / LOWER_MAX).toFixed(3)} * var(--fit, 1))`
       : `calc(${cqw.toFixed(3)}cqw * var(--fit, 1))`;
   const small = (n: number) => sized(lower ? n * 0.75 : n);
+  // The reference line as the church set it (Design → Scripture → Text): its
+  // colours on the projector and a frame in its look (the livestream keeps
+  // its own), its size everywhere, and above, below or in a corner of the
+  // projector's screen (elsewhere under the verse).
+  const refStyle = t.reference ?? DEFAULT_REFERENCE;
+  const ownRef = !chroma && (!lower || styled);
+  const refColor = ownRef && refStyle.color ? refStyle.color : accent;
+  const transColor = ownRef && refStyle.translationColor ? refStyle.translationColor : textColor;
+  const refCorner = layout === "full" && refStyle.place.includes("-") ? refStyle.place : null;
+  const refAbove = refStyle.place === "above";
+  const referenceLine = (className: string) =>
+    slide && (
+      <p className={`font-sans font-semibold tracking-wide ${className}`} style={{ color: refColor, fontSize: small(2 * refStyle.scale), textShadow: chroma ? chromaEdge : refCorner && t.shadow ? "0 0.06em 0.3em rgba(0,0,0,0.7)" : undefined }}>
+        {/* Solid on green: see-through text comes out green-tinted once keyed. */}
+        {slide.label} <span className={`ml-[0.6em] font-medium ${chroma || (ownRef && refStyle.translationColor) ? "" : "opacity-60"}`} style={{ color: transColor }}>{slide.translation}</span>
+      </p>
+    );
   // Song lyrics move, full screen and in the lower third (on green too), as
   // the church chose (Design → Transition); see the song body below. The
   // words-in-a-box frame stays still.
@@ -606,6 +623,7 @@ export const SlideView = memo(function SlideView({
     ) : (
       slide && (
         <>
+          {refAbove && referenceLine("mb-[1.6cqw]")}
           <p
             // A new verse comes in as the church chose (Transition), keyed by its words so only a new one replays it.
             key={moving ? slide.lines.map((l) => l.text).join("|") : undefined}
@@ -629,13 +647,7 @@ export const SlideView = memo(function SlideView({
               </span>
             ))}
           </p>
-          <p
-            className="mt-[1.6cqw] font-sans font-semibold tracking-wide"
-            style={{ color: accent, fontSize: small(2), textShadow: chroma ? chromaEdge : undefined }}
-          >
-            {/* Solid on green: see-through text comes out green-tinted once keyed. */}
-            {slide.label} <span className={`ml-[0.6em] font-medium ${chroma ? "" : "opacity-60"}`} style={{ color: textColor }}>{slide.translation}</span>
-          </p>
+          {!refAbove && !refCorner && referenceLine("mt-[1.6cqw]")}
           {slide.copyright && (
             // Small, but the licence asks for it to be readable.
             <p className="mt-[0.8cqw] font-sans" style={{ fontSize: small(1.1), opacity: chroma ? 1 : 0.45, textShadow: chroma ? chromaEdge : undefined }}>
@@ -799,6 +811,12 @@ export const SlideView = memo(function SlideView({
             {body}
           </div>
         </div>
+        {/* The reference in a corner of the screen, when the church put it there. */}
+        {refCorner && slide && !slide.kind && (
+          <div className={`absolute ${refCorner.startsWith("top") ? "top-[4cqw]" : "bottom-[4cqw]"} ${refCorner.endsWith("left") ? "left-[5cqw] text-left" : "right-[5cqw] text-right"} transition-opacity duration-300 ${text ? "opacity-100" : "opacity-0"}`}>
+            {referenceLine("")}
+          </div>
+        )}
       </div>
     </div>
   );

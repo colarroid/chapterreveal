@@ -66,6 +66,29 @@ export const DEFAULT_LOWER: LowerThird = { position: "bottom", align: "center", 
 /** Lyrics' lower third: as scripture's, a little wider and in capitals. */
 export const DEFAULT_LOWER_SONGS: LowerThird = { ...DEFAULT_LOWER, width: 95, uppercase: true };
 
+/** Where the reference ("John 3:16 NKJV") goes: with the verse, or in a corner of the screen (the projector only; elsewhere under the verse). */
+export type ReferencePlace = "below" | "above" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
+export const REFERENCE_PLACES: { key: ReferencePlace; label: string }[] = [
+  { key: "below", label: "Under the verse" },
+  { key: "above", label: "Above the verse" },
+  { key: "top-left", label: "Top left" },
+  { key: "top-right", label: "Top right" },
+  { key: "bottom-left", label: "Bottom left" },
+  { key: "bottom-right", label: "Bottom right" },
+];
+
+/** The reference under a verse, as the church sets it (Design → Scripture → Text). Unset parts: as it always was. */
+export interface ReferenceStyle {
+  /** The book, chapter and verse. Unset: the accent colour. */
+  color?: string;
+  /** The translation's name. Unset: the text colour, a little see-through. */
+  translationColor?: string;
+  /** Size, as a multiple of the usual (0.6 to 2). */
+  scale: number;
+  place: ReferencePlace;
+}
+export const DEFAULT_REFERENCE: ReferenceStyle = { scale: 1, place: "below" };
+
 export interface DisplayTheme {
   /** The ready-made theme it started from, for the picker. */
   preset: string;
@@ -102,6 +125,8 @@ export interface DisplayTheme {
   verseTransition?: LyricTransition;
   /** Neon's font (Text → Font while Neon is the theme). Unset: NEON_FONT. */
   neonFont?: FontKey;
+  /** Scripture's reference line. Unset: DEFAULT_REFERENCE. */
+  reference?: ReferenceStyle;
 }
 
 export interface DisplaySettings {
@@ -283,6 +308,18 @@ export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {
     ...(t.style === "neon" && { style: "neon" as const }),
     ...(FONTS.some((f) => f.key === t.neonFont) && { neonFont: t.neonFont as FontKey }),
     ...(TRANSITIONS.some((x) => x.key === t.verseTransition) && { verseTransition: t.verseTransition as LyricTransition }),
+    ...(t.reference && typeof t.reference === "object" ? { reference: cleanReference(t.reference) } : {}),
+  };
+}
+
+/** A reference style as saved, with the usual for anything missing or out of range. */
+function cleanReference(v: unknown): ReferenceStyle {
+  const r = (v ?? {}) as Record<string, unknown>;
+  return {
+    ...(typeof r.color === "string" && { color: color(r.color, "#ffffff") }),
+    ...(typeof r.translationColor === "string" && { translationColor: color(r.translationColor, "#ffffff") }),
+    scale: clamp(r.scale, 0.6, 2, 1),
+    place: REFERENCE_PLACES.some((p) => p.key === r.place) ? (r.place as ReferencePlace) : "below",
   };
 }
 
