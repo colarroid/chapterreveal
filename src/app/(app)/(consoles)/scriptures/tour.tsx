@@ -18,6 +18,8 @@ const STEPS = [
   { target: "mic", title: "Choose your sound", body: "Pick the microphone, or the sound desk's feed, that hears the pastor. The bar fills as it hears sound." },
   { target: "test-mic", title: "Check it's hearing", body: "Press Test mic and speak. The circle above moves when sound comes in." },
   { target: "project", title: "Open the projector", body: "It opens the screen in a new window. Drag it onto the projector and it fills the screen." },
+  { target: "links", title: "Livestreaming too?", body: "Screen links has the projector's link, and links for vMix or OBS to put the verses on your livestream. It opens Settings in a new tab." },
+  { target: "design", title: "Make it look like your church", body: "Design changes the background, the font and the colours of the verses, on the screen and on the livestream." },
   { target: "start", title: "Start when the service starts", body: "ReedArk listens and suggests each verse as it's preached. Turn on Live (L) to put it on the screen." },
   { target: "search", title: "Or find a verse yourself", body: "Type a reference like John 3 16, or words from the verse. Press / from anywhere to come here." },
 ] as const;
@@ -41,8 +43,9 @@ function find(target: string): DOMRect | null {
 /**
  * `ready`: the console is set up (the Bible loaded), so it can start.
  * `active`: Scriptures is the console on screen; on another, it waits.
+ * `started`: the service has started; the guide closes.
  */
-export function ConsoleTour({ churchId, userId, ready, active }: { churchId: string; userId: string; ready: boolean; active: boolean }) {
+export function ConsoleTour({ churchId, userId, ready, active, started }: { churchId: string; userId: string; ready: boolean; active: boolean; started: boolean }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const [box, setBox] = useState<DOMRect | null>(null);
@@ -77,6 +80,9 @@ export function ConsoleTour({ churchId, userId, ready, active }: { churchId: str
     window.addEventListener(TOUR_EVENT, again);
     return () => window.removeEventListener(TOUR_EVENT, again);
   }, []);
+
+  // The service started: the guide has done its job.
+  if (open && started) setOpen(false);
 
   const close = () => {
     setOpen(false);

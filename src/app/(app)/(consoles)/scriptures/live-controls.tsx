@@ -3,12 +3,12 @@
 // The live controls shared by Scriptures and Song Lyrics: the mic bar, the start cover and its checks, End service, the level meter.
 
 import { screensFollowing } from "@/components/screen-receipts";
-import { Circle, CircleCheck, Laptop, LoaderCircle, Maximize, Mic, Play, Presentation, Square, Timer, WifiOff } from "lucide-react";
+import { Circle, CircleCheck, Laptop, Link2, LoaderCircle, Maximize, Mic, Play, Presentation, Square, Timer, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { ListeningOrb } from "@/components/listening-orb";
 import { Dropdown } from "@/components/dropdown";
-import { Button, Chip, PixelLoader } from "@/components/ui";
+import { Button, buttonStyles, Chip, PixelLoader } from "@/components/ui";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { useLiveValue } from "@/lib/live/live-value";
 import { useUpgrade } from "../../upgrade";
@@ -61,10 +61,35 @@ export function ControlBar({
           </Chip>
         )}
         {live.phase === "ending" && <PixelLoader label="Saving transcript" />}
-        {design}
+        {(live.phase === "idle" || live.phase === "starting") && <OutputLinksButton />}
+        {design && (
+          <span data-tour="design" className="inline-flex">
+            {design}
+          </span>
+        )}
         <EndServiceButton live={live} />
       </div>
     </div>
+  );
+}
+
+/**
+ * The screens' links (the projector's, and vMix's or OBS's for the
+ * livestream), in Settings, opened in a new tab so the console stays as it
+ * is. Beside Design on the mic row until the service starts.
+ */
+export function OutputLinksButton() {
+  return (
+    <a
+      data-tour="links"
+      href="/settings#output"
+      target="_blank"
+      rel="noopener"
+      title="The projector's link, and links for vMix or OBS (opens Settings in a new tab)"
+      className={`label-caps inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-[11px] transition active:scale-[0.97] ${buttonStyles.outline}`}
+    >
+      <Link2 size={14} /> Screen links
+    </a>
   );
 }
 
