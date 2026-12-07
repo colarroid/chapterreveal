@@ -333,7 +333,7 @@ export function DisplayEditor({
       )}
       {/* Title, Scripture / Songs and Save: in the modal they stay in view while the controls scroll. */}
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 ${variant === "page" ? "mt-2" : "sticky top-0 z-10 -mx-5 -mt-5 border-b border-line bg-bg px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6"}`}>
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1">
           <h1 className="text-lg font-medium tracking-[-0.02em]">Display</h1>
           <p className="mt-0.5 text-sm text-muted">Customise how your projection looks.</p>
         </div>
@@ -388,7 +388,7 @@ export function DisplayEditor({
               </div>
             </div>
             <figcaption className="mt-2 flex items-center gap-2 text-xs text-muted">
-              <span className="console-label text-ink">{bigLower ? "Lower third, on green" : "Projector"}</span>
+              <span className="font-medium text-ink">{bigLower ? "Lower third, on green" : "Projector"}</span>
               {kind === "songs" && theme.transition !== "none" && (
                 <button type="button" onClick={() => setReplay((n) => n + 1)} className="ml-auto inline-flex items-center gap-1 font-semibold text-accent hover:underline">
                   <Play size={12} /> Play transition
@@ -421,7 +421,7 @@ export function DisplayEditor({
         {/* Controls, a section at a time. */}
         <div className="min-w-0">
           {/* The settings' sections: plain underlined tabs, so they never read as the Scripture / Songs switch. */}
-          <div role="tablist" aria-label="Display settings" className="flex gap-5 overflow-x-auto border-b border-line [scrollbar-width:none]">
+          <div role="tablist" aria-label="Display settings" className="flex gap-3.5 overflow-x-auto sm:gap-5 border-b border-line [scrollbar-width:none]">
             {sections.map((x) => (
               <button
                 key={x.key}
@@ -528,9 +528,9 @@ export function DisplayEditor({
                   <div className="space-y-2">
                     {library.length > 0 && (
                       <>
-                        <p className="console-label text-muted">Library</p>
+                        <p className="design-label text-muted">Library</p>
                         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{library.map(thumb)}</div>
-                        <p className="console-label text-muted pt-1">Your uploads</p>
+                        <p className="design-label text-muted pt-1">Your uploads</p>
                       </>
                     )}
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -588,76 +588,75 @@ export function DisplayEditor({
             )}
 
             {shown === "text" && (
-              <Panel title="Words">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <span className="console-label text-muted">Font</span>
-                    <Dropdown
-                      ariaLabel="Font"
-                      value={neonOn ? (theme.neonFont ?? NEON_FONT) : theme.font}
-                      onChange={(v) => set(neonOn ? { neonFont: v as FontKey } : { font: v as FontKey })}
-                      options={FONTS.map((f) => ({ value: f.key, label: f.label }))}
-                      className="mt-1.5 h-10 w-full text-sm"
-                    />
+              <>
+                <Panel title="Words">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <span className="design-label text-muted">Font</span>
+                      <Dropdown
+                        ariaLabel="Font"
+                        value={neonOn ? (theme.neonFont ?? NEON_FONT) : theme.font}
+                        onChange={(v) => set(neonOn ? { neonFont: v as FontKey } : { font: v as FontKey })}
+                        options={FONTS.map((f) => ({ value: f.key, label: f.label }))}
+                        className="mt-1.5 h-10 w-full text-sm"
+                      />
+                    </div>
+                    <SizeStepper label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} onChange={(v) => set({ scale: v / 100 })} />
                   </div>
-                  <SizeStepper label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} onChange={(v) => set({ scale: v / 100 })} />
-                  {/* Neon draws its own colours. */}
+                  {/* Neon draws its own colours, capitals and glow. */}
                   {!neonOn && (
                     <>
-                      <ColorField label="Text colour" value={theme.textColor} onChange={(c) => set({ textColor: c })} />
-                      <ColorField label={kind === "scripture" ? "Verse numbers" : kind === "slides" ? "Headings" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
+                      <div className="grid grid-cols-2 gap-3">
+                        <ColorField label="Text" value={theme.textColor} onChange={(c) => set({ textColor: c })} />
+                        <ColorField label={kind === "scripture" ? "Verse numbers" : kind === "slides" ? "Headings" : "Accent"} value={theme.accentColor} onChange={(c) => set({ accentColor: c })} />
+                      </div>
+                      <div className="flex flex-wrap gap-x-6 gap-y-2">
+                        <Toggle label="Shadow under the words" checked={theme.shadow} onChange={(v) => set({ shadow: v })} />
+                        <Toggle label="All capitals" checked={theme.uppercase} onChange={(v) => set({ uppercase: v })} />
+                      </div>
                     </>
                   )}
-                </div>
-                <div className="flex flex-wrap gap-x-6 gap-y-3">
-                  <div>
-                    <span className="console-label text-muted mb-1.5 block">Position</span>
-                    <Segmented
-                      value={theme.position}
-                      options={[
-                        ["top", "Top"],
-                        ["middle", "Middle"],
-                        ["bottom", "Bottom"],
-                      ]}
-                      onChange={(v) => set({ position: v as DisplayTheme["position"] })}
-                    />
+                </Panel>
+                <Panel title="Layout">
+                  <div className="flex flex-wrap gap-x-6 gap-y-3">
+                    <div>
+                      <span className="design-label text-muted mb-1.5 block">Position</span>
+                      <Segmented
+                        value={theme.position}
+                        options={[
+                          ["top", "Top"],
+                          ["middle", "Middle"],
+                          ["bottom", "Bottom"],
+                        ]}
+                        onChange={(v) => set({ position: v as DisplayTheme["position"] })}
+                      />
+                    </div>
+                    {!neonOn && (
+                      <div>
+                        <span className="design-label text-muted mb-1.5 block">Align</span>
+                        <Segmented
+                          value={theme.align}
+                          options={[
+                            ["center", "Centre"],
+                            ["left", "Left"],
+                          ]}
+                          onChange={(v) => set({ align: v as DisplayTheme["align"] })}
+                        />
+                      </div>
+                    )}
                   </div>
-                  {!neonOn && (
-                  <div>
-                    <span className="console-label text-muted mb-1.5 block">Align</span>
-                    <Segmented
-                      value={theme.align}
-                      options={[
-                        ["center", "Centre"],
-                        ["left", "Left"],
-                      ]}
-                      onChange={(v) => set({ align: v as DisplayTheme["align"] })}
-                    />
-                  </div>
-                  )}
-                </div>
-                {!neonOn && (
-                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={theme.shadow} onChange={(e) => set({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
-                    Shadow under the words
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={theme.uppercase} onChange={(e) => set({ uppercase: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
-                    ALL CAPITALS
-                  </label>
-                </div>
-                )}
+                </Panel>
                 {kind === "scripture" && (
                   // The reference under the verse ("John 3:16 NKJV"): its own colours, size and place.
-                  <div className="space-y-3 border-t border-line pt-4">
-                    <span className="console-label text-muted block">Reference (book and translation)</span>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                  <Panel title="Reference" hint={reference.place.includes("-") ? "In a corner on the projector. On the livestream it stays under the verse." : "The book, verse and translation under each verse."}>
+                    <div className="grid grid-cols-2 gap-3">
                       <ColorField label="Book and verse" value={reference.color ?? theme.accentColor} onChange={(c) => setReference({ color: c })} />
                       <ColorField label="Translation" value={reference.translationColor ?? theme.textColor} onChange={(c) => setReference({ translationColor: c })} />
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
                       <SizeStepper label="Size" value={Math.round(reference.scale * 100)} min={60} max={200} step={10} onChange={(v) => setReference({ scale: v / 100 })} />
                       <div>
-                        <span className="console-label text-muted">Place</span>
+                        <span className="design-label text-muted">Place</span>
                         <Dropdown
                           ariaLabel="Where the reference goes"
                           value={reference.place}
@@ -667,10 +666,9 @@ export function DisplayEditor({
                         />
                       </div>
                     </div>
-                    {reference.place.includes("-") && <p className="text-xs text-muted">In a corner on the projector. On the livestream it stays under the verse.</p>}
-                  </div>
+                  </Panel>
                 )}
-              </Panel>
+              </>
             )}
 
             {shown === "transition" && (
@@ -691,7 +689,7 @@ export function DisplayEditor({
                       >
                         <span className="flex items-center gap-1.5 text-sm font-medium">
                           {x.label}
-                          {x.key === (kind === "scripture" ? "none" : "drop") && <span className="console-label text-muted">default</span>}
+                          {x.key === (kind === "scripture" ? "none" : "drop") && <span className="design-label text-muted">default</span>}
                         </span>
                         <span className="mt-0.5 block text-xs text-muted">{x.hint}</span>
                       </button>
@@ -703,10 +701,10 @@ export function DisplayEditor({
 
             {/* The livestream outputs: separate from the projector look. */}
             {shown === "livestream" && (
-              <Panel title="Lower third (livestream)">
+              <Panel title="Lower third" hint="The livestream outputs. Long verses shrink to fit the box, up to the largest size. The font comes from Text; the projector isn't affected.">
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   <div>
-                    <span className="console-label text-muted mb-1.5 block">Position</span>
+                    <span className="design-label text-muted mb-1.5 block">Position</span>
                     <Segmented
                       value={lower.position}
                       options={[
@@ -717,7 +715,7 @@ export function DisplayEditor({
                     />
                   </div>
                   <div>
-                    <span className="console-label text-muted mb-1.5 block">Align</span>
+                    <span className="design-label text-muted mb-1.5 block">Align</span>
                     <Segmented
                       value={lower.align}
                       options={[
@@ -733,22 +731,18 @@ export function DisplayEditor({
                   <Slider label="Box width" value={lower.width} min={30} max={100} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ width: v })} />
                   <Slider label="Box height" value={lower.height} min={15} max={60} step={1} format={(v) => `${v}%`} onChange={(v) => setLower({ height: v })} />
                 </div>
-                <SizeStepper label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} onChange={(v) => setLower({ scale: v / 100 })} />
-                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={!!lower.shadow} onChange={(e) => setLower({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
-                    Shadow under the words
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={lower.uppercase} onChange={(e) => setLower({ uppercase: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
-                    ALL CAPITALS
-                  </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <SizeStepper label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} onChange={(v) => setLower({ scale: v / 100 })} />
+                  <ColorField label="Text in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
                 </div>
-                <ColorField label="Text colour in the Frame outputs" value={lower.color} onChange={(c) => setLower({ color: c })} />
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  <Toggle label="Shadow under the words" checked={!!lower.shadow} onChange={(v) => setLower({ shadow: v })} />
+                  <Toggle label="All capitals" checked={lower.uppercase} onChange={(v) => setLower({ uppercase: v })} />
+                </div>
                 {/* A wide picture behind the words only; the rest of the lower third stays green. */}
                 <div className="space-y-3 border-t border-line pt-4">
                   <div>
-                    <span className="console-label text-muted mb-1.5 block">Picture behind the words</span>
+                    <span className="design-label text-muted mb-1.5 block">Picture behind the words</span>
                     <Segmented
                       value={lower.band ? "image" : "none"}
                       options={[
@@ -814,9 +808,6 @@ export function DisplayEditor({
                     Landscape, <b>1584 × 396</b>. JPG, PNG or WebP, up to 8 MB.
                   </p>
                 </div>
-                <p className="text-xs text-muted">
-                  {kind === "slides" ? "For text slides on the Lower Third outputs." : `For the ${kind === "scripture" ? "Scripture" : "Lyrics"} Lower Third outputs.`} The words wrap across the box and size themselves to fill it, up to the largest size, so long verses always fit. The Frame outputs use the same capitals, size and alignment, filling whatever size your OBS source is. The font comes from Text; the projector isn&apos;t affected.
-                </p>
               </Panel>
             )}
           </div>
@@ -910,13 +901,13 @@ function GradientControls({
     <div className="space-y-3">
       {library.length > 0 && (
         <>
-          {saved.length > 0 && <p className="console-label text-muted">Library</p>}
+          {saved.length > 0 && <p className="design-label text-muted">Library</p>}
           <div className={grid}>{library.map(swatch)}</div>
         </>
       )}
       {saved.length > 0 && (
         <>
-          <p className="console-label text-muted">Saved</p>
+          <p className="design-label text-muted">Saved</p>
           <div className={grid}>{saved.map(swatch)}</div>
         </>
       )}
@@ -954,9 +945,9 @@ function GradientControls({
 
 function Panel({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-3 card p-4">
+    <section className="space-y-4 card p-4 sm:p-5">
       <div>
-        <h2 className="console-title text-muted">{title}</h2>
+        <h2 className="text-sm font-semibold tracking-[-0.01em] text-ink">{title}</h2>
         {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
       </div>
       {children}
@@ -981,12 +972,25 @@ function Segmented({ value, options, onChange }: { value: string; options: [stri
   );
 }
 
+/** A setting that's on or off. */
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-sm">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
+      {label}
+    </label>
+  );
+}
+
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <label className="block">
-      <span className="console-label text-muted">{label}</span>
-      <span className="mt-1.5 flex h-10 items-center gap-2 rounded-md bg-bg px-2 ring-1 ring-line">
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0" />
+      <span className="design-label text-muted">{label}</span>
+      <span className="mt-1.5 flex h-10 items-center gap-2.5 rounded-full bg-surface-2 pr-4 pl-1.5 transition hover:bg-surface-3">
+        {/* The browser's colour picker, cropped to a round swatch. */}
+        <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full ring-1 ring-line-strong">
+          <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute -inset-2 h-11 w-11 cursor-pointer border-0 bg-transparent p-0" />
+        </span>
         <span className="font-mono text-[11px] tracking-[0.06em] text-muted uppercase">{value}</span>
       </span>
     </label>
@@ -1005,11 +1009,11 @@ function SizeStepper({ label, value, min, max, step, onChange }: { label: string
     if (typing !== null && n > 0) put(n);
     setTyping(null);
   };
-  const button = "grid h-10 w-10 shrink-0 place-items-center text-ink transition hover:bg-surface-2 disabled:text-faint disabled:hover:bg-transparent";
+  const button = "grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink transition hover:bg-surface-3 disabled:text-faint disabled:hover:bg-transparent";
   return (
     <div>
-      <span className="console-label text-muted">{label}</span>
-      <div className="mt-1.5 flex h-10 items-center overflow-hidden rounded-md bg-bg ring-1 ring-line">
+      <span className="design-label text-muted">{label}</span>
+      <div className="mt-1.5 flex h-10 items-center rounded-full bg-surface-2 px-1">
         <button type="button" aria-label={`${label}: smaller`} disabled={value <= min} onClick={() => put(Math.ceil(value / step) * step - step)} className={button}>
           <Minus size={16} />
         </button>
@@ -1035,7 +1039,7 @@ function SizeStepper({ label, value, min, max, step, onChange }: { label: string
               setTyping(String(Math.min(max, Math.max(min, next))));
             }
           }}
-          className="h-full min-w-0 flex-1 border-x border-line bg-transparent text-center font-mono text-sm tabular-nums outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent text-center font-mono text-sm tabular-nums outline-none"
         />
         <button type="button" aria-label={`${label}: larger`} disabled={value >= max} onClick={() => put(Math.floor(value / step) * step + step)} className={button}>
           <Plus size={16} />
@@ -1064,7 +1068,7 @@ function Slider({
 }) {
   return (
     <label className="block">
-      <span className="console-label text-muted flex items-baseline justify-between">
+      <span className="design-label text-muted flex items-baseline justify-between">
         {label}
         <span className="font-mono text-[11px] text-muted tabular-nums normal-case">{format(value)}</span>
       </span>
