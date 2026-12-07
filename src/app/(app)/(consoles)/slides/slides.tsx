@@ -1534,8 +1534,9 @@ export function Slides({
           return <ContextMenu x={slideMenu.x} y={slideMenu.y} label={`Slide ${i + 1}`} items={items} onClose={() => setSlideMenu(null)} />;
         })()}
       <div className="flex flex-wrap items-center gap-2 card px-3 py-3">
-        <button type="button" onClick={leaveDeck} title="All presentations" className="inline-flex h-9 items-center gap-1 rounded-full pr-3.5 pl-2 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
-          <ChevronLeft size={18} /> Back
+        <button type="button" onClick={leaveDeck} title="All presentations" aria-label="Back" className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full pr-2 pl-2 xl:pr-3.5 text-sm font-bold text-muted transition hover:bg-surface-2 hover:text-ink">
+          {/* A narrow window (split screen): the arrow only, so the bar stays one row. */}
+          <ChevronLeft size={18} /> <span className="hidden xl:inline">Back</span>
         </button>
         <DeckTitle key={deck.id} name={deck.name === UNTITLED ? "" : deck.name} onSave={(name) => nameDeck(deck, name)} />
         <span aria-hidden className="mx-1 h-6 w-px bg-line" />
@@ -2299,7 +2300,7 @@ function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => P
         }}
         placeholder="Name this presentation"
         aria-label="Presentation name"
-        className="h-9 w-56 min-w-0 rounded-full bg-transparent px-3 text-base font-bold outline-none placeholder:font-semibold placeholder:text-faint hover:bg-surface-2 focus:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/70"
+        className="h-9 w-40 min-w-0 rounded-full bg-transparent px-3 text-base font-bold xl:w-56 outline-none placeholder:font-semibold placeholder:text-faint hover:bg-surface-2 focus:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/70"
       />
       {problem && <span className="text-xs text-negative">{problem}</span>}
     </span>

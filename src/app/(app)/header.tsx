@@ -1,13 +1,13 @@
 "use client";
 
-import { BookOpen, Church, GalleryVerticalEnd, History, LoaderCircle, LogOut, Music, Settings } from "lucide-react";
+import { BookOpen, Church, GalleryVerticalEnd, History, LoaderCircle, LogOut, MessageCircle, Music, Settings } from "lucide-react";
 import type { ComponentType } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { forgetOfflinePages } from "@/components/offline";
 import { BrandLogo } from "@/components/brand-logo";
-import { APP_NAME } from "@/lib/brand";
+import { APP_NAME, WHATSAPP } from "@/lib/brand";
 import { forgetBibleKey } from "@/lib/scripture/bible-crypto";
 import { forgetSongs } from "@/lib/songs/store";
 import { forgetLists } from "./(consoles)/kept-lists";
@@ -270,6 +270,19 @@ export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: 
         {/* A running service's End button (console.tsx), then the keys list (shortcuts.tsx). */}
         <div id={SIDE_ACTIONS_ID} className="flex flex-col items-center gap-2.5 empty:hidden" />
         <div id={SIDE_SHORTCUTS_ID} className="flex flex-col items-center empty:hidden" />
+        {/* Get help, in a narrow window (split screen): the help card beside the consoles is hidden there (member-card.tsx). */}
+        {isConsolePath(path) && WHATSAPP && (
+          <a
+            href={`https://wa.me/${WHATSAPP.replace(/\D/g, "")}?text=${encodeURIComponent(`Hi ${APP_NAME}, I need help with`)}`}
+            target="_blank"
+            rel="noopener"
+            aria-label="Get help"
+            className={`${SIDE_BUTTON} ${SIDE_IDLE} lg:hidden`}
+          >
+            <MessageCircle size={18} className="fill-[#25d366] text-[#25d366]" />
+            <SideLabel icon={<MessageCircle size={18} className="fill-[#25d366] text-[#25d366]" />} label="Get help" />
+          </a>
+        )}
         <AccountMenu person={{ email, firstName, lastName }} churchName={churchName} isAdmin={isAdmin} />
       </div>
     </aside>
