@@ -3,18 +3,17 @@
 import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ArrowDown, ArrowUp, ChevronLeft, Copy, CopyPlus, GripVertical, Megaphone, Presentation, FileUp, Film, FolderInput, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2, X, Zap } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { confirmDialog } from "@/components/confirm";
 import { ErrorToast, UndoToast } from "@/components/error-toast";
 import { ContextMenu, type MenuItem } from "@/components/context-menu";
 import { SlideView } from "@/components/slide-view";
-import { Button, Chip, IconButton, Kbd, Notice } from "@/components/ui";
-import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
+import { Button, Chip, Kbd, Notice } from "@/components/ui";
 import { shrinkPicture } from "@/lib/slides/pictures";
-import { DEFAULT_TIMER, parseTimer, serializeTimer, timerUntil, type TimerKind, type TimerSettings } from "@/lib/slides/timer";
+import { parseTimer, serializeTimer, type TimerKind, type TimerSettings } from "@/lib/slides/timer";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
@@ -29,8 +28,7 @@ import { CardMenu } from "./card-menu";
 import { SpeakerNotes } from "./speaker-notes";
 import { useSlideLearning } from "./slide-cues";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
-import { CanvasView } from "@/components/canvas-view";
-import { canvasPictures, canvasWords, emptyCanvas, forScreens, pageSteps, parseCanvas, resolveCountdowns, TRANSITIONS, type CanvasDoc, type Transition, type TransitionEffect, type TransitionSpeed } from "@/lib/slides/canvas";
+import { canvasPictures, canvasWords, emptyCanvas, pageSteps, TRANSITIONS, type CanvasDoc, type Transition, type TransitionEffect, type TransitionSpeed } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel } from "./local-video";
@@ -43,24 +41,13 @@ import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
-import { GlidingPill, InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
+import { GlidingPill, InfoTip, SwitchTrack } from "@/components/motion";
 import { onSite } from "@/lib/app-host";
-
-/** A named set of slides ("Sunday announcements"), migration 0033. */
-export interface SlideDeck {
-  id: string;
-  name: string;
-  position: number;
-}
-
-
-/**
- * Quick slides: always there, no presentation to make first. A text, a picture
- * or a countdown goes up straight away; it's kept here (the slides with no
- * presentation) and can be moved into one later.
- */
-const QUICK: SlideDeck = { id: "quick", name: "Quick slides", position: -1 };
-const isQuick = (d: SlideDeck | null) => d?.id === QUICK.id;
+import { DeckName, DeckTitle, MoveMenu, Cover } from "./slide-parts";
+import { TimerEditor, TextEditor } from "./slide-editors";
+import { SlideDeck, QUICK, isQuick, SavedSlide, isTimer, toSlide } from "./saved-slides";
+import { ToolbarButton } from "./toolbar-button";
+import { canvasOf, isLocal, isMedia } from "./saved-slides";
 
 /** A presentation made before it has a name: the name is asked for last, once its slides are in. */
 const UNTITLED = "Untitled presentation";
@@ -72,41 +59,7 @@ type Adding = "choose" | "text" | "timer" | "import";
 /** How many of the following slides' pictures the projector fetches ahead. */
 const PRELOAD_AHEAD = 3;
 
-export interface SavedSlide {
-  /** The presentation it's in. */
-  deck_id: string | null;
-  id: string;
-  kind: "text" | "image" | "video" | "countdown" | "clock" | "local_video" | "canvas";
-  title: string;
-  body: string;
-  image_url: string | null;
-  /** Picture slides: their pictures, side by side on screen. */
-  images?: { url: string; public_id: string }[];
-  position: number;
-  /** Free plan: when a picture or video slide is removed. */
-  expires_at?: string | null;
-  /** Picture slides: full height (the default) or full width on screen. */
-  fit?: "height" | "width";
-  /** Text slides: the title shows on screen as a heading above the lines. */
-  heading?: boolean;
-  /** Canvas slides: the page as designed (lib/slides/canvas.ts, migration 0088). */
-  canvas?: unknown;
-  /** When it was last changed (the presentations show their latest). */
-  updated_at?: string;
-  /** Speaker notes, on any slide but a designed one (that keeps them in its page). Migration 0090. */
-  notes?: string;
-  /** Picture slides: how it comes onto the screen (an imported PowerPoint's own). Null: a gentle fade. Migration 0099. */
-  transition?: Transition | null;
-}
-
 const IMAGE_MAX = 8 * 1024 * 1024;
-
-
-/** Slides with a file: they count against the Free plan and expire on it. */
-const isMedia = (s: SavedSlide): s is SavedSlide & { kind: "image" | "video" } => s.kind === "image" || s.kind === "video";
-const isTimer = (s: SavedSlide): s is SavedSlide & { kind: "countdown" | "clock" } => s.kind === "countdown" || s.kind === "clock";
-/** A video played from the computer (migration 0044): no file stored, so not media. */
-const isLocal = (s: SavedSlide) => s.kind === "local_video";
 
 /** Uploads one file to Cloudinary; returns its id there. `adding`: to an existing slide. */
 async function uploadFile(file: File, video: boolean, adding: boolean, onProgress: (f: number) => void, signal?: AbortSignal): Promise<string> {
@@ -152,28 +105,6 @@ async function uploadCanvasPicture(file: File, onProgress: (done: number) => voi
 /** Pictures a designed slide no longer shows: deleted from storage unless another slide shows them (api/slides/canvas-files). */
 function discardCanvasPictures(publicIds: string[]) {
   void fetch("/api/slides/canvas-files", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ public_ids: publicIds }), keepalive: true }).catch(() => {});
-}
-
-/** A canvas slide's page, read safely (only this app's own pictures). */
-const canvasOf = (s: SavedSlide): CanvasDoc => parseCanvas(s.canvas, isOwnMedia);
-
-/** What goes to the screen for a saved slide. A countdown counts to an instant worked out now. */
-function toSlide(s: SavedSlide, step = 0): Slide {
-  // Each countdown on the page counts to a moment worked out now, like a countdown slide.
-  // `step`: which click of its builds is showing.
-  if (s.kind === "canvas") return { kind: "canvas", canvas: resolveCountdowns(forScreens(canvasOf(s)), Date.now(), (l, now) => timerUntil({ mode: l.mode, time: l.time, minutes: l.minutes, message: "", after: "" }, now)), ...(step > 0 && { step }), label: s.title, translation: "", lines: [] };
-  if (isLocal(s)) {
-    const v = parseLocalVideo(s.body);
-    return { kind: "video", local: s.id, muted: v.muted, end: v.end, label: s.title, translation: "", lines: [] };
-  }
-  if (isMedia(s)) {
-    return { kind: s.kind, image: s.image_url ?? "", images: s.images?.map((i) => i.url), fit: s.fit === "width" ? "width" : "height", ...(s.kind === "image" && s.transition && { transition: s.transition }), label: s.title, translation: "", lines: [] };
-  }
-  if (isTimer(s)) {
-    const t = parseTimer(s.body);
-    return { kind: s.kind, label: s.title, translation: "", lines: [], message: t.message, after: t.after, until: s.kind === "countdown" ? timerUntil(t) : undefined };
-  }
-  return { kind: "text", label: s.title, heading: s.heading && s.title.trim() ? s.title.trim() : undefined, translation: "", lines: s.body.split("\n").filter((l) => l.trim()).map((text) => ({ verse: 0, text })) };
 }
 
 /** The pictures of a slide, as the projector loads them. */
@@ -876,8 +807,6 @@ export function Slides({
     }
   }
 
-
-
   /** A picture slide's fit: full height or full width. On screen at once if it's up. */
   /** A picture slide's transition (an imported PowerPoint's, or chosen here). */
   async function setTransition(s: SavedSlide, transition: Transition) {
@@ -902,10 +831,6 @@ export function Slides({
       setError(/fit/.test(e.message) ? "Saving the fit needs migration 0034. Ask your admin to run it." : e.message);
     }
   }
-
-
-
-
 
   // ---- Deleting a slide: at once, with a few seconds to take it back ----------------
   // It leaves the list straight away and the slide in its place opens; it's
@@ -1905,289 +1830,6 @@ function PictureTransition({ value, onChange }: { value: Transition | null; onCh
   );
 }
 
-/** A presentation's name, new or changed. Enter saves, Esc cancels. */
-function DeckName({ initial = "", focus = true, saveLabel, onSave, onCancel }: { initial?: string; /** Off where it sits beside other work (an untitled presentation's name box). */ focus?: boolean; saveLabel?: string; onSave: (name: string) => Promise<string | void>; onCancel?: () => void }) {
-  const [name, setName] = useState(initial);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <form
-      className="space-y-2 rounded-lg bg-surface-2 p-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setSaving(true);
-        const err = await onSave(name);
-        setSaving(false);
-        if (err) setError(err);
-      }}
-    >
-      <div className="flex gap-2">
-        <input
-          autoFocus={focus}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              onCancel?.();
-            }
-          }}
-          maxLength={80}
-          placeholder="Presentation name"
-          aria-label="Presentation title"
-          className="inset-field h-9 min-w-0 flex-1 rounded-md bg-bg px-3 text-sm"
-        />
-        <Button type="submit" size="sm" className="h-9!" loading={saving}>
-          {!saving && !initial && !saveLabel && <Plus size={14} />}
-          {saveLabel ?? (initial ? "Save" : "Create")}
-        </Button>
-        {onCancel && (
-          <IconButton label="Cancel" onClick={onCancel} className="h-9 w-9">
-            <X size={16} />
-          </IconButton>
-        )}
-      </div>
-      {error && <Notice tone="error">{error}</Notice>}
-    </form>
-  );
-}
-
-
-/** A countdown (to a time, or for so many minutes) or a clock, with its words. */
-function TimerEditor({
-  existing,
-  onCancel,
-  onSave,
-}: {
-  existing: SavedSlide | null;
-  onCancel: () => void;
-  onSave: (kind: TimerKind, title: string, t: TimerSettings) => Promise<string | void>;
-}) {
-  const [kind, setKind] = useState<TimerKind>(existing?.kind === "clock" ? "clock" : "countdown");
-  const [title, setTitle] = useState(existing?.title ?? "");
-  const [t, setT] = useState<TimerSettings>(() => (existing ? parseTimer(existing.body) : DEFAULT_TIMER));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const pill = (on: boolean) => `h-8 rounded-full px-3 console-action transition ${on ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`;
-  const field = "inset-field h-10 w-full rounded-md bg-bg px-3 text-sm";
-  return (
-    <form
-      className="space-y-3 rounded-lg bg-surface-2 p-3"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setSaving(true);
-        setError("");
-        const err = await onSave(kind, title, t);
-        setSaving(false);
-        if (err) setError(err);
-      }}
-    >
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold">{existing ? "Edit countdown" : "New countdown"}</p>
-        <IconButton label="Cancel" onClick={onCancel} className="h-8 w-8">
-          <X size={15} />
-        </IconButton>
-      </div>
-      <div className="inline-flex rounded-full bg-surface-3 p-0.5" role="group" aria-label="What it shows">
-        {(
-          [
-            ["countdown", "Countdown"],
-            ["clock", "Clock"],
-          ] as const
-        ).map(([v, label]) => (
-          <button key={v} type="button" aria-pressed={kind === v} onClick={() => setKind(v)} className={pill(kind === v)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {kind === "countdown" && (
-        <>
-          <div className="inline-flex rounded-full bg-surface-3 p-0.5" role="group" aria-label="Counts down">
-            <button type="button" aria-pressed={t.mode === "at"} onClick={() => setT({ ...t, mode: "at" })} className={pill(t.mode === "at")}>
-              To a time
-            </button>
-            <button type="button" aria-pressed={t.mode === "in"} onClick={() => setT({ ...t, mode: "in" })} className={pill(t.mode === "in")}>
-              For minutes
-            </button>
-          </div>
-          {t.mode === "at" ? (
-            <label className="block">
-              <span className="console-label text-muted">Counts down to</span>
-              <input type="time" required value={t.time} onChange={(e) => setT({ ...t, time: e.target.value })} className={`${field} mt-1`} />
-            </label>
-          ) : (
-            <label className="block">
-              <span className="console-label text-muted">Minutes, from when it goes on screen</span>
-              <input type="number" min={1} max={600} required value={t.minutes} onChange={(e) => setT({ ...t, minutes: Number(e.target.value) })} className={`${field} mt-1`} />
-            </label>
-          )}
-        </>
-      )}
-      <label className="block">
-        <span className="console-label text-muted">Words above the numbers</span>
-        <input value={t.message} onChange={(e) => setT({ ...t, message: e.target.value })} maxLength={120} placeholder={kind === "clock" ? "e.g. The time is" : "e.g. Service starts in"} className={`${field} mt-1`} />
-      </label>
-      {kind === "countdown" && (
-        <label className="block">
-          <span className="console-label text-muted">When it reaches zero</span>
-          <input value={t.after} onChange={(e) => setT({ ...t, after: e.target.value })} maxLength={120} placeholder="e.g. Welcome!" className={`${field} mt-1`} />
-        </label>
-      )}
-      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Name (optional)" className={field} />
-      {error && <Notice tone="error">{error}</Notice>}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" size="sm" loading={saving}>
-          {saving ? null : <Plus size={13} />} {existing ? "Save" : "Add slide"}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function TextEditor({
-  existing,
-  onCancel,
-  onSave,
-}: {
-  existing: SavedSlide | null;
-  onCancel: () => void;
-  onSave: (title: string, body: string, heading: boolean) => Promise<string | void>;
-}) {
-  const [title, setTitle] = useState(existing?.title ?? "");
-  const [body, setBody] = useState(existing?.body ?? "");
-  // A new slide shows its title; an existing one keeps what it was saved with.
-  const [heading, setHeading] = useState(existing ? !!existing.heading : true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <form
-      className="space-y-2 rounded-lg bg-surface-2 p-3"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!body.trim()) return setError("Write the words for the slide.");
-        setSaving(true);
-        const err = await onSave(title, body, heading);
-        setSaving(false);
-        if (err) setError(err);
-      }}
-    >
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold">{existing ? "Edit text slide" : "New text slide"}</p>
-        <IconButton label="Cancel" onClick={onCancel} className="h-8 w-8">
-          <X size={15} />
-        </IconButton>
-      </div>
-      <input
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        maxLength={120}
-        placeholder="Name, e.g. Welcome"
-        className="inset-field h-10 w-full rounded-md bg-bg px-3 text-sm"
-      />
-      <label className="flex items-center gap-2 px-0.5 text-sm">
-        <input type="checkbox" checked={heading} disabled={!title.trim()} onChange={(e) => setHeading(e.target.checked)} className="h-4 w-4 accent-[var(--accent-fill)]" />
-        <span className={title.trim() ? "" : "text-faint"}>Show the name on screen as a heading</span>
-      </label>
-      <textarea
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        maxLength={2000}
-        rows={5}
-        autoFocus
-        placeholder={"The words on screen, one line per line\ne.g. Welcome to church!\nService starts at 9am"}
-        className="inset-field w-full resize-y rounded-md bg-bg px-3 py-2 text-sm"
-      />
-      {error && <Notice tone="error">{error}</Notice>}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" size="sm" loading={saving}>
-          {saving ? null : <Plus size={13} />} {existing ? "Save" : "Add slide"}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-/** One icon in a slide's toolbar, named on hover (and to screen readers). */
-function ToolbarButton({ label, danger = false, disabled, onClick, children }: { label: string; danger?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <Tooltip label={label}>
-      <button
-        type="button"
-        aria-label={label}
-        disabled={disabled}
-        onClick={onClick}
-        className={`grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-bg hover:text-ink hover:shadow-card active:scale-[0.94] disabled:pointer-events-none disabled:opacity-40 ${danger ? "hover:text-negative-ink" : ""}`}
-      >
-        {children}
-      </button>
-    </Tooltip>
-  );
-}
-
-/** "Save to" / "Move to": an icon in the toolbar that opens the places a slide can go. */
-/** Another presentation to move (or, `copy`, copy) a slide to. */
-function MoveMenu({ label, options, onPick, copy = false }: { label: string; options: SlideDeck[]; onPick: (id: string) => void; copy?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", esc, true);
-    };
-  }, [open]);
-  return (
-    <div ref={box} className="relative">
-      <ToolbarButton label={label} onClick={() => setOpen((o) => !o)}>
-        {copy ? <CopyPlus size={15} /> : <FolderInput size={15} />}
-      </ToolbarButton>
-      {open && (
-        <div role="menu" aria-label={label} className="absolute right-0 bottom-full z-30 mb-2 w-60 overflow-hidden rounded-xl bg-bg p-1 shadow-pop ring-1 ring-line">
-          <p className="console-label px-3 pt-2 pb-1 text-faint">{label}</p>
-          <ul className="max-h-64 overflow-y-auto">
-            {options.map((d) => (
-              <li key={d.id}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(false);
-                    onPick(d.id);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-2"
-                >
-                  {isQuick(d) ? <Zap size={14} className="shrink-0 text-accent" /> : <FolderInput size={14} className="shrink-0 text-muted" />}
-                  <span className="min-w-0 flex-1 truncate">{d.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-
-
 /**
  * While an announcement is scrolling across the screens: a round green button
  * in the sidebar, seen from every console, to take it down from anywhere.
@@ -2227,37 +1869,6 @@ function timeAgo(at: number, now = Date.now()): string {
   return new Date(at).toLocaleDateString("en", { day: "numeric", month: "short" });
 }
 
-/**
- * A slide drawn small, filling its box: a presentation's cover, a page in the
- * list. Still (a countdown shows a time without ticking) and only redrawn
- * when its slide changes: a presentation's whole list doesn't redraw every
- * second, or with every save, in a console that may be out of sight while
- * a service runs.
- */
-const Cover = memo(function Cover({ slide, theme }: { slide?: SavedSlide; theme: DisplaySettings["slides"] }) {
-  const shown = useMemo(() => (slide && (slide.kind === "canvas" || slide.kind === "text" || isTimer(slide)) ? toSlide(slide) : null), [slide]);
-  if (!slide) return <span className="grid h-full w-full place-items-center text-xs font-semibold text-white/50">No slides yet</span>;
-  if (slide.kind === "local_video")
-    return (
-      <span className="grid h-full w-full place-items-center text-white/60">
-        <Film size={18} />
-      </span>
-    );
-  if (slide.kind === "image" && slide.image_url)
-    // eslint-disable-next-line @next/next/no-img-element -- a small copy of the church's own picture
-    return <img src={thumbUrl(slide.image_url)} alt="" loading="lazy" className="h-full w-full object-cover" />;
-  if (slide.kind === "video" && slide.image_url && videoPosterUrl(slide.image_url))
-    // eslint-disable-next-line @next/next/no-img-element -- the video's first frame, small
-    return <img src={videoPosterUrl(slide.image_url)!} alt="" loading="lazy" className="h-full w-full object-cover" />;
-  if (shown?.kind === "canvas" && shown.canvas) return <CanvasView doc={shown.canvas} still />;
-  // Words, countdowns and clocks, in the church's slides look.
-  return (
-    <span className="pointer-events-none absolute inset-0">
-      <SlideView slide={shown} theme={theme} muted still />
-    </span>
-  );
-});
-
 /** While presenting, beside the notes: what Next brings (the slide's next click, or the next slide, small). */
 function UpNext({ slide, step, next, theme }: { slide: SavedSlide; step: number; next?: SavedSlide; theme: DisplaySettings["slides"] }) {
   const clicks = slide.kind === "canvas" ? pageSteps(canvasOf(slide)) : 0;
@@ -2272,38 +1883,6 @@ function UpNext({ slide, step, next, theme }: { slide: SavedSlide; step: number;
       )}
       {!click && next && <p className="mt-1.5 truncate px-0.5 text-xs text-muted">{nameOf(next)}</p>}
     </section>
-  );
-}
-
-/** A presentation's name, changed where it shows (Enter or leaving the box saves it). */
-function DeckTitle({ name, onSave }: { name: string; onSave: (name: string) => Promise<string | void> }) {
-  const [value, setValue] = useState(name);
-  const [problem, setProblem] = useState("");
-  const save = async () => {
-    if (value.trim() === name.trim() || !value.trim()) return setValue(name);
-    const p = await onSave(value);
-    setProblem(p ?? "");
-  };
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <input
-        value={value}
-        onChange={(e) => setValue(e.target.value.slice(0, 80))}
-        onBlur={() => void save()}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            setValue(name);
-            (e.target as HTMLInputElement).blur();
-          }
-        }}
-        placeholder="Name this presentation"
-        aria-label="Presentation name"
-        className="h-9 w-40 min-w-0 rounded-full bg-transparent px-3 text-base font-bold xl:w-56 outline-none placeholder:font-semibold placeholder:text-faint hover:bg-surface-2 focus:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/70"
-      />
-      {problem && <span className="text-xs text-negative-ink">{problem}</span>}
-    </span>
   );
 }
 

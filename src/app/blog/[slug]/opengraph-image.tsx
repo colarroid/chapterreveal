@@ -17,7 +17,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     return new ImageResponse(
       (
         <div style={{ width: "100%", height: "100%", display: "flex", backgroundColor: "#030d07" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- drawn into a picture, not a page */}
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- drawn into a picture, not a page */}
           <img src={sized(post.image, 1200)} width={OG_SIZE.width} height={OG_SIZE.height} style={{ objectFit: "cover" }} />
         </div>
       ),

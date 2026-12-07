@@ -141,6 +141,7 @@ function AccountMenu({ person, churchName, isAdmin }: { person: Person; churchNa
     // Then through the server, which clears every copy of the sign-in
     // (app/auth/signout) and goes to the sign-in page.
     // A full page load on purpose: it is a server route, not a page.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- see above
     window.location.href = "/auth/signout";
   }
 

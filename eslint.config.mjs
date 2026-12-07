@@ -15,5 +15,6 @@ export default defineConfig([
       "react-hooks/preserve-manual-memoization": "off",
     },
   },
-  globalIgnores(["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts"]),
+  // Built or third-party bundles served as they are, and local scratch scripts (scripts/_*, never committed).
+  globalIgnores(["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "public/listen-offline/worker.mjs", "public/verse-match/ort.wasm.bundle.min.mjs", "scripts/_*"]),
 ]);

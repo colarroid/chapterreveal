@@ -37,7 +37,6 @@ const ACCEPT = [...OFFICE_SLIDES.map((e) => `.${e}`), ".pdf"].join(",");
 
 type Phase = { kind: "idle" } | { kind: "fetching" } | { kind: "words"; done: number; of: number } | { kind: "uploading"; progress: number } | { kind: "converting" } | { kind: "adding" };
 
-
 const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
 
 /** Read into pages, but they couldn't be saved: said as it is, not tried another way. */
