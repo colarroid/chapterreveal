@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Kbd } from "@/components/ui";
 import { CLEAR_SCREEN, clearScreen } from "@/lib/live/screen";
 import { SIDE_BUTTON, SIDE_IDLE, SIDE_SHORTCUTS_ID, SideLabel } from "../header";
+import { TOUR_EVENT } from "./scriptures/tour";
 
 // The keys, the same in Scriptures, Song Lyrics and Slides, so an operator
 // moving between them never has to think, and a presenter remote (Page
@@ -91,7 +92,21 @@ export function ConsoleShortcuts() {
             <X size={16} />
           </button>
         </div>
-        <p className="px-5 text-sm text-muted">The same in Scriptures, Song Lyrics and Slides. A presenter remote works in all three.</p>
+        <p className="px-5 text-sm text-muted">
+          The same in Scriptures, Song Lyrics and Slides. A presenter remote works in all three.{" "}
+          {/* The first-service guide again, on the Scriptures console (scriptures/tour.tsx). */}
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              if (!location.pathname.startsWith("/scriptures")) window.history.pushState(null, "", "/scriptures");
+              window.dispatchEvent(new Event(TOUR_EVENT));
+            }}
+            className="font-semibold text-accent hover:underline"
+          >
+            Show the getting-started guide
+          </button>
+        </p>
         <ul className="mt-3 max-h-[70vh] overflow-y-auto px-5 pb-5 text-sm">
           {ROWS.map((r) => (
             <li key={r.what} className="flex items-start gap-3 border-t border-line py-2.5 first:border-t-0">

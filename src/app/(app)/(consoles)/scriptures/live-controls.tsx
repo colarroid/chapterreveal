@@ -30,7 +30,7 @@ export function ControlBar({
 
   return (
     <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
-      <label className="flex min-w-0 items-center">
+      <label data-tour="mic" className="flex min-w-0 items-center">
         <span className="sr-only">Audio input</span>
         {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
         <Dropdown
@@ -142,7 +142,7 @@ export function StartOverlay({
         <h2 id="start-title" className="mt-3 text-lg font-bold">{title}</h2>
         <p className="mt-0.5 text-sm leading-snug text-muted">Choose your sound input above, then start.</p>
         {checks}
-        <Button className="mt-5 w-full" onClick={() => void live.start()} loading={starting} disabled={!ready}>
+        <Button data-tour="start" className="mt-5 w-full" onClick={() => void live.start()} loading={starting} disabled={!ready}>
           {!starting && <Play size={15} className="fill-current" />}
           {starting ? "Connecting" : ready ? action : notReadyLabel}
         </Button>
@@ -208,7 +208,7 @@ export function PreServiceChecks({
         sound,
         sound ? "Sound is coming in" : testing ? "Listening… play or speak into the mic" : "Check the sound",
         !testing && (
-          <Button size="sm" variant="outline" className="h-8!" onClick={() => void live.toggleTest()}>
+          <Button data-tour="test-mic" size="sm" variant="outline" className="h-8!" onClick={() => void live.toggleTest()}>
             <Mic size={13} /> Test mic
           </Button>
         ),
@@ -224,7 +224,7 @@ export function PreServiceChecks({
         : row(
             screens.length > 0,
             screens.length ? `Showing on ${screens.length === 1 ? screens[0] : `${screens.length} screens`}` : "No screen connected yet",
-            <Button size="sm" variant="outline" className="h-8!" loading={presenting} onClick={onPresent}>
+            <Button data-tour="project" size="sm" variant="outline" className="h-8!" loading={presenting} onClick={onPresent}>
               <Presentation size={14} /> Project
             </Button>,
           )}
