@@ -836,12 +836,6 @@ export function Worship({
   const session = useCallback(() => ({ mode: "worship" as const, keyterms: songKeyterms(hintSongs.current) }), []);
 
   const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, name: "/songs", ready: true });
-  // While listening: the slide of the song up now being sung, as heard (outlined green; G puts it up).
-  const sungSlide = live.phase === "idle" || !currentSong ? undefined : suggestions.find((x) => x.id === currentSong.id)?.slide;
-  const sungRef = useRef(sungSlide);
-  useEffect(() => {
-    sungRef.current = sungSlide;
-  }, [sungSlide]);
 
   // How long this church keeps each card up (lib/songs/dwell.ts), from its
   // past services: once the card up now has been up that long, the next
@@ -1005,11 +999,6 @@ export function Worship({
         putUp(currentRef.current.id, currentRef.current.slide);
       }
       else if ((e.key === "w" || e.key === "W") && currentRef.current) clearSong();
-      // G: the card being sung (outlined green) goes up.
-      else if ((e.key === "g" || e.key === "G") && currentRef.current && sungRef.current !== undefined) {
-        e.preventDefault();
-        putUp(currentRef.current.id, sungRef.current, "suggestion");
-      }
       // 1 to 9: that card of the song, as the cards are numbered on screen.
       else if (/^[1-9]$/.test(e.key) && currentRef.current) {
         const cur = currentRef.current;
@@ -1488,11 +1477,10 @@ export function Worship({
                     edited={edits[currentSong.id]}
                     active={current ? (current.pos ?? positionOf(currentOrder.order, current.slide)) : -1}
                     onAir={!!onAir}
-                    // While listening: the slide of this song being sung now, as heard.
-                    sung={sungSlide}
-                    // Up its usual time and no other card heard: the next one.
+                    // Up its usual time: the next one. The only tag on the cards (2026-12-07): what's
+                    // heard of singing is too little to say which card is being sung.
                     due={
-                      onAir && current && dwell && (sungSlide === undefined || sungSlide === current.slide) && nextDue(dwell, current.id, current.slide, clock - cardSince)
+                      onAir && current && dwell && nextDue(dwell, current.id, current.slide, clock - cardSince)
                         ? (current.pos ?? positionOf(currentOrder.order, current.slide)) + 1
                         : undefined
                     }
@@ -1871,7 +1859,6 @@ const SlideGrid = memo(function SlideGrid({
   edited,
   active,
   onAir,
-  sung,
   due,
   onPick,
   onEdit,
@@ -1880,12 +1867,6 @@ const SlideGrid = memo(function SlideGrid({
   song: FullSong;
   /** The position of the next card when the one up has been up its usual time (lib/songs/dwell.ts). */
   due?: number;
-  /**
-   * The slide being sung now, as heard (its index in the song): outlined in
-   * soft green, for the operator to put up. With automatic following off
-   * (2026-12-06), this is how the console points at the next slide.
-   */
-  sung?: number;
   /** The slides in the order they're sung (repeats included). */
   order: Order;
   /** Slides changed for this service: index → words. */
@@ -1914,12 +1895,6 @@ const SlideGrid = memo(function SlideGrid({
     setEditing(null);
   };
 
-  // Where the slide being sung is in the order: its first place from the one selected on (a chorus comes back).
-  const sungAt = sung === undefined ? -1 : (() => {
-    const ahead = order.findIndex((x, p) => x === sung && p >= active);
-    return ahead >= 0 ? ahead : order.indexOf(sung);
-  })();
-
   return (
     <ol ref={list} className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2 overflow-y-auto px-3 pb-3">
       {order.map((i, pos) => {
@@ -1933,9 +1908,7 @@ const SlideGrid = memo(function SlideGrid({
             ? onAir
               ? "bg-negative/10 shadow-[inset_0_0_0_2px_var(--color-negative)]"
               : "bg-accent-fill/15 shadow-[inset_0_0_0_1px_var(--accent-fill)]"
-            : pos === sungAt
-              ? "bg-surface-2 hover:bg-surface-3 shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--accent-fill)_75%,transparent),0_0_18px_color-mix(in_oklab,var(--accent-fill)_18%,transparent)]"
-              : "bg-surface-2 hover:bg-surface-3";
+            : "bg-surface-2 hover:bg-surface-3";
         if (editing?.i === i && editing.pos === pos) {
           return (
             <li key={pos} className="flex flex-col gap-2 rounded-lg bg-surface-2 p-2 shadow-[inset_0_0_0_1px_var(--accent-fill)]">
@@ -1984,8 +1957,7 @@ const SlideGrid = memo(function SlideGrid({
                 {s.label && <span className={s.label === "Chorus" ? "text-accent" : ""}>{s.label}</span>}
                 {again && <span>again</span>}
                 {changed && <span className="text-warning">Edited</span>}
-                {pos === sungAt && pos !== active && <span className="font-mono text-[10px] font-medium tracking-[0.08em] whitespace-nowrap text-accent uppercase" title="Press G to put it up">Being sung · G</span>}
-                {pos === due && pos !== sungAt && pos !== active && (
+                {pos === due && pos !== active && (
                   <span className="font-mono text-[10px] font-medium tracking-[0.08em] whitespace-nowrap text-faint uppercase" title="The card up now has been up as long as it usually is">
                     Next
                   </span>
