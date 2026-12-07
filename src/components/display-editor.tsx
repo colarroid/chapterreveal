@@ -131,6 +131,17 @@ export function DisplayEditor({
       unshow();
     };
   }, []);
+  // Every font a theme or the Font picker can choose, loaded as the panel
+  // opens. Otherwise each new font arrives after the click: the previews fit
+  // their words twice (in the stand-in font, then again in the real one),
+  // which made picking a theme slow to answer.
+  useEffect(() => {
+    const css = getComputedStyle(document.body);
+    for (const f of FONTS) {
+      const family = f.family.replace(/var\((--[\w-]+)\)/g, (_, v: string) => css.getPropertyValue(v).trim());
+      for (const w of new Set([f.weight, f.sub ?? f.weight])) void document.fonts?.load(`${w} 40px ${family}`).catch(() => {});
+    }
+  }, []);
   // The plan decides how many backgrounds the church can keep.
   const [plan, setPlan] = useState<Plan>("free");
   useEffect(() => {
@@ -384,7 +395,7 @@ export function DisplayEditor({
           <figure>
             <div className="overflow-hidden rounded-lg shadow-pop ring-1 ring-line">
               <div className="aspect-video" key={replay}>
-                {bigLower ? <SlideView slide={SAMPLE[kind]} theme={theme} layout="lower" chroma={CHROMA_GREEN} /> : <SlideView slide={SAMPLE[kind]} theme={theme} />}
+                {bigLower ? <SlideView fitAfterPaint slide={SAMPLE[kind]} theme={theme} layout="lower" chroma={CHROMA_GREEN} /> : <SlideView fitAfterPaint slide={SAMPLE[kind]} theme={theme} />}
               </div>
             </div>
             <figcaption className="mt-2 flex items-center gap-2 text-xs text-muted">
@@ -400,7 +411,7 @@ export function DisplayEditor({
             <figure>
               <div className="overflow-hidden rounded-lg ring-1 ring-line">
                 <div className="aspect-video">
-                  {bigLower ? <SlideView slide={SAMPLE[kind]} theme={theme} /> : <SlideView slide={SAMPLE[kind]} theme={theme} layout="lower" chroma={CHROMA_GREEN} />}
+                  {bigLower ? <SlideView fitAfterPaint slide={SAMPLE[kind]} theme={theme} /> : <SlideView fitAfterPaint slide={SAMPLE[kind]} theme={theme} layout="lower" chroma={CHROMA_GREEN} />}
                 </div>
               </div>
               <figcaption className="mt-1.5 text-xs text-muted">{bigLower ? "Projector" : "Lower third, on green"}</figcaption>
@@ -409,7 +420,7 @@ export function DisplayEditor({
             <figure>
               <div className="grid aspect-video place-items-center overflow-hidden rounded-lg bg-surface-2 ring-1 ring-line">
                 <div className="aspect-[1100/160] w-full">
-                  <SlideView slide={SAMPLE[kind]} theme={theme} layout="frame" chroma={CHROMA_GREEN} />
+                  <SlideView fitAfterPaint slide={SAMPLE[kind]} theme={theme} layout="frame" chroma={CHROMA_GREEN} />
                 </div>
               </div>
               <figcaption className="mt-1.5 text-xs text-muted">Frame output, 1100 × 160</figcaption>

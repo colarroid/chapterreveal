@@ -196,6 +196,7 @@ export const SlideView = memo(function SlideView({
   look = false,
   study,
   still = false,
+  fitAfterPaint = false,
 }: {
   slide: Slide | null;
   layout?: SlideLayout;
@@ -224,6 +225,12 @@ export const SlideView = memo(function SlideView({
   study?: WordLinks;
   /** A thumbnail: a countdown or clock shows a time without ticking, a designed page stands still. */
   still?: boolean;
+  /**
+   * A preview beside controls (the Design panel): the click that changed it
+   * shows first, and its words are fitted on the next frame. Never on an
+   * output, where a wrong size mustn't show even for a frame.
+   */
+  fitAfterPaint?: boolean;
 }) {
   const t = themeFor(slide, theme);
   const font = FONTS.find((f) => f.key === t.font) ?? FONTS[0];
@@ -304,7 +311,8 @@ export const SlideView = memo(function SlideView({
   useLayoutEffect(() => {
     const el = box.current;
     if (!(lower || full) || !el) return;
-    const fitText = () => {
+    // How to tell whether the words fit at the current --fit.
+    const measure = () => {
       // The words' size at rest: offsets ignore the transforms of a lyric
       // transition (words starting half a line low, the slide's gentle float
       // scaling it a little), which scrollHeight and scrollWidth count, and
@@ -329,44 +337,96 @@ export const SlideView = memo(function SlideView({
         return Math.max(...neonParts.map((c) => c.offsetWidth)) <= el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + 1;
       };
       const fits = () => tall() <= el.clientHeight + 1 && fitsAcross();
-      el.style.setProperty("--fit", "1");
+      return { fits, tall, wide };
+    };
+    const set = (v: number) => el.style.setProperty("--fit", String(v));
+    const fitText = () => {
+      const { fits, tall, wide } = measure();
+      set(1);
       if (fits()) return;
-      let lo = MIN_FIT;
-      let hi = 1;
-      for (let i = 0; i < 10; i++) {
+      // A first guess from how far over it is at full size: the height grows
+      // about with the square of the size (bigger words and more lines), a
+      // word too long for the line with the size. Then a short search close
+      // to it: 5 or 6 layouts, not 10. Each layout is the slow part.
+      const h = tall();
+      const w = wide();
+      const across = w > el.clientWidth ? el.clientWidth / w : 1;
+      const guess = Math.max(MIN_FIT, Math.min(1, Math.sqrt(el.clientHeight / Math.max(h, 1)), across) * 0.99);
+      let lo: number;
+      let hi: number;
+      set(guess);
+      if (fits()) {
+        lo = guess;
+        hi = Math.min(1, guess * 1.12);
+      } else {
+        hi = guess;
+        lo = Math.max(MIN_FIT, guess * 0.82);
+        set(lo);
+        // Far off (rare): the whole range, as before.
+        if (!fits()) lo = MIN_FIT;
+      }
+      const steps = hi - lo > 0.3 ? 8 : 4;
+      for (let i = 0; i < steps; i++) {
         const mid = (lo + hi) / 2;
-        el.style.setProperty("--fit", String(mid));
+        set(mid);
         if (fits()) lo = mid;
         else hi = mid;
       }
-      el.style.setProperty("--fit", String(lo));
+      set(lo);
     };
-    fitText();
+    // Checked again later (a font loaded, the next frame, a resize): usually
+    // nothing moved, and one or two measurements say so; the full search (8
+    // layouts) only when the size no longer fits or could now be larger.
+    // Each search is a forced layout per step, so repeating it on every
+    // change made the Design panel's previews slow to answer a click.
+    const check = () => {
+      const { fits } = measure();
+      const now = Number(el.style.getPropertyValue("--fit")) || 1;
+      if (fits()) {
+        if (now >= 1) return;
+        set(Math.min(1, now + 0.01));
+        const larger = fits();
+        set(now);
+        if (!larger) return;
+      }
+      fitText();
+    };
+    // After paint: a frame callback runs before the frame is drawn, so the
+    // timeout it sets runs once the click's change is on screen.
+    let first = 0;
+    let afterPaint: ReturnType<typeof setTimeout> | undefined;
+    if (fitAfterPaint) first = requestAnimationFrame(() => (afterPaint = setTimeout(fitText, 0)));
+    else fitText();
     // Measured again when a font finishes loading (its widths differ from the
     // stand-in), and once more on the next frame in case anything shifted.
     const fonts = document.fonts;
-    fonts?.addEventListener("loadingdone", fitText);
-    let frame = requestAnimationFrame(() => {
-      frame = 0;
-      fitText();
-    });
-    void fonts?.ready.then(fitText);
+    fonts?.addEventListener("loadingdone", check);
+    // (Fitted after paint: that's already the later look.)
+    let frame = fitAfterPaint
+      ? 0
+      : requestAnimationFrame(() => {
+          frame = 0;
+          check();
+        });
+    if (fonts && fonts.status !== "loaded") void fonts.ready.then(check);
     // And when the screen or frame changes size (a resized OBS source). Its
     // size never depends on the words, so fitting can't set this off again.
     const root = el.closest("[data-slide-root]");
     let last = "";
     const resized = new ResizeObserver(([e]) => {
       const size = `${Math.round(e.contentRect.width)}x${Math.round(e.contentRect.height)}`;
-      if (last && size !== last) fitText();
+      if (last && size !== last) check();
       last = size;
     });
     if (root) resized.observe(root);
     return () => {
       resized.disconnect();
-      fonts?.removeEventListener("loadingdone", fitText);
+      fonts?.removeEventListener("loadingdone", check);
       if (frame) cancelAnimationFrame(frame);
+      if (first) cancelAnimationFrame(first);
+      clearTimeout(afterPaint);
     };
-  }, [lower, full, fitKey]);
+  }, [lower, full, fitKey, fitAfterPaint]);
   const scale = lower && !styled ? lt.scale : t.scale;
   // Every size follows --fit. A frame can be any shape (long and thin, or
   // square), so its words start from whichever of its height or width is
