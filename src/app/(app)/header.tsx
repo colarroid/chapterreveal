@@ -15,7 +15,7 @@ import { isConsolePath } from "./(consoles)/active";
 import { portalUrl } from "@/lib/portal";
 import { markSigningOut, supabaseBrowser } from "@/lib/supabase/client";
 
-/** The sidebar's place for a running service's End button (console.tsx). */
+/** The sidebar's place for buttons seen from every console: taking a scrolling announcement down (slides.tsx). */
 export const SIDE_ACTIONS_ID = "side-actions";
 /** The sidebar's place for the keyboard shortcuts button, just above the account (shortcuts.tsx). */
 export const SIDE_SHORTCUTS_ID = "side-shortcuts";
@@ -267,7 +267,7 @@ export function AppSidebar({ churchName, email, firstName, lastName, isAdmin }: 
       </nav>
 
       <div className="flex flex-col items-center gap-2.5">
-        {/* A running service's End button (console.tsx), then the keys list (shortcuts.tsx). */}
+        {/* Taking a scrolling announcement down (slides.tsx), then the keys list (shortcuts.tsx). */}
         <div id={SIDE_ACTIONS_ID} className="flex flex-col items-center gap-2.5 empty:hidden" />
         <div id={SIDE_SHORTCUTS_ID} className="flex flex-col items-center empty:hidden" />
         {/* Get help, in a narrow window (split screen): the help card beside the consoles is hidden there (member-card.tsx). */}

@@ -1614,7 +1614,7 @@ function HtmlTypingBox({ layer: l, onDone }: { layer: HtmlLayer; onDone: (html: 
 }
 
 /** Colours offered for styled words (any other from the picker). */
-const WORD_COLOURS = ["#ffffff", "#111111", "#1ed760", "#e8b94a", "#e5484d", "#3b82f6"];
+const WORD_COLOURS = ["#ffffff", "#111111", "#1ed760", "#e8b94a", "#dc1616", "#3b82f6"];
 
 /**
  * Words being typed: a box over the layer, in the layer's own look. The

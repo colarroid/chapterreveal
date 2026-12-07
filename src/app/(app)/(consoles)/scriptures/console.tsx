@@ -4,7 +4,6 @@ import { BibleArt } from "@/components/console-art";
 import { ScreenReceipts, screensFollowing } from "@/components/screen-receipts";
 import { ArrowUp, AudioLines, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, CircleCheck, CircleOff, ExternalLink, Eye, EyeOff, Languages, Laptop, ListOrdered, LoaderCircle, Maximize, Mic, Pencil, Pin, Play, Plus, Presentation, Square, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { confirmDialog } from "@/components/confirm";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { ListeningOrb } from "@/components/listening-orb";
@@ -43,7 +42,6 @@ import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/s
 import { scriptureIntent } from "@/lib/live/scripture-intent";
 import { PointTracker, pointWords } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
@@ -2037,7 +2035,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             </IconButton>
           </div>
         )}
-        <EndServiceButton live={live} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
@@ -2775,6 +2772,7 @@ function ControlBar({
         )}
         {live.phase === "ending" && <PixelLoader label="Saving transcript" />}
         {design}
+        <EndServiceButton live={live} />
       </div>
     </div>
   );
@@ -2957,28 +2955,23 @@ export function EndServiceButton({
   confirmTitle?: string;
   confirmBody?: string;
 }) {
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the sidebar's slot exists only once the page is in the browser
-  useEffect(() => setSlot(document.getElementById(SIDE_ACTIONS_ID)), []);
-  // One service, listened to by one console (the others follow it): its
-  // button only, shown even while another tab is open, to end the service
-  // from anywhere.
-  if (!slot || live.following || (live.phase !== "live" && live.phase !== "ending")) return null;
-  return createPortal(
-    // Red, like stopping a recording: End service and End worship.
-    <button
-      type="button"
-      aria-label={label}
+  // On the mic row, where the service is started and heard: only on the
+  // console listening (the others follow it), and only while it runs.
+  if (live.following || (live.phase !== "live" && live.phase !== "ending")) return null;
+  // Red, like stopping a recording: End service and End worship.
+  return (
+    <Button
+      size="sm"
+      variant="danger"
+      className="h-9!"
       disabled={live.phase === "ending"}
       onClick={async () => {
         if (await confirmDialog({ title: confirmTitle, body: confirmBody, confirmLabel: label })) void live.end("operator");
       }}
-      className={`${SIDE_BUTTON} bg-negative text-white shadow-card hover:brightness-110 disabled:opacity-70`}
     >
-      {live.phase === "ending" ? <LoaderCircle size={18} className="animate-spin" /> : <Square size={14} className="fill-current" />}
-      <SideLabel danger icon={live.phase === "ending" ? <LoaderCircle size={18} className="animate-spin" /> : <Square size={14} className="mx-[2px] fill-current" />} label={live.phase === "ending" ? "Ending…" : label} />
-    </button>,
-    slot,
+      {live.phase === "ending" ? <LoaderCircle size={14} className="animate-spin" /> : <Square size={11} className="fill-current" />}
+      {live.phase === "ending" ? "Ending…" : label}
+    </Button>
   );
 }
 

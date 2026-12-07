@@ -1549,6 +1549,21 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   // ---- While live: save, track usage, end after long silence ---------------
 
+  // The tab or the browser closing while this console listens: the server
+  // is told as the page goes, and the service ends if nothing more is heard
+  // (api/services/closing, migration 0113). Most churches never press End.
+  // A reload says the same, then picks the service back up within seconds.
+  useEffect(() => {
+    if (phase !== "live" || following) return;
+    const onHide = (e: PageTransitionEvent) => {
+      const service = serviceRef.current;
+      if (e.persisted || !service) return;
+      navigator.sendBeacon?.("/api/services/closing", new Blob([JSON.stringify({ service_id: service })], { type: "application/json" }));
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, [phase, following]);
+
   useEffect(() => {
     if (phase !== "live") return;
     // Watched by the console listening (one per tab: the consoles share it).

@@ -1303,6 +1303,7 @@ export function Worship({
             )}
             {/* Before worship starts, Design sits on the mic row; once it starts, below the preview. */}
             {canEditDisplay && notStarted && <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} drop="down" />}
+            <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
           </div>
         </div>
 
@@ -1314,7 +1315,6 @@ export function Worship({
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
         {!live.following && live.phase === "live" && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
-        <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
         {/* Covered until worship starts: listening is how songs are followed and detection improves. */}
         <div className="relative grid min-h-0 flex-1 gap-4 sm:grid-rows-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-1 lg:gap-4">
           {notStarted && (

@@ -24,7 +24,7 @@
   --accent-fill: #1ed760;
   --accent: #0e8a3e;
   --on-accent: #000000;
-  --negative: #d43a4a;
+  --negative: #dc1616;
   --warning: #b56500;
   --info: #2a6fd6;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.06);
@@ -52,7 +52,7 @@
   --accent-fill: #1ed760;
   --accent: #0e8a3e;
   --on-accent: #000000;
-  --negative: #d43a4a;
+  --negative: #dc1616;
   --warning: #b56500;
   --info: #2a6fd6;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.06);
@@ -77,7 +77,7 @@
   --accent-fill: #1ed760;
   --accent: #1ed760;
   --on-accent: #000000;
-  --negative: #f3727f;
+  --negative: #dc1616;
   --warning: #ffa42b;
   --info: #539df5;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
@@ -103,7 +103,7 @@
     --accent-fill: #1ed760;
     --accent: #1ed760;
     --on-accent: #000000;
-    --negative: #f3727f;
+    --negative: #dc1616;
     --warning: #ffa42b;
     --info: #539df5;
     --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
@@ -1283,7 +1283,7 @@ html {
   --accent-fill: #1ed760;
   --accent: #1ed760;
   --on-accent: #000000;
-  --negative: #e5484d;
+  --negative: #dc1616;
   --warning: #ffa42b;
   --info: #539df5;
   --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);

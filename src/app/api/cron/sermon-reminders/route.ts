@@ -7,40 +7,71 @@ import { emailChurch } from "@/lib/summary/member-email";
 import { sendEmail } from "@/lib/summary/send";
 import { churchSummariesOff, draftAround } from "@/lib/summary/sermon";
 
-// Vercel Cron, daily (vercel.json). Services whose console closed before asking
-// for a summary get one now. A summary still waiting for approval after two
-// days gets one reminder, to the church's admins. A platform admin can
-// also open this address while signed in, to run it and read what happened.
+// Hourly, called by the database (pg_cron, migration 0114), like the sign-in
+// check: Vercel's daily cron for this never ran, and 38 of 51 sermons in the
+// 30 days to 2026-12-07 had no summary. Every service that ended with a
+// sermon in it gets one, however it ended: End pressed, silence, the console
+// closed or left open (closed later by the database). Anyone can call it,
+// but it runs at most once in 50 minutes and says nothing back; a platform
+// admin, signed in, sees what happened.
+//
+// Once a day (the 08:00 UTC run): a summary still waiting for approval after
+// two days gets a reminder to the church's admins, one email a church, and
+// approved sermons members weren't told about are emailed.
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const CATCH_UP_DAYS = 3;
+/** How far back a sermon is still summarised. */
+const CATCH_UP_DAYS = 31;
 /** How far back a platform admin can reach. */
 const MOST_DAYS = 120;
 /** No new service is started after this long, leaving time for those underway. */
 const START_WITHIN_MS = 25_000;
 /** Fewer lines than this is a sound check or a test: it shouldn't use up a place. */
 const CATCH_UP_MIN_LINES = 40;
+/** A sermon whose summary couldn't be written (the AI down, say) is tried this many times, an hour apart. */
+const MOST_TRIES = 3;
+const AT_MOST_EVERY_MS = 50 * 60_000;
+/** The once-a-day emails go on the run in this hour (UTC). */
+const EMAIL_HOUR_UTC = 8;
+const STATE = "sermon-catch-up";
+
+interface State {
+  ranAt?: number;
+  /** Failed drafts so far, by service. */
+  tries?: Record<string, number>;
+  /** The day (YYYY-MM-DD) the daily emails last went. */
+  emailedOn?: string;
+}
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 export async function GET(req: NextRequest) {
-  // Vercel sends the project's CRON_SECRET; nobody else can start a run.
+  // Vercel sends the project's CRON_SECRET; a platform admin can run it, and read what happened.
   const secret = process.env.CRON_SECRET;
   const given = Buffer.from(req.headers.get("authorization") ?? "");
   const wanted = Buffer.from(`Bearer ${secret ?? ""}`);
   const fromCron = !!secret && given.length === wanted.length && timingSafeEqual(given, wanted);
-  if (!fromCron) {
-    const { data: admin } = await (await supabaseServer()).rpc("is_platform_admin");
-    if (admin !== true) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const { data: isAdmin } = fromCron ? { data: false } : await (await supabaseServer()).rpc("is_platform_admin");
+  const admin = isAdmin === true;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY is not set" }, { status: 500 });
   const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
 
+  // Anyone else (the database's hourly call): at most once in 50 minutes, and nothing said back.
+  const { data: saved } = await supabase.from("ops_state").select("value").eq("key", STATE).maybeSingle();
+  const state = (saved?.value ?? {}) as State;
+  const now = Date.now();
+  const quiet = !admin && !fromCron;
+  if (quiet && state.ranAt && now - state.ranAt < AT_MOST_EVERY_MS) return NextResponse.json({ ok: true });
+  state.ranAt = now;
+  state.tries ??= {};
+  const save = () => supabase.from("ops_state").upsert({ key: STATE, value: state, updated_at: new Date().toISOString() });
+  await save();
+
   // A platform admin can reach further back, for older sermons: ?days=60.
-  const asked = fromCron ? NaN : Number(new URL(req.url).searchParams.get("days"));
+  const asked = admin ? Number(new URL(req.url).searchParams.get("days")) : NaN;
   const days = asked > 0 ? Math.min(asked, MOST_DAYS) : CATCH_UP_DAYS;
 
   // Newest first, leaving out what's too short to be a sermon and what's been settled.
@@ -54,7 +85,8 @@ export async function GET(req: NextRequest) {
   const { data: done } = await supabase.from("sermon_summaries").select("service_id, part_ids");
   const covered = new Set((done ?? []).flatMap((s) => [s.service_id as string, ...(s.part_ids as string[])]));
   const lines = (s: { transcript_segments: unknown }) => (s.transcript_segments as { count: number }[])[0]?.count ?? 0;
-  const candidates = (recent ?? []).filter((s) => !covered.has(s.id) && lines(s) >= CATCH_UP_MIN_LINES);
+  const tries = state.tries;
+  const candidates = (recent ?? []).filter((s) => !covered.has(s.id) && lines(s) >= CATCH_UP_MIN_LINES && (tries[s.id] ?? 0) < MOST_TRIES);
 
   // A church without summaries yet takes no place in the queue.
   const churchIds = [...new Set(candidates.map((s) => s.church_id as string))];
@@ -76,6 +108,8 @@ export async function GET(req: NextRequest) {
         for (const part of result.parts ?? []) covered.add(part);
         covered.add(s.id);
         if (result.settled) await supabase.from("services").update({ summary_skip: result.skip }).eq("id", s.id);
+        // Not written and not settled (the AI didn't answer, say): tried again next hour, a few times.
+        else if (!result.id) tries[s.id] = (tries[s.id] ?? 0) + 1;
         const outcome = result.id ? `drafted ${result.id}` : (result.skip ?? "nothing");
         console.log(`Sermon catch-up ${s.id}: ${outcome}`);
         catchUp.push({ service: s.id, outcome });
@@ -83,20 +117,40 @@ export async function GET(req: NextRequest) {
     }),
   );
   const left = queue.filter((s) => !covered.has(s.id)).length;
+  // Only the services still in reach are remembered.
+  const inReach = new Set((recent ?? []).map((s) => s.id as string));
+  for (const id of Object.keys(tries)) if (!inReach.has(id)) delete tries[id];
+  await save();
+
+  // The daily emails: once a day, on the 08:00 UTC run (or when a platform admin runs it).
+  const today = new Date(now).toISOString().slice(0, 10);
+  const emailsDue = admin || fromCron || (new Date(now).getUTCHours() === EMAIL_HOUR_UTC && state.emailedOn !== today);
+  if (!emailsDue) return quiet ? NextResponse.json({ ok: true }) : NextResponse.json({ left, catchUp });
+  state.emailedOn = today;
+  await save();
 
   const { data, error } = await supabase.rpc("sermon_reminders_due");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  let sent = 0;
+  // One email a church, however many are waiting (a church catching up on several sermons gets one).
+  const byChurch = new Map<string, { church: string; emails: string[]; items: { id: string; title: string }[] }>();
   for (const r of (data ?? []) as { id: string; title: string; church_name: string; emails: string[] }[]) {
-    const link = portalUrl(`/sermons/${r.id}`);
+    const key = `${r.church_name}|${[...r.emails].sort().join(",")}`;
+    const entry = byChurch.get(key) ?? { church: r.church_name, emails: r.emails, items: [] };
+    entry.items.push({ id: r.id, title: r.title });
+    byChurch.set(key, entry);
+  }
+  let sent = 0;
+  for (const { church, emails, items } of byChurch.values()) {
+    const one = items.length === 1;
+    const list = items.map((i) => ({ ...i, link: portalUrl(`/sermons/${i.id}`) }));
     try {
-      await sendEmail(r.emails, {
-        subject: `A sermon summary is waiting for approval at ${r.church_name}`,
-        text: `"${r.title}" is ready for you to check. Nobody sees it until it's approved.\n\nReview it: ${link}`,
-        html: `<p>&ldquo;${escape(r.title)}&rdquo; is ready for you to check. Nobody sees it until it&rsquo;s approved.</p><p><a href="${link}">Review it</a></p>`,
+      await sendEmail(emails, {
+        subject: one ? `A sermon summary is waiting for approval at ${church}` : `${items.length} sermon summaries are waiting for approval at ${church}`,
+        text: `${one ? `"${items[0].title}" is` : "These are"} ready for you to check. Nobody sees ${one ? "it" : "them"} until ${one ? "it's" : "they're"} approved.\n\n${list.map((i) => `${i.title}: ${i.link}`).join("\n")}`,
+        html: `<p>${one ? `&ldquo;${escape(items[0].title)}&rdquo; is` : "These are"} ready for you to check. Nobody sees ${one ? "it" : "them"} until ${one ? "it&rsquo;s" : "they&rsquo;re"} approved.</p><ul>${list.map((i) => `<li><a href="${i.link}">${escape(i.title)}</a></li>`).join("")}</ul>`,
       });
-      await supabase.from("sermon_summaries").update({ reminded_at: new Date().toISOString() }).eq("id", r.id);
+      await supabase.from("sermon_summaries").update({ reminded_at: new Date().toISOString() }).in("id", items.map((i) => i.id));
       sent++;
     } catch (e) {
       console.error("Sermon reminder failed:", e);
@@ -115,5 +169,5 @@ export async function GET(req: NextRequest) {
   let membersEmailed = 0;
   for (const church of new Set((untold ?? []).map((s) => s.church_id as string))) membersEmailed += await emailChurch(supabase, church);
 
-  return NextResponse.json({ sent, membersEmailed, left, catchUp });
+  return quiet ? NextResponse.json({ ok: true }) : NextResponse.json({ sent, membersEmailed, left, catchUp });
 }

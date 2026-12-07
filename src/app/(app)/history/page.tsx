@@ -60,6 +60,7 @@ export default async function HistoryPage() {
                       {s.end_reason === "silence" && " · ended after silence"}
                       {s.end_reason === "chatter" && " · ended: only talk heard"}
                       {s.end_reason === "replaced" && " · another computer took over"}
+                      {s.end_reason === "closed" && " · ended when the console was closed"}
                     </p>
                   </div>
                   <Chip tone={count ? "ok" : "neutral"}>
