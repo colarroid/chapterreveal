@@ -32,7 +32,6 @@ const ROWS: { keys: string[]; what: string; where?: string }[] = [
   { keys: ["Backspace"], what: "Back to the verse before", where: "Scriptures" },
   { keys: ["K"], what: "Keep the verse up", where: "Scriptures" },
   { keys: ["W"], what: "Clear the song", where: "Song Lyrics" },
-  { keys: ["G"], what: "Put up the card being sung", where: "Song Lyrics" },
   { keys: ["1–9"], what: "Jump to that card of the song", where: "Song Lyrics" },
   { keys: ["C"], what: "Next chorus", where: "Song Lyrics" },
   { keys: ["?"], what: "This list" },
