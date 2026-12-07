@@ -6,6 +6,8 @@ import { ErrorToast } from "@/components/error-toast";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
 import { importPptx, saveGroups } from "@/lib/slides/pptx-import";
+import { readPdfPages } from "@/lib/slides/pdf-pages";
+import { CANVAS_H, CANVAS_W, type CanvasDoc } from "@/lib/slides/canvas";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Cancelled, showingTasks, startTask, stopIfCancelled, type TaskHandle } from "@/lib/background-tasks";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
@@ -15,7 +17,8 @@ import { useConsoleActive } from "../active";
 // PowerPoint file or a Google Slides link comes in editable, read here in
 // the browser exactly as designed (lib/slides/pptx-import.ts: every shape
 // and text box a layer, words editable in their own fonts, animations kept).
-// A PDF, or a presentation that can't be read that way, comes in as it is:
+// A PDF is read here too (lib/slides/pdf-pages.ts): each page a picture,
+// uploaded one at a time. A PDF or presentation that can't be read that way comes in as it is:
 // each page a picture (app/api/slides/import; PowerPoint converted by
 // Cloudinary first, so the console asks every few seconds until it's ready).
 
@@ -26,6 +29,8 @@ import { useConsoleActive } from "../active";
 const OFFICE_MAX = 100 * 1024 * 1024;
 const PDF_MAX = 100 * 1024 * 1024;
 const POLL_MS = 3000;
+/** A PDF longer than this comes in as its first this-many pages (as api/slides/import). */
+const PDF_PAGES_MAX = 200;
 /** PowerPoint taking longer than this to convert is given up on. */
 const CONVERT_MAX_MS = 4 * 60_000;
 const ACCEPT = [...OFFICE_SLIDES.map((e) => `.${e}`), ".pdf"].join(",");
@@ -37,6 +42,8 @@ const extOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] 
 
 /** Read into pages, but they couldn't be saved: said as it is, not tried another way. */
 class SaveFailed extends Error {}
+/** A PDF pdf.js couldn't open: it goes up whole instead. */
+class NotRead extends Error {}
 
 /** A font a presentation brought, into this app's deck-fonts storage (kept once: its name is its contents): its address. */
 async function uploadFont(path: string, data: Uint8Array): Promise<string | null> {
@@ -158,6 +165,53 @@ export function ImportPresentation<S>({
     };
   }
 
+  /**
+   * A PDF, read here (lib/slides/pdf-pages.ts): each page a picture, uploaded
+   * one at a time, so the PDF itself never goes up whole and Cloudinary's
+   * per-file limit doesn't apply to it. Throws NotRead when pdf.js can't open it.
+   */
+  async function importPdf(bytes: Uint8Array, name: string): Promise<{ slides: S[]; note?: string }> {
+    setPhase({ kind: "words", done: 0, of: 0 });
+    const title = name.replace(/\.[a-z0-9]+$/i, "").trim().slice(0, 100) || "Imported";
+    const made: { title: string; doc: CanvasDoc }[] = [];
+    let opened = false;
+    let pages = 0;
+    try {
+      pages = await readPdfPages(bytes, {
+        max: PDF_PAGES_MAX,
+        opened: () => (opened = true),
+        page: async ({ picture, width, height }, i, of) => {
+          stopIfStopped();
+          setPhase({ kind: "words", done: i, of });
+          const up = await uploadPicture(new File([picture], `${title}-${i + 1}.jpg`, { type: "image/jpeg" }));
+          if ("error" in up) throw new SaveFailed(`Page ${i + 1} couldn't be uploaded: ${up.error}`);
+          // The page is the background: filling ReedArk's 16:9 page, or (another shape) all of it in the middle.
+          const fills = Math.abs(width / height - CANVAS_W / CANVAS_H) < 0.02;
+          made.push({ title: of > 1 ? `${title} ${i + 1}` : title, doc: { v: 1, background: { color: "#000000", image: up.url, public_id: up.public_id, ...(!fills && { fit: "contain" }), dim: 0 }, layers: [] } as CanvasDoc });
+        },
+      });
+    } catch (e) {
+      if (e instanceof SaveFailed || e instanceof Cancelled || opened) throw e;
+      throw new NotRead();
+    }
+    if (!made.length) throw new NotRead();
+    setPhase({ kind: "adding" });
+    const added: S[] = [];
+    for (const group of saveGroups(made)) {
+      if (task.current?.signal.aborted) {
+        if (!added.length) throw new Cancelled();
+        return { slides: added, note: `Stopped: ${added.length} of its ${made.length} pages were imported.` };
+      }
+      try {
+        added.push(...(await post<{ slides: S[] }>({ action: "designed", deck_id: deckId, designed: group })).slides);
+      } catch (e) {
+        if (added.length) return { slides: added, note: `${added.length} of its ${made.length} pages were imported; the rest couldn't be saved (${(e as Error).message}). Try importing again.` };
+        throw new SaveFailed(`The pages were read but couldn't be saved: ${(e as Error).message}`);
+      }
+    }
+    return { slides: added, note: pages > PDF_PAGES_MAX ? `The first ${added.length} of its ${pages} pages were imported.` : undefined };
+  }
+
   async function importFile(file: File) {
     setError("");
     const problem = fileProblem(file);
@@ -166,6 +220,15 @@ export function ImportPresentation<S>({
     const office = extOf(file.name) !== "pdf";
     try {
       let fellBack = false;
+      if (extOf(file.name) === "pdf") {
+        try {
+          const r = await importPdf(new Uint8Array(await file.arrayBuffer()), file.name);
+          return imported(r.slides, r.note);
+        } catch (e) {
+          // pdf.js couldn't open it (a password, a damaged file): up as it is, below.
+          if (!(e instanceof NotRead)) throw e;
+        }
+      }
       if (extOf(file.name) === "pptx") {
         try {
           const r = await importEditable(new Uint8Array(await file.arrayBuffer()));
