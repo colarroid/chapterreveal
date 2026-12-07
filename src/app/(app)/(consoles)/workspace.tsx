@@ -48,13 +48,13 @@ export function Workspace({
   // loads there. Decided once the page is on screen (the server can't know
   // the width, and the first client render must match it), and never
   // reversed: a console already open keeps running if the window is
-  // squeezed for a moment. A tablet turned on its side gets the console.
+  // squeezed for a moment. A window made wider gets the console.
   const [deskOnly, setDeskOnly] = useState<boolean | null>(null);
   useEffect(() => {
     const mq = window.matchMedia(WIDE_SCREEN);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- decided once in the browser (the server can't know the width), then only towards the console
     setDeskOnly(!mq.matches);
-    // Only ever towards the console: a tablet turned on its side.
+    // Only ever towards the console: a window made wider.
     const onChange = () => {
       if (mq.matches) setDeskOnly(false);
     };
