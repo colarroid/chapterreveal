@@ -29,10 +29,9 @@ export function DeskOnly() {
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
           <MonitorSmartphone size={24} />
         </span>
-        <h1 className="mt-4 text-lg font-bold">{APP_NAME} runs on a computer</h1>
+        <h1 className="mt-4 text-lg font-bold">This window is too small for the consoles</h1>
         <p className="mt-1 text-sm leading-snug text-muted">
-          The Scriptures, Song Lyrics and Slides consoles are built for the media desk: a laptop or desktop in Chrome or Edge, with the projector on a second screen. They don&apos;t
-          fit on a phone.
+          Make the window wider, or open {APP_NAME} on a computer or tablet. The Scriptures, Song Lyrics and Slides consoles need room for their controls.
         </p>
         <p className="mt-3 text-sm leading-snug text-muted">On this screen you can still look back at services and change settings, and the projector page works anywhere.</p>
         <div className="mt-5 flex justify-center gap-2">
