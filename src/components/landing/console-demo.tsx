@@ -1,21 +1,22 @@
 "use client";
 
-import { BookOpen, ChevronDown, ExternalLink, GalleryVerticalEnd, Info, Keyboard, Languages, Lock, Mic, Music, Palette, Plus, Presentation, Search, Square, Timer } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, GalleryVerticalEnd, Info, Keyboard, Languages, Lock, MessageCircle, Mic, Music, Palette, Presentation, Search, Square, Timer } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { BrandLogo } from "@/components/brand-logo";
-import { BibleArt } from "@/components/console-art";
 import { ListeningOrb } from "@/components/listening-orb";
+import { QrCode } from "@/components/qr-code";
 import { SwitchTrack } from "@/components/motion";
 import { SlideView } from "@/components/slide-view";
-import { Kbd } from "@/components/ui";
+import { Chip, Kbd, SignalBars } from "@/components/ui";
 import { PRESETS, type DisplayTheme } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
 import { usePlayback, useReducedMotion } from "./use-playback";
 
 // The home page's "in action" panel: the Scriptures console in a browser
-// window, built from the console's own pieces and laid out as it is (the
-// side bar; Heard references, Preview and the Bible; the live transcript
-// across the bottom), following one sermon. Words arrive in the transcript
+// window, in its dark look, built from the console's own pieces and laid out
+// as it is (the side bar; the mic bar with End service; Heard references and
+// Preview, the live transcript under them; Today's Scriptures, the Bible and
+// the members card down the right), following one sermon. Words arrive in the transcript
 // one by one, grey until the line is finished, as in the console; a
 // reference lights up as it's recognised, its card comes into Heard
 // references, the verse goes up on the preview and the Bible opens at it.
@@ -135,12 +136,12 @@ function HeardLine({ line, count, latest, lit }: { line: Line; count: number; la
   );
 }
 
-/** A panel of the console: white card, bold title, what's on its right. */
-function Panel({ title, right, className = "", children }: { title: string; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
+/** A panel of the console: a card, its title in the console's small capitals, what's on its right. */
+function Panel({ title, right, className = "", children }: { title: React.ReactNode; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
     <section className={`flex min-h-0 flex-col card ${className}`}>
-      <div className="flex h-14 shrink-0 items-center justify-between gap-3 px-5">
-        <p className="truncate text-[17px] font-bold whitespace-nowrap">{title}</p>
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-4">
+        <h3 className="console-title truncate whitespace-nowrap">{title}</h3>
         {right}
       </div>
       {children}
@@ -148,20 +149,29 @@ function Panel({ title, right, className = "", children }: { title: string; righ
   );
 }
 
-/** A heard reference's card, as the console draws it. */
+/** A heard reference's card, as the console draws it (scriptures/cards.tsx). */
 function Card({ label, note, text, up, fresh }: { label: string; note: string; text: string; up: boolean; fresh: boolean }) {
   return (
     <div
-      className={`rounded-lg bg-bg px-3.5 py-3 shadow-card transition-[box-shadow,opacity,transform] duration-[var(--speed-lg)] ${up ? "ring-2 ring-accent" : "ring-1 ring-line"} ${fresh ? "animate-[card-in_420ms_cubic-bezier(0.2,0,0,1)_both]" : ""}`}
+      className={`rounded-lg p-4 transition-[box-shadow,background-color] duration-[var(--speed-lg)] ${up ? "bg-surface-2 shadow-[inset_0_0_0_2px_var(--accent-fill)]" : "bg-surface-2"} ${fresh ? "animate-[card-in_420ms_cubic-bezier(0.2,0,0,1)_both]" : ""}`}
     >
-      <p className="flex items-center gap-2 text-sm font-bold">
+      <p className="flex items-center gap-2 text-lg leading-tight font-bold">
         {label}
-        <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-muted uppercase">{note}</span>
-        {up && <span className="ml-auto text-[11px] font-bold text-accent">On screen</span>}
+        {up && <Chip tone="ok">On screen</Chip>}
       </p>
-      <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{text}</p>
+      <p className="mt-1 line-clamp-2 font-serif text-[15px] leading-snug text-muted">{text}</p>
+      <div className="mt-3 flex items-center gap-2">
+        <SignalBars level={3} label="Sure" />
+        <Chip>{note}</Chip>
+        {!up && <span className="label-caps ml-auto inline-flex h-8 items-center rounded-full bg-accent-fill px-4 text-[11px] text-on-accent">Show</span>}
+      </div>
     </div>
   );
+}
+
+/** A round button of the side bar, as the app draws it (header.tsx). */
+function SideButton({ on = false, children }: { on?: boolean; children: React.ReactNode }) {
+  return <span className={`grid h-11 w-11 place-items-center rounded-full ${on ? "bg-ink text-bg shadow-card" : "bg-bg text-ink shadow-card ring-1 ring-line"}`}>{children}</span>;
 }
 
 /**
@@ -247,160 +257,203 @@ export function ConsoleDemo() {
           style={{ width: WIDTH, transform: `scale(${scale || 0.0001})`, visibility: scale ? undefined : "hidden" } as CSSProperties}
         >
           <div
-            className="app-light overflow-hidden rounded-[14px] bg-[#f7f7f6] text-ink shadow-[0_2px_6px_rgba(0,0,0,0.06),0_30px_80px_-20px_rgba(0,0,0,0.35)] ring-1 ring-black/10 transition-transform duration-150 ease-out"
+            className="console-dark console overflow-hidden rounded-[14px] bg-[var(--page)] text-ink shadow-[0_2px_6px_rgba(0,0,0,0.2),0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10 transition-transform duration-150 ease-out"
             ref={win}
             style={{ transformOrigin: "50% 0%" }}
           >
             {/* The browser's bar: the window's dots, and where the console is. */}
-            <div className="relative flex items-center border-b border-black/[0.07] bg-[#ececeb] px-4" style={{ height: CHROME }}>
+            <div className="relative flex items-center border-b border-white/[0.06] bg-[#1b1b1e] px-4" style={{ height: CHROME }}>
               <span className="flex gap-2">
                 <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
                 <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
                 <span className="h-3 w-3 rounded-full bg-[#28c840]" />
               </span>
-              <span className="absolute left-1/2 flex h-7 w-[420px] -translate-x-1/2 items-center justify-center gap-1.5 rounded-md bg-white/80 text-[13px] text-[#555] ring-1 ring-black/[0.06]">
+              <span className="absolute left-1/2 flex h-7 w-[420px] -translate-x-1/2 items-center justify-center gap-1.5 rounded-md bg-white/[0.06] text-[13px] text-white/55 ring-1 ring-white/[0.06]">
                 <Lock size={11} /> app.reedark.com/scriptures
               </span>
             </div>
 
-            {/* The console: the side bar, then its panels. */}
-            <div className="flex text-ink" style={{ height: BODY }}>
-              <nav className="flex w-[84px] shrink-0 flex-col items-center py-6">
-                <BrandLogo className="h-[26px]" mark />
-                <span className="mt-auto mb-auto flex flex-col gap-3">
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-ink text-bg shadow-card">
-                    <BookOpen size={18} />
-                  </span>
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-bg shadow-card">
-                    <Music size={18} />
-                  </span>
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-bg shadow-card">
-                    <GalleryVerticalEnd size={18} />
-                  </span>
+            {/* The console: the side bar, then its two columns. */}
+            <div className="flex" style={{ height: BODY }}>
+              <nav className="flex w-[76px] shrink-0 flex-col items-center py-4">
+                <span className="grid h-12 w-12 place-items-center">
+                  <BrandLogo className="h-[26px]" mark />
                 </span>
-                <span className="flex flex-col items-center gap-3">
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-negative text-white shadow-card">
-                    <Square size={14} className="fill-current" />
-                  </span>
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-bg shadow-card">
+                <span className="my-auto flex flex-col gap-2.5">
+                  <SideButton on>
+                    <BookOpen size={18} />
+                  </SideButton>
+                  <SideButton>
+                    <Music size={18} />
+                  </SideButton>
+                  <SideButton>
+                    <GalleryVerticalEnd size={18} />
+                  </SideButton>
+                </span>
+                <span className="flex flex-col items-center gap-2.5">
+                  <SideButton>
                     <Keyboard size={18} />
-                  </span>
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-surface-3 text-[13px] font-bold">GC</span>
+                  </SideButton>
+                  <span className="grid h-11 w-11 place-items-center rounded-full bg-surface-3 font-mono text-[12px] font-medium tracking-[0.04em]">GC</span>
                 </span>
               </nav>
 
-              <div className="grid min-w-0 flex-1 grid-cols-[1fr_1fr_340px] grid-rows-[1fr_196px] gap-4 py-4 pr-4">
-                <Panel
-                  title="Heard references"
-                  right={
-                    <span className="inline-flex items-center gap-1 text-[13px] font-bold text-accent">
-                      <Plus size={13} /> Point
+              <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_300px] gap-4 py-4 pr-4">
+                <div className="flex min-h-0 flex-col gap-4">
+                  {/* The mic bar: the desk's feed, its level filling the picker; End service on the right. */}
+                  <div className="flex items-center gap-4 card px-4 py-3">
+                    <span className="relative isolate flex h-9 w-60 items-center gap-2 overflow-hidden rounded-full bg-surface-2 pr-4 pl-4">
+                      <span aria-hidden className="absolute inset-y-0 left-0 -z-10 bg-accent-fill/20 transition-[width] duration-150" style={{ width: `${current >= 0 ? 34 + 22 * Math.abs(Math.sin(t / 310)) : 0}%` }} />
+                      <Mic size={16} className="shrink-0 text-muted" />
+                      <span className="flex-1 truncate font-mono text-[12.5px] font-medium">Sound desk (USB audio)</span>
+                      <ChevronDown size={15} className="text-muted" />
                     </span>
-                  }
-                >
-                  {cards.length ? (
-                    <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-4 pt-1.5 pb-4">
-                      {cards.map((c, i) => (
-                        <Card key={c.key} label={c.label} note={c.note} text={c.text} up={i === 0} fresh={i === 0} />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="flex flex-1 flex-col items-center justify-center px-6 pb-8 text-center">
-                      <ListeningOrb size={96} />
-                      <p className="mt-3 text-sm text-muted">Verses appear here as they&apos;re spoken.</p>
-                    </div>
-                  )}
-                </Panel>
+                    <span className="label-caps ml-auto inline-flex h-9 items-center gap-2 rounded-full bg-negative px-4 text-[11px] text-white">
+                      <Square size={11} className="fill-current" /> End service
+                    </span>
+                  </div>
 
-                <Panel
-                  title="Preview"
-                  right={
-                    <span className="flex items-center gap-2">
-                      <span className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 pr-1.5 pl-3 text-sm font-bold">
-                        Live <Kbd>L</Kbd> <SwitchTrack on tone="live" />
-                      </span>
-                      <Info size={17} className="text-muted" />
-                    </span>
-                  }
-                >
-                  <div className="flex flex-1 flex-col justify-center px-5">
-                    <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop transition-shadow ${onAir ? "ring-2 ring-negative" : ""}`}>
-                      <SlideView slide={slide} visible={onAir} theme={LOOK} />
-                      {!onAir && <span className="absolute inset-0 grid place-items-center bg-black text-xs font-semibold text-white/35">Screen is clear</span>}
-                      {onAir && (
-                        <span className="absolute top-2 left-2 flex items-center gap-1.5">
-                          <span className="rounded bg-negative px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">Live</span>
-                          <span className="inline-flex h-[19px] items-center gap-1 rounded bg-black/55 px-1.5 text-[10px] font-bold text-accent-fill tabular-nums ring-1 ring-white/15">
-                            <Timer size={11} /> {(TO_SCREEN / 1000).toFixed(2)} s
+                  <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-4">
+                    <Panel title="Heard references" right={<span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-faint"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>}>
+                      {cards.length ? (
+                        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-4 pb-4">
+                          {cards.map((c, i) => (
+                            <Card key={c.key} label={c.label} note={c.note} text={c.text} up={i === 0} fresh={i === 0} />
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex flex-1 flex-col items-center justify-center px-6 pb-8 text-center">
+                          <ListeningOrb size={96} />
+                          <p className="mt-3 text-sm text-muted">Verses appear here as they&apos;re spoken.</p>
+                        </div>
+                      )}
+                    </Panel>
+
+                    <Panel
+                      title="Preview"
+                      right={
+                        <span className="flex items-center gap-2">
+                          <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2 pr-1.5 pl-2.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
+                            Live <Kbd>L</Kbd> <SwitchTrack on tone="live" small />
                           </span>
+                          <Info size={15} className="text-faint" />
                         </span>
+                      }
+                    >
+                      <div className="flex flex-1 flex-col justify-center px-4">
+                        <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop transition-shadow ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
+                          <SlideView slide={slide} visible={onAir} theme={LOOK} />
+                          {!onAir && <span className="absolute inset-0 grid place-items-center bg-black text-xs font-semibold text-white/35">Screen is clear</span>}
+                          {onAir && (
+                            <span className="absolute top-2 left-2 flex items-center gap-1.5">
+                              <span className="rounded bg-negative px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">Live</span>
+                              <span className="inline-flex h-[19px] items-center gap-1 rounded bg-black/55 px-1.5 text-[10px] font-bold text-accent-fill tabular-nums ring-1 ring-white/15">
+                                <Timer size={11} /> {(TO_SCREEN / 1000).toFixed(2)} s
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 px-4 pt-3 pb-4">
+                        {/* Word study: on while the Greek word is up, as in the console. */}
+                        <span
+                          className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold whitespace-nowrap transition-colors duration-[var(--speed-lg)] ${
+                            now && "word" in now ? "bg-accent-fill/15 text-accent" : "text-muted"
+                          }`}
+                        >
+                          <Languages size={15} /> {now && "word" in now ? "Hebrew/Greek on" : "Hebrew/Greek"}
+                        </span>
+                        <span className="ml-auto grid h-10 w-10 place-items-center rounded-full text-muted">
+                          <ExternalLink size={16} />
+                        </span>
+                        <span className="label-caps inline-flex h-10 items-center gap-2 rounded-full px-4 text-[11px] shadow-[inset_0_0_0_1px_var(--line-strong)]">
+                          <Palette size={14} /> Design
+                        </span>
+                        <span className="label-caps inline-flex h-10 items-center gap-2 rounded-full bg-accent-fill px-4 text-[11px] text-on-accent">
+                          <Presentation size={14} /> Project
+                        </span>
+                      </div>
+                    </Panel>
+                  </div>
+
+                  <Panel title="Live transcript" className="shrink-0">
+                    {/* As the console's: one paragraph running on, the newest at the bottom, older lines out of view at the top. */}
+                    <div className="flex h-24 flex-col justify-end overflow-hidden px-4 pb-3 text-[15px] leading-relaxed">
+                      {current < 0 ? (
+                        <p className="text-faint">Waiting for speech.</p>
+                      ) : (
+                        <p>
+                          {SCRIPT.slice(0, current + 1).map((line, i) => {
+                            const count = Math.max(0, Math.min(words(line.text).length, Math.floor((t - TIMING[i].start) / WORD_MS)));
+                            return <HeardLine key={i} line={line} count={count} latest={i === current} lit={t >= TIMING[i].actsAt - TO_SCREEN} />;
+                          })}
+                        </p>
                       )}
                     </div>
-                  </div>
-                  <div className="flex items-center justify-end gap-2.5 px-5 pb-5">
-                    <ExternalLink size={18} className="mr-0.5 text-muted" />
-                    <span className="inline-flex h-11 items-center gap-2 rounded-xl bg-accent-fill px-4 text-sm font-bold text-on-accent">
-                      <Presentation size={16} /> Project
-                    </span>
-                    <span className="grid h-11 w-11 place-items-center rounded-xl bg-bg ring-1 ring-line">
-                      <Palette size={17} />
-                    </span>
-                    {/* Word study: on while the Greek word is up, as in the console. */}
-                    <span
-                      className={`inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold ring-1 transition-colors duration-[var(--speed-lg)] ${
-                        now && "word" in now ? "bg-accent-fill/15 text-accent ring-accent/30" : "bg-bg text-muted ring-line"
-                      }`}
-                    >
-                      <Languages size={15} /> Hebrew/Greek
-                    </span>
-                  </div>
-                </Panel>
+                  </Panel>
+                </div>
 
-                <Panel
-                  title="Bible"
-                  className="row-span-2"
-                  right={
-                    <span className="inline-flex h-10 items-center gap-3 rounded-full bg-surface-2 pr-3 pl-4 text-sm font-bold">
-                      {translation} <ChevronDown size={15} />
-                    </span>
-                  }
-                >
-                  <div className="mx-4 flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 text-sm text-muted ring-1 ring-line">
-                    <Search size={16} /> <span className="flex-1 truncate">{now ? "Romans 8:28" : "Find a verse, e.g. John 3:16"}</span> <Kbd>/</Kbd>
-                  </div>
-                  {now ? (
-                    <div className="mt-3 min-h-0 flex-1 space-y-1 overflow-hidden px-4 pb-4 text-[13px] leading-relaxed">
-                      <p className="px-2 pb-1 text-xs font-bold text-muted">Romans 8</p>
-                      {ROMANS_8[translation].map(([v, text]) => (
-                        <p key={v} className={`rounded-md px-2 py-1.5 transition-colors duration-[var(--speed-lg)] ${v === 28 ? "bg-accent-fill/15 text-ink" : "text-muted"}`}>
-                          <b className="mr-1 text-[11px] text-faint">{v}</b>
-                          {text}
-                        </p>
+                {/* Down the right: today's plan, the Bible, the members card. */}
+                <div className="flex min-h-0 flex-col gap-4">
+                  <section className="card p-3">
+                    <h3 className="console-title px-1">Today&apos;s scriptures</h3>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {["Romans 8:28", "Jeremiah 29:11", "Ephesians 1:11"].map((r, i) => (
+                        <span key={r} className={`inline-flex h-7 items-center rounded-full px-2.5 text-xs font-semibold ${i === 0 && now ? "bg-accent-fill/15 text-accent" : "bg-surface-2 text-muted"}`}>
+                          {r}
+                        </span>
                       ))}
                     </div>
-                  ) : (
-                    <div className="mx-4 mt-4 mb-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-line-strong text-center">
-                      <BibleArt size={48} className="text-ink" />
-                      <p className="mt-3 text-sm font-semibold">Search a Bible verse</p>
-                    </div>
-                  )}
-                </Panel>
+                  </section>
 
-                <Panel title="Live transcript" className="col-span-2">
-                  {/* As the console's: one paragraph running on, the newest at the bottom, older lines out of view at the top. */}
-                  <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-5 pb-4 text-[15px] leading-relaxed">
-                    {current < 0 ? (
-                      <p className="text-faint">Waiting for speech.</p>
-                    ) : (
-                      <p>
-                        {SCRIPT.slice(0, current + 1).map((line, i) => {
-                          const count = Math.max(0, Math.min(words(line.text).length, Math.floor((t - TIMING[i].start) / WORD_MS)));
-                          return <HeardLine key={i} line={line} count={count} latest={i === current} lit={t >= TIMING[i].actsAt - TO_SCREEN} />;
-                        })}
-                      </p>
-                    )}
-                  </div>
-                </Panel>
+                  <section className="flex min-h-0 flex-1 flex-col gap-3 card p-3">
+                    <div className="flex items-center gap-2 px-1 pt-1">
+                      <h3 className="console-title">Bible</h3>
+                      <span className="ml-auto inline-flex h-9 w-28 items-center justify-between rounded-full bg-surface-2 pr-3 pl-4 font-mono text-[12.5px] font-medium">
+                        {translation} <ChevronDown size={15} className="text-muted" />
+                      </span>
+                    </div>
+                    <div className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 text-sm text-faint">
+                      <Search size={16} /> <span className="flex-1 truncate">Find a verse, e.g. John 3 16</span> <Kbd>/</Kbd>
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface-2">
+                      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line pr-1.5 pl-4">
+                        <span className="font-bold whitespace-nowrap">Romans 8</span>
+                        <ChevronLeft size={16} className="ml-auto text-muted" />
+                        <ChevronRight size={16} className="text-muted" />
+                      </div>
+                      <div className="min-h-0 flex-1 space-y-0.5 overflow-hidden p-1.5">
+                        {ROMANS_8[translation].filter(([v]) => v >= 27).map(([v, text]) => (
+                          <p
+                            key={v}
+                            className={`flex gap-3 rounded-md px-2.5 py-1.5 text-sm leading-snug transition-colors duration-[var(--speed-lg)] ${
+                              v === 28 && now ? "bg-accent-fill/15 text-ink shadow-[inset_0_0_0_1px_var(--accent-fill)]" : "text-muted"
+                            }`}
+                          >
+                            <span className={`w-6 shrink-0 text-right text-xs font-bold tabular-nums ${v === 28 && now ? "text-accent" : "text-faint"}`}>{v}</span>
+                            <span className="line-clamp-3">{text}</span>
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="shrink-0 overflow-hidden card">
+                    <div className="flex items-center gap-3 p-3">
+                      <QrCode value="https://reedark.com/c/grace" label="QR code for church members to sign up" className="h-[72px] w-[72px] shrink-0 rounded-md ring-1 ring-line" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-muted">For church members</p>
+                        <p className="mt-0.5 text-sm leading-snug font-bold">Scan to read our sermons on your phone</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+                      <span className="text-[11px] text-muted">Ready offline</span>
+                      <span className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-full bg-black px-3 font-mono text-[11px] font-medium tracking-[0.06em] text-white uppercase ring-1 ring-line-strong">
+                        <MessageCircle size={13} className="fill-[#25d366] text-[#25d366]" /> Get help
+                      </span>
+                    </div>
+                  </section>
+                </div>
               </div>
             </div>
           </div>
@@ -409,7 +462,7 @@ export function ConsoleDemo() {
 
       {/* The microphone, for screen readers: what the demo is showing. */}
       <span className="sr-only">
-        <Mic size={0} /> A sermon heard live: Romans 8:28 recognised and put on screen in the KJV, then the BSB, then the Greek word for purpose.
+        A sermon heard live: Romans 8:28 recognised and put on screen in the KJV, then the BSB, then the Greek word for purpose.
       </span>
     </div>
   );
