@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, Check, ImagePlus, LoaderCircle, Music, Play, Plus, Presentation, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, ImagePlus, LoaderCircle, Minus, Music, Play, Plus, Presentation, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -600,7 +600,7 @@ export function DisplayEditor({
                       className="mt-1.5 h-10 w-full text-sm"
                     />
                   </div>
-                  <Slider label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} format={(v) => `${v}%`} onChange={(v) => set({ scale: v / 100 })} />
+                  <SizeStepper label="Size" value={Math.round(theme.scale * 100)} min={70} max={140} step={5} onChange={(v) => set({ scale: v / 100 })} />
                   {/* Neon draws its own colours. */}
                   {!neonOn && (
                     <>
@@ -655,7 +655,7 @@ export function DisplayEditor({
                     <div className="grid gap-3 sm:grid-cols-2">
                       <ColorField label="Book and verse" value={reference.color ?? theme.accentColor} onChange={(c) => setReference({ color: c })} />
                       <ColorField label="Translation" value={reference.translationColor ?? theme.textColor} onChange={(c) => setReference({ translationColor: c })} />
-                      <Slider label="Size" value={Math.round(reference.scale * 100)} min={60} max={200} step={10} format={(v) => `${v}%`} onChange={(v) => setReference({ scale: v / 100 })} />
+                      <SizeStepper label="Size" value={Math.round(reference.scale * 100)} min={60} max={200} step={10} onChange={(v) => setReference({ scale: v / 100 })} />
                       <div>
                         <span className="console-label text-muted">Place</span>
                         <Dropdown
@@ -733,7 +733,7 @@ export function DisplayEditor({
                   <Slider label="Box width" value={lower.width} min={30} max={100} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ width: v })} />
                   <Slider label="Box height" value={lower.height} min={15} max={60} step={1} format={(v) => `${v}%`} onChange={(v) => setLower({ height: v })} />
                 </div>
-                <Slider label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} format={(v) => `${v}%`} onChange={(v) => setLower({ scale: v / 100 })} />
+                <SizeStepper label="Largest text size" value={Math.round(lower.scale * 100)} min={70} max={160} step={5} onChange={(v) => setLower({ scale: v / 100 })} />
                 <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={!!lower.shadow} onChange={(e) => setLower({ shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent-fill)]" />
@@ -990,6 +990,58 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
         <span className="font-mono text-[11px] tracking-[0.06em] text-muted uppercase">{value}</span>
       </span>
     </label>
+  );
+}
+
+/**
+ * A text size: smaller and larger a step at a time, or a size typed in
+ * (percent of the usual). A slider was hard to set to an exact size.
+ */
+function SizeStepper({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
+  const [typing, setTyping] = useState<string | null>(null);
+  const put = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v))));
+  const done = () => {
+    const n = Number((typing ?? "").replace(/[^\d.]/g, ""));
+    if (typing !== null && n > 0) put(n);
+    setTyping(null);
+  };
+  const button = "grid h-10 w-10 shrink-0 place-items-center text-ink transition hover:bg-surface-2 disabled:text-faint disabled:hover:bg-transparent";
+  return (
+    <div>
+      <span className="console-label text-muted">{label}</span>
+      <div className="mt-1.5 flex h-10 items-center overflow-hidden rounded-md bg-bg ring-1 ring-line">
+        <button type="button" aria-label={`${label}: smaller`} disabled={value <= min} onClick={() => put(Math.ceil(value / step) * step - step)} className={button}>
+          <Minus size={16} />
+        </button>
+        <input
+          aria-label={`${label}, in percent`}
+          inputMode="numeric"
+          value={typing ?? `${value}%`}
+          onFocus={(e) => {
+            setTyping(String(value));
+            requestAnimationFrame(() => e.target.select());
+          }}
+          onChange={(e) => setTyping(e.target.value)}
+          onBlur={done}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            else if (e.key === "Escape") {
+              setTyping(null);
+              requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
+            } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+              e.preventDefault();
+              const next = e.key === "ArrowUp" ? Math.floor(value / step) * step + step : Math.ceil(value / step) * step - step;
+              put(next);
+              setTyping(String(Math.min(max, Math.max(min, next))));
+            }
+          }}
+          className="h-full min-w-0 flex-1 border-x border-line bg-transparent text-center font-mono text-sm tabular-nums outline-none"
+        />
+        <button type="button" aria-label={`${label}: larger`} disabled={value >= max} onClick={() => put(Math.floor(value / step) * step + step)} className={button}>
+          <Plus size={16} />
+        </button>
+      </div>
+    </div>
   );
 }
 
