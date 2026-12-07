@@ -229,7 +229,7 @@ export function InfoTip({ label, children, attention = false, side = "bottom" }:
           place();
           setPinned((p) => !p);
         }}
-        className={`grid h-7 w-7 shrink-0 place-items-center rounded-full transition hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent ${attention ? "text-warning" : "text-faint"}`}
+        className={`touch-hit grid h-7 w-7 shrink-0 place-items-center rounded-full transition hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent ${attention ? "text-warning" : "text-faint"}`}
       >
         <Info size={15} aria-hidden />
       </button>

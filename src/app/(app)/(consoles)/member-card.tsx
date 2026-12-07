@@ -130,7 +130,7 @@ export function MemberCardProvider({
   return <Card.Provider value={value}>{children}</Card.Provider>;
 }
 
-const PILL = "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-50";
+const PILL = "touch-hit inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-50";
 
 // Each console's right-hand column: what it holds, and under it a few cards
 // in turn (help-cards.tsx): the church's QR code for its members to scan,

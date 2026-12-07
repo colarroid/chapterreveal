@@ -2320,7 +2320,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   role="switch"
                   aria-checked={isLive}
                   onClick={toggleLive}
-                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 pr-1.5 pl-2.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition hover:bg-surface-3 active:scale-[0.97]"
+                  className="touch-hit inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 pr-1.5 pl-2.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase transition hover:bg-surface-3 active:scale-[0.97]"
                 >
                   Live
                   <Kbd>L</Kbd>
