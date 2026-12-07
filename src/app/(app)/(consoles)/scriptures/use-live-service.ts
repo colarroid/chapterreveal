@@ -9,7 +9,7 @@ import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capt
 import { outbox } from "@/lib/live/outbox";
 import { commandsIn, cuesIn, type VoiceCommand } from "@/lib/live/spoken-commands";
 import { SoundCheck } from "@/lib/live/sound-check";
-import { soundsLikeScripture, wordsAfterCue } from "@/lib/live/paraphrase-cue";
+import { soundsLikeScripture, withoutDeskAsk, wordsAfterCue } from "@/lib/live/paraphrase-cue";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { LocalListener } from "@/lib/live/local-listen";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
@@ -290,6 +290,9 @@ const QUOTE_TRANSLATIONS = 5;
 const WORD_TRANSLATIONS = 2;
 /** At most one verse put in the preacher's own words asked about this often. */
 const PARAPHRASE_EVERY_MS = 6000;
+/** After "The Bible says", the verse's words are waited for over this many lines, and this long. */
+const CUE_LINES = 3;
+const CUE_WAIT_MS = 15_000;
 /** A verse found in the preacher's words in this browser (lib/scripture/verse-match): a "Likely" card, below what goes up by itself. */
 const LOCAL_PARAPHRASE_CONFIDENCE = 0.6;
 
@@ -363,6 +366,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // Verses recognised from their words (lib/scripture/verse-text): the
   // translation on screen, and the KJV too, the one most quoted from memory.
   const verseIndexes = useRef<{ index: VerseTextIndex; bible: Translation }[]>([]);
+  /** The translations loaded for recognising quotes: the search box looks in them too when the one up has no verse with the words typed. */
+  const [quoteBibles, setQuoteBibles] = useState<Translation[]>([]);
   /** The words of the first two translations listened in, for checking a paraphrase's verse (lib/scripture/word-overlap.ts). */
   const wordOverlap = useRef<WordOverlap | null>(null);
   const lastFinal = useRef("");
@@ -462,6 +467,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const own = await verseIndexFor(bible);
       if (!live) return;
       verseIndexes.current = [{ index: own, bible }];
+      setQuoteBibles([bible]);
       const others = (quoteIn ?? []).filter((t, i, all) => t.id !== bible.id && all.findIndex((x) => x.id === t.id) === i).slice(0, QUOTE_TRANSLATIONS - 1);
       for (const info of others) {
         const other = await loadTranslation(info).catch(() => null);
@@ -470,6 +476,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         const index = await verseIndexFor(other);
         if (!live) return;
         verseIndexes.current = [...verseIndexes.current, { index, bible: other }];
+        setQuoteBibles(verseIndexes.current.map((x) => x.bible));
       }
       // Two translations, as measured: more would match more lines that aren't scripture.
       const words = await WordOverlap.build(verseIndexes.current.slice(0, WORD_TRANSLATIONS).map((x) => x.bible));
@@ -541,14 +548,22 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   /** A book or chapter named without its verse lately, and what's been said since (lib/scripture/chapter-find.ts). */
   // asked: the chapter was asked for, so it went up at verse 1 (Auto on), and the verse described moves it on, once (moved).
   const passageAsk = useRef<{ book: number; chapter?: number; at: number; said: string[]; asked?: boolean; moved?: boolean } | null>(null);
-  const cueLine = useRef<string | null>(null);
-  const askParaphrase = useCallback((text: string, seq: number) => {
-    // The cue said at the end of a line ("The Bible says"): the words come in the next one.
+  const cueLine = useRef<{ text: string; lines: number; at: number } | null>(null);
+  const askParaphrase = useCallback((said: string, seq: number) => {
+    // A word to the media desk isn't the verse ("The Bible says and media give it to me").
+    const text = withoutDeskAsk(said);
+    // The cue said at the end of a line ("The Bible says"): the words come in the next one,
+    // or the next few when they come in short ("He says, I am close." "To the brokenhearted.").
     const cueHere = soundsLikeScripture(text);
-    const waiting = cueLine.current;
+    const held = cueLine.current && Date.now() - cueLine.current.at < CUE_WAIT_MS ? cueLine.current : null;
     cueLine.current = null;
     if (cueHere && wordsAfterCue(text) < 6) {
-      cueLine.current = text;
+      cueLine.current = { text, lines: 1, at: Date.now() };
+      return;
+    }
+    const waiting = held?.text ?? null;
+    if (held && !cueHere && wordsAfterCue(`${held.text} ${text}`) < 6 && held.lines < CUE_LINES) {
+      cueLine.current = { text: `${held.text} ${text}`, lines: held.lines + 1, at: Date.now() };
       return;
     }
     const cue = cueHere || !!waiting;
@@ -1677,6 +1692,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     suggestions,
     dismiss,
     quoteBible,
+    quoteBibles,
     notFound,
     dismissNotFound,
     levelRef: following ? following.levelRef : levelRef,
