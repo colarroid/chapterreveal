@@ -2086,3 +2086,102 @@ dialog.dialog-in[open]::backdrop {
     inset: -8px;
   }
 }
+
+/* The home page's demo of the console (landing/console-demo.tsx) follows
+   the website's theme: the app's light look on a light page, its dark look
+   (the console's own palette, above) on a dark one. In CSS, so the first
+   paint is right. */
+.demo-console {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f6f6f6;
+  --surface-2: #ededed;
+  --surface-3: #e3e3e3;
+  /* Raised menus (dropdowns): white with a shadow in light, Spotify's #282828 in dark. */
+  --menu: #ffffff;
+  --line: #e4e4e4;
+  --line-strong: #cdcdcd;
+  --ink: #121212;
+  --muted: #5e5e5e;
+  --faint: #8b8b8b;
+  /* Green fill (buttons, meters) and green text, which needs to be darker on white. */
+  --accent-fill: #1ed760;
+  --accent: #0e8a3e;
+  --on-accent: #000000;
+  --negative: #dc1616;
+  --negative-ink: #dc1616;
+  --warning: #b56500;
+  --info: #2a6fd6;
+  --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.06);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.16);
+  --shadow-overlay: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04), 0 16px 40px -8px rgba(0, 0, 0, 0.22);
+  --inset: 0 0 0 1px #cdcdcd inset;
+  --inset-focus: 0 0 0 2px #121212 inset;
+  --page: #f7f7f6;
+}
+:root[data-theme="dark"] .demo-console {
+  color-scheme: dark;
+  --page: #0f0f11;
+  --bg: #141416;
+  --surface: #18181b;
+  --surface-2: #212124;
+  --surface-3: #2b2b2f;
+  --menu: #1c1c1f;
+  --line: #242428;
+  --line-strong: #37373c;
+  --ink: #f5f3f0;
+  --muted: #a7a4a1;
+  --faint: #83817e;
+  --accent-fill: #1ed760;
+  --accent: #1ed760;
+  --on-accent: #000000;
+  --negative: #dc1616;
+  /* Red words and icons on dark: lighter than the red fills (#DC1616 reads at 3.7:1 here, this at 5.5:1). */
+  --negative-ink: #f25555;
+  --warning: #ffa42b;
+  --info: #539df5;
+  --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-overlay: 0 0 0 1px rgba(245, 243, 240, 0.1), 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 44px -8px rgba(0, 0, 0, 0.55);
+  --inset: 0 0 0 1px #37373c inset;
+  /* A field being typed in: a thin green edge and a very light green glow (field-glow, inset-field). */
+  --field-focus: 0 0 0 1px rgba(30, 215, 96, 0.5), 0 0 0 4px rgba(30, 215, 96, 0.1);
+  --inset-focus: var(--field-focus);
+}
+:root[data-theme="dark"] .demo-console .card {
+  box-shadow: 0 0 0 1px var(--line), inset 0 1px 0 rgba(245, 243, 240, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .demo-console {
+    color-scheme: dark;
+    --page: #0f0f11;
+    --bg: #141416;
+    --surface: #18181b;
+    --surface-2: #212124;
+    --surface-3: #2b2b2f;
+    --menu: #1c1c1f;
+    --line: #242428;
+    --line-strong: #37373c;
+    --ink: #f5f3f0;
+    --muted: #a7a4a1;
+    --faint: #83817e;
+    --accent-fill: #1ed760;
+    --accent: #1ed760;
+    --on-accent: #000000;
+    --negative: #dc1616;
+    /* Red words and icons on dark: lighter than the red fills (#DC1616 reads at 3.7:1 here, this at 5.5:1). */
+    --negative-ink: #f25555;
+    --warning: #ffa42b;
+    --info: #539df5;
+    --shadow-card: 0 8px 8px rgba(0, 0, 0, 0.3);
+    --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --shadow-overlay: 0 0 0 1px rgba(245, 243, 240, 0.1), 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 44px -8px rgba(0, 0, 0, 0.55);
+    --inset: 0 0 0 1px #37373c inset;
+    /* A field being typed in: a thin green edge and a very light green glow (field-glow, inset-field). */
+    --field-focus: 0 0 0 1px rgba(30, 215, 96, 0.5), 0 0 0 4px rgba(30, 215, 96, 0.1);
+    --inset-focus: var(--field-focus);
+  }
+  :root:not([data-theme="light"]) .demo-console .card {
+    box-shadow: 0 0 0 1px var(--line), inset 0 1px 0 rgba(245, 243, 240, 0.04);
+  }
+}
