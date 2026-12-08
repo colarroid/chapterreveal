@@ -13,7 +13,15 @@ church hit is fixed for **all** churches, so no other church meets it.
   slides.
 - **Never commit or print** keys, licensed Bible text, transcripts, or files
   churches uploaded.
-- **Keep it light.** Use SQL on the logs; no paid AI, no heavy tools.
+- **Keep it light.** Use SQL on the database's own tables; no paid AI, no
+  heavy tools.
+- **Go easy on Supabase's logs.** Reading them counts against the plan's
+  log-query allowance (100 GB a month), and a search reads every log line in
+  its window, not only the matches. Two service checks that searched whole
+  days used about 40 GB in November. So: the tables first (they cost
+  nothing); the logs only for what the tables can't say, only for the
+  service times (start to end, not the day), only errors (status 400 and
+  up), one source at a time, and a few searches, not many.
 - **Report in plain words:** what happened, at which church, how often, the
   likely cause, and the fix. Ask before anything destructive or outward.
 
@@ -92,8 +100,9 @@ window during the service (`minW`), touch or mouse, device and browser.
   (a missed control, a squeezed panel) is a layout fix for all churches.
 
 ### 8. Errors and feedback
-- Supabase logs (API, auth, Postgres) and the Vercel function errors in that
-  window.
+- Supabase logs (API, auth, Postgres) and the Vercel function errors: errors
+  only, within each service's start and end (see "Go easy on Supabase's
+  logs" above).
 - New `feedback` rows, `church_messages` and `join_requests`.
 - New sign-ups, and churches that came back or went quiet.
 

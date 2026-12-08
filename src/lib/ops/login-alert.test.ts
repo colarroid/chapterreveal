@@ -24,4 +24,11 @@ describe("login alert", () => {
     const rows = Array.from({ length: 10 }, (_, i) => row("/token", "invalid_credentials", `10.0.0.${i}`, 4));
     expect(findings(rows).map((x) => x.key)).toEqual(["passwords"]);
   });
+
+  it("scales its lines to a 15-minute sample of the hour", () => {
+    // 5 wrong passwords from one address in 15 minutes: over its line (10 an hour, 3 in 15 minutes), under the overall one (30, so 8).
+    const f = findings([row("/token", "invalid_credentials", "9.9.9.9", 5)], 0.25);
+    expect(f.map((x) => x.key)).toEqual(["passwords|9.9.9.9"]);
+    expect(findings([row("/token", "invalid_credentials", "9.9.9.9", 2)], 0.25)).toEqual([]);
+  });
 });

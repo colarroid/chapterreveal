@@ -7,7 +7,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/summary/send";
 
 // Hourly, called by the database (pg_cron, migration 0080): reads the last
-// hour of Supabase's sign-in logs and emails ReedArk's owner when something
+// 15 minutes of Supabase's sign-in logs (a sample of each hour: reading the
+// whole hour, every hour, used most of the plan's log-query allowance) and emails ReedArk's owner when something
 // crosses a line (lib/ops/login-alert.ts): wrong passwords, a sign-up flood,
 // churches being rate limited, a stuck browser. Read-only: it never blocks
 // or changes anything.
@@ -20,7 +21,8 @@ import { sendEmail } from "@/lib/summary/send";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const WINDOW_MS = 65 * 60_000;
+/** The sample of each hour read: a quarter, with the lines scaled to it (lib/ops/login-alert.ts). */
+const WINDOW_MS = 15 * 60_000;
 const AT_MOST_EVERY_MS = 50 * 60_000;
 /** The same alert again only after this long. */
 const REPEAT_MS = 3 * 60 * 60_000;
@@ -94,12 +96,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(admin ? { ok: false, problem } : { ok: true });
   }
 
-  const found = findings(rows);
+  const found = findings(rows, WINDOW_MS / 3_600_000);
   const fresh = found.filter((f) => !state.sent![f.key] || now - state.sent![f.key] > REPEAT_MS);
   if (fresh.length) {
     const table = fresh.flatMap((f) => f.rows.map((r) => [f.what, `${r.path}${r.code ? ` (${r.code})` : ""}`, String(r.n), r.ip, hhmm(r.first), hhmm(r.last)]));
     const head = ["What", "Request", "Count", "Address", "First", "Last"];
-    const said = `${fresh.map((f) => f.what).join("; ")}, in the last hour.`;
+    const said = `${fresh.map((f) => f.what).join("; ")}, in the last 15 minutes.`;
     await sendEmail(to, {
       subject: `ReedArk sign-in alert: ${fresh[0].what.toLowerCase()}`,
       text: `ReedArk sign-in alert\n\n${said}\n\n${[head, ...table].map((r) => r.join(" | ")).join("\n")}\n\n${verdict(fresh)}`,
