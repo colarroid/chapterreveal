@@ -1,5 +1,5 @@
-// The hourly sign-in check (api/cron/login-alert): what in an hour of
-// Supabase's sign-in logs is worth an email to ReedArk's owner.
+// The hourly sign-in check (api/cron/login-alert): what in a sample of
+// Supabase's sign-in logs (15 minutes of each hour) is worth an email to ReedArk's owner.
 //
 // On 15 November 2026 one browser sent a dead sign-in back over 8,000 times
 // in half an hour. Supabase blocked its address, and that address was a
@@ -33,10 +33,16 @@ const byIp = (rows: AuthRow[]) => {
   return m;
 };
 
-/** What crossed a line in the hour's rows. */
-export function findings(rows: AuthRow[]): Finding[] {
+/**
+ * What crossed a line in the rows. The lines are per hour; `share` is the
+ * part of an hour the rows cover (the check reads 15 minutes of each hour,
+ * to read less of Supabase's logs), and the lines shrink with it.
+ */
+export function findings(rows: AuthRow[], share = 1): Finding[] {
   const out: Finding[] = [];
-  const check = (key: string, what: string, match: (r: AuthRow) => boolean, total: number, perIp: number) => {
+  const check = (key: string, what: string, match: (r: AuthRow) => boolean, perHour: number, perIpPerHour: number) => {
+    const total = Math.ceil(perHour * share);
+    const perIp = Math.ceil(perIpPerHour * share);
     const hit = rows.filter(match);
     const ips = [...byIp(hit)].filter(([, r]) => sum(r) >= perIp);
     if (sum(hit) >= total) out.push({ key, what, rows: hit.slice(0, 8) });
