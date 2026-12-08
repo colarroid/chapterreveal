@@ -48,6 +48,7 @@ import { TimerEditor, TextEditor } from "./slide-editors";
 import { SlideDeck, QUICK, isQuick, SavedSlide, isTimer, toSlide } from "./saved-slides";
 import { ToolbarButton } from "./toolbar-button";
 import { canvasOf, isLocal, isMedia } from "./saved-slides";
+import { ConsoleGuide } from "../guide";
 
 /** A presentation made before it has a name: the name is asked for last, once its slides are in. */
 const UNTITLED = "Untitled presentation";
@@ -1289,6 +1290,9 @@ export function Slides({
     </>
   );
 
+  // The getting-started guide: the first time this person opens Slides (../guide.tsx).
+  const guide = <ConsoleGuide guide="slides" userId={userId} ready={!isLive} active={active} started={isLive} />;
+
   // ---- The presentations ----
   if (!deck) {
     const q = search.trim().toLowerCase();
@@ -1299,10 +1303,11 @@ export function Slides({
     return (
       <div className="flex flex-col gap-4 py-4 pr-4 sm:h-dvh sm:min-h-[480px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:gap-4 lg:py-4 lg:pr-4">
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
+        {guide}
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
             {/* Presentations or announcements: the page's two sections, a green line gliding under the one open. */}
-            <nav aria-label="Slides" className="relative -my-3 flex items-stretch gap-1 self-stretch">
+            <nav data-tour="slides-tabs" aria-label="Slides" className="relative -my-3 flex items-stretch gap-1 self-stretch">
               <GlidingPill activeKey={tab} onShown={setPill} variant="underline" />
               {(
                 [
@@ -1336,6 +1341,7 @@ export function Slides({
             </nav>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <SearchField
+                data-tour="slides-search"
                 className="w-40 xl:w-64"
                 label={tab === "announcements" ? "Search announcements" : "Search slides"}
                 inputRef={searchBox}
@@ -1350,10 +1356,10 @@ export function Slides({
                 </Button>
               ) : (
                 <>
-                  <Button size="sm" variant="secondary" className="h-10!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
+                  <Button data-tour="slides-import" size="sm" variant="secondary" className="h-10!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
                     <FileUp size={14} /> Import
                   </Button>
-                  <Button size="sm" className="h-10!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
+                  <Button data-tour="slides-new" size="sm" className="h-10!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
                     <Plus size={14} /> New<span className="hidden xl:inline"> presentation</span>
                   </Button>
                 </>
@@ -1387,8 +1393,8 @@ export function Slides({
               />
             ) : shown.length ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-                {shown.map(({ d, inIt }) => (
-                  <li key={d.id} className="group overflow-hidden rounded-xl bg-bg ring-1 ring-line transition [contain-intrinsic-size:auto_220px] [content-visibility:auto] hover:shadow-card hover:ring-ink/20">
+                {shown.map(({ d, inIt }, i) => (
+                  <li key={d.id} data-tour={i === 0 ? "slides-deck" : undefined} className="group overflow-hidden rounded-xl bg-bg ring-1 ring-line transition [contain-intrinsic-size:auto_220px] [content-visibility:auto] hover:shadow-card hover:ring-ink/20">
                     <button type="button" onClick={() => enterDeck(d.id)} className="relative block aspect-video w-full overflow-hidden bg-black" aria-label={`Open ${d.name}`}>
                       <Cover slide={inIt[0]} theme={display.slides} />
                     </button>
@@ -1444,6 +1450,7 @@ export function Slides({
   return (
     <div className="flex flex-col gap-4 py-4 pr-4 sm:h-dvh sm:min-h-[480px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:gap-4 lg:py-4 lg:pr-4">
       <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
+      {guide}
       {slideMenu &&
         (() => {
           const i = slides.findIndex((x) => x.id === slideMenu.id);
