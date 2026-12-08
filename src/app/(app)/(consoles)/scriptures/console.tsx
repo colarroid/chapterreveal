@@ -49,7 +49,7 @@ import { NotHearingNotice, ChatterNotice, SoundNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type Suggestion, type VoiceCommand } from "./use-live-service";
 import { ControlBar, StartOverlay, PreServiceChecks } from "./live-controls";
-import { ConsoleTour } from "./tour";
+import { ConsoleGuide } from "../guide";
 import { TranscriptStrip } from "./transcript";
 import { TodayScriptures } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
@@ -2684,7 +2684,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       </aside>
       </SideColumn>
       {/* The getting-started guide: bubbles pointing at the controls, one at a time, once for everyone. */}
-      <ConsoleTour userId={userId} ready={!!bible && notStarted} active={active} started={!notStarted} />
+      <ConsoleGuide guide="scriptures" userId={userId} ready={!!bible && notStarted} active={active} started={!notStarted} />
     </div>
   );
 }

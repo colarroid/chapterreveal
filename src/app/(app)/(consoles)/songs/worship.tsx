@@ -51,6 +51,7 @@ import { SongWebSearch } from "./song-web-search";
 import { Unsettled } from "@/lib/songs/unsettled";
 import { learnDwell, nextDue, type Dwell, type Shown } from "@/lib/songs/dwell";
 import { LibraryRow, OrderBar, SlideGrid } from "./song-parts";
+import { ConsoleGuide } from "../guide";
 
 export interface LibrarySong {
   id: string;
@@ -1273,7 +1274,7 @@ export function Worship({
         {/* Controls */}
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
         <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
-          <label className="flex min-w-0 items-center">
+          <label data-tour="mic" className="flex min-w-0 items-center">
             <span className="sr-only">Audio input</span>
             {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
             <Dropdown
@@ -1667,11 +1668,12 @@ export function Worship({
               My library <span className="console-label ml-1 text-faint tabular-nums">{library.length.toLocaleString()}</span>
             </span>
             {!songs && <Dots className="text-faint" />}
-            <Button size="sm" variant="secondary" className="ml-auto shrink-0" onClick={addSong}>
+            <Button data-tour="song-add" size="sm" variant="secondary" className="ml-auto shrink-0" onClick={addSong}>
               <Plus size={13} /> Add song
             </Button>
           </div>
           {saved && <Notice tone="ok">{saved}</Notice>}
+          <div data-tour="playlist">
           <SetlistPanel
             setlists={setlists}
             activeId={setlistId}
@@ -1687,7 +1689,10 @@ export function Worship({
               open(id);
             }}
           />
+          </div>
+          <div data-tour="song-search">
           <SearchField label="Find a song" inputRef={searchBox} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())} placeholder="Find a song" />
+          </div>
           <ol className="min-h-0 flex-1 overflow-y-auto">
             {matches.slice(0, SHOWN).map((s) => (
               <LibraryRow
@@ -1766,6 +1771,8 @@ export function Worship({
         </aside>
       )}
       </SideColumn>
+      {/* The getting-started guide: the first time this person opens Song Lyrics (../guide.tsx). */}
+      <ConsoleGuide guide="songs" userId={userId} ready={notStarted} active={active} started={!notStarted} />
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Kbd } from "@/components/ui";
 import { CLEAR_SCREEN, clearScreen } from "@/lib/live/screen";
 import { SIDE_BUTTON, SIDE_IDLE, SIDE_SHORTCUTS_ID, SideLabel } from "../header";
-import { TOUR_EVENT } from "./scriptures/tour";
+import { TOUR_EVENT, type GuideId } from "./guide";
 
 // The keys, the same in Scriptures, Song Lyrics and Slides, so an operator
 // moving between them never has to think, and a presenter remote (Page
@@ -94,13 +94,16 @@ export function ConsoleShortcuts() {
         </div>
         <p className="px-5 text-sm text-muted">
           The same in Scriptures, Song Lyrics and Slides. A presenter remote works in all three.{" "}
-          {/* The first-service guide again, on the Scriptures console (scriptures/tour.tsx). */}
+          {/* This console's getting-started guide again (guide.tsx). */}
           <button
             type="button"
             onClick={() => {
               setOpen(false);
-              if (!location.pathname.startsWith("/scriptures")) window.history.pushState(null, "", "/scriptures");
-              window.dispatchEvent(new Event(TOUR_EVENT));
+              // This console's guide (Scriptures' from anywhere else).
+              const here = location.pathname;
+              const guide: GuideId = here.startsWith("/songs") ? "songs" : here.startsWith("/slides") ? "slides" : "scriptures";
+              if (guide === "scriptures" && !here.startsWith("/scriptures")) window.history.pushState(null, "", "/scriptures");
+              window.dispatchEvent(new CustomEvent(TOUR_EVENT, { detail: guide }));
             }}
             className="font-semibold text-accent hover:underline"
           >
