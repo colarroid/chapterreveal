@@ -32,6 +32,7 @@ import { watchStalls } from "@/lib/live/stalls";
 import { CHATTER_ANSWER_MS, ChatterWatch } from "@/lib/live/chatter";
 import { consoleInfo, type ConsoleInfo } from "@/lib/live/console-info";
 import { setErrorService } from "@/lib/ops/error-report";
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, LOOK_BACK_MS } from "@/lib/live/still-going";
 
 /** A verse's words in the Bible loaded, for telling which chapter a "verse N" means by them. */
 const verseIn = (b: Translation) => (book: number, chapter: number, verse: number) => b.books[book]?.[chapter - 1]?.[verse - 1];
@@ -415,8 +416,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   useEffect(() => {
     chatterAskRef.current = chatterAsk;
   }, [chatterAsk]);
+  /** The AI's last hourly check said no service is going on (lib/live/still-going.ts); when it next asks. */
+  const aiNotService = useRef(false);
+  const nextAiCheck = useRef(0);
+  /** The last moment the transcriber was down: the AI only reads a stretch heard whole. */
+  const lastDownAt = useRef(0);
   const keepListening = useCallback(() => {
     chatter.current?.keep(Date.now());
+    aiNotService.current = false;
     setChatterAsk(null);
   }, []);
   // This console, as the other one sees it when taking over listening (see Handoff).
@@ -1616,6 +1623,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }, 10_000);
     // Talk that isn't a service (lib/live/chatter.ts), judged from now.
     chatter.current = new ChatterWatch(Date.now());
+    aiNotService.current = false;
+    nextAiCheck.current = 0;
+    lastDownAt.current = Date.now();
     // Minutes of low or unclear sound (lib/live/sound-check.ts). A dropped
     // connection has its own notice and starts the count again.
     soundCheck.current.reset(Date.now());
@@ -1623,6 +1633,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     let poorSince: number | null = null;
     const sound = setInterval(() => {
       const now = Date.now();
+      if (!transcriberUp.current) lastDownAt.current = now;
       if (!transcriberUp.current) soundCheck.current.reset(now);
       if (!transcriberUp.current) musicWords.current.reset(now);
       musicWords.current.level(now - lastLoud.current < 6000, now);
@@ -1635,6 +1646,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         poorSince = null;
       }
     }, 5_000);
+    let aiAsking = false;
     const silence = setInterval(() => {
       // The listening console ends it; one following only hears.
       if (followingRef.current) return;
@@ -1656,7 +1668,21 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // Only talk, no service, for half an hour: asked; no answer in 5 minutes and still talk, listening
       // stops (end_reason "chatter", migration 0108). A service's words heard meanwhile, and it isn't asked.
       const now = Date.now();
-      if (!chatter.current?.chatter(now)) return setChatterAsk((a) => (a === null ? a : null));
+      // Once a service has run an hour, then hourly, the AI reads the last 20 minutes and says whether
+      // a service is still going (lib/live/still-going.ts); only with the connection up all that time.
+      const service = serviceRef.current;
+      if (service && !aiAsking && now - startRef.current >= FIRST_CHECK_MS && now >= nextAiCheck.current && now - lastDownAt.current >= LOOK_BACK_MS) {
+        aiAsking = true;
+        nextAiCheck.current = now + CHECK_EVERY_MS;
+        void fetch("/api/services/still-going", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ service_id: service }) })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((a: { going?: boolean } | null) => {
+            if (serviceRef.current === service) aiNotService.current = a?.going === false;
+          })
+          .catch(() => {})
+          .finally(() => (aiAsking = false));
+      }
+      if (!chatter.current?.chatter(now) && !aiNotService.current) return setChatterAsk((a) => (a === null ? a : null));
       if (chatterAskRef.current === null) return setChatterAsk(now);
       if (now - chatterAskRef.current >= CHATTER_ANSWER_MS) void endRef.current("chatter");
     }, 30_000);
