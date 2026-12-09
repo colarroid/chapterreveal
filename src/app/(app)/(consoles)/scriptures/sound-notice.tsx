@@ -114,7 +114,7 @@ export function ChatterNotice({ since, onKeep, onStop }: { since: number | null;
       <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-menu py-1.5 pr-1.5 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
         <MessageCircleQuestion size={15} className="shrink-0 text-muted" aria-hidden />
         <span>
-          Only talk heard for 30 min. Service over? Stops in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+          No service heard lately. Service over? Stops in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
         </span>
         <button type="button" onClick={onKeep} className="h-8 shrink-0 rounded-full bg-surface-3 px-3 font-mono text-[10.5px] font-medium tracking-[0.06em] uppercase hover:bg-ink/15">
           Keep listening

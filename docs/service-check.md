@@ -28,7 +28,11 @@ church hit is fixed for **all** churches, so no other church meets it.
 ## What to check
 
 Look at each service since the last check (`services`, by `church_id`, with
-`started_at`, `ended_at` and `end_reason`).
+`started_at`, `ended_at` and `end_reason`). Services that weren't services
+(ended, under 100 words, nothing shown) are deleted an hour after they end
+(migration 0117); each leaves a line in `removed_services` with its words,
+gaps and console. Look there too: an empty "service" can be a microphone that
+wasn't reaching ReedArk.
 
 ### 1. Listening
 `listening_gaps`, with reason `connection`, `restarted` or `poor_sound`, and
