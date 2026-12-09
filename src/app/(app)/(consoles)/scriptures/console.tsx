@@ -2049,7 +2049,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           </div>
         )}
         <MeetingLostNotice live={live} />
-        <MeetingSetup live={live} />
+        <MeetingSetup live={live} output={outputUrl} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}

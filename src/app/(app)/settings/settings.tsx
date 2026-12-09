@@ -515,12 +515,16 @@ export function Settings(p: Props) {
         </Section>
         )}
         {open === "output" && (
-<Section id="output" icon={MonitorPlay} title="Output page" description="Links for your projector, and for vMix or OBS on the livestream.">
+<Section id="output" icon={MonitorPlay} title="Output page" description="Links for your projector, for a service on Zoom, Meet or Teams, and for vMix or OBS on the livestream.">
           {out ? (
             <>
               <div className="space-y-3">
                 <h3 className="text-sm font-bold">Projector</h3>
                 <CopyRow label="All projections: scripture, lyrics and slides (what Project opens)" value={out} />
+              </div>
+              <div className="space-y-3 border-t border-line pt-5">
+                <h3 className="text-sm font-bold">Zoom, Google Meet or Teams</h3>
+                <CopyRow label="This computer's camera, with the verses and lyrics over it as they go live: open it, then present its window in the meeting" value={`${out}/camera`} />
               </div>
               <div className="space-y-3 border-t border-line pt-5">
                 <h3 className="text-sm font-bold">Scripture only</h3>
