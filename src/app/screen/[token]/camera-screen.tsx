@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, LoaderCircle } from "lucide-react";
+import { Camera, LoaderCircle, Maximize, Minimize } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OutputScreen } from "./output";
 
@@ -25,6 +25,20 @@ export function CameraScreen({ token }: { token: string }) {
   });
   const [state, setState] = useState<"starting" | "on" | "blocked" | "none">("starting");
   const [bar, setBar] = useState(true);
+  // Full screen: no browser bar, for the Zoom and Teams apps, which share a whole window.
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const on = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+  const toggleFull = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  // A double-click anywhere does the same.
+  useEffect(() => {
+    const dbl = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+    window.addEventListener("dblclick", dbl);
+    return () => window.removeEventListener("dblclick", dbl);
+  }, []);
 
   const open = useCallback(async (id: string) => {
     setState("starting");
@@ -129,7 +143,10 @@ export function CameraScreen({ token }: { token: string }) {
         ) : (
           <span className="text-sm">{cameras[0]?.label || "Camera"}</span>
         )}
-        <span className="hidden text-xs leading-snug text-white/60 sm:block">Present this window in the meeting. This bar hides by itself.</span>
+        <button type="button" onClick={toggleFull} className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-sm hover:bg-white/20">
+          {full ? <Minimize size={14} /> : <Maximize size={14} />} {full ? "Leave full screen" : "Full screen"}
+        </button>
+        <span className="hidden text-xs leading-snug text-white/60 lg:block">Share this tab in the meeting. This bar hides by itself.</span>
       </div>
     </>
   );

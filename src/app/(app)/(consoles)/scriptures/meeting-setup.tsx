@@ -164,13 +164,14 @@ export function MeetingSetup({ live, output }: { live: ReturnType<typeof useLive
             <h2 id="meeting-setup-title" className="mt-5 text-lg font-bold">
               Show the verses on the call
             </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">Open one of these, then present its window in the meeting for the whole service.</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted">Open one of these (it opens in a new tab), then present that tab in the meeting for the whole service.</p>
             <div className="mt-3 grid gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setShow("camera");
-                  window.open(`${output}/camera`, "reedark-camera", "popup,width=1280,height=720");
+                  // A tab, not a window: a shared tab sends the page alone, without the browser's bar.
+                  window.open(`${output}/camera`, "reedark-camera");
                 }}
                 className={`flex gap-3 rounded-xl p-3 text-left ring-1 transition ${show === "camera" ? "bg-accent-fill/10 ring-accent" : "bg-surface-2 ring-line hover:ring-line-strong"}`}
               >
@@ -186,7 +187,7 @@ export function MeetingSetup({ live, output }: { live: ReturnType<typeof useLive
                 type="button"
                 onClick={() => {
                   setShow("verses");
-                  window.open(output, "reedark-projector", "popup,width=1280,height=720");
+                  window.open(output, "reedark-projector");
                 }}
                 className={`flex gap-3 rounded-xl p-3 text-left ring-1 transition ${show === "verses" ? "bg-accent-fill/10 ring-accent" : "bg-surface-2 ring-line hover:ring-line-strong"}`}
               >
@@ -201,16 +202,13 @@ export function MeetingSetup({ live, output }: { live: ReturnType<typeof useLive
             </div>
             {show && (
               <div className="mt-3 rounded-lg bg-surface-2 p-3 text-sm leading-snug text-muted">
-                <p className="font-semibold text-ink">Then, in the meeting:</p>
+                <p className="font-semibold text-ink">Then, in the meeting, share the tab (not a window, which shows the browser&apos;s bar):</p>
                 <ul className="mt-1 space-y-0.5">
                   <li>
-                    <b className="text-ink">Google Meet:</b> Present now → A window → ReedArk
+                    <b className="text-ink">Google Meet, or Zoom or Teams in the browser:</b> Present / Share → <b className="text-ink">A tab</b> → {show === "camera" ? "Camera · ReedArk" : "Projector · ReedArk"}
                   </li>
                   <li>
-                    <b className="text-ink">Zoom:</b> Share Screen → the ReedArk window → Share
-                  </li>
-                  <li>
-                    <b className="text-ink">Teams:</b> Share → Window → ReedArk
+                    <b className="text-ink">Zoom or Teams app:</b> press <b className="text-ink">Full screen</b> on the ReedArk page first, then share its window
                   </li>
                 </ul>
                 {show === "camera" && <p className="mt-2">Turn your own camera off in the meeting, or your face shows twice.</p>}
