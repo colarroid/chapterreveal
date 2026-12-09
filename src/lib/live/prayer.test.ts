@@ -8,6 +8,28 @@ function after(lines: string[], start = 0, w = new PrayerWatch()) {
 }
 
 describe("PrayerWatch", () => {
+  // City of Christ Arepo, 2026-12-09: a declaration, then the people led into thanksgiving, item by item.
+  it("hears the people led into thanksgiving as prayer", () => {
+    const { praying } = after([
+      "I prophesy over your family this morning.",
+      "Lift your hands and give thanks to God for bringing you here.",
+      "Glorify him.",
+      "First, thank him for your health.",
+      "Number two, thank him for his mercy.",
+    ]);
+    expect(praying).toBe(true);
+  });
+
+  it("a sermon that mentions thanks once isn't prayer", () => {
+    const { praying } = after([
+      "Paul tells the church to give thanks in everything.",
+      "That is not easy when the rent is due.",
+      "But gratitude changes how we see the problem.",
+      "So the first point is this: gratitude is a choice.",
+    ]);
+    expect(praying).toBe(false);
+  });
+
   // The Habitat Church, 2026-11-27.
   it("hears a prayer", () => {
     const { praying } = after([

@@ -159,7 +159,7 @@ const GIVING_MS = 60_000;
  */
 const QUESTION = /\?\s*["'”’)]*\s*$|^\W*(?:(?:so|and|but|now)\s+)?(?:what|why|how|which|who|whom|where|when|is|are|do|does|did|can|could|would|will|shall)\b(?!\s+(?:is|are)\s+(?:that|this)\b)/i;
 /** Words that pray, in an item said during prayer: then it's a prayer point. */
-const PRAYING_WORDS = /\b(?:father|we want to|you want to|let us|let'?s pray|intercede|pray(?:ing)? (?:for|that|against)|thank you|we thank|i thank|in jesus'? name|in the (?:mighty )?name of jesus|lord,|(?:let|make|give|help|open|grant|keep|don'?t let)\s+(?:me|us|my|our)|(?:your|my) (?:own )?(?:particular )?requests?)\b/i;
+const PRAYING_WORDS = /\b(?:father|we want to|you want to|let us|let'?s pray|intercede|pray(?:ing)? (?:for|that|against)|thank you|we thank|i thank|(?:thank|glorify|worship|magnify|exalt)\s+(?:him|god|the lord|jesus)|give\s+(?:\w+\s+)?thanks|in jesus'? name|in the (?:mighty )?name of jesus|lord,|(?:let|make|give|help|open|grant|keep|don'?t let)\s+(?:me|us|my|our)|(?:your|my) (?:own )?(?:particular )?requests?)\b/i;
 /** After the close, "Lord" anywhere prays too ("I am ready Lord"). */
 const PRAYING_AFTER_CLOSE = /\blord\b/i;
 /** "Prayer point number one…": the prayer after the sermon, not one of its points. */

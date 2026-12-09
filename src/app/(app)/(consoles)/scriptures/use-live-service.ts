@@ -407,7 +407,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const quietSince = useRef<number | null>(null);
   const clipSince = useRef<number | null>(null);
   const lastClip = useRef(0);
-  const endRef = useRef<(reason: "operator" | "silence" | "chatter") => Promise<void>>(async () => {});
+  const endRef = useRef<(reason: "operator" | "silence" | "chatter", at?: number) => Promise<void>>(async () => {});
   // Talk that isn't a service (lib/live/chatter.ts), and when the operator was asked about it.
   const chatter = useRef<ChatterWatch | null>(null);
   const [chatterAsk, setChatterAsk] = useState<number | null>(null);
@@ -1378,7 +1378,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   }, [ready, churchId, name, refreshInputs]);
 
   const end = useCallback(
-    async (reason: "operator" | "silence" | "chatter") => {
+    // `at`: when it really ended, if earlier than now (silence: the last sound heard).
+    async (reason: "operator" | "silence" | "chatter", at?: number) => {
+      const endedAt = Math.min(Date.now(), at ?? Date.now());
       // Following: End ends the service for every console.
       if (followingRef.current) return followingRef.current.end(reason);
       const service = serviceRef.current;
@@ -1386,7 +1388,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       stopLeading(me.current);
       // Ended while the connection was down: that stretch wasn't heard either.
       if (downAt.current !== null) {
-        logGap(service, downAt.current, Date.now(), "connection", downWhy.current);
+        logGap(service, Math.min(downAt.current, endedAt), endedAt, "connection", downWhy.current);
         downAt.current = null;
       }
       setPhase("ending");
@@ -1397,7 +1399,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       await new Promise((r) => setTimeout(r, 1200));
       // Queued, so ending during an outage still closes the service later.
       outbox(supabaseBrowser()).updateService(service, {
-        ended_at: new Date().toISOString(),
+        ended_at: new Date(endedAt).toISOString(),
         end_reason: reason,
         audio_seconds: Math.round(audioBaseRef.current + (transcriber.current?.audioSeconds ?? 0)),
         ...(stallsRef.current && { ui_stalls: stallsRef.current.read() }),
@@ -1645,8 +1647,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const quietFor = Date.now() - Math.max(lastSpeech.current, lastLoud.current);
       const wordless = Date.now() - lastSpeech.current;
       const hearsRoom = transcriberUp.current || !!transcriber.current?.listeningHere;
-      if (quietFor > (hearsRoom ? silenceEndMinutes : Math.max(silenceEndMinutes, DOWN_SILENCE_MINUTES)) * 60_000) return void endRef.current("silence");
-      if (wordless > Math.max(silenceEndMinutes, WORDLESS_END_MINUTES) * 60_000) return void endRef.current("silence");
+      // Ended as of the last sound heard, not now: a laptop that slept for hours and woke (RCCG LP70,
+      // 2026-12-07) ended its service on waking, and History showed it running for 13 hours.
+      const lastSound = Math.max(lastSpeech.current, lastLoud.current);
+      if (quietFor > (hearsRoom ? silenceEndMinutes : Math.max(silenceEndMinutes, DOWN_SILENCE_MINUTES)) * 60_000) return void endRef.current("silence", lastSound);
+      if (wordless > Math.max(silenceEndMinutes, WORDLESS_END_MINUTES) * 60_000) return void endRef.current("silence", lastSound);
       if (!transcriberUp.current) return;
       // Only talk, no service, for half an hour: asked; no answer in 5 minutes and still talk, listening
       // stops (end_reason "chatter", migration 0108). A service's words heard meanwhile, and it isn't asked.
