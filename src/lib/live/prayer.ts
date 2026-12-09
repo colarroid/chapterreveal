@@ -18,6 +18,8 @@ const STRONG = [
   /\b(?:father|lord|god|jesus),? (?:we|i) (?:thank|bless|pray|ask|come|worship|magnify|praise|give|honou?r|glorify|exalt|appreciate|receive|declare|decree|commit|present)\b/,
   /\b(?:we|i) (?:thank|bless|worship|magnify|praise|honou?r|glorify|exalt|adore|appreciate) you\b/,
   /\b(?:we|i) (?:decree|declare)\b/,
+  // "I prophesy to your life": declared over the people, like a decree (City of Christ Arepo, 2026-12-09).
+  /\bi prophesy\b/,
   /\b(?:heavenly|dear|our|precious|righteous|holy) father\b/,
   /\b(?:oh|o|dear) (?:lord|god|father)\b/,
   /\bby fire\b/,
@@ -32,6 +34,11 @@ const WEAK = [
   /\bevery (?:power|spirit|arrow|cord|chain|curse|yoke|altar|plan|agenda)\b/,
   /\bbe (?:destroyed|scattered|roasted|consumed|broken|nullified|cancelled|canceled)\b/,
   /\bthank you,? (?:lord|father|jesus|god)\b/,
+  // The people led into thanksgiving: "give quality thanks unto God", "glorify him", "thank him for the
+  // gift of life". Its numbered items aren't sermon points (City of Christ Arepo, 2026-12-09). Not "praise
+  // the Lord": said all through a sermon as a greeting, it held Acts 10:47 back in a replay of 30 days.
+  /\bgive (?:\w+ )?thanks\b/,
+  /\b(?:thank|glorify|worship|magnify|exalt) (?:him|god|the lord|jesus)\b/,
 ];
 
 /**

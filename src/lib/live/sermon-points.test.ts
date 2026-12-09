@@ -664,6 +664,9 @@ describe("PointTracker on The Hope Nation Church, 2026-11-29", () => {
     // Counting the congregation forward.
     say("Number one,", { closed: true });
     say("two, three, four, five", { closed: true }, 3);
+    // Thanksgiving items while praying: "thank him", "glorify him" (City of Christ Arepo, 2026-12-09).
+    say("Number three, thank him because he answers prayer.", { praying: true });
+    say("Glorify him for his goodness.", { praying: true }, 5);
     // A statement in a story, a word between.
     say("because that is always the first step.", { story: true });
     t.tick(at + 60_000);
