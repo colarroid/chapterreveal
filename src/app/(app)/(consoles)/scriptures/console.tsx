@@ -54,6 +54,7 @@ import { TranscriptStrip } from "./transcript";
 import { TodayScriptures } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
+import { MEETING } from "@/lib/live/audio";
 
 /**
  * What's on screen, for Auto: the verse, or a word card from it (another
@@ -1985,7 +1986,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // Offline: the notice at the bottom of the page says so (../../offline-notice.tsx).
   if (live.phase === "live" && live.status === "reconnecting" && !live.warnings.offline)
     warnings.push({ icon: WifiOff, text: hearingHere ? (navigator.onLine ? "Transcriber unreachable · listening here" : "Offline · still listening") : "Reconnecting…" });
-  if (live.phase === "live" && live.warnings.silent) warnings.push({ icon: TriangleAlert, text: "No sound for 10 seconds. Check the desk feed." });
+  if (live.phase === "live" && live.warnings.silent)
+    warnings.push({
+      icon: TriangleAlert,
+      // A shared meeting gives the others on the call, never this computer's own microphone (the call doesn't play it back).
+      text: live.deviceId === MEETING ? "No sound from the meeting for 10 seconds. It hears the others on the call, not this computer's microphone: if the preacher is here, choose that microphone instead." : "No sound for 10 seconds. Check the desk feed.",
+    });
   if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "Input clipping. Turn the desk feed down." });
 
   return (
