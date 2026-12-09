@@ -31,6 +31,7 @@ import { AUTO_PARAPHRASE_CONFIDENCE, LATE_MS } from "@/lib/live/auto-show";
 import { watchStalls } from "@/lib/live/stalls";
 import { CHATTER_ANSWER_MS, ChatterWatch } from "@/lib/live/chatter";
 import { consoleInfo, type ConsoleInfo } from "@/lib/live/console-info";
+import { setErrorService } from "@/lib/ops/error-report";
 
 /** A verse's words in the Bible loaded, for telling which chapter a "verse N" means by them. */
 const verseIn = (b: Translation) => (book: number, chapter: number, verse: number) => b.books[book]?.[chapter - 1]?.[verse - 1];
@@ -317,6 +318,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [status, setStatus] = useState<TranscriberStatus>("closed");
   const [error, setError] = useState("");
   const [serviceId, setServiceId] = useState<string | null>(null);
+  // Errors while a service runs are kept with it (lib/ops/error-report.ts).
+  useEffect(() => setErrorService(serviceId), [serviceId]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [segments, setSegments] = useState<Segment[]>([]);
   // The words being heard now change several times a second: kept out of

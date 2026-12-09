@@ -35,6 +35,8 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelFill, OutputLinksButton, PreServiceChecks, StartOverlay } from "../scriptures/live-controls";
 import { NotHearingNotice, ChatterNotice, MusicNotice, SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
+import { keepPlace, placeKept } from "@/lib/live/place";
+import { keepEdits, loadEdits, toSlide, withEdits, type Edits } from "./song-edits";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { LATE_MS } from "@/lib/live/auto-show";
@@ -85,46 +87,6 @@ const fold = (s: string) =>
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase();
-
-/** Per song, per slide index: the words as they'll be sung today. */
-type Edits = Record<string, Record<number, string>>;
-
-const EDITS_KEY = "scripture.worshipEdits";
-/** Edits for today are forgotten after this long. */
-const EDITS_FOR_MS = 12 * 60 * 60_000;
-function loadEdits(churchId: string): Edits {
-  try {
-    const raw = sessionStorage.getItem(`${EDITS_KEY}:${churchId}`);
-    if (!raw) return {};
-    const { at, edits } = JSON.parse(raw) as { at: number; edits: Edits };
-    return Date.now() - at < EDITS_FOR_MS ? edits : {};
-  } catch {
-    return {};
-  }
-}
-function keepEdits(churchId: string, edits: Edits) {
-  try {
-    sessionStorage.setItem(`${EDITS_KEY}:${churchId}`, JSON.stringify({ at: Date.now(), edits }));
-  } catch {}
-}
-
-function withEdits(song: FullSong, edits: Edits): FullSong {
-  const e = edits[song.id];
-  if (!e || !Object.keys(e).length) return song;
-  return { ...song, slides: song.slides.map((s, i) => (e[i] !== undefined ? { ...s, text: e[i] } : s)) };
-}
-
-function toSlide(song: FullSong, i: number): Slide | null {
-  const s = song.slides[i];
-  if (!s) return null;
-  return {
-    kind: "song",
-    label: `${song.title} (${i + 1}/${song.slides.length})`,
-    lines: s.text.split("\n").map((text) => ({ verse: 0, text })),
-    translation: "",
-    copyright: song.copyright || undefined,
-  };
-}
 
 export function Worship({
   churchId,
@@ -306,6 +268,20 @@ export function Worship({
   // `pos`: where in the song's order the slide is (a chorus comes up more than once).
   const [current, setCurrent] = useState<Current | null>(null);
   const currentRef = useRef(current);
+  // A reload mid-service comes back to the song and slide it was on (lib/live/place.ts).
+  const placeRestored = useRef(false);
+  useEffect(() => {
+    if (placeRestored.current || !songs) return;
+    placeRestored.current = true;
+    const kept = placeKept<Current>("songs", churchId);
+    const song = kept && songs.find((x) => x.id === kept.id);
+    if (!kept || !song || currentRef.current || !song.slides[kept.slide]) return;
+    currentRef.current = kept;
+    setCurrent(kept);
+  }, [songs, churchId]);
+  useEffect(() => {
+    if (placeRestored.current) keepPlace("songs", churchId, current);
+  }, [current, churchId]);
   /** How each song first came up this session: followed, a suggestion chosen, or picked by hand. */
   const songHow = useRef(new Map<string, "auto" | "suggestion" | "operator">());
   const [isLive, setIsLive] = useState(false);

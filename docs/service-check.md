@@ -100,6 +100,10 @@ window during the service (`minW`), touch or mouse, device and browser.
   (a missed control, a squeezed panel) is a layout fix for all churches.
 
 ### 8. Errors and feedback
+- `client_errors` (migration 0116): errors in churches' browsers since the
+  last check, read first (a table, not logs). Group by message and stack;
+  `times` is how often on one page load, `service_id` ties it to a service,
+  `build` to the version, `console` to the device and browser.
 - Supabase logs (API, auth, Postgres) and the Vercel function errors: errors
   only, within each service's start and end (see "Go easy on Supabase's
   logs" above).

@@ -5,8 +5,6 @@ import { SlidesArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { confirmDialog } from "@/components/confirm";
 import { ErrorToast, UndoToast } from "@/components/error-toast";
 import { ContextMenu, type MenuItem } from "@/components/context-menu";
@@ -22,13 +20,13 @@ import { PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useMemberQr } from "../member-card";
-import { CanvasEditor, type Uploaded } from "./canvas-editor";
+import { CanvasEditor } from "./canvas-editor";
 import { Announcements } from "./announcements";
 import { CardMenu } from "./card-menu";
 import { SpeakerNotes } from "./speaker-notes";
 import { useSlideLearning } from "./slide-cues";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
-import { canvasPictures, canvasWords, emptyCanvas, pageSteps, TRANSITIONS, type CanvasDoc, type Transition, type TransitionEffect, type TransitionSpeed } from "@/lib/slides/canvas";
+import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { LocalVideoPanel } from "./local-video";
@@ -49,6 +47,9 @@ import { SlideDeck, QUICK, isQuick, SavedSlide, isTimer, toSlide } from "./saved
 import { ToolbarButton } from "./toolbar-button";
 import { canvasOf, isLocal, isMedia } from "./saved-slides";
 import { ConsoleGuide } from "../guide";
+import { keepPlace, placeKept } from "@/lib/live/place";
+import { discardCanvasPictures, IMAGE_MAX, uploadCanvasPicture, uploadFile } from "./uploads";
+import { AnnouncementsSideButton, DropLine, editedAt, nameOf, PictureTransition, picturesOf, timeAgo, UpNext } from "./slides-extras";
 
 /** A presentation made before it has a name: the name is asked for last, once its slides are in. */
 const UNTITLED = "Untitled presentation";
@@ -59,61 +60,6 @@ const DRAFT_DECK = "draft-presentation";
 type Adding = "choose" | "text" | "timer" | "import";
 /** How many of the following slides' pictures the projector fetches ahead. */
 const PRELOAD_AHEAD = 3;
-
-const IMAGE_MAX = 8 * 1024 * 1024;
-
-/** Uploads one file to Cloudinary; returns its id there. `adding`: to an existing slide. */
-async function uploadFile(file: File, video: boolean, adding: boolean, onProgress: (f: number) => void, signal?: AbortSignal): Promise<string> {
-  const signRes = await fetch("/api/slides/sign", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind: video ? "video" : "image", adding }),
-  });
-  const signed = await signRes.json().catch(() => ({}));
-  if (!signRes.ok) throw new Error(signed.error ?? "Couldn't start the upload.");
-  const form = new FormData();
-  for (const [k, v] of Object.entries(signed.fields as Record<string, string>)) form.append(k, v);
-  form.append("file", file, file.name);
-  stopIfCancelled(signal);
-  const uploaded = await new Promise<{ public_id: string }>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    // Stopped from the pill (lib/background-tasks): cut off.
-    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
-    xhr.onabort = () => reject(new Cancelled());
-    xhr.open("POST", signed.url);
-    xhr.upload.onprogress = (e) => e.total && onProgress(e.loaded / e.total);
-    xhr.onload = () => {
-      const d = JSON.parse(xhr.responseText || "{}");
-      if (xhr.status >= 200 && xhr.status < 300) resolve(d);
-      else reject(new Error(d.error?.message ? `Upload failed: ${d.error.message}` : "Upload failed."));
-    };
-    xhr.onerror = () => reject(new Error("Upload failed. Check the connection and try again."));
-    xhr.send(form);
-  });
-  return uploaded.public_id;
-}
-
-/** A picture for a designed slide: into the church's storage, as the projector loads it. */
-async function uploadCanvasPicture(file: File, onProgress: (done: number) => void): Promise<Uploaded | { error: string }> {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "Use a JPG, PNG or WebP picture." };
-  if (file.size > IMAGE_MAX) return { error: "That picture is over 8 MB. Save a smaller copy (1920 pixels wide is plenty)." };
-  return uploadFile(file, false, true, onProgress).then(
-    (id) => ({ url: `https://res.cloudinary.com/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/image/upload/f_auto,q_auto,w_1920,c_limit/${id}`, public_id: id }),
-    (e: unknown) => ({ error: e instanceof Error ? e.message : "Upload failed." }),
-  );
-}
-
-/** Pictures a designed slide no longer shows: deleted from storage unless another slide shows them (api/slides/canvas-files). */
-function discardCanvasPictures(publicIds: string[]) {
-  void fetch("/api/slides/canvas-files", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ public_ids: publicIds }), keepalive: true }).catch(() => {});
-}
-
-/** The pictures of a slide, as the projector loads them. */
-const picturesOf = (s: SavedSlide): string[] => (s.kind === "canvas" ? canvasPictures(canvasOf(s)) : s.kind === "image" ? (s.images?.length ? s.images.map((i) => i.url) : s.image_url ? [s.image_url] : []) : []);
-
-const nameOf = (s: SavedSlide) =>
-  s.title ||
-  (s.kind === "canvas" ? canvasWords(canvasOf(s)) || "Designed slide" : "") || (s.kind === "image" ? "Picture" : s.kind === "video" || s.kind === "local_video" ? "Video" : s.kind === "countdown" ? "Countdown" : s.kind === "clock" ? "Clock" : s.body.split("\n").find((l) => l.trim()) || "Text slide");
 
 /** How long a deleted slide can be taken back. */
 const UNDO_MS = 8000;
@@ -234,6 +180,21 @@ export function Slides({
   // The plan's limits (presentations, slides in one, pictures).
   const limits = PLAN_LIMITS[plan];
   const [chosen, setSelected] = useState<string | null>(null);
+  // A reload mid-service comes back to the presentation and slide it was on (lib/live/place.ts).
+  const placeRestored = useRef(false);
+  useEffect(() => {
+    if (placeRestored.current) return;
+    placeRestored.current = true;
+    const kept = placeKept<{ deck: string; slide: string | null }>("slides", churchId);
+    if (!kept || deckIdRef.current) return;
+    if (kept.deck !== QUICK.id && !decks.some((d) => d.id === kept.deck)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- this tab's own place, known only in the browser
+    openDeck(kept.deck);
+    if (kept.slide && all.some((x) => x.id === kept.slide)) setSelected(kept.slide);
+  }, [churchId, decks, all, openDeck]);
+  useEffect(() => {
+    if (placeRestored.current) keepPlace("slides", churchId, deckId && deckId !== DRAFT_DECK ? { deck: deckId, slide: chosen } : null);
+  }, [deckId, chosen, churchId]);
   /**
    * The page being designed in the main panel: Slides opens on a new one,
    * and a designed slide opens in it when picked. `key` keeps one editor
@@ -1811,94 +1772,3 @@ export function Slides({
 }
 
 /** A slide's little picture: its picture, its video, or a T for text. Nothing yet: an empty frame. */
-
-const EFFECT_NAMES: Record<TransitionEffect, string> = { none: "None", fade: "Fade", push: "Push", zoom: "Zoom", wipe: "Wipe" };
-
-/** How a picture slide comes onto the screen: the effect, and how quickly. */
-function PictureTransition({ value, onChange }: { value: Transition | null; onChange: (t: Transition) => void }) {
-  const t = value ?? { effect: "fade" as const, speed: "medium" as const };
-  const pill = "h-8 rounded-full bg-surface-2 px-2.5 text-xs font-semibold outline-none ring-1 ring-line focus-visible:ring-2 focus-visible:ring-ink/70 disabled:opacity-50";
-  return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-      Transition
-      <select aria-label="Transition" value={t.effect} onChange={(e) => onChange({ ...t, effect: e.target.value as TransitionEffect })} className={pill}>
-        {TRANSITIONS.map((x) => (
-          <option key={x} value={x}>
-            {EFFECT_NAMES[x]}
-          </option>
-        ))}
-      </select>
-      <select aria-label="Transition speed" value={t.speed} disabled={t.effect === "none"} onChange={(e) => onChange({ ...t, speed: e.target.value as TransitionSpeed })} className={pill}>
-        <option value="fast">Fast</option>
-        <option value="medium">Medium</option>
-        <option value="slow">Slow</option>
-      </select>
-    </span>
-  );
-}
-
-/**
- * While an announcement is scrolling across the screens: a round green button
- * in the sidebar, seen from every console, to take it down from anywhere.
- */
-function AnnouncementsSideButton({ onStop }: { onStop: () => void }) {
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the sidebar's slot exists only once the page is in the browser
-  useEffect(() => setSlot(document.getElementById(SIDE_ACTIONS_ID)), []);
-  if (!slot) return null;
-  return createPortal(
-    <button type="button" aria-label="Take the announcement down" onClick={onStop} className={`${SIDE_BUTTON} bg-accent-fill text-on-accent shadow-card hover:brightness-105`}>
-      <Megaphone size={17} className="motion-safe:animate-pulse" />
-      <SideLabel icon={<Megaphone size={18} />} label="Take announcement down" />
-    </button>,
-    slot,
-  );
-}
-
-/** When a presentation was last changed: its latest slide's change (0 when none is known). */
-function editedAt(slides: SavedSlide[]): number {
-  return slides.reduce((n, x) => Math.max(n, x.updated_at ? Date.parse(x.updated_at) || 0 : 0), 0);
-}
-
-/** "just now", "5 min ago", "3 hours ago", "2 days ago", then the date. */
-function timeAgo(at: number, now = Date.now()): string {
-  const s = Math.max(0, (now - at) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86_400) {
-    const h = Math.floor(s / 3600);
-    return `${h} hour${h === 1 ? "" : "s"} ago`;
-  }
-  if (s < 7 * 86_400) {
-    const d = Math.floor(s / 86_400);
-    return `${d} day${d === 1 ? "" : "s"} ago`;
-  }
-  return new Date(at).toLocaleDateString("en", { day: "numeric", month: "short" });
-}
-
-/** While presenting, beside the notes: what Next brings (the slide's next click, or the next slide, small). */
-function UpNext({ slide, step, next, theme }: { slide: SavedSlide; step: number; next?: SavedSlide; theme: DisplaySettings["slides"] }) {
-  const clicks = slide.kind === "canvas" ? pageSteps(canvasOf(slide)) : 0;
-  const click = step < clicks ? step + 1 : 0;
-  return (
-    <section aria-label="Up next" className="w-40 shrink-0 card p-2">
-      <p className="console-label px-0.5 pb-1.5 text-muted">{click ? `Next: click ${click} of ${clicks}` : next ? "Up next" : "Last slide"}</p>
-      {!click && next && (
-        <div className="relative aspect-video overflow-hidden rounded-md bg-black ring-1 ring-line">
-          <Cover slide={next} theme={theme} />
-        </div>
-      )}
-      {!click && next && <p className="mt-1.5 truncate px-0.5 text-xs text-muted">{nameOf(next)}</p>}
-    </section>
-  );
-}
-
-/** Where a dragged slide will land: a bright line with a dot at its start. */
-function DropLine({ edge }: { edge: "top" }) {
-  return (
-    <span aria-hidden className={`pointer-events-none absolute right-1 left-5 z-10 flex items-center ${edge === "top" ? "-top-[4px]" : ""}`}>
-      <span className="h-2 w-2 shrink-0 rounded-full bg-accent-fill ring-2 ring-surface" />
-      <span className="h-0.5 flex-1 rounded-full bg-accent-fill" />
-    </span>
-  );
-}
