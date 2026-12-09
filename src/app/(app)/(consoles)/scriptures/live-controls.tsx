@@ -3,7 +3,7 @@
 // The live controls shared by Scriptures and Song Lyrics: the mic bar, the start cover and its checks, End service, the level meter.
 
 import { screensFollowing } from "@/components/screen-receipts";
-import { Circle, CircleCheck, Laptop, Link2, LoaderCircle, Maximize, Mic, Play, Presentation, Square, Timer, WifiOff } from "lucide-react";
+import { Circle, CircleCheck, Laptop, Link2, LoaderCircle, MonitorUp, Maximize, Mic, Play, Presentation, Square, Timer, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { ListeningOrb } from "@/components/listening-orb";
@@ -69,6 +69,24 @@ export function ControlBar({
         )}
         <EndServiceButton live={live} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * A meeting (Zoom, Meet, Teams) was being listened to and stopped being
+ * shared: Stop sharing was pressed, or its tab or app closed. The service
+ * carries on; one click shares it again (the browser asks what to share).
+ */
+export function MeetingLostNotice({ live }: { live: ReturnType<typeof useLiveService> }) {
+  if (!live.meetingLost || live.phase !== "live" || live.following) return null;
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-2.5 rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">
+      <MonitorUp size={17} className="shrink-0" />
+      <span className="min-w-0 flex-1">The meeting stopped being shared, so nothing is being heard.</span>
+      <Button size="sm" onClick={live.shareMeetingAgain}>
+        Share again
+      </Button>
     </div>
   );
 }
