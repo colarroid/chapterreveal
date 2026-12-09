@@ -1315,7 +1315,7 @@ export function Worship({
         {live.error && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error}</div>}
 
         <MeetingLostNotice live={live} />
-        <MeetingSetup live={live} />
+        <MeetingSetup live={live} output={outputUrl} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* Only while a song is on the screen: music between sermon parts isn't worship. */}
         <MusicNotice show={live.phase === "live" && !live.following && !!onAir && live.warnings.musicNoWords && !live.warnings.poorSound} serviceId={live.serviceId} />

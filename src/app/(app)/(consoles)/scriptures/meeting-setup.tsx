@@ -6,19 +6,22 @@
 // share chosen here is the one Start uses (use-live-service.ts), so the
 // chooser comes up once.
 
-import { Check, Headphones, LoaderCircle, MonitorUp, Video, X } from "lucide-react";
+import { Camera, Check, ExternalLink, Headphones, LoaderCircle, MonitorUp, Presentation, Video, X } from "lucide-react";
 import { useState } from "react";
 import { ListeningOrb } from "@/components/listening-orb";
 import { Button } from "@/components/ui";
 import { MEETING_MIC } from "@/lib/live/audio";
 import { useLiveService } from "./use-live-service";
 
-const STEPS = ["About", "Open", "Choose", "Check", "Ready"] as const;
+const STEPS = ["About", "Open", "Choose", "Check", "Show", "Ready"] as const;
 
-export function MeetingSetup({ live }: { live: ReturnType<typeof useLiveService> }) {
+/** `output`: the church's projector address (/screen/<address>), for showing the verses on the call. */
+export function MeetingSetup({ live, output }: { live: ReturnType<typeof useLiveService>; output: string }) {
   const [at, setAt] = useState(0);
   const [asked, setAsked] = useState(false);
   const [tips, setTips] = useState(false);
+  /** How the verses are shown on the call: over the preacher's face, or full screen. */
+  const [show, setShow] = useState<"camera" | "verses" | null>(null);
   if (!live.meetingSetup || live.phase === "live") return null;
   const withMic = live.deviceId === MEETING_MIC;
   // Shared and listening: on to checking the sound.
@@ -28,6 +31,7 @@ export function MeetingSetup({ live }: { live: ReturnType<typeof useLiveService>
     setAt(0);
     setAsked(false);
     setTips(false);
+    setShow(null);
     live.closeMeetingSetup();
   };
   const choose = () => {
@@ -157,6 +161,72 @@ export function MeetingSetup({ live }: { live: ReturnType<typeof useLiveService>
 
         {step === 4 && (
           <>
+            <h2 id="meeting-setup-title" className="mt-5 text-lg font-bold">
+              Show the verses on the call
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted">Open one of these, then present its window in the meeting for the whole service.</p>
+            <div className="mt-3 grid gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShow("camera");
+                  window.open(`${output}/camera`, "reedark-camera", "popup,width=1280,height=720");
+                }}
+                className={`flex gap-3 rounded-xl p-3 text-left ring-1 transition ${show === "camera" ? "bg-accent-fill/10 ring-accent" : "bg-surface-2 ring-line hover:ring-line-strong"}`}
+              >
+                <Camera size={18} className="mt-0.5 shrink-0 text-accent" />
+                <span>
+                  <span className="flex items-center gap-1.5 text-sm font-semibold">
+                    The preacher&apos;s face, with the verses over it <ExternalLink size={12} className="text-faint" />
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-snug text-muted">This computer&apos;s camera, all the time; each verse along the bottom as it goes live. Choose the camera on that page.</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShow("verses");
+                  window.open(output, "reedark-projector", "popup,width=1280,height=720");
+                }}
+                className={`flex gap-3 rounded-xl p-3 text-left ring-1 transition ${show === "verses" ? "bg-accent-fill/10 ring-accent" : "bg-surface-2 ring-line hover:ring-line-strong"}`}
+              >
+                <Presentation size={18} className="mt-0.5 shrink-0 text-accent" />
+                <span>
+                  <span className="flex items-center gap-1.5 text-sm font-semibold">
+                    The verses, full screen <ExternalLink size={12} className="text-faint" />
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-snug text-muted">The projector page, as the church sees it: verses, lyrics and slides on your background.</span>
+                </span>
+              </button>
+            </div>
+            {show && (
+              <div className="mt-3 rounded-lg bg-surface-2 p-3 text-sm leading-snug text-muted">
+                <p className="font-semibold text-ink">Then, in the meeting:</p>
+                <ul className="mt-1 space-y-0.5">
+                  <li>
+                    <b className="text-ink">Google Meet:</b> Present now → A window → ReedArk
+                  </li>
+                  <li>
+                    <b className="text-ink">Zoom:</b> Share Screen → the ReedArk window → Share
+                  </li>
+                  <li>
+                    <b className="text-ink">Teams:</b> Share → Window → ReedArk
+                  </li>
+                </ul>
+                {show === "camera" && <p className="mt-2">Turn your own camera off in the meeting, or your face shows twice.</p>}
+              </div>
+            )}
+            <div className="mt-5 flex justify-between">
+              <Button variant="ghost" onClick={() => setAt(3)}>
+                Back
+              </Button>
+              <Button onClick={() => setAt(5)}>{show ? "Next" : "Skip for now"}</Button>
+            </div>
+          </>
+        )}
+
+        {step === 5 && (
+          <>
             <span className="mt-5 grid h-12 w-12 place-items-center rounded-full bg-accent-fill/15 text-accent">
               <Check size={22} />
             </span>
@@ -164,7 +234,7 @@ export function MeetingSetup({ live }: { live: ReturnType<typeof useLiveService>
               You&apos;re ready
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              Press Start when the service begins: ReedArk keeps the meeting shared until then. To show the verses to the people on the call, share ReedArk&apos;s projector window in the meeting.
+              Press Start when the service begins: ReedArk keeps the meeting shared until then. Turn on <b className="text-ink">Live</b> (L) so each verse goes to the call as it&apos;s preached.
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" onClick={close}>
