@@ -12,6 +12,11 @@ export interface AudioInput {
  */
 export const MEETING = "meeting";
 export const MEETING_LABEL = "A meeting (Zoom, Meet, Teams…)";
+/** The meeting and this computer's microphone together: a preacher here, and others on the call. */
+export const MEETING_MIC = "meeting+mic";
+export const MEETING_MIC_LABEL = "A meeting + this microphone";
+/** Either way of listening to a meeting. */
+export const isMeeting = (id: string | undefined) => id === MEETING || id === MEETING_MIC;
 
 /** The browser can share a tab, window or screen (Chrome, Edge, Firefox; Safari without its sound). */
 export const canShareMeeting = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
@@ -68,8 +73,6 @@ export interface Capture {
 export interface CaptureHandlers {
   onChunk(pcm: ArrayBuffer): void;
   onLevel(rms: number, peak: number): void;
-  /** The sound stopped coming: a shared meeting was stopped (Stop sharing, or its tab closed). */
-  onEnded?(): void;
 }
 
 /**
@@ -77,27 +80,31 @@ export interface CaptureHandlers {
  * switched off: a desk feed is already clean, and echo cancellation or
  * noise suppression would only mangle the preacher's voice.
  */
-export async function startCapture(deviceId: string | undefined | Promise<MediaStream>, h: CaptureHandlers): Promise<Capture> {
-  // A meeting: what the chooser shared (asked for already, from the click, or now).
-  const shared = deviceId instanceof Promise ? deviceId : deviceId === MEETING ? pickMeeting() : null;
-  const stream = shared
-    ? await shared
-    : await navigator.mediaDevices.getUserMedia({
-        audio: {
-          deviceId: deviceId ? { exact: deviceId as string } : undefined,
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-          channelCount: { ideal: 2 },
-        },
-      });
-  let stopped = false;
-  if (shared) stream.getAudioTracks()[0]?.addEventListener("ended", () => !stopped && h.onEnded?.());
+export async function startCapture(deviceId: string | undefined, h: CaptureHandlers, meeting?: MediaStream | Promise<MediaStream>): Promise<Capture> {
+  // A meeting: the share the console holds (asked for from a click: pickMeeting).
+  // Not stopped here: the console keeps it for the next capture.
+  if (isMeeting(deviceId) && !meeting) throw new Error("Choose the meeting first.");
+  const shared = isMeeting(deviceId) ? await meeting! : null;
+  // This computer's microphone: the input chosen, or with a meeting, the default one (its echo
+  // cancelled, as the meeting may be playing from the speakers).
+  const mic =
+    !shared || deviceId === MEETING_MIC
+      ? await navigator.mediaDevices.getUserMedia({
+          audio: {
+            deviceId: !shared && deviceId ? { exact: deviceId } : undefined,
+            echoCancellation: !!shared,
+            noiseSuppression: false,
+            autoGainControl: false,
+            channelCount: { ideal: shared ? 1 : 2 },
+          },
+        })
+      : null;
+  const stream = (mic ?? shared)!;
   // Run the audio graph at the desk feed's own rate. Firefox refuses to
   // connect an input whose rate differs from the AudioContext's (a 44.1 kHz
   // interface on a 48 kHz system, say); Chrome would resample silently. The
   // worklet downsamples to 16 kHz from whatever rate it gets.
-  const inputRate = stream.getAudioTracks()[0]?.getSettings().sampleRate;
+  const inputRate = mic && shared ? undefined : stream.getAudioTracks()[0]?.getSettings().sampleRate;
   let ctx: AudioContext;
   try {
     ctx = new AudioContext(inputRate ? { latencyHint: "interactive", sampleRate: inputRate } : { latencyHint: "interactive" });
@@ -105,13 +112,14 @@ export async function startCapture(deviceId: string | undefined | Promise<MediaS
     ctx = new AudioContext({ latencyHint: "interactive" });
   }
   await ctx.audioWorklet.addModule("/worklets/pcm-capture.js");
-  const source = ctx.createMediaStreamSource(stream);
+  // With a meeting and the microphone, both go in together (the worklet takes their sum).
+  const sources = [mic, shared].filter((x): x is MediaStream => !!x).map((st) => ctx.createMediaStreamSource(st));
   const node = new AudioWorkletNode(ctx, "pcm-capture", { numberOfInputs: 1, numberOfOutputs: 0 });
   node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; rms: number; peak: number }>) => {
     h.onLevel(e.data.rms, e.data.peak);
     h.onChunk(e.data.pcm);
   };
-  source.connect(node);
+  for (const src of sources) src.connect(node);
   // Capture only starts from the Start service click, so resume() succeeds.
   // Still, never let a pending resume() hang Start.
   if (ctx.state === "suspended") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
@@ -124,11 +132,11 @@ export async function startCapture(deviceId: string | undefined | Promise<MediaS
 
   return {
     stop() {
-      stopped = true;
       node.port.onmessage = null;
-      source.disconnect();
+      for (const src of sources) src.disconnect();
       node.disconnect();
-      stream.getTracks().forEach((t) => t.stop());
+      // The microphone is let go; a meeting's share stays with the console.
+      mic?.getTracks().forEach((t) => t.stop());
       void ctx.close();
     },
   };

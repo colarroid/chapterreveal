@@ -54,7 +54,8 @@ import { TranscriptStrip } from "./transcript";
 import { TodayScriptures } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
-import { MEETING } from "@/lib/live/audio";
+import { isMeeting, MEETING_MIC } from "@/lib/live/audio";
+import { MeetingSetup } from "./meeting-setup";
 
 /**
  * What's on screen, for Auto: the verse, or a word card from it (another
@@ -1990,7 +1991,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     warnings.push({
       icon: TriangleAlert,
       // A shared meeting gives the others on the call, never this computer's own microphone (the call doesn't play it back).
-      text: live.deviceId === MEETING ? "No sound from the meeting for 10 seconds. It hears the others on the call, not this computer's microphone: if the preacher is here, choose that microphone instead." : "No sound for 10 seconds. Check the desk feed.",
+      text:
+        live.deviceId === MEETING_MIC
+          ? "No sound from the meeting or this microphone for 10 seconds."
+          : isMeeting(live.deviceId)
+            ? "No sound from the meeting for 10 seconds. It hears the others on the call, not this computer's microphone: if the preacher is here, choose “A meeting + this microphone”."
+            : "No sound for 10 seconds. Check the desk feed.",
     });
   if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "Input clipping. Turn the desk feed down." });
 
@@ -2043,6 +2049,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           </div>
         )}
         <MeetingLostNotice live={live} />
+        <MeetingSetup live={live} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}

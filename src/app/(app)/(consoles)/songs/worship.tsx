@@ -52,6 +52,7 @@ import { Unsettled } from "@/lib/songs/unsettled";
 import { learnDwell, nextDue, type Dwell, type Shown } from "@/lib/songs/dwell";
 import { LibraryRow, OrderBar, SlideGrid } from "./song-parts";
 import { ConsoleGuide } from "../guide";
+import { MeetingSetup } from "../scriptures/meeting-setup";
 
 export interface LibrarySong {
   id: string;
@@ -1274,7 +1275,8 @@ export function Worship({
         {/* Controls */}
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
         <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
-          <label data-tour="mic" className="flex min-w-0 items-center">
+          {/* A div, not a label: a click on a list option inside a label "clicks" the picker again, and the list reopened. */}
+          <div data-tour="mic" className="flex min-w-0 items-center">
             <span className="sr-only">Audio input</span>
             {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
             <Dropdown
@@ -1289,7 +1291,7 @@ export function Worship({
               backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
               className="h-9 w-48 max-w-full text-sm font-semibold @[50rem]:w-56 @[64rem]:w-80"
             />
-          </label>
+          </div>
           {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
           <div className="ml-auto flex items-center gap-3">
 
@@ -1313,6 +1315,7 @@ export function Worship({
         {live.error && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error}</div>}
 
         <MeetingLostNotice live={live} />
+        <MeetingSetup live={live} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* Only while a song is on the screen: music between sermon parts isn't worship. */}
         <MusicNotice show={live.phase === "live" && !live.following && !!onAir && live.warnings.musicNoWords && !live.warnings.poorSound} serviceId={live.serviceId} />
