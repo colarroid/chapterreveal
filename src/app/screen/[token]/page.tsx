@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { OutputScreen } from "./output";
 
-export const metadata: Metadata = { title: "Output", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Projector", robots: { index: false, follow: false } };
 
 export default async function ScreenPage({
   params,

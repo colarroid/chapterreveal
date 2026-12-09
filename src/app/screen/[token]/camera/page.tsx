@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { CameraScreen } from "../camera-screen";
 
-export const metadata: Metadata = { title: "ReedArk camera", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Camera", robots: { index: false, follow: false } };
 
 // For a service held on Zoom, Google Meet or Teams: this computer's camera,
 // full screen, with the verses and lyrics over it as the livestream lower
