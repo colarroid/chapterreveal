@@ -30,7 +30,8 @@ export function ControlBar({
 
   return (
     <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
-      <label data-tour="mic" className="flex min-w-0 items-center">
+      {/* A div, not a label: a click on a list option inside a label "clicks" the picker again, and the list reopened. */}
+      <div data-tour="mic" className="flex min-w-0 items-center">
         <span className="sr-only">Audio input</span>
         {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
         <Dropdown
@@ -45,7 +46,7 @@ export function ControlBar({
           backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
           className="h-9 w-48 max-w-full text-sm font-semibold @[50rem]:w-56 @[64rem]:w-80"
         />
-      </label>
+      </div>
       {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
 
       <div className="ml-auto flex items-center gap-3">

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { heardLine } from "@/lib/live/heard";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
-import { canShareMeeting, listInputs, MEETING, MEETING_LABEL, pickMeeting, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
+import { canShareMeeting, isMeeting, listInputs, MEETING, MEETING_LABEL, MEETING_MIC, MEETING_MIC_LABEL, pickMeeting, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
 import { commandsIn, cuesIn, type VoiceCommand } from "@/lib/live/spoken-commands";
 import { SoundCheck } from "@/lib/live/sound-check";
@@ -624,7 +624,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const refreshInputs = useCallback(async () => {
     try {
       // And a meeting's sound (Zoom, Meet, Teams), shared from its tab or window, for a service held online.
-      const list = [...(await listInputs()), ...(canShareMeeting() ? [{ deviceId: MEETING, label: MEETING_LABEL }] : [])];
+      const meetings = canShareMeeting() ? [{ deviceId: MEETING, label: MEETING_LABEL }, { deviceId: MEETING_MIC, label: MEETING_MIC_LABEL }] : [];
+      const list = [...(await listInputs()), ...meetings];
       setInputs(list);
       const saved = localStorage.getItem(DEVICE_KEY) ?? "";
       setDeviceIdState((cur) => {
@@ -651,12 +652,43 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [testing, setTesting] = useState(false);
   /** A shared meeting stopped being shared mid-service (Stop sharing, or its tab closed): the service carries on, hearing nothing. */
   const [meetingLost, setMeetingLost] = useState(false);
+  /** The setup guide for listening to a meeting is open (MeetingSetup): opened by choosing one before the service. */
+  const [meetingSetup, setMeetingSetup] = useState(false);
   const stopTest = useCallback(() => {
     testCapture.current?.stop();
     testCapture.current = null;
     levelRef.current = { rms: 0, peak: 0 };
     setTesting(false);
   }, []);
+
+  // ---- A meeting's share ----------------------------------------------------
+  // Held here while a meeting is the input: asked for once, from a click (the
+  // browser opens its chooser only then), and used by the test, Start and a
+  // switch, so the chooser comes up once. Let go when the service ends or
+  // another input is chosen.
+  const shareRef = useRef<MediaStream | null>(null);
+  const dropShare = useCallback(() => {
+    shareRef.current?.getTracks().forEach((t) => t.stop());
+    shareRef.current = null;
+  }, []);
+  useEffect(() => dropShare, [dropShare]);
+  /** The share now, or (from a click) the browser's chooser for a new one. Call it before any await. */
+  const meetingStream = (): MediaStream | Promise<MediaStream> => {
+    const now = shareRef.current;
+    if (now?.getAudioTracks().some((t) => t.readyState === "live")) return now;
+    return pickMeeting().then((st) => {
+      shareRef.current?.getTracks().forEach((t) => t.stop());
+      shareRef.current = st;
+      // Stop sharing (Chrome's bar), or the meeting's tab or app closed.
+      st.getAudioTracks()[0]?.addEventListener("ended", () => {
+        if (shareRef.current !== st) return;
+        shareRef.current = null;
+        if (testCapture.current) stopTest();
+        if (phaseRef.current === "live") setMeetingLost(true);
+      });
+      return st;
+    });
+  };
   const toggleTest = useCallback(async () => {
     if (testCapture.current) {
       stopTest();
@@ -664,19 +696,23 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }
     setError("");
     try {
-      testCapture.current = await startCapture(deviceId || undefined, {
-        onChunk: () => {},
-        onLevel: (rms, peak) => {
-          levelRef.current = { rms, peak };
+      testCapture.current = await startCapture(
+        deviceId || undefined,
+        {
+          onChunk: () => {},
+          onLevel: (rms, peak) => {
+            levelRef.current = { rms, peak };
+          },
         },
-        onEnded: () => stopTest(),
-      });
+        isMeeting(deviceId) ? meetingStream() : undefined,
+      );
       setTesting(true);
       // Permission is granted now, so the real device names can show.
       void refreshInputs();
     } catch (e) {
-      setError(deviceId === MEETING ? (e as Error).message : "Microphone blocked. Allow it from the address bar, then try again.");
+      setError(isMeeting(deviceId) ? (e as Error).message : "Microphone blocked. Allow it from the address bar, then try again.");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- meetingStream only reads refs
   }, [deviceId, refreshInputs, stopTest]);
 
   // The input's level, while listening: what the silent and clipping warnings and the sound check go by.
@@ -714,13 +750,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     if (!t) return;
     let taken = false;
     try {
-      const next = await startCapture(id || undefined, {
-        onChunk: (pcm) => {
-          if (taken) t.send(pcm);
+      const next = await startCapture(
+        id || undefined,
+        {
+          onChunk: (pcm) => {
+            if (taken) t.send(pcm);
+          },
+          onLevel: hearLevel,
         },
-        onLevel: hearLevel,
-        onEnded: () => setMeetingLost(true),
-      });
+        isMeeting(id) ? meetingStream() : undefined,
+      );
       // The service ended while it was opening.
       if (transcriber.current !== t) {
         next.stop();
@@ -730,6 +769,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       capture.current = next;
       taken = true;
       setMeetingLost(false);
+      // From a meeting to a microphone: the share is let go.
+      if (!isMeeting(id)) dropShare();
       quietSince.current = null;
       setSilent(false);
       // A fresh count for the new input.
@@ -737,7 +778,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setPoorSound(false);
     } catch (e) {
       rememberInput(before);
-      setError(id === MEETING ? `${(e as Error).message} Still listening on the previous input.` : "That input didn't open. Still listening on the previous one.");
+      setError(isMeeting(id) ? `${(e as Error).message} Still listening on the previous input.` : "That input didn't open. Still listening on the previous one.");
     }
   };
 
@@ -745,7 +786,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // A test runs on one input; switching inputs ends it.
     stopTest();
     // Following: the console listening switches. Not to a meeting: only that computer can share its screen.
-    if (followingRef.current && id === MEETING) {
+    if (followingRef.current && isMeeting(id)) {
       setError("Choose the meeting on the computer that's listening.");
       return;
     }
@@ -757,6 +798,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const before = deviceId;
     rememberInput(id);
     if (phase === "live") void switchInput(id, before);
+    // Before the service: a meeting opens its setup guide; a microphone lets a meeting's share go.
+    else if (isMeeting(id)) setMeetingSetup(true);
+    else dropShare();
     if (lead?.by === me.current) for (const f of followers) if (f !== me.current) f.device(id);
   };
   useEffect(() => {
@@ -1117,19 +1161,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       me.current.join(lead.lead);
       return;
     }
-    // A meeting: its share is asked for now, from the Start click (the browser
-    // opens its chooser only then), and used once the service is ready.
-    const meeting = deviceId === MEETING ? pickMeeting() : null;
-    meeting?.catch(() => {});
-    const dropMeeting = () => void meeting?.then((m) => m.getTracks().forEach((tr) => tr.stop()), () => {});
+    // A meeting: the share held already (from its setup guide or the test), or
+    // asked for now, from the Start click (the browser opens its chooser only then).
+    const meeting = isMeeting(deviceId) ? meetingStream() : null;
+    if (meeting instanceof Promise) meeting.catch(() => {});
     // Listening in another tab: two consoles would transcribe it twice.
     if (!(await holdListening(churchId))) {
-      dropMeeting();
       setError("Running in another tab. Use that tab, or close it and Start here.");
       return;
     }
     if (timeUp) {
-      dropMeeting();
       letGoListening();
       setError(`Free plan's ${FREE_SERVICE_HOURS} hours used. Upgrade to Pro; verses and slides by hand still work.`);
       return;
@@ -1324,11 +1365,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     transcriber.current = t;
     try {
       await t.start();
-      const cap = await startCapture(meeting ?? (deviceId || undefined), {
-        onChunk: (pcm) => t.send(pcm),
-        onLevel: hearLevel,
-        onEnded: () => setMeetingLost(true),
-      });
+      const cap = await startCapture(
+        deviceId || undefined,
+        {
+          onChunk: (pcm) => t.send(pcm),
+          onLevel: hearLevel,
+        },
+        meeting ?? undefined,
+      );
       capture.current = cap;
       setMeetingLost(false);
       setPhase("live");
@@ -1348,7 +1392,6 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       for (const f of followers) if (f !== me.current) f.join(lead.lead);
     } catch (e) {
       t.stop();
-      dropMeeting();
       capture.current?.stop();
       capture.current = null;
       await supabase.from("services").update({ ended_at: new Date().toISOString(), end_reason: "abandoned" }).eq("id", svc.id);
@@ -1360,6 +1403,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setError((e as Error).message || "Could not start listening.");
       setPhase("idle");
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- meetingStream only reads refs
   }, [phase, timeUp, churchId, userId, deviceId, onPartial, onFinal, hearLevel, stopTest, logGap, onStatusChange, name, listenerId, setPartial]);
 
   // Reloaded mid-service: pick the running service back up without waiting
@@ -1378,7 +1422,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     if (!id || runningConsole(churchId) !== name) return;
     // A meeting can't be shared again without a click: Start picks the service back up.
     try {
-      if (localStorage.getItem(DEVICE_KEY) === MEETING) return;
+      if (isMeeting(localStorage.getItem(DEVICE_KEY) ?? "")) return;
     } catch {}
     void (async () => {
       const mic = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
@@ -1425,6 +1469,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       });
       rememberRunning(churchId, null);
       letGoListening();
+      // A meeting's share ends with the service.
+      dropShare();
       // The AI drafts the sermon summary for approval (church.reedark.com).
       draftSummary(service);
       transcriber.current = null;
@@ -1437,7 +1483,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setPartial({ text: "", detections: [] });
       setPhase("idle");
     },
-    [churchId, logGap, setPartial],
+    [churchId, dropShare, logGap, setPartial],
   );
 
   useEffect(() => {
@@ -1757,8 +1803,18 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     /** Shares the meeting again, from a click, and listens to it (MeetingLostNotice). */
     shareMeetingAgain: () => {
       setError("");
-      void switchInput(MEETING, MEETING);
+      void switchInput(deviceId, deviceId);
     },
+    /** The meeting setup guide (MeetingSetup). */
+    meetingSetup,
+    openMeetingSetup: () => setMeetingSetup(true),
+    /** From a click: lets the meeting's share go and asks again (the guide's "Choose again"). */
+    rechooseMeeting: () => {
+      stopTest();
+      dropShare();
+      void toggleTest();
+    },
+    closeMeetingSetup: () => setMeetingSetup(false),
     deviceId,
     setDeviceId,
     unlock,
