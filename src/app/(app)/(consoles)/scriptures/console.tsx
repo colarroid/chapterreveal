@@ -48,14 +48,12 @@ import { useOrigin } from "@/lib/use-origin";
 import { NotHearingNotice, ChatterNotice, SoundNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type Suggestion, type VoiceCommand } from "./use-live-service";
-import { ControlBar, MeetingLostNotice, StartOverlay, PreServiceChecks } from "./live-controls";
+import { ControlBar, StartOverlay, PreServiceChecks } from "./live-controls";
 import { ConsoleGuide } from "../guide";
 import { TranscriptStrip } from "./transcript";
 import { TodayScriptures } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
-import { isMeeting, MEETING_MIC } from "@/lib/live/audio";
-import { MeetingSetup } from "./meeting-setup";
 
 /**
  * What's on screen, for Auto: the verse, or a word card from it (another
@@ -1987,17 +1985,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // Offline: the notice at the bottom of the page says so (../../offline-notice.tsx).
   if (live.phase === "live" && live.status === "reconnecting" && !live.warnings.offline)
     warnings.push({ icon: WifiOff, text: hearingHere ? (navigator.onLine ? "Transcriber unreachable · listening here" : "Offline · still listening") : "Reconnecting…" });
-  if (live.phase === "live" && live.warnings.silent)
-    warnings.push({
-      icon: TriangleAlert,
-      // A shared meeting gives the others on the call, never this computer's own microphone (the call doesn't play it back).
-      text:
-        live.deviceId === MEETING_MIC
-          ? "No sound from the meeting or this microphone for 10 seconds."
-          : isMeeting(live.deviceId)
-            ? "No sound from the meeting for 10 seconds. It hears the others on the call, not this computer's microphone: if the preacher is here, choose “A meeting + this microphone”."
-            : "No sound for 10 seconds. Check the desk feed.",
-    });
+  if (live.phase === "live" && live.warnings.silent) warnings.push({ icon: TriangleAlert, text: "No sound for 10 seconds. Check the desk feed." });
   if (live.phase === "live" && live.warnings.clipping) warnings.push({ icon: TriangleAlert, text: "Input clipping. Turn the desk feed down." });
 
   return (
@@ -2048,8 +2036,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             </IconButton>
           </div>
         )}
-        <MeetingLostNotice live={live} />
-        <MeetingSetup live={live} output={outputUrl} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
