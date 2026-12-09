@@ -48,7 +48,7 @@ import { useOrigin } from "@/lib/use-origin";
 import { NotHearingNotice, ChatterNotice, SoundNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type Suggestion, type VoiceCommand } from "./use-live-service";
-import { ControlBar, StartOverlay, PreServiceChecks } from "./live-controls";
+import { ControlBar, MeetingLostNotice, StartOverlay, PreServiceChecks } from "./live-controls";
 import { ConsoleGuide } from "../guide";
 import { TranscriptStrip } from "./transcript";
 import { TodayScriptures } from "./today-scriptures";
@@ -2036,6 +2036,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             </IconButton>
           </div>
         )}
+        <MeetingLostNotice live={live} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}

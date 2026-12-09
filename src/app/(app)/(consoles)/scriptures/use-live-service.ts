@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { heardLine } from "@/lib/live/heard";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
-import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
+import { canShareMeeting, listInputs, MEETING, MEETING_LABEL, pickMeeting, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
 import { commandsIn, cuesIn, type VoiceCommand } from "@/lib/live/spoken-commands";
 import { SoundCheck } from "@/lib/live/sound-check";
@@ -623,7 +623,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   const refreshInputs = useCallback(async () => {
     try {
-      const list = await listInputs();
+      // And a meeting's sound (Zoom, Meet, Teams), shared from its tab or window, for a service held online.
+      const list = [...(await listInputs()), ...(canShareMeeting() ? [{ deviceId: MEETING, label: MEETING_LABEL }] : [])];
       setInputs(list);
       const saved = localStorage.getItem(DEVICE_KEY) ?? "";
       setDeviceIdState((cur) => {
@@ -648,6 +649,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // the operator can check the desk feed before the service.
   const testCapture = useRef<Capture | null>(null);
   const [testing, setTesting] = useState(false);
+  /** A shared meeting stopped being shared mid-service (Stop sharing, or its tab closed): the service carries on, hearing nothing. */
+  const [meetingLost, setMeetingLost] = useState(false);
   const stopTest = useCallback(() => {
     testCapture.current?.stop();
     testCapture.current = null;
@@ -666,12 +669,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         onLevel: (rms, peak) => {
           levelRef.current = { rms, peak };
         },
+        onEnded: () => stopTest(),
       });
       setTesting(true);
       // Permission is granted now, so the real device names can show.
       void refreshInputs();
-    } catch {
-      setError("Microphone blocked. Allow it from the address bar, then try again.");
+    } catch (e) {
+      setError(deviceId === MEETING ? (e as Error).message : "Microphone blocked. Allow it from the address bar, then try again.");
     }
   }, [deviceId, refreshInputs, stopTest]);
 
@@ -715,6 +719,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           if (taken) t.send(pcm);
         },
         onLevel: hearLevel,
+        onEnded: () => setMeetingLost(true),
       });
       // The service ended while it was opening.
       if (transcriber.current !== t) {
@@ -724,21 +729,26 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       capture.current?.stop();
       capture.current = next;
       taken = true;
+      setMeetingLost(false);
       quietSince.current = null;
       setSilent(false);
       // A fresh count for the new input.
       soundCheck.current.reset(Date.now());
       setPoorSound(false);
-    } catch {
+    } catch (e) {
       rememberInput(before);
-      setError("That input didn't open. Still listening on the previous one.");
+      setError(id === MEETING ? `${(e as Error).message} Still listening on the previous input.` : "That input didn't open. Still listening on the previous one.");
     }
   };
 
   const setDeviceId = (id: string) => {
     // A test runs on one input; switching inputs ends it.
     stopTest();
-    // Following: the console listening switches.
+    // Following: the console listening switches. Not to a meeting: only that computer can share its screen.
+    if (followingRef.current && id === MEETING) {
+      setError("Choose the meeting on the computer that's listening.");
+      return;
+    }
     if (followingRef.current) {
       rememberInput(id);
       followingRef.current.setDevice(id);
@@ -1107,12 +1117,19 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       me.current.join(lead.lead);
       return;
     }
+    // A meeting: its share is asked for now, from the Start click (the browser
+    // opens its chooser only then), and used once the service is ready.
+    const meeting = deviceId === MEETING ? pickMeeting() : null;
+    meeting?.catch(() => {});
+    const dropMeeting = () => void meeting?.then((m) => m.getTracks().forEach((tr) => tr.stop()), () => {});
     // Listening in another tab: two consoles would transcribe it twice.
     if (!(await holdListening(churchId))) {
+      dropMeeting();
       setError("Running in another tab. Use that tab, or close it and Start here.");
       return;
     }
     if (timeUp) {
+      dropMeeting();
       letGoListening();
       setError(`Free plan's ${FREE_SERVICE_HOURS} hours used. Upgrade to Pro; verses and slides by hand still work.`);
       return;
@@ -1307,11 +1324,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     transcriber.current = t;
     try {
       await t.start();
-      const cap = await startCapture(deviceId || undefined, {
+      const cap = await startCapture(meeting ?? (deviceId || undefined), {
         onChunk: (pcm) => t.send(pcm),
         onLevel: hearLevel,
+        onEnded: () => setMeetingLost(true),
       });
       capture.current = cap;
+      setMeetingLost(false);
       setPhase("live");
       // The other consoles here follow this service.
       lead = {
@@ -1329,6 +1348,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       for (const f of followers) if (f !== me.current) f.join(lead.lead);
     } catch (e) {
       t.stop();
+      dropMeeting();
       capture.current?.stop();
       capture.current = null;
       await supabase.from("services").update({ ended_at: new Date().toISOString(), end_reason: "abandoned" }).eq("id", svc.id);
@@ -1356,6 +1376,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     reconnectTried.current = true;
     const id = runningHere(churchId);
     if (!id || runningConsole(churchId) !== name) return;
+    // A meeting can't be shared again without a click: Start picks the service back up.
+    try {
+      if (localStorage.getItem(DEVICE_KEY) === MEETING) return;
+    } catch {}
     void (async () => {
       const mic = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
       if (mic?.state !== "granted") return;
@@ -1729,6 +1753,12 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     /** Records stored in this browser, waiting for the connection. */
     unsaved,
     inputs,
+    meetingLost,
+    /** Shares the meeting again, from a click, and listens to it (MeetingLostNotice). */
+    shareMeetingAgain: () => {
+      setError("");
+      void switchInput(MEETING, MEETING);
+    },
     deviceId,
     setDeviceId,
     unlock,

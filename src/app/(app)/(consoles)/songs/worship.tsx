@@ -32,7 +32,7 @@ import { PrayerVerse } from "@/lib/songs/prayer-verse";
 import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { EndServiceButton, LevelFill, OutputLinksButton, PreServiceChecks, StartOverlay } from "../scriptures/live-controls";
+import { EndServiceButton, LevelFill, MeetingLostNotice, OutputLinksButton, PreServiceChecks, StartOverlay } from "../scriptures/live-controls";
 import { NotHearingNotice, ChatterNotice, MusicNotice, SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
@@ -1312,6 +1312,7 @@ export function Worship({
 
         {live.error && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error}</div>}
 
+        <MeetingLostNotice live={live} />
         <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* Only while a song is on the screen: music between sermon parts isn't worship. */}
         <MusicNotice show={live.phase === "live" && !live.following && !!onAir && live.warnings.musicNoWords && !live.warnings.poorSound} serviceId={live.serviceId} />
