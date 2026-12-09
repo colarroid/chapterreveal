@@ -7,6 +7,7 @@ import { BackgroundTasksPill } from "./background-tasks-pill";
 import { NoticeDock } from "@/components/notice-dock";
 import { InviteTeam } from "./invite-team";
 import { OfflineNotice } from "./offline-notice";
+import { ErrorReports } from "./error-reports";
 import { PlanEnded } from "./plan-ended";
 import { SessionWatch } from "./session-watch";
 import { KeepCurrent } from "./keep-current";
@@ -48,6 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <KeepCurrent />
         <OfflineNotice />
         <SessionWatch />
+        <ErrorReports />
         {Array.isArray(team) && team.length < 2 && <InviteTeam churchId={m.churchId} />}
         {/* Locked, the upgrade sheet says it all. */}
         {!locked && <PlanEnded churchId={m.churchId} endedOn={endedOn} isAdmin={m.role === "admin"} />}

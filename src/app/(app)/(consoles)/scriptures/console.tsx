@@ -27,6 +27,7 @@ import { useScripturePlan } from "./use-scripture-plan";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, slideForVerse, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { SearchField, focusSearch } from "@/components/search-field";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
+import { keepPlace, placeKept } from "@/lib/live/place";
 import { bookLabel, completeOnSpace, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
 import { findTyped, scopeOf, warmWords } from "@/lib/scripture/word-search";
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
@@ -54,38 +55,7 @@ import { TranscriptStrip } from "./transcript";
 import { TodayScriptures } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
-
-/**
- * What's on screen, for Auto: the verse, or a word card from it (another
- * key, so the verse itself can come back when it's read again).
- */
-const shownKey = (sel: Selection, slide: Slide) => (slide.kind === "word" ? `word:${refKey(sel.ref)}` : refKey(sel.ref));
-
-/** Words heard this recently still count as the verse being read. */
-const READING_HOLD_MS = 4000;
-/** Auto's pick replaced or cleared by the operator within this long: a correction, for the service report. */
-const CORRECTED_MS = 20_000;
-/** The same decision about the same verse is recorded again only after this long. */
-const DECIDED_AGAIN_MS = 30_000;
-/** The AI's yes to a Likely verse later than this after asking: the moment has passed, it stays a card. */
-const VERIFY_LATE_MS = 6000;
-/**
- * A spoken "next" or "back" this soon after the operator moved the verse by
- * hand is what they just did: it isn't done again. The words reach the
- * console a second or two after they're said, often just after the click.
- */
-const VOICE_AFTER_HAND_MS = 4000;
-/**
- * Whether the AI's yes puts a Likely verse up by itself. On since its
- * replay over past services (2026-11-19, the first 40 of 285): all 26 of its
- * yes were the verse the preacher was on, and its no kept the chance
- * matches (Joshua 7:15, 2 Samuel 13:32…) as cards. Its answers are kept with
- * the service either way (auto_decisions).
- */
-const SECOND_LOOK_SHOWS = true;
-const TRANSLATION_KEY = "scripture.translation";
-/** How long a chapter that was on screen stays a place a reading may go back to. */
-const RECENT_PASSAGE_MS = 6 * 60_000;
+import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
 
 interface Props {
   churchId: string;
@@ -104,86 +74,6 @@ interface Props {
   /** When verses come off the screen on their own (Settings → Church). */
   takeDown: TakeDown;
 }
-
-/** What the operator has put up: a reference laid out as slides, and which slide is showing. */
-interface Selection {
-  ref: VerseRef;
-  slides: Slide[];
-  index: number;
-  /** A range shown one verse at a time (read along): each slide holds one verse, or part of a long one. */
-  oneByOne?: boolean;
-}
-
-/**
- * A reference's slides: verses grouped to fill each slide, or (a range read
- * along) one verse to a slide, a long verse still split in parts.
- */
-function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): Slide[] {
-  if (!oneByOne || r.verseStart === undefined || r.verseEnd === undefined || r.verseEnd <= r.verseStart) return buildSlides(bible, r);
-  const out: Slide[] = [];
-  for (let v = r.verseStart; v <= r.verseEnd; v++) {
-    const slides = buildSlides(bible, { ...r, verseStart: v, verseEnd: v });
-    out.push(...slides);
-    // A block printed as one ("1-5", The Message): its slides once, then the verse after it.
-    v = Math.max(v, ...slides.map((sl) => sl.lines[0]?.through ?? v));
-  }
-  return out;
-}
-
-type ShowSource = "detected" | "search" | "step";
-
-/** How a sermon point got on screen, kept with the service. */
-type PointShownHow = "auto" | "operator" | "edited" | "live_on";
-
-/** A point the preacher numbered out loud, and the title the AI wrote for it (or the operator's edit of it). */
-interface SermonPoint {
-  label: string;
-  title: string;
-  /** No title from the AI: why. The title is then the words as heard, for the operator to check. */
-  untitled?: string;
-  /**
-   * Titled, but waiting for the operator (Auto on): why, said calmly on the
-   * card. On 2026-11-15 Hope Nation's first point waited, its title not
-   * sure ("the leader or the foreigner"), and looked like any other row
-   * until the pastor pointed it out.
-   */
-  waiting?: string;
-  /**
-   * Points named in one breath ("Points 1–3"): each one's label and words,
-   * up together on one slide. `title` then holds them joined, for the card.
-   */
-  points?: { label: string; title: string }[];
-  /** The verse up when it was heard ("Philippians 2:3"), for the list of all points. */
-  scripture?: string;
-  /** Added or edited by the operator: the AI hearing the same label again doesn't replace it. */
-  byHand?: boolean;
-  /** When the preacher signposted it (ms): the scriptures from then until the next point are its. */
-  heardAt?: number;
-}
-
-/** `pointUp` while every point is up together (Show all). */
-const ALL_POINTS = "\u0000all";
-
-/** Between the points of a run-through, in its card's title and its edit box. */
-const POINTS_JOIN = " / ";
-
-/** A sermon point as a slide. `point`: every output scripture goes to shows it too (output.tsx). */
-const pointSlideOf = (p: SermonPoint): Slide =>
-  p.points?.length
-    ? { kind: "text", point: true, label: p.label, points: p.points.map((x) => ({ label: x.label, text: x.title })), lines: p.points.map((x) => ({ verse: 0, text: x.title })), translation: "" }
-    : { kind: "text", point: true, label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
-
-/** The time now (a function, so the console's handlers can read the clock). */
-const timeNow = () => Date.now();
-
-/** A verse up for less than this when a point is heard is the point's verse, in the list of all points. */
-const POINT_SCRIPTURE_MS = 5 * 60_000;
-
-/** Since a verse was last heard being read: a point heard now waits rather than cut the reading off. */
-const POINT_AFTER_READING_MS = 8_000;
-
-/** Two references (by refKey) starting at the same verse: "Acts 19:2" and "Acts 19:2" picked again, or "Luke 11:13-54" and "Luke 11:13". */
-const sameStart = (a: string, b: string) => a.split(".").slice(0, 3).join(".") === b.split(".").slice(0, 3).join(".");
 
 export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown: initialTakeDown }: Props) {
   // A Bible uploaded again on the admin site (a new NLT) reaches an open
@@ -849,6 +739,28 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
   // Stable across renders so memoised cards don't re-render on every partial.
   const showRefLatest = useRef(showRef);
+
+  // A reload mid-service comes back to the verse it was on, in the preview
+  // only: nothing is sent to the screen, which kept showing (lib/live/place.ts).
+  const placeRestored = useRef(false);
+  useEffect(() => {
+    if (placeRestored.current || !bible || switching) return;
+    placeRestored.current = true;
+    const kept = placeKept<{ ref: VerseRef; index: number; oneByOne?: boolean }>("scriptures", churchId);
+    if (!kept?.ref || selectionRef.current) return;
+    let slides: Slide[] = [];
+    try {
+      slides = slidesFor(bible, kept.ref, !!kept.oneByOne);
+    } catch {}
+    if (!slides.length) return;
+    const sel: Selection = { ref: kept.ref, slides, index: Math.min(Math.max(0, kept.index | 0), slides.length - 1), oneByOne: kept.oneByOne };
+    selectionRef.current = sel;
+    setSelection(sel);
+    setContext({ book: sel.ref.book, chapter: sel.ref.chapter });
+  }, [bible, switching, churchId, setContext]);
+  useEffect(() => {
+    if (placeRestored.current) keepPlace("scriptures", churchId, selection ? { ref: selection.ref, index: selection.index, oneByOne: selection.oneByOne } : null);
+  }, [selection, churchId]);
 
   // ---- Sermon points --------------------------------------------------------
   // The point the preacher has just numbered out loud, as a card with a short
