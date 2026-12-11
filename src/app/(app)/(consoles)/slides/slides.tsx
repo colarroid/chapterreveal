@@ -30,7 +30,7 @@ import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/s
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { TemplatesNewTip, TemplatesTab } from "./templates-tab";
-import { TEMPLATE_CATEGORIES, type SlideTemplate } from "@/lib/slides/templates";
+import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
@@ -933,19 +933,21 @@ export function Slides({
   }
 
   /** A public template made into a presentation of the church's own, opened on its first slide. */
-  async function adoptTemplate(t: SlideTemplate): Promise<string | void> {
+  async function adoptTemplate(t: SlideTemplate, deckName: string): Promise<string | void> {
     if (decksFull) {
       setDeckUpsell(true);
       return `You have ${limits.decks} presentations, the most on the ${planName(plan)} plan.`;
     }
+    if (t.slides.length > limits.deckSlides) return `This template has ${t.slides.length} slides; a presentation on the ${planName(plan)} plan holds ${limits.deckSlides}. Upgrade to use it.`;
     setError("");
     const supabase = supabaseBrowser();
     const position = decks.length ? Math.max(...decks.map((d) => d.position)) + 1 : 0;
-    const name = TEMPLATE_CATEGORIES.find((c) => c.id === t.category)?.name ?? t.name;
+    const name = deckName.slice(0, 120) || t.name;
     const { data, error: e } = await supabase.from("slide_decks").insert({ church_id: churchId, name, position, created_by: userId }).select("id, name, position").single();
     if (e || !data) return e?.message ?? "Couldn't make the presentation.";
     const made = data as SlideDeck;
-    const rows = t.slides().map((s, i) => ({ church_id: churchId, kind: "canvas", title: s.title, body: "", canvas: s.doc, position: i, deck_id: made.id, created_by: userId }));
+    // Copies: the church changes its own; the template stays as it is.
+    const rows = t.slides.map((s, i) => ({ church_id: churchId, kind: "canvas", title: s.title, body: "", canvas: adoptable(s.canvas), position: i, deck_id: made.id, created_by: userId }));
     const { data: saved, error: e2 } = await supabase.from("slides").insert(rows).select("id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes");
     if (e2 || !saved?.length) {
       await supabase.from("slide_decks").delete().eq("id", made.id);
