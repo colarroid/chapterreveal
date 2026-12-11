@@ -258,26 +258,29 @@ function label(x: number, y: number): Layer[] {
   ];
 }
 
+/** The cross behind everything, bottom right and cut by the edge, barely there: like Night's PRAY. */
+const crossMark = () => cross(1430, 330, 1000, 0.22);
+
 const glow: SlideTemplate = {
   id: "prayer-point-glow",
   category: "prayer-point",
   name: "Glow",
   look: "Black, a red and blue glow, the cross",
   slides: () => [
-    // 1. One prayer, large, beside the cross.
+    // 1. One prayer, large.
     {
       title: "Prayer point",
       doc: glowPage([
-        cross(1330, 110, 860),
+        crossMark(),
         ...label(140, 170),
         newText({ text: SAMPLE[0], font: "inter", size: 80, weight: 600, color: "#ffffff", align: "left", valign: "middle", lineHeight: 1.1, letterSpacing: -0.02, x: 140, y: 250, w: 1140, h: 560 }),
       ]),
     },
-    // 2. Five prayers in a column, the heading and the cross to the left.
+    // 2. Five prayers in a column, the heading to the left.
     {
       title: "Prayer points",
       doc: glowPage([
-        cross(250, 430, 560, 0.95),
+        crossMark(),
         ...label(120, 120),
         newText({ text: "Pray with us", font: "inter", size: 72, weight: 600, color: "#ffffff", align: "left", valign: "top", lineHeight: 1.05, letterSpacing: -0.02, x: 120, y: 190, w: 560, h: 200 }),
         ...SAMPLE.flatMap((text, i): Layer[] => {
@@ -291,8 +294,8 @@ const glow: SlideTemplate = {
         }),
       ]),
     },
-    // 3. The background and the cross, between prayers.
-    { title: "Background", doc: glowPage([cross(745, 120, 840)]) },
+    // 3. The background alone, between prayers.
+    { title: "Background", doc: glowPage([crossMark()]) },
   ],
 };
 
