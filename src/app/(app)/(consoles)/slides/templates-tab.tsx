@@ -48,7 +48,13 @@ export function TemplatesTab({ onUse, search = "" }: { onUse: (t: SlideTemplate)
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <Dropdown ariaLabel="Category" value={category} onChange={setCategory} options={[{ value: LATEST, label: "Latest" }, ...TEMPLATE_CATEGORIES.map((c) => ({ value: c.id, label: c.name }))]} />
+        <Dropdown
+          ariaLabel="Category"
+          className="plain-dropdown h-10 w-56 [&_.dropdown-option]:text-sm [&_.dropdown-trigger]:text-sm [&_.dropdown-trigger]:font-semibold"
+          value={category}
+          onChange={setCategory}
+          options={[{ value: LATEST, label: "Latest" }, ...TEMPLATE_CATEGORIES.map((c) => ({ value: c.id, label: c.name }))]}
+        />
         {q && <p className="text-sm font-semibold text-muted">Matching “{search.trim()}” in every category</p>}
       </div>
       {shown.length ? (
