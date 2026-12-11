@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Check, LayoutTemplate, Copy, Link2, LoaderCircle, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
+import { BadgeCheck, Check, Copy, Link2, LoaderCircle, MonitorPlay, Palette, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthField } from "@/components/auth";
@@ -43,8 +43,6 @@ interface Props {
   churchName: string;
   userId: string;
   isAdmin: boolean;
-  /** One of ReedArk's own admins (platform_admins): Templates for every church. */
-  platformAdmin: boolean;
   screenToken: string;
   members: Member[];
   profile: { firstName: string; lastName: string; phone: string };
@@ -212,7 +210,6 @@ export function Settings(p: Props) {
         { id: "team", label: "Media team", icon: Users },
       ],
     },
-    ...(p.platformAdmin ? [{ label: "ReedArk", items: [{ href: "/settings/templates", label: "Templates", icon: LayoutTemplate }] }] : []),
   ];
 
   // One section at a time. The address says which, so a reload stays on it and a link can open it.

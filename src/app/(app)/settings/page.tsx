@@ -9,7 +9,7 @@ export default async function SettingsPage() {
   const supabase = await supabaseServer();
   const isAdmin = m.role === "admin";
 
-  const [{ data: members }, { data: invites }, { data: profile }, translations, { data: planRow }, { data: time }, { data: requests }, { data: platformAdmin }] = await Promise.all([
+  const [{ data: members }, { data: invites }, { data: profile }, translations, { data: planRow }, { data: time }, { data: requests }] = await Promise.all([
     supabase.rpc("church_member_list"),
     isAdmin
       ? supabase
@@ -28,8 +28,6 @@ export default async function SettingsPage() {
     supabase.rpc("service_time"),
     // People asking to join (migration 0077; before it, none).
     isAdmin ? supabase.rpc("church_join_requests") : Promise.resolve({ data: [] }),
-    // ReedArk's own admins: the templates every church can use (Settings → Templates).
-    supabase.rpc("is_platform_admin"),
   ]);
   const row = planRow as { plan?: string; paid_until?: string | null } | null;
 
@@ -39,7 +37,6 @@ export default async function SettingsPage() {
       churchName={m.churchName}
       userId={m.userId}
       isAdmin={isAdmin}
-      platformAdmin={platformAdmin === true}
       screenToken={m.screenToken}
       members={(members ?? []) as Member[]}
       profile={{ firstName: profile?.first_name ?? "", lastName: profile?.last_name ?? "", phone: profile?.phone ?? "" }}

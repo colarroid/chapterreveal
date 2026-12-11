@@ -68,6 +68,25 @@ export function adoptable(doc: CanvasDoc): CanvasDoc {
   return copy;
 }
 
+/** A slide row as a template's: a designed slide as it is; a picture slide (a page brought in as a picture) as a page with that picture behind. */
+export function asTemplateSlide(s: {
+  title: string | null;
+  kind: string;
+  canvas: unknown;
+  image_url: string | null;
+  public_id: string | null;
+  fit: string | null;
+}): { title: string; canvas: unknown } | null {
+  const title = (s.title ?? "").slice(0, 120);
+  if (s.kind === "canvas" && s.canvas) return { title, canvas: s.canvas };
+  if (s.kind === "image" && s.image_url)
+    return {
+      title,
+      canvas: { v: 1, background: { color: "#000000", image: s.image_url, ...(s.public_id && { public_id: s.public_id }), ...(s.fit === "contain" && { fit: "contain" }), dim: 0 }, layers: [] },
+    };
+  return null;
+}
+
 /** Every Cloudinary file a template's slides show (kept while it's a template: template_file_ids). */
 export const templateFiles = (slides: { canvas: unknown }[]): string[] => [...new Set(slides.flatMap((s) => canvasFileIds(s.canvas)))];
 

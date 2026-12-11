@@ -30,6 +30,7 @@ import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/s
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
 import { TemplatesNewTip, TemplatesTab } from "./templates-tab";
+import { MakeTemplate } from "./make-template";
 import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
@@ -220,6 +221,16 @@ export function Slides({
   const onAir = isLive ? selected : null;
   const [editing, setEditing] = useState<SavedSlide | null>(null);
   const [error, setError] = useState("");
+  // ReedArk's own admins (platform_admins) can make a presentation a template every church sees.
+  const [platformAdmin, setPlatformAdmin] = useState(false);
+  useEffect(() => {
+    void supabaseBrowser()
+      .rpc("is_platform_admin")
+      .then(({ data }) => setPlatformAdmin(data === true));
+  }, []);
+  /** The presentation being made a template, and what was said once it was. */
+  const [templating, setTemplating] = useState<SlideDeck | null>(null);
+  const [templated, setTemplated] = useState("");
   /** "Video slides are Pro": shown when a Free church presses Video. */
   const [upsell, setUpsell] = useState<null | "video" | "import">(null);
   /** "12 slides imported." (or "Copied to …"), for a few seconds after. */
@@ -1365,6 +1376,24 @@ export function Slides({
             </div>
           </div>
           {notices}
+          {templated && (
+            <Notice tone="ok">
+              {templated}{" "}
+              <button type="button" onClick={() => setTemplated("")} className="font-semibold underline">
+                Dismiss
+              </button>
+            </Notice>
+          )}
+          {templating && (
+            <MakeTemplate
+              deck={templating}
+              userId={userId}
+              onDone={(said) => {
+                setTemplating(null);
+                if (said) setTemplated(said);
+              }}
+            />
+          )}
           {deckUpsell && decksFull && (
             <Notice tone="info">
               You have {limits.decks} presentations, the most on the {planName(plan)} plan. Delete one you no longer need, or upgrade for unlimited presentations.{" "}
@@ -1413,6 +1442,7 @@ export function Slides({
                         <CardMenu
                           items={[
                             { label: "Rename", icon: <Pencil size={15} />, onClick: () => setRenaming(d.id) },
+                            ...(platformAdmin ? [{ label: "Make it a template", icon: <LayoutTemplate size={15} />, onClick: () => setTemplating(d) }] : []),
                             { label: "Delete", icon: <Trash2 size={15} />, onClick: () => void removeDeck(d), danger: true },
                           ]}
                         />

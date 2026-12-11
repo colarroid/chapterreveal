@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adoptable, categoryId, cleanTemplate, templateFiles } from "./templates";
+import { adoptable, asTemplateSlide, categoryId, cleanTemplate, templateFiles } from "./templates";
 import { canvasFileIds } from "./canvas";
 
 const canvas = {
@@ -72,5 +72,22 @@ describe("slide templates", () => {
     expect(categoryId("Offering & tithes")).toBe("offering-tithes");
     expect(categoryId("  Prayer point ")).toBe("prayer-point");
     expect(categoryId("!!!")).toBe("category");
+  });
+
+  it("takes an imported presentation's slides as a template's", () => {
+    expect(asTemplateSlide({ title: "One", kind: "canvas", canvas, image_url: null, public_id: null, fit: null })).toEqual({ title: "One", canvas });
+    // A page that came in as a picture: that picture behind an empty page, its file kept with the template.
+    const page = asTemplateSlide({
+      title: "Page 2",
+      kind: "image",
+      canvas: null,
+      image_url: "https://res.cloudinary.com/x/image/upload/a/scriptures/backgrounds/c/p",
+      public_id: "scriptures/backgrounds/c/p",
+      fit: "contain",
+    })!;
+    expect(canvasFileIds(page.canvas)).toEqual(["scriptures/backgrounds/c/p"]);
+    expect((page.canvas as { background: { fit?: string } }).background.fit).toBe("contain");
+    // Nothing a template can show (a countdown, a text slide).
+    expect(asTemplateSlide({ title: "Clock", kind: "countdown", canvas: null, image_url: null, public_id: null, fit: null })).toBeNull();
   });
 });
