@@ -168,17 +168,28 @@ export function TemplatesNewTip({ userId, seen }: { userId: string; seen: boolea
   }, [show]);
 
   if (!show || !box) return null;
-  const left = Math.min(window.innerWidth - 292, Math.max(12, box.left + box.width / 2 - 140));
+  // The same bubble as the getting-started guides (guide.tsx), without dimming the page.
+  const W = 300;
+  const left = Math.min(window.innerWidth - W - 12, Math.max(12, box.left + box.width / 2 - W / 2));
   return createPortal(
-    <div role="dialog" aria-label="New: templates" className="fixed z-50 w-[280px] rounded-xl bg-ink p-3.5 text-bg shadow-card" style={{ top: box.bottom + 10, left }}>
-      <span className="absolute -top-1.5 h-3 w-3 rotate-45 bg-ink" style={{ left: Math.min(266, Math.max(8, box.left + box.width / 2 - left - 6)) }} />
-      <p className="text-xs font-bold tracking-wide text-accent uppercase">New</p>
-      <p className="mt-1 text-sm font-bold">Templates</p>
-      <p className="mt-1 text-sm opacity-80">Ready-made slides to start from, like Prayer points. Use one and change any word, colour or picture.</p>
-      <div className="mt-3 flex justify-end">
-        <Button size="sm" variant="secondary" onClick={dismiss}>
-          Got it
-        </Button>
+    <div className="console-dark contents">
+      <div
+        role="dialog"
+        aria-label="New: Templates"
+        className="fixed z-[61] rounded-xl bg-menu p-4 text-left text-ink shadow-pop ring-1 ring-line-strong"
+        style={{ left, width: W, top: box.bottom + 12 }}
+      >
+        <span aria-hidden className="absolute -top-1.5 h-3 w-3 rotate-45 border-t border-l border-line-strong bg-menu" style={{ left: box.left + box.width / 2 - left - 6 }} />
+        <p className="text-sm font-semibold">
+          <span className="mr-1.5 rounded bg-accent-fill/15 px-1.5 py-0.5 text-[11px] font-bold text-accent uppercase">New</span>
+          Templates
+        </p>
+        <p className="mt-1 text-sm leading-snug text-muted">Ready-made slides to start from, like Prayer points. Use one and change any word, colour or picture.</p>
+        <div className="mt-3 flex items-center">
+          <button type="button" onClick={dismiss} className="ml-auto h-8 rounded-md bg-accent-fill px-3 text-xs font-semibold text-on-accent hover:brightness-105">
+            Got it
+          </button>
+        </div>
       </div>
     </div>,
     document.body,
