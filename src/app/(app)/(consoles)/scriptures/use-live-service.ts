@@ -1,7 +1,7 @@
 "use client";
 
 import { MusicWithoutWords } from "@/lib/live/music-words";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { heardLine } from "@/lib/live/heard";
 import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
@@ -212,10 +212,30 @@ interface Follower {
 }
 const followers = new Set<Follower>();
 let lead: { by: Follower; lead: Lead } | null = null;
+/** Told when a service starts or stops being heard here: the End button that follows you (useRunningService). */
+const leadWatchers = new Set<() => void>();
+const leadChanged = () => leadWatchers.forEach((f) => f());
 function stopLeading(by: Follower) {
   if (lead?.by !== by) return;
   lead = null;
+  leadChanged();
   for (const f of followers) if (f !== by) f.leave();
+}
+
+/**
+ * The service being heard in this tab, from any console (the sidebar's End
+ * service, on Scriptures, Song Lyrics and Slides alike): null when none, else
+ * a way to end it, as the listening console's End does.
+ */
+export function useRunningService(): Lead["end"] | null {
+  return useSyncExternalStore(
+    (f) => {
+      leadWatchers.add(f);
+      return () => leadWatchers.delete(f);
+    },
+    () => lead?.lead.end ?? null,
+    () => null,
+  );
 }
 
 /**
@@ -1336,6 +1356,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           updateSession: () => updateSessionRef.current(),
         },
       };
+      leadChanged();
       for (const f of followers) if (f !== me.current) f.join(lead.lead);
     } catch (e) {
       t.stop();
