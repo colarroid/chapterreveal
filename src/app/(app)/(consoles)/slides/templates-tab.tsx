@@ -50,8 +50,7 @@ export function TemplatesTab({ onUse, search = "" }: { onUse: (t: SlideTemplate)
       <div className="flex items-center gap-3">
         <Dropdown
           ariaLabel="Category"
-          // The same as the Bible translation picker (Scriptures).
-          className="h-9 w-40 text-sm font-bold"
+          className="plain-dropdown h-10 w-56 [&_.dropdown-option]:text-sm [&_.dropdown-trigger]:text-sm [&_.dropdown-trigger]:font-semibold"
           value={category}
           onChange={setCategory}
           options={[{ value: LATEST, label: "Latest" }, ...TEMPLATE_CATEGORIES.map((c) => ({ value: c.id, label: c.name }))]}
