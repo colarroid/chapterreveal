@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACKLOG_MAX_BYTES, INLINE_TAIL_S, OPEN_TIMEOUT_MS, SILENT_SOCKET_MS, Transcriber } from "./transcriber";
+import { BACKLOG_MAX_BYTES, INLINE_TAIL_S, OPEN_TIMEOUT_MS, SILENT_SOCKET_MS, STALLED_MS, Transcriber } from "./transcriber";
 
 // A socket under the test's control: it opens, closes and receives when told.
 class FakeSocket {
@@ -221,6 +221,51 @@ describe("transcriber audio backlog", () => {
     first.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, start: 5, duration: 2, channel: { alternatives: [{ transcript: "old words" }] } }) });
     expect(ev.onLate).toHaveBeenCalledWith("old words", expect.any(Number));
     expect(ev.onFinal).not.toHaveBeenCalledWith("old words", expect.any(Number));
+    t.stop();
+  });
+
+  it("connects again when the retries stall, instead of staying down (New Heritage, 2026-12-09)", async () => {
+    const ev = events();
+    const t = new Transcriber(ev);
+    await t.start();
+    FakeSocket.instances[0].open();
+    // The next session request never answers, and nothing tries again by itself.
+    let calls = 0;
+    vi.stubGlobal("fetch", vi.fn(() => (++calls === 1 ? new Promise(() => {}) : Promise.resolve({ ok: true, json: async () => ({ url: "wss://x", protocols: [], sampleRate: 16000 }) }))));
+    FakeSocket.instances[0].drop();
+    await vi.advanceTimersByTimeAsync(STALLED_MS - 5_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    FakeSocket.instances[1].open();
+    expect(ev.onStatus).toHaveBeenLastCalledWith("live");
+    // Live, the watchdog leaves it alone.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    t.stop();
+  });
+
+  it("a session request that times out after the socket was swapped is tried again, not given up (New Heritage, 2026-12-09)", async () => {
+    const ev = { ...events(), onLate: vi.fn() };
+    const t = new Transcriber(ev);
+    await t.start();
+    const first = FakeSocket.instances[0];
+    first.open();
+    for (let s = 0; s < 30; s++) t.send(chunk(32000));
+    // The next session request times out; later ones answer.
+    let calls = 0;
+    vi.stubGlobal("fetch", vi.fn(() => (++calls === 1 ? Promise.reject(new DOMException("signal timed out", "TimeoutError")) : Promise.resolve({ ok: true, json: async () => ({ url: "wss://x", protocols: [], sampleRate: 16000 }) }))));
+    for (let k = 0; k < 3; k++) {
+      first.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: false, start: 4, duration: 1, channel: { alternatives: [{ transcript: "and the" }] } }) });
+      t.send(chunk(32000));
+      await vi.advanceTimersByTimeAsync(4000);
+    }
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(ev.onStatus).not.toHaveBeenCalledWith("closed", expect.anything());
+    const fresh = FakeSocket.instances.at(-1)!;
+    expect(fresh).not.toBe(first);
+    fresh.open();
+    expect(ev.onStatus).toHaveBeenLastCalledWith("live");
     t.stop();
   });
 

@@ -76,6 +76,13 @@ const SESSION_TIMEOUT_MS = 10_000;
 /** A socket that hasn't opened by now is dropped and another tried: on a bad line one can hang for minutes. */
 export const OPEN_TIMEOUT_MS = 8_000;
 /**
+ * Not live, and no try to connect for this long: the retries have stalled,
+ * and a new one is started. At New Heritage (2026-12-09) a socket swapped out
+ * for falling behind was never followed by a live one: 49 minutes heard only
+ * on the computer, every named verse held as a card, with the internet up.
+ */
+export const STALLED_MS = 30_000;
+/**
  * While audio is being sent, the transcriber answers about every second,
  * words or not. Nothing for this long means the socket is dead though it
  * still looks open (the venue's internet dropped without closing it): it's
@@ -135,6 +142,11 @@ export class Transcriber {
   /** When the transcriber last answered on the current socket. */
   private lastHeard = 0;
   private openTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When connect() was last started, and the watchdog that notices it stopped being tried (STALLED_MS). */
+  private triedAt = 0;
+  /** A socket has opened since start(): from then on a failed try is always tried again. */
+  private everOpened = false;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
   /**
    * Why the connection is down, as plainly as can be told, for the listening
    * gap it makes (listening_gaps.detail): the computer offline, the session
@@ -209,13 +221,36 @@ export class Transcriber {
 
   async start(): Promise<void> {
     this.closing = false;
+    this.everOpened = false;
     if (typeof window !== "undefined") window.addEventListener("offline", this.wentOffline);
     this.local?.start?.();
     this.ev.onStatus("connecting");
-    await this.connect();
+    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog = setInterval(() => {
+      if (this.closing || this.ws?.readyState === WebSocket.OPEN || Date.now() - this.triedAt < STALLED_MS) return;
+      console.warn("Transcription retries stalled - connecting again");
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      const ws = this.ws;
+      this.ws = null;
+      try {
+        ws?.close();
+      } catch {}
+      this.failed(typeof navigator !== "undefined" && navigator.onLine === false ? "the computer was offline" : "the connection wasn't retried");
+      this.ev.onStatus("reconnecting", this.downBecause);
+      void this.connect();
+    }, 5_000);
+    try {
+      await this.connect();
+    } catch (e) {
+      // Refused at the very start: nothing to watch over.
+      clearInterval(this.watchdog);
+      this.watchdog = null;
+      throw e;
+    }
   }
 
   private async connect(): Promise<void> {
+    this.triedAt = Date.now();
     let info: SessionInfo;
     try {
       info = await fetchSession(this.plain ? { ...this.request, keyterms: [] } : this.request);
@@ -224,7 +259,9 @@ export class Transcriber {
       // listen for itself, it starts anyway and the connection is tried again
       // meanwhile. Any other refusal (the plan, the server) stops it here.
       const offline = (typeof navigator !== "undefined" && navigator.onLine === false) || e instanceof TypeError;
-      if (this.attempt === 0 && !this.ws && !(offline && this.local)) {
+      // Only when listening is first starting: later (a socket swapped for falling behind, at
+      // New Heritage, 2026-12-09) a slow answer gave up for good, and 49 minutes went unheard.
+      if (!this.everOpened && this.attempt === 0 && !this.ws && !(offline && this.local)) {
         this.ev.onStatus("closed", (e as Error).message);
         throw e;
       }
@@ -249,6 +286,7 @@ export class Transcriber {
     let opened = false;
     ws.onopen = () => {
       opened = true;
+      this.everOpened = true;
       this.refused = 0;
       this.attempt = 0;
       this.why = "";
@@ -528,6 +566,7 @@ export class Transcriber {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.openTimer) clearTimeout(this.openTimer);
     if (this.keepAlive) clearInterval(this.keepAlive);
+    if (this.watchdog) clearInterval(this.watchdog);
     const ws = this.ws;
     if (ws?.readyState === WebSocket.OPEN) {
       // Ask for the last words, then close.
