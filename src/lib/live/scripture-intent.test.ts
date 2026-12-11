@@ -31,6 +31,14 @@ describe("what the preacher means by a passage they name", () => {
     expect(of("THAT IS WHY THE BIBLE SAYS IN THE BOOK OF ISAIAH 40:31 THAT WE NEED HIS STRENGTH.", "ISAIAH 40:31", verse(22, 40, 31))).toBe("discuss");
   });
 
+  it("a verse announced as the next one to read waits: it isn't read yet (New Heritage, 2026-12-09)", () => {
+    expect(of("and then we will read verse 70.", "verse 70", verse(41, 1, 70))).toBe("discuss");
+    expect(of("After that we'll read Romans 8:28.", "Romans 8:28", verse(44, 8, 28))).toBe("discuss");
+    // Reading it now is still read now.
+    expect(of("Now we will read Romans 8:28.", "Romans 8:28", verse(44, 8, 28))).toBe("turn");
+    expect(of("Let's read Romans 8:28 together.", "Romans 8:28", verse(44, 8, 28))).toBe("turn");
+  });
+
   it("not going to read it now", () => {
     expect(of("I'm not about to ask you what does John 3:16 say.", "John 3:16", verse(42, 3, 16))).toBe("discuss");
     expect(of("I'm going to omit reading Ephesians 3:16 because they pretty much say the same thing.", "Ephesians 3:16", verse(48, 3, 16))).toBe("discuss");

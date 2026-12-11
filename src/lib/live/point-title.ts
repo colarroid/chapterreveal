@@ -1,6 +1,6 @@
 import "server-only";
 import { askKimi } from "@/lib/summary/sermon";
-import { asHeard, withoutLeadIn } from "./sermon-points";
+import { asHeard, saidAfterIs, withoutLeadIn } from "./sermon-points";
 
 // A point the preacher numbered out loud ("Pillar number three, the renewed
 // man on matters of provision"), heard by the console (sermon-points.ts): the
@@ -9,6 +9,9 @@ import { asHeard, withoutLeadIn } from "./sermon-points";
 // goes up by itself; one it had to guess at waits on a card for the operator.
 // Used by api/sermons/point during a service, and by the replay of past
 // services (api/sermons/point/replay) to check how titles would have gone.
+
+/** A point stated plainly is short: past this it may be his explanation. */
+const PLAIN_WORDS = 8;
 
 const SYSTEM = `You help a church's media team during a live service. Speech recognition is transcribing the preacher, and it mishears words.
 The preacher has just signposted a numbered point of the sermon. "signpost" is how it was numbered (e.g. "Pillar 3"); "heard" is the signpost and the words after it; "earlier_points" are the titles of the points before it; "said_before" is what the preacher said just before the signpost, and "on_screen" the Bible verse on the screen, if any: context, not part of the point.
@@ -91,8 +94,10 @@ export async function titlePoint(input: {
   // A run-through: two or more points, each held to the same rules as a title.
   const points = overview && Array.isArray(reply?.points) ? reply.points.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => withoutLeadIn(t.trim().replace(/[.。]+$/, "")).slice(0, 90)).slice(0, 8) : [];
   const all = points.length >= 2 ? points : [title];
+  // Not sure, but stated plainly after "the first one is…", word for word, short and whole: it goes up.
+  const plain = !doubtful.length && all.length === 1 && title.split(/\s+/).length <= PLAIN_WORDS && !DANGLING.test(title) && saidAfterIs(title, text);
   const held =
-    reply?.sure !== true
+    reply?.sure !== true && !plain
       ? "AI not sure"
       : doubtful.length
         ? `doubtful: ${doubtful.join(", ")}`

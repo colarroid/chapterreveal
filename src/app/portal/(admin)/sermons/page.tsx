@@ -3,6 +3,7 @@ import { collectServices } from "@/lib/summary/collect";
 import { notASermon } from "@/lib/summary/sermon-check";
 import { PageHead } from "../ui";
 import { SermonRows, type SermonRow } from "./rows";
+import { ApproveAll } from "./approve-all";
 
 export const metadata = { title: "Sermons" };
 
@@ -13,7 +14,7 @@ export const metadata = { title: "Sermons" };
 export default async function SermonsPage() {
   const m = await requirePortalAdmin();
   const supabase = await supabaseServer();
-  const [{ data: services }, { data: summaries }] = await Promise.all([
+  const [{ data: services }, { data: summaries }, { data: canApprove }] = await Promise.all([
     supabase
       .from("services")
       .select("id, started_at, ended_at")
@@ -21,8 +22,13 @@ export default async function SermonsPage() {
       .not("ended_at", "is", null)
       .order("started_at", { ascending: false })
       .limit(100),
-    supabase.from("sermon_summaries").select("service_id, part_ids, status, title, service_name").eq("church_id", m.churchId).limit(200),
+    supabase.from("sermon_summaries").select("service_id, part_ids, status, title, service_name, preacher").eq("church_id", m.churchId).limit(200),
+    supabase.rpc("can_approve_sermons", { p_church: m.churchId }),
   ]);
+  // Approve all: every summary still waiting, and the names preached under before.
+  const drafts = (summaries ?? []).filter((s) => s.status === "draft");
+  const unnamed = drafts.filter((s) => !(s.preacher as string | null)?.trim()).length;
+  const preachers = [...new Set((summaries ?? []).map((s) => ((s.preacher as string | null) ?? "").trim()).filter(Boolean))];
   const summaryOf = new Map((summaries ?? []).map((s) => [s.service_id as string, s]));
   const laterParts = new Set((summaries ?? []).flatMap((s) => s.part_ids as string[]));
   const oldest = services?.at(-1)?.started_at;
@@ -33,6 +39,7 @@ export default async function SermonsPage() {
   return (
     <main className="portal-main">
       <PageHead title="Sermons" then="to check and approve." lead="After each service, its sermon is summarised here for your pastor to check and approve." />
+      {canApprove === true && <ApproveAll waiting={drafts.length} unnamed={unnamed} preachers={preachers} />}
       <SermonRows rows={rows.map((s) => ({ ...s, summary: summaryOf.get(s.id) }) as SermonRow)} />
     </main>
   );

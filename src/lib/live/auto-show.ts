@@ -56,6 +56,13 @@ export const HOLD_NUMBER_MS = 1800;
  */
 export const HOLD_TEEN_MS = 1500;
 const TEEN_STEMS = new Set(["four", "six", "seven", "eight", "nine"]);
+/**
+ * "Seventeen" and "seventy" sound alike, and the transcriber settles on one
+ * a moment after the other: "verse seventeen" went up as Luke 1:17 before
+ * it became "seventy" (New Heritage, 2026-12-09). Stopped on one, where the
+ * chapter has the other verse too, it waits like a teen stem.
+ */
+const TEEN_TY: Record<string, number> = { thirteen: 30, fourteen: 40, fifteen: 50, sixteen: 60, seventeen: 70, eighteen: 80, nineteen: 90 };
 
 /**
  * Straight after auto mode puts a verse up, a different one from words still
@@ -86,7 +93,7 @@ const lastWord = (text: string, d: Detection) => (text.slice(d.start, d.end).toL
 export function holdMs(text: string, d: Detection): number {
   if (text.slice(d.end).trim()) return HOLD_MS;
   const last = lastWord(text, d);
-  return TENS.has(last) ? HOLD_NUMBER_MS : TEEN_STEMS.has(last) || saidDigitByDigit(text, d) ? HOLD_TEEN_MS : HOLD_MS;
+  return TENS.has(last) ? HOLD_NUMBER_MS : TEEN_STEMS.has(last) || last in TEEN_TY || saidDigitByDigit(text, d) ? HOLD_TEEN_MS : HOLD_MS;
 }
 
 /**
@@ -194,6 +201,8 @@ export function readiness(text: string, d: Detection, bible: BibleShape, final: 
   if (UNITS.has(last) && v < 10 && bible.verses(d.ref.book, d.ref.chapter) >= 100) return "hold";
   // "six" might be "sixteen", where the chapter has that verse.
   if (TEEN_STEMS.has(last) && v < 10 && bible.verses(d.ref.book, d.ref.chapter) >= v + 10) return "hold";
+  // "seventeen" might be "seventy", where the chapter has that verse.
+  if (last in TEEN_TY && bible.verses(d.ref.book, d.ref.chapter) >= TEEN_TY[last]) return "hold";
   // "Psalm one one" might be "one one nine".
   if (saidDigitByDigit(text, d)) return "hold";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asHeard, findCue, withoutLeadIn, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
+import { asHeard, findCue, saidAfterIs, withoutLeadIn, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
 
 const cue = (text: string, series: string | null = null) => {
   const c = findCue(text, series);
@@ -735,5 +735,21 @@ describe("a second list, and the ways it's numbered", () => {
 
   it("'your first point' (Peter Alabi)", () => {
     expect(cue("So your first point of organizing your life is to organize your spiritual life.")).toBe("point 1");
+  });
+});
+
+// The Habitat Church, 2026-12-09: points stated plainly after "the first one is" waited as cards.
+describe("saidAfterIs", () => {
+  it("trusts a title said word for word straight after 'the first one is'", () => {
+    expect(saidAfterIs("The fleeting days", "the course of this teaching. So the first one is the fleeting days, that is the briefness of life.")).toBe(true);
+    expect(saidAfterIs("The essence of life", "Therefore, the second one is the essence of life. That is why are we here?")).toBe(true);
+    expect(saidAfterIs("He gave us opportunities also", "And third and the third one is that he gave us opportunities also.")).toBe(true);
+    expect(saidAfterIs("Break up the hard ground", "The first thing we have to do is to break up the hard ground. A hardened heart")).toBe(true);
+  });
+  it("not a title from anywhere else in what was heard", () => {
+    expect(saidAfterIs("Take the first step", "Okay now, spirit has now said, oh yeah, take the first step.")).toBe(false);
+    expect(saidAfterIs("The Lord will help us in Jesus' name", "The Lord will help us in Jesus' name. Number four.")).toBe(false);
+    expect(saidAfterIs("In the twelve months", "In the twelve months. The first one is in the book of Esther chapter nine")).toBe(false);
+    expect(saidAfterIs("Tomorrow morning. submit it", "first thing tomorrow morning. Submit it. So what that tutor is trying")).toBe(false);
   });
 });
