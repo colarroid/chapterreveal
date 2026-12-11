@@ -11,15 +11,21 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, LayoutTemplate } from "lucide-react";
 import { CanvasView } from "@/components/canvas-view";
 import { Button } from "@/components/ui";
+import { Dropdown } from "@/components/dropdown";
 import { SLIDE_TEMPLATES, TEMPLATE_CATEGORIES, type SlideTemplate } from "@/lib/slides/templates";
 
-export function TemplatesTab({ onUse }: { onUse: (t: SlideTemplate) => Promise<string | void> }) {
-  const [category, setCategory] = useState(TEMPLATE_CATEGORIES[0].id);
+/** The list's first choice: every template, the newest first. */
+const LATEST = "latest";
+
+export function TemplatesTab({ onUse, search = "" }: { onUse: (t: SlideTemplate) => Promise<string | void>; search?: string }) {
+  const [category, setCategory] = useState(LATEST);
   const [open, setOpen] = useState<SlideTemplate | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const shown = SLIDE_TEMPLATES.filter((t) => t.category === category);
   const categoryName = (id: string) => TEMPLATE_CATEGORIES.find((c) => c.id === id)?.name ?? "";
+  // Newest are added last to SLIDE_TEMPLATES. A search looks through every category.
+  const q = search.trim().toLowerCase();
+  const shown = [...SLIDE_TEMPLATES].reverse().filter((t) => (q ? [t.name, categoryName(t.category)].some((x) => x.toLowerCase().includes(q)) : category === LATEST || t.category === category));
 
   const use = async (t: SlideTemplate) => {
     setBusy(true);
@@ -41,18 +47,9 @@ export function TemplatesTab({ onUse }: { onUse: (t: SlideTemplate) => Promise<s
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Categories">
-        {TEMPLATE_CATEGORIES.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            aria-pressed={category === c.id}
-            onClick={() => setCategory(c.id)}
-            className={`h-8 rounded-full px-3.5 text-sm font-semibold transition-colors ${category === c.id ? "bg-ink text-bg" : "bg-surface-2 text-muted hover:text-ink"}`}
-          >
-            {c.name}
-          </button>
-        ))}
+      <div className="flex items-center gap-3">
+        <Dropdown ariaLabel="Category" value={category} onChange={setCategory} options={[{ value: LATEST, label: "Latest" }, ...TEMPLATE_CATEGORIES.map((c) => ({ value: c.id, label: c.name }))]} />
+        {q && <p className="text-sm font-semibold text-muted">Matching “{search.trim()}” in every category</p>}
       </div>
       {shown.length ? (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
@@ -63,7 +60,7 @@ export function TemplatesTab({ onUse }: { onUse: (t: SlideTemplate) => Promise<s
       ) : (
         <div className="flex flex-col items-center py-14 text-center text-sm text-muted">
           <LayoutTemplate size={40} className="mb-3 text-ink" />
-          More templates are on the way.
+          {q ? `No template matches “${search.trim()}”.` : "More templates are on the way."}
         </div>
       )}
     </div>
