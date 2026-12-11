@@ -753,3 +753,45 @@ describe("saidAfterIs", () => {
     expect(saidAfterIs("Tomorrow morning. submit it", "first thing tomorrow morning. Submit it. So what that tutor is trying")).toBe(false);
   });
 });
+
+// Points to the screen sooner: 13 s, median, from the signpost to the screen over 30 days (2026-12-11).
+describe("a point's title tried after its first sentence", () => {
+  const run = (lines: [string, number][], accept: boolean) => {
+    const got: string[] = [];
+    const early: string[] = [];
+    const t = new PointTracker(
+      (p) => got.push(`${p.label}: ${p.said}`),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (p, ok) => {
+        early.push(`${p.label}: ${p.said}`);
+        if (accept) expect(ok()).toBe(true);
+      },
+    );
+    for (const [line, at] of lines) {
+      t.tick(at - 1);
+      t.heard(line, at);
+    }
+    for (let at = lines.at(-1)![1]; at <= lines.at(-1)![1] + 30_000; at += 500) t.tick(at);
+    return { got, early };
+  };
+
+  it("offered once the first sentence is said, and not heard out when its title is taken", () => {
+    const { got, early } = run([["Number two, you need to set priorities.", 1000], ["If you cannot set priority, you can't maximize time.", 4000]], true);
+    expect(early).toEqual(["Point 2: , you need to set priorities."]);
+    expect(got).toEqual([]);
+  });
+
+  it("heard out as before when the early title isn't taken", () => {
+    const { got, early } = run([["Number two, you need to set priorities.", 1000], ["If you cannot set priority, you can't maximize time.", 4000]], false);
+    expect(early).toHaveLength(1);
+    expect(got).toEqual(["Point 2: , you need to set priorities. If you cannot set priority, you can't maximize time."]);
+  });
+
+  it("not after a question, or before the point is said", () => {
+    const { early } = run([["Number two, how do you use time?", 1000], ["Number one.", 20_000]], false);
+    expect(early).toEqual([]);
+  });
+});

@@ -453,6 +453,10 @@ export const SlideView = memo(function SlideView({
         {slide.label} <span className={`ml-[0.6em] font-medium ${chroma || (ownRef && refStyle.translationColor) ? "" : "opacity-60"}`} style={{ color: transColor }}>{slide.translation}</span>
       </p>
     );
+  // A sermon point's number ("Point 2") on the full screen: as big, and in the
+  // same colour, as a verse's reference ("John 3:16") in the church's design.
+  // Small spaced capitals were too small to read on projectors.
+  const pointHeading = { className: "font-sans font-semibold tracking-wide", style: { color: refColor, fontSize: small(2 * refStyle.scale), textShadow: chroma ? chromaEdge : undefined } };
   // Song lyrics move, full screen and in the lower third (on green too), as
   // the church chose (Design → Transition); see the song body below. The
   // words-in-a-box frame stays still.
@@ -617,7 +621,7 @@ export const SlideView = memo(function SlideView({
         <div className="flex flex-col items-center">
           {slide.points.map((p, i) => (
             <div key={i} className={i ? "mt-[4cqw]" : ""}>
-              <p className="mb-[0.9cqw] font-sans tracking-[0.2em] uppercase" style={{ fontSize: sized(1.15), opacity: chroma ? 1 : 0.7, textShadow: chroma ? chromaEdge : "none" }}>
+              <p className={`mb-[0.9cqw] ${pointHeading.className}`} style={pointHeading.style}>
                 {p.label}
               </p>
               <p className="leading-[1.08] text-balance" style={{ ...words, fontSize: sized((slide.points!.length > 3 ? 2.4 : 3) * scale) }}>
@@ -642,7 +646,12 @@ export const SlideView = memo(function SlideView({
       // Lyrics: one line per line, larger, nothing else but the credit.
       // A text slide may carry a heading above its lines.
       <>
-        {slide.kind === "text" && slide.heading && pointLook && (
+        {slide.kind === "text" && slide.heading && pointLook && slide.point && (
+          <p className={`mb-[1.5cqw] ${pointHeading.className}`} style={pointHeading.style}>
+            {slide.heading}
+          </p>
+        )}
+        {slide.kind === "text" && slide.heading && pointLook && !slide.point && (
           // On the full screen, set as the members' QR slide is: the heading (a
           // slide's title, a sermon point's number) small, in spaced capitals,
           // over the words.

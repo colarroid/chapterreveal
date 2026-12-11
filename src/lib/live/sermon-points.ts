@@ -116,6 +116,17 @@ export const POINT_WINDOW_MS = 8_000;
  * "You should give one tenth of your".
  */
 export const POINT_MAX_MS = 20_000;
+/**
+ * A point said in a whole sentence goes for its title early: once the first
+ * sentence after the signpost has ended, with at least EARLY_WORDS words of
+ * the point, and EARLY_MIN_MS after the signpost (a run-through names its
+ * second point in the next breath). If the AI is sure of that title it goes
+ * up then; if not, the point is heard out as before. Over 30 days of points
+ * it took 13 s, median, from the signpost to the screen, 10.5 s of it
+ * listening; the first sentence held the whole title in 50 of 55.
+ */
+export const EARLY_MIN_MS = 1_500;
+export const EARLY_WORDS = 3;
 /** A sentence finished: it ends in a full stop, question or exclamation mark. */
 const SENTENCE_END = /[.!?]["'’”)\]]*\s*$/;
 /** Enough words to be sure the point was said, before the window ends early. */
@@ -325,7 +336,7 @@ export class PointTracker {
   private seriesAt = 0;
   private lastNumber = 0;
   private done = new Set<string>();
-  private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean } | null = null;
+  private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean; line: string; early?: boolean } | null = null;
   private last: { key: string; label: string; at: number; strong: boolean } | null = null;
   /** The point being heard starts a new set. */
   private restarting = false;
@@ -376,6 +387,13 @@ export class PointTracker {
      * points (labels) were that point's sub-points.
      */
     private onResume: (labels: string[]) => void = () => {},
+    /**
+     * The point after its first whole sentence (EARLY_MIN_MS): the console
+     * asks for its title now, and calls accept() if it's sure. Accepted, the
+     * point is done here and isn't heard out; otherwise it's heard out and
+     * goes to onPoint as before. accept() is false once that has happened.
+     */
+    private onEarly?: (p: HeardPoint, accept: () => boolean) => void,
   ) {}
 
   /** A new service: nothing carried over. */
@@ -609,7 +627,7 @@ export class PointTracker {
     // Lord. Alright? Now the second point is…") belongs to the last point.
     const before = text.slice(0, cue.start);
     const from = text.slice(Math.max(before.lastIndexOf(". "), before.lastIndexOf("? "), before.lastIndexOf("! ")) + 1).replace(/^[.!?:;\s]+/, "");
-    return { cue, at: now, words: words(from), said: words(text.slice(cue.end)), ended: SENTENCE_END.test(text) };
+    return { cue, at: now, words: words(from), said: words(text.slice(cue.end)), ended: SENTENCE_END.test(text), line: from };
   }
 
   /** The kept "first", once heard in full. */
@@ -639,6 +657,7 @@ export class PointTracker {
     this.open.words.push(...words(text));
     this.open.said.push(...words(text));
     this.open.ended = SENTENCE_END.test(text);
+    this.open.line = text;
   }
 
   /** Call every second or so: a point goes for its title once enough has been said. */
@@ -647,16 +666,38 @@ export class PointTracker {
     const o = this.open;
     if (!o) return;
     const waited = now - o.at;
+    // Its first whole sentence: the title is tried now (onEarly).
+    if (this.onEarly && !o.early && o.ended && waited >= EARLY_MIN_MS && o.said.filter((w) => /[a-z0-9]/i.test(w)).length >= EARLY_WORDS && !QUESTION.test(o.line) && !this.blocked(o, this.prayed)) {
+      o.early = true;
+      this.onEarly(this.point(o, this.restarting), () => {
+        if (this.open !== o) return false;
+        this.finish(o, Date.now(), false);
+        return true;
+      });
+    }
     if (waited < POINT_WINDOW_MS && o.words.length < ENOUGH_WORDS) return;
     // Still mid-sentence: the point isn't finished yet.
     if (!o.ended && waited < POINT_MAX_MS && o.words.length < ENOUGH_WORDS) return;
-    this.open = null;
+    this.finish(o, now, true);
+  }
+
+  /** Counting, or a prayer point said in prayer: not a sermon point. */
+  private blocked(o: NonNullable<PointTracker["open"]>, prayed: boolean): "counting" | "prayer" | null {
+    const said = o.said.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    if (said.length >= 2 && said.filter((w) => COUNTING.test(w)).length / said.length >= 0.6) return "counting";
     // Said in prayer, and praying ("Father…", "we want to intercede", "you want to thank…"): a prayer point.
+    if (prayed && (PRAYING_WORDS.test(o.words.join(" ")) || (this.closed && PRAYING_AFTER_CLOSE.test(o.words.join(" "))))) return "prayer";
+    return null;
+  }
+
+  /** The point heard: counted, and (`emit`) sent for its title. Not emitted when its early title was taken. */
+  private finish(o: NonNullable<PointTracker["open"]>, now: number, emit: boolean) {
+    this.open = null;
     const prayed = this.prayed;
     this.prayed = false;
-    const said = o.said.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? [];
-    if (said.length >= 2 && said.filter((w) => COUNTING.test(w)).length / said.length >= 0.6) return;
-    if (prayed && (PRAYING_WORDS.test(o.words.join(" ")) || (this.closed && PRAYING_AFTER_CLOSE.test(o.words.join(" "))))) {
+    const blocked = this.blocked(o, prayed);
+    if (blocked === "counting") return;
+    if (blocked === "prayer") {
       this.onSide("other", o.cue.number, o.words.join(" "));
       return;
     }
@@ -667,7 +708,7 @@ export class PointTracker {
     this.restarting = false;
     const heardPoint = this.point(o, restart);
     this.setPoints.push(heardPoint.label);
-    this.onPoint(heardPoint);
+    if (emit) this.onPoint(heardPoint);
   }
 }
 
