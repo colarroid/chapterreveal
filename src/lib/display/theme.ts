@@ -116,7 +116,7 @@ export interface DisplayTheme {
    * the words before it small above, arriving with a short glitch. Unset:
    * the standard lyrics.
    */
-  style?: "neon";
+  style?: "neon" | "ember";
   /**
    * Scripture's transition (Design → Scripture → Transition), its own: the
    * old `transition` was saved as "drop" on scripture without anyone seeing
@@ -162,7 +162,10 @@ export const FONTS: { key: FontKey; label: string; family: string; weight: numbe
 export const SONG_THEMES: { key: DisplayTheme["style"]; name: string }[] = [
   { key: undefined, name: "Classic" },
   { key: "neon", name: "Neon" },
+  { key: "ember", name: "Ember" },
 ];
+/** Ember's own backdrop colour, set when the theme is picked (its smoke is drawn over it). */
+export const EMBER_BACKGROUND = "#1c0303";
 /** Neon's font until the church picks another under Text. */
 export const NEON_FONT: FontKey = "tall";
 
@@ -305,7 +308,7 @@ export function cleanTheme(v: unknown, fallback: DisplayTheme): DisplayTheme {
     uppercase: t.uppercase === true,
     transition: TRANSITIONS.some((x) => x.key === t.transition) ? (t.transition as LyricTransition) : (fallback.transition ?? "drop"),
     lower: cleanLower(t.lower, fallback.lower),
-    ...(t.style === "neon" && { style: "neon" as const }),
+    ...((t.style === "neon" || t.style === "ember") && { style: t.style }),
     ...(FONTS.some((f) => f.key === t.neonFont) && { neonFont: t.neonFont as FontKey }),
     ...(TRANSITIONS.some((x) => x.key === t.verseTransition) && { verseTransition: t.verseTransition as LyricTransition }),
     ...(t.reference && typeof t.reference === "object" ? { reference: cleanReference(t.reference) } : {}),
