@@ -1,6 +1,13 @@
 import "server-only";
 import { askKimi } from "@/lib/summary/sermon";
+import { BOOKS } from "@/lib/scripture/books";
+import { acceptFix } from "./point-fix";
 import { asHeard, saidAfterIs, withoutLeadIn } from "./sermon-points";
+
+/** A Bible book's spoken name with a number after it: a reference, not a point ("First Corinthians ten ten"). */
+const REFERENCE = new RegExp(`\\b(?:${BOOKS.filter((b) => !b.commonWord).flatMap((b) => b.spoken).join("|")})s?\\s+(?:chapter\\s+)?(?:\\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)`, "i");
+/** The title is mostly a scripture reference: at New Heritage a point went for its title on "Number five, First Corinthians ten ten." (the point, "greed and covetousness", came after). */
+export const isReference = (title: string) => REFERENCE.test(title) && title.split(/\s+/).length <= 7;
 
 // A point the preacher numbered out loud ("Pillar number three, the renewed
 // man on matters of provision"), heard by the console (sermon-points.ts): the
@@ -28,7 +35,7 @@ Write this point's title for the projector screen:
 - "list_announced", when given, is how the preacher announced the list this point belongs to (e.g. "There are five prophetic seasons that have been opened to the body of Christ"). Keep the list's titles parallel and in his terms ("A season of the harvest", "A season of abundance of grace").
 - "question_before", when given, is a question he asked just before ("So why is thanksgiving important?"). The point is his answer: title the answer, never the question.
 
-- When "run_through" is true, the preacher named this point and the next ones in one breath ("The first one is putting Jesus first. Second one is carrying your cross and the last one is ready to sacrifice"). Then also give "points": every point he named there, in order, the first one included, each a title in his words by the rules above (e.g. ["Putting Jesus first", "Carrying your cross", "Ready to sacrifice"]). "doubtful" and "sure" then cover them all.
+- When "run_through" is true, the preacher named this point and the next ones in one breath ("The first one is putting Jesus first. Second one is carrying your cross and the last one is ready to sacrifice"). Then also give "points": every point he named there, in order, the first one included, each a title in his words by the rules above (e.g. ["Putting Jesus first", "Carrying your cross", "Ready to sacrifice"]). "doubtful" and "sure" then cover them all. When "points_named" is given, he named exactly that many: give exactly that many, and none of his explanation as a point.
 
 Answer in JSON only: {"point": true, "title": "...", "sure": true, "doubtful": []} (with "points": [...] for a run-through) or {"point": false}.`;
 
@@ -62,14 +69,16 @@ export async function titlePoint(input: {
   before?: string;
   verse?: string;
   overview?: boolean;
+  /** Points said together (sermon-points.ts GROUP_MAX): how many were named, so the AI gives exactly that many. */
+  count?: number;
   announced?: string;
   question?: string;
 }): Promise<{ ok: true; result: PointTitle } | { ok: false; why: string }> {
-  const { label, text, earlier, before, verse, overview, announced, question } = input;
+  const { label, text, earlier, before, verse, overview, announced, question, count } = input;
   const ask = () =>
     askKimi(
       SYSTEM,
-      JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }), ...(announced && { list_announced: announced }), ...(question && { question_before: question }) }),
+      JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }), ...(overview && count && count >= 2 && { points_named: count }), ...(announced && { list_announced: announced }), ...(question && { question_before: question }) }),
       // 15 s: at Habitat (2026-11-18) 9 s wasn't enough and the point went untitled.
       { timeoutMs: TITLE_TIMEOUT_MS, think: false },
     );
@@ -81,7 +90,10 @@ export async function titlePoint(input: {
   }
   if (!answer.ok) return { ok: false, why: answer.why };
   const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown; doubtful?: unknown; points?: unknown } | null;
-  const title = reply?.point === true && typeof reply.title === "string" ? withoutLeadIn(reply.title.trim().replace(/[.。]+$/, "")).slice(0, 90) : "";
+  // Listing points, the AI often leaves "title" out: the first point is the title.
+  const firstOf = overview && Array.isArray(reply?.points) && typeof reply.points[0] === "string" ? reply.points[0] : null;
+  const rawTitle = typeof reply?.title === "string" && reply.title.trim() ? reply.title : firstOf;
+  const title = reply?.point === true && rawTitle ? withoutLeadIn(rawTitle.trim().replace(/[.。]+$/, "")).slice(0, 90) : "";
   if (!title) return { ok: true, result: { title: null, sure: false, why: reply?.point === false ? "not-a-point" : "no-title" } };
   // Short enough for the screen too: past 12 words it's usually the
   // explanation, not the point; one ending on "of", "your" or "the" was cut
@@ -92,13 +104,15 @@ export async function titlePoint(input: {
   // was heard as "the mind is the leader or the foreigner" (forerunner).
   const doubtful = Array.isArray(reply?.doubtful) ? reply.doubtful.filter((w): w is string => typeof w === "string" && !!w.trim()) : [];
   // A run-through: two or more points, each held to the same rules as a title.
-  const points = overview && Array.isArray(reply?.points) ? reply.points.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => withoutLeadIn(t.trim().replace(/[.。]+$/, "")).slice(0, 90)).slice(0, 8) : [];
+  const points = overview && Array.isArray(reply?.points) ? reply.points.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => withoutLeadIn(t.trim().replace(/[.。]+$/, "")).slice(0, 90)).slice(0, count && count >= 2 ? count : 8) : [];
   const all = points.length >= 2 ? points : [title];
   // Not sure, but stated plainly after "the first one is…", word for word, short and whole: it goes up.
   const plain = !doubtful.length && all.length === 1 && title.split(/\s+/).length <= PLAIN_WORDS && !DANGLING.test(title) && saidAfterIs(title, text);
   const held =
-    reply?.sure !== true && !plain
-      ? "AI not sure"
+    all.some(isReference)
+      ? "a scripture reference"
+      : reply?.sure !== true && !plain
+        ? "AI not sure"
       : doubtful.length
         ? `doubtful: ${doubtful.join(", ")}`
         : all.some((t) => t.split(/\s+/).length > MAX_WORDS)
@@ -128,6 +142,6 @@ export async function fixPointTitle(input: { title: string; line: string; before
   const reply = answer.json as { fix?: unknown; title?: unknown } | null;
   const title = reply?.fix === true && typeof reply.title === "string" ? withoutLeadIn(reply.title.trim().replace(/[.。]+$/, "")).slice(0, 90) : "";
   // Only a real change, said in the line: never a title the line didn't say.
-  if (!title || title.toLowerCase() === input.title.toLowerCase() || title.split(/\s+/).length > MAX_WORDS || !asHeard(title, `${input.line} ${input.title}`)) return { ok: true, title: null };
+  if (!title || title.toLowerCase() === input.title.toLowerCase() || title.split(/\s+/).length > MAX_WORDS || !asHeard(title, `${input.line} ${input.title}`) || !acceptFix(input.title, title, input.line)) return { ok: true, title: null };
   return { ok: true, title };
 }

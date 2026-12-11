@@ -556,6 +556,17 @@ export function detect(
     for (let k = 2; k < tokens.length; k++) {
       if (MISHEARD_VERSE.has(tokens[k].text) && num(tokens[k - 1]) !== undefined && CHAPTER_KW.has(tokens[k - 2].text) && num(tokens[k + 1]) !== undefined) tokens[k] = { ...tokens[k], text: "verse" };
     }
+    // "Verse nine to, I mean, twelve" (The Habitat Church, 2026-11-11): the end of the range, not a
+    // correction of nine (it put up verse 12, then 13). The filler between "to" and the number goes.
+    for (let k = 0; k < tokens.length; k++) {
+      if (!RANGE_FILLER_BEFORE.has(tokens[k].text)) continue;
+      let j = k + 1;
+      while (tokens[j]?.punct) j++;
+      if (tokens[j]?.text !== "i" || tokens[j + 1]?.text !== "mean") continue;
+      let n = j + 2;
+      while (tokens[n]?.punct) n++;
+      if (num(tokens[n]) !== undefined) tokens.splice(k + 1, n - k - 1);
+    }
   }
   const out: Detection[] = [];
   const missing: Missing[] = [];
@@ -885,12 +896,15 @@ const bookWords = (book: number) => new Set(BOOKS[book].name.toLowerCase().split
  * ("Oh, eighteen rather"). "No" only as its own word ("No, John 3:17"), not
  * "no man cometh".
  */
-const CORRECTION_BEFORE = /\b(?:sorry|i mean|(?:i\s+)?beg your pardon|pardon me|correction|my bad|i'?m sorry|no[,.!])[\s,.!?…-]*(?:(?:it'?s|it is|that'?s|not that|let'?s say|make (?:it|that)|the book of|in|oh|okay|ok)[\s,.!?…-]+){0,3}$/i;
+const CORRECTION_BEFORE = /\b(?:sorry|i mean|(?:i\s+)?beg your pardon|pardon me|correction|my bad|i'?m sorry|no[,.!]|(?:make|change) (?:it|that)(?: to)?)[\s,.!?…-]*(?:(?:it'?s|it is|that'?s|not that|let'?s say|make (?:it|that)|the book of|in|oh|okay|ok)[\s,.!?…-]+){0,3}$/i;
 const CORRECTION_AFTER = /^[\s,.!?…-]*(?:rather|i mean)\b/i;
 
 function saidAsCorrection(text: string, d: Detection): boolean {
   return CORRECTION_BEFORE.test(text.slice(Math.max(0, d.start - 60), d.start)) || CORRECTION_AFTER.test(text.slice(d.end, d.end + 20));
 }
+
+/** Range words a filler ("I mean") may follow before the range's end. */
+const RANGE_FILLER_BEFORE = new Set(["to", "through", "thru", "till", "until"]);
 
 /** "Verse" misheard after "chapter two": "base five". */
 const MISHEARD_VERSE = new Set(["base", "bass", "vase"]);
