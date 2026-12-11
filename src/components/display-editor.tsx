@@ -8,7 +8,7 @@ import { confirmDialog } from "@/components/confirm";
 import { Dropdown } from "@/components/dropdown";
 import { SlideView } from "@/components/slide-view";
 import { IconButton, Notice } from "@/components/ui";
-import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, DEFAULT_REFERENCE, FONTS, REFERENCE_PLACES, LOOKS, NEON_FONT, PRESETS, SONG_THEMES, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird, type ReferencePlace, type ReferenceStyle } from "@/lib/display/theme";
+import { backgroundCss, CHROMA_GREEN, DEFAULT_LOWER, DEFAULT_REFERENCE, EMBER_BACKGROUND, FONTS, REFERENCE_PLACES, LOOKS, NEON_FONT, PRESETS, SONG_THEMES, TRANSITIONS, type Background, type DisplaySettings, type DisplayTheme, type FontKey, type LowerThird, type ReferencePlace, type ReferenceStyle } from "@/lib/display/theme";
 import { churchPlan, deleteBackground, deleteGradient, listBackgrounds, listGradients, LOWER_THIRD_PICTURE, saveGradient, uploadBackground, uploadLowerThirdPicture, VIDEO_MAX, VIDEO_SECONDS, type GradientPreset, type UploadedBackground } from "@/lib/display/backgrounds";
 import { limitText, PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import { publishToConsoles } from "@/lib/live/screen";
@@ -100,7 +100,8 @@ export function DisplayEditor({
   // Bumped to play the songs transition again in the preview.
   const [replay, setReplay] = useState(0);
   /** Songs on the Neon theme: Text sets its font and size; it draws its own colours, capitals and glow. */
-  const neonOn = kind === "songs" && theme.style === "neon";
+  // Ember is laid out as Neon is: the same font setting and controls.
+  const neonOn = kind === "songs" && (theme.style === "neon" || theme.style === "ember");
 
   const reference = theme.reference ?? DEFAULT_REFERENCE;
   const setReference = (patch: Partial<ReferenceStyle>) => set({ reference: { ...reference, ...patch } });
@@ -467,13 +468,20 @@ export function DisplayEditor({
                         type="button"
                         aria-pressed={active}
                         onClick={() => {
-                          set({ style: x.key });
+                          // Ember draws its smoke over a plain colour: picked, it brings its own.
+                          set(x.key === "ember" ? { style: x.key, background: { type: "color", color: EMBER_BACKGROUND } } : { style: x.key });
                           setReplay((n) => n + 1);
                         }}
                         className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ${active ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-line-strong"}`}
                       >
                         <span className="grid aspect-video place-items-center bg-black">
-                          {x.key === "neon" ? (
+                          {x.key === "ember" ? (
+                            <span className="ember-card grid h-full w-full place-items-center">
+                              <span className="ember-text block" style={{ fontSize: 26 }}>
+                                Aa
+                              </span>
+                            </span>
+                          ) : x.key === "neon" ? (
                             <span className="neon-glow">
                               <span className="neon-text block" style={{ fontSize: 26 }}>
                                 Aa
