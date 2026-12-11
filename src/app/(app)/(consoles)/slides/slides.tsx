@@ -1335,18 +1335,16 @@ export function Slides({
               ))}
             </nav>
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              {tab !== "templates" && (
-                <SearchField
-                  data-tour="slides-search"
-                  className="w-40 xl:w-64"
-                  label={tab === "announcements" ? "Search announcements" : "Search slides"}
-                  inputRef={searchBox}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={(e) => e.key === "Escape" && (setSearch(""), e.currentTarget.blur())}
-                  placeholder={tab === "announcements" ? "Search announcements" : "Search slides"}
-                />
-              )}
+              <SearchField
+                data-tour="slides-search"
+                className="w-40 xl:w-64"
+                label={tab === "announcements" ? "Search announcements" : tab === "templates" ? "Search templates" : "Search slides"}
+                inputRef={searchBox}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && (setSearch(""), e.currentTarget.blur())}
+                placeholder={tab === "announcements" ? "Search announcements" : tab === "templates" ? "Search templates" : "Search slides"}
+              />
               {tab === "announcements" ? (
                 <Button size="sm" className="h-10!" onClick={() => setNewAnnouncement((n) => n + 1)} title="A new announcement, opened to write">
                   <Plus size={14} /> New<span className="hidden xl:inline"> announcement</span>
@@ -1376,7 +1374,7 @@ export function Slides({
           <section aria-label={tab === "announcements" ? "Announcements" : tab === "templates" ? "Templates" : "Presentations"} className="flex min-h-0 flex-1 flex-col overflow-y-auto card p-5">
             {tab === "presentations" && q && <p className="mb-4 text-sm font-semibold text-muted">Matching “{search.trim()}”</p>}
             {tab === "templates" ? (
-              <TemplatesTab onUse={adoptTemplate} />
+              <TemplatesTab onUse={adoptTemplate} search={search} />
             ) : tab === "announcements" ? (
               <Announcements
                 churchId={churchId}
