@@ -18,6 +18,9 @@ describe("display themes", () => {
   it("only accepts this app's own uploaded backgrounds", () => {
     expect(isOwnMedia(own)).toBe(true);
     expect(isOwnMedia("https://evil.example/x.jpg")).toBe(false);
+    expect(isOwnMedia("/templates/prayer-point/night.jpg")).toBe(true);
+    expect(isOwnMedia("/templates/../secret.jpg")).toBe(false);
+    expect(isOwnMedia("//evil.example/templates/a/b.jpg")).toBe(false);
     expect(isOwnMedia(`${own}/../../other`)).toBe(false);
     // Another Cloudinary account, or outside the backgrounds folder.
     expect(isOwnMedia(own.replace("demo-church", "someone-else"))).toBe(false);

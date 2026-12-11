@@ -3,7 +3,7 @@
 import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, LayoutTemplate, Maximize, Pencil, Plus, StretchHorizontal, StretchVertical, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { ErrorToast, UndoToast } from "@/components/error-toast";
@@ -29,6 +29,8 @@ import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
+import { TemplatesTab } from "./templates-tab";
+import { TEMPLATE_CATEGORIES, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
@@ -95,7 +97,7 @@ export function Slides({
   const [search, setSearch] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
   /** The presentations, or the announcements (a ticker across the screens). */
-  const [tab, setTab] = useState<"presentations" | "announcements">("presentations");
+  const [tab, setTab] = useState<"presentations" | "announcements" | "templates">("presentations");
   /** Until the gliding highlight has measured, the open tab has its own. */
   const [pill, setPill] = useState(false);
   /** Goes up each time New announcement is pressed (Announcements makes one and opens it). */
@@ -930,6 +932,35 @@ export function Slides({
     } else newDesign();
   }
 
+  /** A public template made into a presentation of the church's own, opened on its first slide. */
+  async function adoptTemplate(t: SlideTemplate): Promise<string | void> {
+    if (decksFull) {
+      setDeckUpsell(true);
+      return `You have ${limits.decks} presentations, the most on the ${planName(plan)} plan.`;
+    }
+    setError("");
+    const supabase = supabaseBrowser();
+    const position = decks.length ? Math.max(...decks.map((d) => d.position)) + 1 : 0;
+    const name = TEMPLATE_CATEGORIES.find((c) => c.id === t.category)?.name ?? t.name;
+    const { data, error: e } = await supabase.from("slide_decks").insert({ church_id: churchId, name, position, created_by: userId }).select("id, name, position").single();
+    if (e || !data) return e?.message ?? "Couldn't make the presentation.";
+    const made = data as SlideDeck;
+    const rows = t.slides().map((s, i) => ({ church_id: churchId, kind: "canvas", title: s.title, body: "", canvas: s.doc, position: i, deck_id: made.id, created_by: userId }));
+    const { data: saved, error: e2 } = await supabase.from("slides").insert(rows).select("id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes");
+    if (e2 || !saved?.length) {
+      await supabase.from("slide_decks").delete().eq("id", made.id);
+      return e2?.message ?? "Couldn't add the slides.";
+    }
+    const list = (saved as SavedSlide[]).sort((x, y) => x.position - y.position);
+    setDecks((d) => [...d, made]);
+    setSlides((a) => [...a, ...list]);
+    setTab("presentations");
+    setAdding(null);
+    setEditing(null);
+    openDeck(made.id);
+    select(list[0]);
+  }
+
   /** Opens a presentation on its first slide (a new page to design if it has none). */
   function enterDeck(id: string) {
     setAdding(null);
@@ -1274,6 +1305,7 @@ export function Slides({
                 [
                   ["presentations", "Presentations", Presentation],
                   ["announcements", "Announcements", Megaphone],
+                  ["templates", "Templates", LayoutTemplate],
                 ] as const
               ).map(([t, label, Icon]) => (
                 <button
@@ -1301,16 +1333,18 @@ export function Slides({
               ))}
             </nav>
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              <SearchField
-                data-tour="slides-search"
-                className="w-40 xl:w-64"
-                label={tab === "announcements" ? "Search announcements" : "Search slides"}
-                inputRef={searchBox}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && (setSearch(""), e.currentTarget.blur())}
-                placeholder={tab === "announcements" ? "Search announcements" : "Search slides"}
-              />
+              {tab !== "templates" && (
+                <SearchField
+                  data-tour="slides-search"
+                  className="w-40 xl:w-64"
+                  label={tab === "announcements" ? "Search announcements" : "Search slides"}
+                  inputRef={searchBox}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && (setSearch(""), e.currentTarget.blur())}
+                  placeholder={tab === "announcements" ? "Search announcements" : "Search slides"}
+                />
+              )}
               {tab === "announcements" ? (
                 <Button size="sm" className="h-10!" onClick={() => setNewAnnouncement((n) => n + 1)} title="A new announcement, opened to write">
                   <Plus size={14} /> New<span className="hidden xl:inline"> announcement</span>
@@ -1337,9 +1371,11 @@ export function Slides({
               </a>
             </Notice>
           )}
-          <section aria-label={tab === "announcements" ? "Announcements" : "Presentations"} className="flex min-h-0 flex-1 flex-col overflow-y-auto card p-5">
+          <section aria-label={tab === "announcements" ? "Announcements" : tab === "templates" ? "Templates" : "Presentations"} className="flex min-h-0 flex-1 flex-col overflow-y-auto card p-5">
             {tab === "presentations" && q && <p className="mb-4 text-sm font-semibold text-muted">Matching “{search.trim()}”</p>}
-            {tab === "announcements" ? (
+            {tab === "templates" ? (
+              <TemplatesTab onUse={adoptTemplate} />
+            ) : tab === "announcements" ? (
               <Announcements
                 churchId={churchId}
                 userId={userId}

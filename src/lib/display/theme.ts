@@ -259,8 +259,12 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const color = (v: unknown, fallback: string) => (typeof v === "string" && HEX.test(v) ? v : fallback);
 const clamp = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
 
-/** Whether a background file URL is one of this app's uploads. */
+const TEMPLATE_PICTURE = /^\/templates\/[a-z0-9-]+\/[a-z0-9-]+\.(?:jpg|png)$/;
+
+/** Whether a background file URL is one of this app's uploads (or a public template's picture). */
 export function isOwnMedia(url: unknown): url is string {
+  // The public templates' own pictures, served by this app (lib/slides/templates.ts).
+  if (typeof url === "string" && TEMPLATE_PICTURE.test(url)) return true;
   const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
   if (typeof url !== "string" || !cloud) return false;
   // This account's Cloudinary, delivered from the backgrounds folder (after
