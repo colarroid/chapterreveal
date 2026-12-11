@@ -1,4 +1,5 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { EmberSmokeGL } from "./ember-smoke";
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, DEFAULT_REFERENCE, FONTS, NEON_FONT, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
@@ -150,6 +151,43 @@ const EmberSmoke = memo(function EmberSmoke() {
     </div>
   );
 });
+
+/** Ember's smoke: drawn by the graphics card (./ember-smoke), or, where it can't be, the CSS layers above. */
+const EmberBackdrop = memo(function EmberBackdrop() {
+  const [css, setCss] = useState(false);
+  const fail = useCallback(() => setCss(true), []);
+  return css ? <EmberSmoke /> : <EmberSmokeGL onFail={fail} />;
+});
+
+/**
+ * Ember's words, and the slide before them blowing away on the wind as these
+ * come in (Transition other than None): the last slide's words stay a moment,
+ * outside the fitting, drifting off sideways, blurring and fading.
+ */
+function EmberWords({ id, moving, children }: { id: string; moving: boolean; children: ReactNode }) {
+  const prev = useRef<{ id: string; node: ReactNode } | null>(null);
+  const [gone, setGone] = useState<{ id: string; node: ReactNode } | null>(null);
+  useLayoutEffect(() => {
+    const p = prev.current;
+    if (p && p.id !== id && moving) setGone(p);
+    prev.current = { id, node: children };
+  }, [id, children, moving]);
+  useEffect(() => {
+    if (!gone) return;
+    const t = setTimeout(() => setGone(null), 900);
+    return () => clearTimeout(t);
+  }, [gone]);
+  return (
+    <div className="relative">
+      {children}
+      {gone && gone.id !== id && (
+        <div key={gone.id} aria-hidden className="ember-gone pointer-events-none absolute inset-0">
+          {gone.node}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // The background on its own, so changing the words never reloads a picture
 // or restarts a looping video.
@@ -586,7 +624,8 @@ export const SlideView = memo(function SlideView({
         )}
       </>
     ) : ember && slide ? (
-      // Replayed (keyed by the words) when the slide changes, unless Transition is None.
+      <EmberWords id={slide.lines.map((l) => l.text).join("|")} moving={moving}>
+      {/* Replayed (keyed by the words) when the slide changes, unless Transition is None. */}
       <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="ember-lyrics flex flex-col items-center text-center"
         style={{ "--neon-font": neonFace.family, "--neon-weight": neonFace.weight } as React.CSSProperties}
       >
@@ -614,6 +653,7 @@ export const SlideView = memo(function SlideView({
           });
         })()}
       </div>
+      </EmberWords>
     ) : neonOn && slide ? (
       // Replayed (keyed by the words) when the slide changes, unless Transition is None.
       <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="neon-lyrics flex flex-col items-center text-center"
@@ -929,13 +969,17 @@ export const SlideView = memo(function SlideView({
       <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
         {!chroma && <Backdrop background={t.background} dim={t.dim} />}
         {/* Ember's smoke, over a plain colour or gradient (a picture or video stays as chosen). */}
-        {!chroma && ember && (t.background.type === "color" || t.background.type === "gradient") && <EmberSmoke />}
+        {!chroma && ember && (t.background.type === "color" || t.background.type === "gradient") && <EmberBackdrop />}
         <div className={`absolute inset-0 flex flex-col px-[7cqw] py-[5cqw] ${justify} transition-opacity duration-300 ${text ? "opacity-100" : "opacity-0"} ${t.align === "left" ? "items-start text-left" : "items-center text-center"}`}>
           {/* The words' box: as wide as the margins allow, never taller than the screen (see the fit above). */}
           <div ref={box} className="relative max-h-full max-w-[86cqw] overflow-hidden" style={{ color: textColor }}>
             {body}
+            {/* Ember: a gust now and then, blurring the letters it passes, as the wind smears them in the video. */}
+            {ember && moving && <div aria-hidden className="ember-gust pointer-events-none absolute inset-y-0" />}
           </div>
         </div>
+        {/* Ember: thin smoke drifting over the words, as in the video. */}
+        {!chroma && ember && (t.background.type === "color" || t.background.type === "gradient") && <EmberSmokeGL front />}
         {/* The reference in a corner of the screen, when the church put it there. */}
         {refCorner && slide && !slide.kind && (
           <div className={`absolute ${refCorner.startsWith("top") ? "top-[4cqw]" : "bottom-[4cqw]"} ${refCorner.endsWith("left") ? "left-[5cqw] text-left" : "right-[5cqw] text-right"} transition-opacity duration-300 ${text ? "opacity-100" : "opacity-0"}`}>
