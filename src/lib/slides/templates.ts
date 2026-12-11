@@ -281,8 +281,7 @@ const glow: SlideTemplate = {
       title: "Prayer points",
       doc: glowPage([
         crossMark(),
-        ...label(120, 120),
-        newText({ text: "Pray with us", font: "inter", size: 72, weight: 600, color: "#ffffff", align: "left", valign: "top", lineHeight: 1.05, letterSpacing: -0.02, x: 120, y: 190, w: 560, h: 200 }),
+        newText({ text: "Prayer\nPoint", font: "inter", size: 96, weight: 600, color: "#ffffff", align: "left", valign: "top", lineHeight: 1, letterSpacing: -0.02, x: 120, y: 120, w: 560, h: 220 }),
         ...SAMPLE.flatMap((text, i): Layer[] => {
           const group = newId();
           const y = 130 + i * 168;

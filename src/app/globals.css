@@ -1575,8 +1575,11 @@ html {
   letter-spacing: 0.01em;
 }
 /* The display editor's pickers (font, the reference's place): plain, as its other fields. */
+/* And Slides' template category. */
 .console-dark .design-editor .dropdown-trigger,
-.console-dark .design-editor .dropdown-option {
+.console-dark .design-editor .dropdown-option,
+.console-dark .plain-dropdown .dropdown-trigger,
+.console-dark .plain-dropdown .dropdown-option {
   font-family: inherit;
   font-size: 13px;
   letter-spacing: normal;
