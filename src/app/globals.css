@@ -590,8 +590,8 @@ body {
 }
 
 /* The Ember lyrics style (Design → Song Lyrics → Theme; components/slide-view.tsx),
-   after a lyric video (2026-12-11): Neon's layout in warm white with a red glow,
-   each word coming in out of a blur, over crimson smoke. */
+   after a lyric video (2026-12-11): Neon's layout in cool white with a blue glow (red in the video; dark blue chosen 2026-12-11),
+   each word coming in out of a blur, over dark blue smoke. */
 .ember-text {
   /* The theme's font (Text → Font), set on .ember-lyrics; Bebas Neue unless changed. */
   font-family: var(--neon-font, var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif);
@@ -599,12 +599,12 @@ body {
   text-transform: uppercase;
   line-height: 0.92;
   letter-spacing: 0.01em;
-  color: #fff4ea;
+  color: #eef5ff;
   /* Kept within the room .ember-lyrics leaves: a wider glow was cut off by the words' box. */
   text-shadow:
-    0 0 0.03em rgb(255 236 222 / 0.9),
-    0 0 0.1em rgb(255 84 62 / 0.85),
-    0 0 0.24em rgb(238 34 30 / 0.6);
+    0 0 0.03em rgb(222 236 255 / 0.9),
+    0 0 0.1em rgb(74 136 255 / 0.85),
+    0 0 0.24em rgb(32 86 236 / 0.6);
 }
 .ember-lead {
   letter-spacing: 0.03em;
@@ -621,7 +621,7 @@ body {
   text-transform: uppercase;
   line-height: 1;
   letter-spacing: 0.06em;
-  color: #ffd9cf;
+  color: #cfe0ff;
   opacity: 0.85;
 }
 /* A word blows in on the wind: from the left, out of a blur, leaning, settling. */
@@ -689,21 +689,21 @@ body {
   }
 }
 /* The smoke: soft gradients moved by transforms only, drawn by the graphics card. */
-/* The glowing red haze, brightest low and in the middle, as the projector's smoke has it. */
+/* The glowing blue haze, brightest low and in the middle, as the projector's smoke has it. */
 .ember-glow-low {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(60% 65% at 50% 82%, rgb(230 22 18 / 0.85), transparent 72%),
-    radial-gradient(120% 60% at 50% 105%, rgb(232 32 32 / 0.55), transparent 70%),
-    radial-gradient(70% 45% at 18% 42%, rgb(150 10 10 / 0.35), transparent 70%);
+    radial-gradient(60% 65% at 50% 82%, rgb(14 42 150 / 0.85), transparent 72%),
+    radial-gradient(120% 60% at 50% 105%, rgb(20 52 160 / 0.55), transparent 70%),
+    radial-gradient(70% 45% at 18% 42%, rgb(10 30 150 / 0.35), transparent 70%);
 }
 .ember-cloud {
   position: absolute;
   width: 120%;
   height: 75%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 86 72 / 0.22), rgb(200 30 30 / 0.12) 55%, transparent);
+  background: radial-gradient(closest-side, rgb(80 130 255 / 0.22), rgb(30 70 200 / 0.12) 55%, transparent);
   animation: ember-drift 26s ease-in-out infinite alternate;
   will-change: transform;
 }
@@ -725,7 +725,7 @@ body {
   top: 22%;
   width: 200%;
   height: 58%;
-  background: linear-gradient(100deg, transparent 30%, rgb(255 122 110 / 0.16) 44%, rgb(255 166 154 / 0.26) 50%, rgb(255 122 110 / 0.16) 56%, transparent 70%);
+  background: linear-gradient(100deg, transparent 30%, rgb(110 150 255 / 0.16) 44%, rgb(154 186 255 / 0.26) 50%, rgb(110 150 255 / 0.16) 56%, transparent 70%);
   animation: ember-sweep 14s ease-in-out infinite alternate;
   will-change: transform;
 }
@@ -737,8 +737,8 @@ body {
   border-radius: 50%;
   /* A smoke ring: two soft, slightly offset ovals, not a drawn circle. */
   background:
-    radial-gradient(50% 45% at 48% 53%, transparent 38%, rgb(255 186 176 / 0.12) 50%, rgb(255 170 160 / 0.2) 57%, rgb(255 150 140 / 0.08) 66%, transparent 76%),
-    radial-gradient(42% 46% at 55% 46%, transparent 34%, rgb(255 205 195 / 0.1) 50%, transparent 68%);
+    radial-gradient(50% 45% at 48% 53%, transparent 38%, rgb(176 200 255 / 0.12) 50%, rgb(160 190 255 / 0.2) 57%, rgb(140 175 255 / 0.08) 66%, transparent 76%),
+    radial-gradient(42% 46% at 55% 46%, transparent 34%, rgb(195 215 255 / 0.1) 50%, transparent 68%);
   opacity: 0;
   animation: ember-rise 18s linear infinite;
   will-change: transform, opacity;
@@ -797,8 +797,8 @@ body {
 /* The theme's card in Design. */
 .ember-card {
   background:
-    radial-gradient(120% 70% at 50% 110%, rgb(232 32 32 / 0.7), transparent 70%),
-    #1c0303;
+    radial-gradient(120% 70% at 50% 110%, rgb(32 80 232 / 0.7), transparent 70%),
+    #020a24;
 }
 @media (prefers-reduced-motion: reduce) {
   .ember-gone,

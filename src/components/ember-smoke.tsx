@@ -3,8 +3,8 @@
 import { memo, useEffect, useRef, useState } from "react";
 
 // Ember's smoke (Design → Song Lyrics → Theme → Ember), after a lyric video:
-// crimson smoke streaming on a steady wind, curling as it goes, smoke rings
-// forming, twisting and breaking up as they rise, brighter red low on the
+// dark blue smoke (red in the video; blue chosen 2026-12-11) streaming on a steady wind, curling as it goes, smoke rings
+// forming, twisting and breaking up as they rise, a brighter blue low on the
 // screen. Drawn by the graphics card (WebGL) from layered noise, at a small
 // size and scaled up: smoke is soft, so nothing is lost, and a church
 // projector computer draws it easily (24 frames a second, paused when
@@ -51,7 +51,7 @@ void main() {
   if (front > 0.5) {
     // Only the brightest wisps, thin, over the words.
     float a = smoothstep(0.62, 1.0, f) * band * 0.32;
-    gl_FragColor = vec4(vec3(1.0, 0.6, 0.55) * a, a);
+    gl_FragColor = vec4(vec3(0.6, 0.75, 1.0) * a, a);
     return;
   }
 
@@ -72,14 +72,14 @@ void main() {
   // A glowing red haze, brightest low and in the middle; dark above.
   vec2 h = (uv - vec2(0.5 + 0.08 * sin(t * 0.07), 0.18)) * vec2(aspect * 0.55, 1.0);
   float haze = exp(-dot(h, h) * 2.2);
-  vec3 col = mix(vec3(0.05, 0.0, 0.0), vec3(0.3, 0.02, 0.02), smoothstep(1.0, 0.1, uv.y));
-  col += vec3(0.85, 0.08, 0.06) * haze * 0.75;
+  vec3 col = mix(vec3(0.0, 0.01, 0.04), vec3(0.01, 0.05, 0.2), smoothstep(1.0, 0.1, uv.y));
+  col += vec3(0.03, 0.12, 0.48) * haze * 0.75;
   // A wide soft light sweeping slowly across on a slant, as the video's does.
   float sweep = exp(-pow((uv.x - uv.y * 0.45 - (fract(t * 0.035) * 2.2 - 0.6)) * 3.2, 2.0));
-  col += vec3(1.0, 0.32, 0.28) * sweep * 0.22 * (0.4 + 0.6 * band);
+  col += vec3(0.35, 0.55, 1.0) * sweep * 0.16 * (0.4 + 0.6 * band);
   // The smoke over it, lit by the haze; the rings paler.
-  col += vec3(1.0, 0.36, 0.3) * density * (0.22 + 0.4 * haze);
-  col += vec3(1.0, 0.66, 0.6) * rings * 0.42;
+  col += vec3(0.28, 0.44, 0.9) * density * (0.16 + 0.3 * haze);
+  col += vec3(0.62, 0.76, 1.0) * rings * 0.42;
   col *= 1.0 - 0.5 * pow(length(uv - 0.5) * 1.25, 2.0);
   gl_FragColor = vec4(col, 1.0);
 }`;

@@ -165,7 +165,7 @@ export const SONG_THEMES: { key: DisplayTheme["style"]; name: string }[] = [
   { key: "ember", name: "Ember" },
 ];
 /** Ember's own backdrop colour, set when the theme is picked (its smoke is drawn over it). */
-export const EMBER_BACKGROUND = "#1c0303";
+export const EMBER_BACKGROUND = "#020a24";
 /** Neon's font until the church picks another under Text. */
 export const NEON_FONT: FontKey = "tall";
 
