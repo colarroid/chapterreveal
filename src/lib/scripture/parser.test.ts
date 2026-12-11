@@ -581,3 +581,22 @@ describe("a number said with 'hundred'", () => {
     expect(detect("Psalm 194", bible).detections.map((d) => formatRef(d.ref))).toEqual(["Psalm 19:4"]);
   });
 });
+
+// The preacher putting the reference right, as said in services to 2026-12-11.
+describe("corrections the preacher makes", () => {
+  const fixed = (t: string, ctx?: ParseContext) => detect(t, bible, ctx).detections.filter((d) => d.correction).map((d) => formatRef(d.ref));
+  it("the reference after 'sorry', 'I mean', 'I beg your pardon', 'no', 'correction', 'make that' is the one meant", () => {
+    expect(fixed("John three sixteen, sorry, John three seventeen")).toEqual(["John 3:17"]);
+    expect(fixed("Romans eight twenty eight. Sorry, I mean Romans eight thirty eight.")).toEqual(["Romans 8:38"]);
+    expect(fixed("Genesis twelve, no, Genesis thirteen")).toEqual(["Genesis 13"]);
+    expect(fixed("verse five, correction, verse six", { book: 42, chapter: 3 })).toEqual(["John 3:6"]);
+    expect(fixed("Ephesians two eight. Make that verse nine.", { book: 48, chapter: 2 })).toEqual(["Ephesians 2:9"]);
+    // The Habitat Church, 2026-11-15: 1 Chronicles 15:10 stayed up.
+    expect(fixed("I'm Corinthians and I beg your pardon. Fifteen ten.", { book: 12, chapter: 15 })).toEqual(["1 Corinthians 15:10"]);
+    // The Hope Nation Church, 2026-11-22.
+    expect(fixed("Sorry, one one nine verse one zero three", { book: 18, chapter: 119 })).toEqual(["Psalm 119:103"]);
+  });
+  it("'to, I mean, twelve' ends the range; it doesn't correct its start (The Habitat Church, 2026-11-11)", () => {
+    expect(refs("start from verse nine to, I mean, twelve?", { book: 50, chapter: 1 })).toEqual(["Colossians 1:9-12"]);
+  });
+});

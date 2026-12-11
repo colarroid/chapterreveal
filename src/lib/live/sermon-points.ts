@@ -252,6 +252,8 @@ export interface HeardPoint {
    * together, on one slide.
    */
   overview?: boolean;
+  /** Points said together (a group): how many were named, this one first. */
+  count?: number;
   /** How the preacher announced the list it belongs to ("There are five prophetic seasons…"), for its title. */
   announced?: string;
   /** A question asked just before it, which it answers ("So why is thanksgiving important?"). */
@@ -663,7 +665,7 @@ export class PointTracker {
     const question = this.asked && o.at - this.asked.at <= QUESTION_BEFORE_MS && o.at >= this.asked.at ? this.asked.text : undefined;
     return {
       label: l, series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), strong: o.cue.strong, restart,
-      ...(overview && { overview }), ...(this.announced && { announced: this.announced.said }), ...(question && { question }), at: o.at,
+      ...(overview && { overview }), ...(o.group?.length && { count: 1 + o.group.length }), ...(this.announced && { announced: this.announced.said }), ...(question && { question }), at: o.at,
     };
   }
 
