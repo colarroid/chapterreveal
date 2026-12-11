@@ -7,9 +7,9 @@ import { memo, useEffect, useRef, useState } from "react";
 // forming, twisting and breaking up as they rise, brighter red low on the
 // screen. Drawn by the graphics card (WebGL) from layered noise, at a small
 // size and scaled up: smoke is soft, so nothing is lost, and a church
-// projector computer draws it easily (about 30 frames a second, paused when
-// the window is hidden). `front`: a thin layer of wisps that drifts over the
-// words, as the smoke passes in front of them in the video. Without WebGL it
+// projector computer draws it easily (24 frames a second, paused when
+// the window is hidden). Drawn on the projector only (SlideView `projector`).
+// `front`: a thin layer of wisps, not used now (it doubled the cost). Without WebGL it
 // draws nothing and the CSS smoke stands in (onFail).
 
 const VERT = `attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -28,7 +28,7 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
   return v;
 }
 
@@ -62,10 +62,11 @@ void main() {
     float life = fract(t * 0.04 + fk * 0.33);
     vec2 c = vec2(0.18 + 0.32 * fk + 0.06 * sin(t * 0.2 + fk * 2.0) + life * 0.12, -0.15 + life * 1.3);
     vec2 d = (uv - c) * vec2(aspect, 1.0);
-    d += (vec2(fbm(uv * 5.0 + t * 0.25 + fk), fbm(uv * 5.0 - t * 0.25 - fk)) - 0.5) * (0.05 + 0.12 * life);
+    // Torn by single noise lookups, not the full smoke (it's most of the cost otherwise).
+    d += (vec2(noise(uv * 9.0 + t * 0.4 + fk), noise(uv * 9.0 - t * 0.4 - fk)) - 0.5) * (0.06 + 0.12 * life);
     float rad = 0.07 + 0.13 * life;
     float edge = exp(-pow((length(d) - rad) / (0.016 + 0.035 * life), 2.0));
-    rings += edge * smoothstep(0.0, 0.12, life) * (1.0 - life) * (0.45 + 0.55 * fbm(d * 10.0 + t * 0.5));
+    rings += edge * smoothstep(0.0, 0.12, life) * (1.0 - life) * (0.45 + 0.55 * noise(d * 14.0 + t * 0.5));
   }
 
   // A glowing red haze, brightest low and in the middle; dark above.
@@ -84,8 +85,9 @@ void main() {
 }`;
 
 /** Its size: small, and scaled up to the screen. The wisps over the words smaller still. */
-const SIZE = { back: [480, 270], front: [320, 180] } as const;
-const FRAME_MS = 1000 / 30;
+const SIZE = { back: [384, 216], front: [256, 144] } as const;
+/** 24 a second: smoke drifts slowly, and the projector often shares a computer with the console. */
+const FRAME_MS = 1000 / 24;
 
 export const EmberSmokeGL = memo(function EmberSmokeGL({ front = false, onFail }: { front?: boolean; onFail?: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);

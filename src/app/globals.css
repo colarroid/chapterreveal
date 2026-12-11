@@ -689,10 +689,12 @@ body {
   }
 }
 /* The smoke: soft gradients moved by transforms only, drawn by the graphics card. */
+/* The glowing red haze, brightest low and in the middle, as the projector's smoke has it. */
 .ember-glow-low {
   position: absolute;
   inset: 0;
   background:
+    radial-gradient(60% 65% at 50% 82%, rgb(230 22 18 / 0.85), transparent 72%),
     radial-gradient(120% 60% at 50% 105%, rgb(232 32 32 / 0.55), transparent 70%),
     radial-gradient(70% 45% at 18% 42%, rgb(150 10 10 / 0.35), transparent 70%);
 }
