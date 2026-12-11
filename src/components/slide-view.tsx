@@ -646,7 +646,8 @@ export const SlideView = memo(function SlideView({
           // Word by word down the slide, each a little after the one before.
           let n = 0;
           const word = (w: string, size: string, cls: string) => (
-            <span key={n} className={`ember-text inline-block ${cls} ${moving ? "ember-in" : ""}`} style={{ fontSize: size, animationDelay: `${n++ * 140}ms` }}>
+            // Then, every few seconds, the word catches the wind (ember-breeze), each at its own moment.
+            <span key={n} className={`ember-text ember-breeze inline-block ${cls} ${moving ? "ember-in" : ""}`} style={{ fontSize: size, animationDelay: moving ? `${n * 140}ms, ${n * 140 + 1400 + ((n * 2300) % 7000)}ms` : `${1400 + ((n * 2300) % 7000)}ms` }} data-n={n++}>
               {w}
             </span>
           );
