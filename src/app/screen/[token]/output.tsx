@@ -402,6 +402,7 @@ export function OutputScreen({
         showWords={words}
         chroma={online ? CHROMA_GREEN : chroma}
         look={look}
+        projector
       />
       )}
       {/* An announcement crossing the screen: at its top or bottom on the
