@@ -110,3 +110,24 @@ export async function titlePoint(input: {
               : undefined;
   return { ok: true, result: { title: all[0], sure: !held, ...(held && { held }), ...(points.length >= 2 && { points }) } };
 }
+
+// A point already on the screen, and a line the preacher said just after:
+// is he putting its wording right ("distraction, not detraction", "I said
+// set priorities")? Then the corrected title, which replaces the one up.
+// Asked only when the line repeats the point's words (lib/live/point-fix.ts).
+const FIX_SYSTEM = `You help a church's media team during a live service. Speech recognition transcribes the preacher and mishears words.
+A sermon point is on the screen now, titled "title". The preacher has just said "line" ("before" is what came just before it).
+Decide whether, in "line", he is restating this same point to put its wording right: saying it again with a word changed or stressed ("Distraction! Not detraction.", "I said set priorities"), or correcting what the screen shows.
+If so, give the corrected title: his words for the point, short as a slide (usually 3 to 8 words), sentence case, no full stop, keeping the parts of the old title he didn't change.
+If he is explaining the point, moving on, or saying it again unchanged, there is nothing to fix.
+Answer in JSON only: {"fix": true, "title": "..."} or {"fix": false}.`;
+
+export async function fixPointTitle(input: { title: string; line: string; before: string }): Promise<{ ok: true; title: string | null } | { ok: false; why: string }> {
+  const answer = await askKimi(FIX_SYSTEM, JSON.stringify(input), { timeoutMs: 15_000, think: false });
+  if (!answer.ok) return { ok: false, why: answer.why };
+  const reply = answer.json as { fix?: unknown; title?: unknown } | null;
+  const title = reply?.fix === true && typeof reply.title === "string" ? withoutLeadIn(reply.title.trim().replace(/[.。]+$/, "")).slice(0, 90) : "";
+  // Only a real change, said in the line: never a title the line didn't say.
+  if (!title || title.toLowerCase() === input.title.toLowerCase() || title.split(/\s+/).length > MAX_WORDS || !asHeard(title, `${input.line} ${input.title}`)) return { ok: true, title: null };
+  return { ok: true, title };
+}

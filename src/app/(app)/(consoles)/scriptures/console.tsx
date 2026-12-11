@@ -38,6 +38,7 @@ import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { scriptureIntent } from "@/lib/live/scripture-intent";
 import { PointTracker, pointWords, type HeardPoint } from "@/lib/live/sermon-points";
+import { FIX_TRIES, FIX_WITHIN_MS, mayCorrect } from "@/lib/live/point-fix";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { useUpgrade } from "../../upgrade";
@@ -92,6 +93,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const [cleared, setCleared] = useState(false);
   /** The sermon point on screen now, by its label ("Pillar 3"). */
   const [pointUp, setPointUp] = useState<string | null>(null);
+  const pointUpRef = useRef<string | null>(null);
+  useEffect(() => {
+    pointUpRef.current = pointUp;
+  }, [pointUp]);
+  /** The point last put up, for the preacher putting its wording right (lib/live/point-fix.ts). */
+  const fixFor = useRef<{ label: string; at: number; tries: number } | null>(null);
   /**
    * A point heard with Auto on while Live was off: it waits in the preview,
    * so turning Live on puts it up (not the verse that was there before).
@@ -943,6 +950,26 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       const now = Date.now();
       const st = sermon.current.state();
       t.heard(text, now, { praying: prayerWatch.current.praying(now), story: st.activity === "illustration", closed: st.conclusionAt !== null });
+      // The point just put up, said again with its wording put right ("Distraction. Not detraction."):
+      // with Auto on, the AI gives the corrected title and it replaces the one up.
+      const fx = fixFor.current;
+      const up = fx && autoRef.current && pointUpRef.current === fx.label && now - fx.at <= FIX_WITHIN_MS && fx.tries < FIX_TRIES ? pointsRef.current.find((x) => x.label === fx.label && !x.points && !x.byHand) : null;
+      if (!fx || !up || !mayCorrect(up.title, text)) return;
+      fx.tries += 1;
+      const before = recentWords.current.join(" ").slice(-500);
+      void fetch("/api/sermons/point-fix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: up.title, line: text, before }) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { title?: string | null } | null) => {
+          if (!d?.title || fixFor.current !== fx || pointUpRef.current !== fx.label) return;
+          const fixed: SermonPoint = { ...up, title: d.title };
+          change((list) => list.map((x) => (x.label === fx.label && !x.byHand ? fixed : x)));
+          titled.current = titled.current.map((x) => (x.startsWith(`${fx.label}: `) ? `${fx.label}: ${d.title}` : x));
+          sermon.current.titled(fx.label, d.title);
+          outlineChanged();
+          logPointRef.current("edited", fx.label, { title: d.title, how: "auto" });
+          showPointRef.current(fixed, "edited");
+        })
+        .catch(() => {});
     };
     const tick = setInterval(() => t.tick(Date.now()), 1000);
     return () => {
@@ -997,6 +1024,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     }
     const slide = pointSlideOf(p);
     void screen.current?.show(slide);
+    fixFor.current = p.points?.length ? null : fixFor.current?.label === p.label ? { ...fixFor.current, at: Date.now() } : { label: p.label, at: Date.now(), tries: 0 };
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.
     shownRef.current = null;

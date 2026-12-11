@@ -795,3 +795,30 @@ describe("a point's title tried after its first sentence", () => {
     expect(early).toEqual([]);
   });
 });
+
+// "Point one, this is this. Point two, this is also this.": said together, up together (2026-12-11).
+describe("points said together", () => {
+  it("one after another in the same breath: one group, offered early to nobody", () => {
+    const got: { label: string; overview?: boolean; text: string }[] = [];
+    const early: string[] = [];
+    const t = new PointTracker((p) => got.push({ label: p.label, overview: p.overview, text: p.text }), undefined, undefined, undefined, undefined, (p) => early.push(p.label));
+    t.tick(999);
+    t.heard("Point one, God is faithful in every season.", 1000);
+    t.tick(1500);
+    t.heard("Point two, God is good to those who wait.", 2000);
+    for (let at = 2000; at <= 30_000; at += 500) t.tick(at);
+    expect(early).toEqual([]);
+    expect(got).toHaveLength(1);
+    expect(got[0].label).toBe("Point 1");
+    expect(got[0].overview).toBe(true);
+    expect(got[0].text).toContain("God is good to those who wait");
+  });
+
+  it("a point taken back ('five. No, point four') is still a correction, not a group", () => {
+    const got: string[] = [];
+    const t = new PointTracker((p) => got.push(p.label));
+    t.heard("Point number five. No, point number four, the renewed mind.", 1000);
+    for (let at = 1000; at <= 30_000; at += 500) t.tick(at);
+    expect(got).toEqual(["Point 4"]);
+  });
+});
