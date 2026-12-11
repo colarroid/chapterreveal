@@ -3,7 +3,7 @@ import { churchFolder, cloudinaryConfig, destroy } from "@/lib/cloudinary";
 import { canvasFileIds } from "@/lib/slides/canvas";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { supabaseServer } from "@/lib/supabase/server";
-import type { SlideImage } from "../media";
+import { templateFileIds, type SlideImage } from "../media";
 import { churchMember } from "../member";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,8 @@ export async function POST(req: Request) {
   const chosen = new Set(ids);
   const going = (s: { id: string; deck_id: string | null }) => chosen.has(s.id) || (deckId !== null && s.deck_id === deckId);
   const files = new Map<string, "image" | "video">();
-  const kept = new Set<string>();
+  // A template's pictures stay, even once the presentation it was made from is gone.
+  const kept = await templateFileIds(supabase);
   for (const s of (media ?? []) as { id: string; kind: string; public_id: string | null; images: SlideImage[] | null; deck_id: string | null; canvas: unknown }[]) {
     // A designed slide's pictures are its uploads (only this church's own folder is ever deleted).
     const own = [...(s.public_id ? [s.public_id] : []), ...(s.images ?? []).map((i) => i.public_id), ...canvasFileIds(s.canvas).filter((f) => f.startsWith(`${churchFolder(member.churchId)}/`))];

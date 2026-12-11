@@ -1,36 +1,59 @@
 "use client";
 
 // Slides → Templates: designed presentations every church can start from,
-// sorted into categories. The list shows each template's cover; opening one
-// shows all its slides (its details), and Use template makes a presentation of
-// the church's own (lib/slides/templates.ts), each part of every slide its own
-// layer to change.
+// published by ReedArk's admins (Settings → Templates) and sorted into
+// categories. The list shows each template's cover; opening one shows all its
+// slides (its details), and Use template makes a presentation of the church's
+// own (lib/slides/templates.ts), each part of every slide its own layer to
+// change. The template itself never changes.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, LayoutTemplate } from "lucide-react";
 import { CanvasView } from "@/components/canvas-view";
 import { Button } from "@/components/ui";
 import { Dropdown } from "@/components/dropdown";
-import { SLIDE_TEMPLATES, TEMPLATE_CATEGORIES, type SlideTemplate } from "@/lib/slides/templates";
+import { supabaseBrowser } from "@/lib/supabase/client";
+import { cleanTemplate, TEMPLATE_COLUMNS, type SlideTemplate, type TemplateCategory } from "@/lib/slides/templates";
 
 /** The list's first choice: every template, the newest first. */
 const LATEST = "latest";
 
-export function TemplatesTab({ onUse, search = "" }: { onUse: (t: SlideTemplate) => Promise<string | void>; search?: string }) {
+export function TemplatesTab({ onUse, search = "" }: { onUse: (t: SlideTemplate, deckName: string) => Promise<string | void>; search?: string }) {
   const [category, setCategory] = useState(LATEST);
   const [open, setOpen] = useState<SlideTemplate | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const categoryName = (id: string) => TEMPLATE_CATEGORIES.find((c) => c.id === id)?.name ?? "";
-  // Newest are added last to SLIDE_TEMPLATES. A search looks through every category.
+  // Read each time the tab opens: a template published since shows up.
+  const [list, setList] = useState<{ templates: SlideTemplate[]; categories: TemplateCategory[] } | null>(null);
+  const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    let live = true;
+    const supabase = supabaseBrowser();
+    void Promise.all([
+      supabase.from("slide_template_categories").select("id, name, position").order("position").order("name"),
+      supabase.from("slide_templates").select(TEMPLATE_COLUMNS).eq("published", true).order("created_at", { ascending: false }),
+    ]).then(([c, t]) => {
+      if (!live) return;
+      if (c.error || t.error) return setLoadError("Couldn't load the templates. Check the connection and open Templates again.");
+      setList({ categories: (c.data ?? []) as TemplateCategory[], templates: (t.data ?? []).flatMap((r) => cleanTemplate(r) ?? []) });
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const categories = list?.categories ?? [];
+  const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? "";
+  // The newest first. A search looks through every category.
   const q = search.trim().toLowerCase();
-  const shown = [...SLIDE_TEMPLATES].reverse().filter((t) => (q ? [t.name, categoryName(t.category)].some((x) => x.toLowerCase().includes(q)) : category === LATEST || t.category === category));
+  const shown = (list?.templates ?? []).filter((t) => (q ? [t.name, categoryName(t.category_id)].some((x) => x.toLowerCase().includes(q)) : category === LATEST || t.category_id === category));
 
   const use = async (t: SlideTemplate) => {
     setBusy(true);
     setError("");
-    const failed = await onUse(t);
+    // Named after its category ("Prayer point"), as the church will look for it.
+    const failed = await onUse(t, categoryName(t.category_id) || t.name);
     setBusy(false);
     if (failed) setError(failed);
   };
@@ -41,7 +64,7 @@ export function TemplatesTab({ onUse, search = "" }: { onUse: (t: SlideTemplate)
         <button type="button" onClick={() => (setOpen(null), setError(""))} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-muted hover:text-ink">
           <ChevronLeft size={16} /> All templates
         </button>
-        <TemplateDetails template={open} category={categoryName(open.category)} busy={busy} error={error} onUse={() => void use(open)} />
+        <TemplateDetails template={open} category={categoryName(open.category_id)} busy={busy} error={error} onUse={() => void use(open)} />
       </div>
     );
 
@@ -53,14 +76,22 @@ export function TemplatesTab({ onUse, search = "" }: { onUse: (t: SlideTemplate)
           className="plain-dropdown h-10 w-56 [&_.dropdown-option]:text-sm [&_.dropdown-trigger]:text-sm [&_.dropdown-trigger]:font-semibold"
           value={category}
           onChange={setCategory}
-          options={[{ value: LATEST, label: "Latest" }, ...TEMPLATE_CATEGORIES.map((c) => ({ value: c.id, label: c.name }))]}
+          options={[{ value: LATEST, label: "Latest" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
         />
         {q && <p className="text-sm font-semibold text-muted">Matching “{search.trim()}” in every category</p>}
       </div>
-      {shown.length ? (
+      {loadError ? (
+        <p className="py-10 text-center text-sm text-muted">{loadError}</p>
+      ) : !list ? (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4" aria-label="Loading templates">
+          {[0, 1].map((i) => (
+            <li key={i} className="aspect-[16/12] animate-pulse rounded-xl bg-surface-2" />
+          ))}
+        </ul>
+      ) : shown.length ? (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
           {shown.map((t) => (
-            <TemplateCover key={t.id} template={t} category={categoryName(t.category)} onOpen={() => setOpen(t)} />
+            <TemplateCover key={t.id} template={t} category={categoryName(t.category_id)} onOpen={() => setOpen(t)} />
           ))}
         </ul>
       ) : (
@@ -75,17 +106,16 @@ export function TemplatesTab({ onUse, search = "" }: { onUse: (t: SlideTemplate)
 
 /** A template in the list: its first slide, its name and how many slides. */
 function TemplateCover({ template, category, onOpen }: { template: SlideTemplate; category: string; onOpen: () => void }) {
-  const slides = useMemo(() => template.slides(), [template]);
   return (
     <li className="group overflow-hidden rounded-xl bg-bg ring-1 ring-line transition hover:shadow-card hover:ring-ink/20">
       <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`See ${template.name}`}>
         <div className="relative aspect-video overflow-hidden bg-black">
-          <CanvasView doc={slides[0].doc} still />
+          <CanvasView doc={template.slides[0].canvas} still />
         </div>
         <div className="py-2 pr-1.5 pl-3.5">
           <span className="block truncate text-sm font-bold">{template.name}</span>
           <span className="block truncate text-xs text-muted">
-            {category} · {slides.length} slides
+            {category} · {template.slides.length} slide{template.slides.length === 1 ? "" : "s"}
           </span>
         </div>
       </button>
@@ -93,27 +123,34 @@ function TemplateCover({ template, category, onOpen }: { template: SlideTemplate
   );
 }
 
+/** Every slide of a template, small (its details here, and the admins' list in Settings → Templates). */
+export function TemplateSlides({ template }: { template: SlideTemplate }) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+      {template.slides.map((s, i) => (
+        <figure key={i} className="min-w-0">
+          <div className="relative aspect-video overflow-hidden rounded-lg bg-black ring-1 ring-line">
+            <CanvasView doc={s.canvas} still />
+          </div>
+          <figcaption className="mt-1.5 truncate text-xs text-muted">{s.title}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
 /** A template opened: every slide it makes, and Use template. */
 function TemplateDetails({ template, category, busy, error, onUse }: { template: SlideTemplate; category: string; busy: boolean; error: string; onUse: () => void }) {
-  // Drawn once: each call makes new layer ids.
-  const slides = useMemo(() => template.slides(), [template]);
+  const n = template.slides.length;
   return (
     <div className="rounded-xl bg-bg p-3 ring-1 ring-line">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {slides.map((s, i) => (
-          <figure key={i} className="min-w-0">
-            <div className="relative aspect-video overflow-hidden rounded-lg bg-black ring-1 ring-line">
-              <CanvasView doc={s.doc} still />
-            </div>
-            <figcaption className="mt-1.5 truncate text-xs text-muted">{s.title}</figcaption>
-          </figure>
-        ))}
-      </div>
+      <TemplateSlides template={template} />
       <div className="mt-3 flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold">{template.name}</p>
           <p className="truncate text-xs text-muted">
-            {category} · {slides.length} slides · {template.look}
+            {category} · {n} slide{n === 1 ? "" : "s"}
+            {template.look ? ` · ${template.look}` : ""}
           </p>
         </div>
         <Button size="sm" onClick={onUse} disabled={busy}>

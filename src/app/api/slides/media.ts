@@ -27,12 +27,19 @@ export const imageEntry = (cloudName: string, publicId: string): SlideImage => (
  * only when the last slide using it goes. `exceptSlide`: leave that slide
  * out (the one being deleted), or null for every slide.
  */
+/** The files ReedArk's templates show (migration 0119): never deleted, whoever's presentation they came from. */
+export async function templateFileIds(supabase: SupabaseClient): Promise<Set<string>> {
+  const { data } = await supabase.rpc("template_file_ids");
+  return new Set((Array.isArray(data) ? data : []).filter((f): f is string => typeof f === "string"));
+}
+
 export async function filesInUse(supabase: SupabaseClient, churchId: string, exceptSlide: string | null): Promise<Set<string>> {
   let q = supabase.from("slides").select("kind, public_id, images, canvas").eq("church_id", churchId).in("kind", ["image", "video", "canvas"]);
   if (exceptSlide) q = q.neq("id", exceptSlide);
   // Announcements' band pictures too (migration 0089; before it, there are none).
-  const [{ data }, { data: notices }] = await Promise.all([q, supabase.from("announcements").select("look").eq("church_id", churchId)]);
-  const used = new Set<string>();
+  const [{ data }, { data: notices }, templates] = await Promise.all([q, supabase.from("announcements").select("look").eq("church_id", churchId), templateFileIds(supabase)]);
+  // A template's pictures stay, even once the presentation it was made from is gone.
+  const used = new Set<string>(templates);
   for (const a of (notices ?? []) as { look: { public_id?: unknown } | null }[]) if (typeof a.look?.public_id === "string") used.add(a.look.public_id);
   for (const s of (data ?? []) as { kind: string; public_id: string | null; images: SlideImage[] | null; canvas: unknown }[]) {
     if (s.public_id) used.add(s.public_id);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cloudinaryConfig, destroy } from "@/lib/cloudinary";
 import { supabaseServer } from "@/lib/supabase/server";
 import { churchAdmin } from "../admin";
+import { templateFileIds } from "../../slides/media";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,9 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { data: bg } = await supabase.from("backgrounds").select("id, kind, public_id").eq("id", id).eq("church_id", admin.churchId).maybeSingle();
   if (!bg) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  if (!(await destroy(config, bg.kind as "image" | "video", bg.public_id))) {
+  // Off the list either way; the file stays while a ReedArk template shows it.
+  const inTemplate = (await templateFileIds(supabase)).has(bg.public_id);
+  if (!inTemplate && !(await destroy(config, bg.kind as "image" | "video", bg.public_id))) {
     return NextResponse.json({ error: "Cloudinary didn't delete it. Try again." }, { status: 502 });
   }
   const { error } = await supabase.from("backgrounds").delete().eq("id", id);
