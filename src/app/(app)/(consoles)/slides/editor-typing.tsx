@@ -5,7 +5,7 @@
 import {
 Italic
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HtmlBody, layerStyle, StyledWords } from "@/components/canvas-view";
 import { FONTS } from "@/lib/display/theme";
 import {
@@ -113,6 +113,25 @@ export function TypingBox({
     el.select();
     setSel([el.selectionStart, el.selectionEnd]);
   }, []);
+  // As tall as the words once they wrap (a long line is several on the slide),
+  // not one row for each line typed: after every change, and as the canvas resizes.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(el.parentElement ?? el);
+    return () => watch.disconnect();
+  }, []);
   const font = FONTS.find((f) => f.key === l.font) ?? FONTS[0];
   const [start, end] = sel;
   const chosen = end > start;
@@ -199,7 +218,7 @@ export function TypingBox({
         onMouseUp={readSelection}
         // Choosing a colour takes the focus to its picker: the typing carries on.
         onBlur={(e) => !bar.current?.contains(e.relatedTarget as Node | null) && onDone()}
-        rows={Math.max(1, l.text.split("\n").length)}
+        rows={1}
         className="relative block w-full resize-none overflow-hidden bg-transparent outline-2 outline-[#2f7cf6] selection:bg-[#2f7cf6]/35"
         style={{ ...look, color: "transparent", caretColor: l.color }}
       />
