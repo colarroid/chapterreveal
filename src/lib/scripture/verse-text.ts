@@ -149,6 +149,10 @@ export class VerseTextIndex {
         const verses = chapters[c] ?? [];
         for (let v = 0; v < verses.length; v++) {
           if (!verses[v] || refs.length >= ID_SPACE) continue;
+          // The same paragraph in each verse (The Message, printed in paragraphs): indexed once, at its
+          // first verse, which shows the block (bible.ts mergedAt). Indexed under every verse, none of
+          // them was sure: 19 of 50 well-known verses quoted were found (2026-12-11).
+          if (v > 0 && verses[v] === verses[v - 1]) continue;
           const id = refs.length;
           refs.push((b << 16) | ((c + 1) << 8) | (v + 1));
           const w = verseWords(verses[v]);
