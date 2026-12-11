@@ -496,6 +496,7 @@ export function DisplayEditor({
                     );
                   })}
                 </div>
+                <p className="mt-3 text-xs text-muted">You can change the background under Background; the theme stays.</p>
               </Panel>
             )}
             {shown === "theme" && kind !== "songs" && (
@@ -520,6 +521,7 @@ export function DisplayEditor({
                     );
                   })}
                 </div>
+                <p className="mt-3 text-xs text-muted">You can change the background under Background; the theme stays.</p>
               </Panel>
             )}
 
