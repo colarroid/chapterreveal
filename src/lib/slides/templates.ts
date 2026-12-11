@@ -127,7 +127,7 @@ const night: SlideTemplate = {
   id: "prayer-point-night",
   category: "prayer-point",
   name: "Night",
-  look: "Black grain, warm and blue glow, tall title",
+  look: "Black grain, warm and blue glow, tall heading",
   slides: () => [
     // 1. One prayer, large.
     {
@@ -156,6 +156,7 @@ const night: SlideTemplate = {
     {
       title: "Prayer points",
       doc: page([
+        watermark(),
         ...heading(),
         ...SAMPLE.flatMap((text, i): Layer[] => {
           const group = newId();
@@ -196,31 +197,8 @@ const night: SlideTemplate = {
         }),
       ]),
     },
-    // 3. The title on its own: PRAYER over POINT, as large as the screen allows.
-    {
-      title: "Prayer point (title)",
-      doc: page([
-        line(80, 539, 260, 0.4),
-        line(1580, 539, 260, 0.4),
-        newText({
-          text: "Prayer\nPoint",
-          font: "tall",
-          size: 400,
-          weight: 400,
-          color: WHITE,
-          align: "center",
-          valign: "middle",
-          uppercase: true,
-          letterSpacing: 0.02,
-          lineHeight: 0.86,
-          x: 360,
-          y: 120,
-          w: 1200,
-          h: 840,
-          marks: [{ start: 7, end: 12, color: ACCENT }],
-        }),
-      ]),
-    },
+    // 3. The background alone, between prayers.
+    { title: "Background", doc: page([]) },
   ],
 };
 
