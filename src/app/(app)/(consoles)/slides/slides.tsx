@@ -29,7 +29,7 @@ import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
-import { TemplatesTab } from "./templates-tab";
+import { TemplatesNewTip, TemplatesTab } from "./templates-tab";
 import { TEMPLATE_CATEGORIES, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
@@ -1299,6 +1299,7 @@ export function Slides({
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
             {/* Presentations or announcements: the page's two sections, a green line gliding under the one open. */}
+            <TemplatesNewTip userId={userId} seen={tab === "templates"} />
             <nav data-tour="slides-tabs" aria-label="Slides" className="relative -my-3 flex items-stretch gap-1 self-stretch">
               <GlidingPill activeKey={tab} onShown={setPill} variant="underline" />
               {(
@@ -1312,6 +1313,7 @@ export function Slides({
                   key={t}
                   type="button"
                   data-pill-key={t}
+                  data-tour={t === "templates" ? "slides-templates" : undefined}
                   onClick={() => setTab(t)}
                   aria-pressed={tab === t}
                   className={`group relative inline-flex items-center gap-2.5 px-3 text-[15px] transition-colors ${tab === t ? "font-semibold text-ink" : "text-muted hover:text-ink"} ${!pill && tab === t ? "shadow-[inset_0_-2px_0_var(--accent-fill)]" : ""}`}
