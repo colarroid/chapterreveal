@@ -19,6 +19,8 @@ precision mediump float;
 uniform float t;
 uniform vec2 res;
 uniform float front;
+uniform vec3 tint;
+uniform vec3 glow;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -51,7 +53,7 @@ void main() {
   if (front > 0.5) {
     // Only the brightest wisps, thin, over the words.
     float a = smoothstep(0.62, 1.0, f) * band * 0.32;
-    gl_FragColor = vec4(vec3(0.6, 0.75, 1.0) * a, a);
+    gl_FragColor = vec4(tint * a, a);
     return;
   }
 
@@ -69,19 +71,15 @@ void main() {
     rings += edge * smoothstep(0.0, 0.12, life) * (1.0 - life) * (0.45 + 0.55 * noise(d * 14.0 + t * 0.5));
   }
 
-  // A glowing red haze, brightest low and in the middle; dark above.
+  // Laid over the church's background, whatever it is: light only, see-through,
+  // in the theme's colour (from the background): a glowing haze low and in the
+  // middle, a slow sweep, the smoke and its rings.
   vec2 h = (uv - vec2(0.5 + 0.08 * sin(t * 0.07), 0.18)) * vec2(aspect * 0.55, 1.0);
   float haze = exp(-dot(h, h) * 2.2);
-  vec3 col = mix(vec3(0.0, 0.01, 0.04), vec3(0.01, 0.05, 0.2), smoothstep(1.0, 0.1, uv.y));
-  col += vec3(0.03, 0.12, 0.48) * haze * 0.75;
-  // A wide soft light sweeping slowly across on a slant, as the video's does.
   float sweep = exp(-pow((uv.x - uv.y * 0.45 - (fract(t * 0.035) * 2.2 - 0.6)) * 3.2, 2.0));
-  col += vec3(0.35, 0.55, 1.0) * sweep * 0.16 * (0.4 + 0.6 * band);
-  // The smoke over it, lit by the haze; the rings paler.
-  col += vec3(0.28, 0.44, 0.9) * density * (0.16 + 0.3 * haze);
-  col += vec3(0.62, 0.76, 1.0) * rings * 0.42;
-  col *= 1.0 - 0.5 * pow(length(uv - 0.5) * 1.25, 2.0);
-  gl_FragColor = vec4(col, 1.0);
+  vec3 light = glow * haze * 0.3 + tint * (sweep * 0.12 * (0.4 + 0.6 * band) + density * (0.15 + 0.24 * haze) + rings * 0.36);
+  float a = clamp(max(light.r, max(light.g, light.b)), 0.0, 1.0);
+  gl_FragColor = vec4(light, a);
 }`;
 
 /** Its size: small, and scaled up to the screen. The wisps over the words smaller still. */
@@ -89,12 +87,15 @@ const SIZE = { back: [384, 216], front: [256, 144] } as const;
 /** 24 a second: smoke drifts slowly, and the projector often shares a computer with the console. */
 const FRAME_MS = 1000 / 24;
 
-export const EmberSmokeGL = memo(function EmberSmokeGL({ front = false, onFail }: { front?: boolean; onFail?: () => void }) {
+/** The smoke's colour and its glow's, 0 to 1 (emberColors). */
+export type Rgb = [number, number, number];
+
+export const EmberSmokeGL = memo(function EmberSmokeGL({ front = false, tint, glow, onFail }: { front?: boolean; tint: Rgb; glow: Rgb; onFail?: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const canvas = ref.current;
-    const gl = canvas?.getContext("webgl", { alpha: front, antialias: false, depth: false, powerPreference: "low-power" });
+    const gl = canvas?.getContext("webgl", { alpha: true, antialias: false, depth: false, powerPreference: "low-power" });
     const fail = () => {
       setFailed(true);
       onFail?.();
@@ -124,6 +125,8 @@ export const EmberSmokeGL = memo(function EmberSmokeGL({ front = false, onFail }
     const uT = gl.getUniformLocation(prog, "t");
     gl.uniform2f(gl.getUniformLocation(prog, "res"), canvas.width, canvas.height);
     gl.uniform1f(gl.getUniformLocation(prog, "front"), front ? 1 : 0);
+    gl.uniform3f(gl.getUniformLocation(prog, "tint"), tint[0], tint[1], tint[2]);
+    gl.uniform3f(gl.getUniformLocation(prog, "glow"), glow[0], glow[1], glow[2]);
     gl.viewport(0, 0, canvas.width, canvas.height);
     // A different start each time, so two screens don't move as one.
     const start = performance.now() - Math.random() * 60_000;
@@ -142,8 +145,10 @@ export const EmberSmokeGL = memo(function EmberSmokeGL({ front = false, onFail }
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
     };
+    // (The colours are read once: a new background mounts a new smoke, keyed by its colours.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [front, onFail]);
   if (failed) return null;
   const [w, h] = front ? SIZE.front : SIZE.back;
-  return <canvas ref={ref} width={w} height={h} aria-hidden className={`pointer-events-none absolute inset-0 h-full w-full ${front ? "mix-blend-screen" : ""}`} />;
+  return <canvas ref={ref} width={w} height={h} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full mix-blend-screen" />;
 });

@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { EmberSmokeGL } from "./ember-smoke";
+import { cssRgb, emberColors, type Rgb } from "@/lib/display/ember";
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, DEFAULT_REFERENCE, FONTS, NEON_FONT, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
@@ -137,9 +138,9 @@ function BackgroundVideo({ src }: { src: string }) {
  * computer draws it on the graphics card. Memoised: the words changing never
  * restarts it.
  */
-const EmberSmoke = memo(function EmberSmoke() {
+const EmberSmoke = memo(function EmberSmoke({ glow, tint }: { glow: Rgb; tint: Rgb }) {
   return (
-    <div aria-hidden className="ember-smoke pointer-events-none absolute inset-0 overflow-hidden">
+    <div aria-hidden className="ember-smoke pointer-events-none absolute inset-0 overflow-hidden" style={{ "--ember-glow": cssRgb(glow), "--ember-tint": cssRgb(tint) } as CSSProperties}>
       <div className="ember-glow-low" />
       <div className="ember-cloud ember-cloud-a" />
       <div className="ember-cloud ember-cloud-b" />
@@ -153,10 +154,11 @@ const EmberSmoke = memo(function EmberSmoke() {
 });
 
 /** Ember's smoke: drawn by the graphics card (./ember-smoke), or, where it can't be, the CSS layers above. */
-const EmberBackdrop = memo(function EmberBackdrop() {
+const EmberBackdrop = memo(function EmberBackdrop({ glow, tint }: { glow: Rgb; tint: Rgb }) {
   const [css, setCss] = useState(false);
   const fail = useCallback(() => setCss(true), []);
-  return css ? <EmberSmoke /> : <EmberSmokeGL onFail={fail} />;
+  // A new colour (the background changed) starts a new smoke in it.
+  return css ? <EmberSmoke glow={glow} tint={tint} /> : <EmberSmokeGL key={cssRgb(glow)} glow={glow} tint={tint} onFail={fail} />;
 });
 
 /**
@@ -549,6 +551,8 @@ export const SlideView = memo(function SlideView({
   const ember = neonOn && t.style === "ember";
   // The real smoke and the gusts on the projector only; previews draw the light CSS smoke.
   const richEmber = ember && projector;
+  // Its colours from the background, laid over whatever background is chosen (lib/display/ember.ts).
+  const emberHue = ember ? emberColors(t.background) : null;
   // Words in brackets are a translation: a small line of their own (lib/display/neon.ts).
   const neon = neonOn ? neonLines(slide!.lines.map((l) => l.text)) : [];
   const neonLongest = Math.max(3, ...neon.map((l) => leadAndBig(l.words).big.length));
@@ -636,7 +640,7 @@ export const SlideView = memo(function SlideView({
       <EmberWords id={slide.lines.map((l) => l.text).join("|")} moving={moving}>
       {/* Replayed (keyed by the words) when the slide changes, unless Transition is None. */}
       <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="ember-lyrics flex flex-col items-center text-center"
-        style={{ "--neon-font": neonFace.family, "--neon-weight": neonFace.weight } as React.CSSProperties}
+        style={{ "--neon-font": neonFace.family, "--neon-weight": neonFace.weight, ...(emberHue && { "--ember-glow": cssRgb(emberHue.glow), "--ember-tint": cssRgb(emberHue.tint) }) } as React.CSSProperties}
       >
         {(() => {
           // Word by word down the slide, each a little after the one before.
@@ -977,8 +981,8 @@ export const SlideView = memo(function SlideView({
     <div data-slide-root data-sub={font.sub ? font.key : undefined} className="relative h-full w-full overflow-hidden bg-black [container-type:inline-size]" style={chroma ? { background: chroma } : undefined}>
       <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
         {!chroma && <Backdrop background={t.background} dim={t.dim} />}
-        {/* Ember's smoke, over a plain colour or gradient (a picture or video stays as chosen). */}
-        {!chroma && ember && (t.background.type === "color" || t.background.type === "gradient") && (richEmber ? <EmberBackdrop /> : <EmberSmoke />)}
+        {/* Ember's smoke, over whatever background is chosen, in its colour. */}
+        {!chroma && emberHue && (richEmber ? <EmberBackdrop glow={emberHue.glow} tint={emberHue.tint} /> : <EmberSmoke glow={emberHue.glow} tint={emberHue.tint} />)}
         <div className={`absolute inset-0 flex flex-col px-[7cqw] py-[5cqw] ${justify} transition-opacity duration-300 ${text ? "opacity-100" : "opacity-0"} ${t.align === "left" ? "items-start text-left" : "items-center text-center"}`}>
           {/* The words' box: as wide as the margins allow, never taller than the screen (see the fit above). */}
           <div ref={box} className="relative max-h-full max-w-[86cqw] overflow-hidden" style={{ color: textColor }}>
