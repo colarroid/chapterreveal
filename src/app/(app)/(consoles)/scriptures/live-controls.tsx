@@ -12,7 +12,9 @@ import { Button, buttonStyles, Chip, PixelLoader } from "@/components/ui";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { useLiveValue } from "@/lib/live/live-value";
 import { useUpgrade } from "../../upgrade";
-import { useLiveService } from "./use-live-service";
+import { useLiveService, useRunningService } from "./use-live-service";
+import { createPortal } from "react-dom";
+import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
 import { onSite } from "@/lib/app-host";
 
 export function ControlBar({
@@ -345,5 +347,36 @@ export function LevelFill({
       <div ref={bar} className="absolute inset-0 origin-left bg-accent-fill/25 will-change-transform" style={{ transform: "scaleX(0)" }} />
       <div ref={tick} className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent-fill opacity-0 will-change-transform" />
     </span>
+  );
+}
+
+/**
+ * End service in the sidebar, on every console (Scriptures, Song Lyrics and
+ * Slides) while a service is being heard: it follows the operator, not only
+ * the console Start was pressed in. Ends the one service, as the mic row's does.
+ */
+export function EndServiceSideButton() {
+  const end = useRunningService();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [ending, setEnding] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the sidebar's slot exists only once the page is in the browser
+  useEffect(() => setSlot(document.getElementById(SIDE_ACTIONS_ID)), []);
+  if (!slot || !end) return null;
+  return createPortal(
+    <button
+      type="button"
+      aria-label="End service"
+      disabled={ending}
+      onClick={async () => {
+        if (!(await confirmDialog({ title: "End this service?", body: "Listening stops. The transcript and the verses shown are saved to history.", confirmLabel: "End service", danger: true }))) return;
+        setEnding(true);
+        await end("operator").finally(() => setEnding(false));
+      }}
+      className={`${SIDE_BUTTON} bg-negative text-white shadow-card hover:brightness-110 disabled:opacity-60`}
+    >
+      {ending ? <LoaderCircle size={16} className="animate-spin" /> : <Square size={13} className="fill-current" />}
+      <SideLabel icon={<Square size={13} className="fill-current" />} label="End service" danger />
+    </button>,
+    slot,
   );
 }
