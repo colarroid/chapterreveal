@@ -92,6 +92,9 @@ export function scriptureIntent(input: { before: string; line: string; start: nu
   if (quoted(after, verses) >= READ_SHARE || covered(after, verses) >= READ_SHARE) return "read";
   if (quoted(`${before} ${lead}`, verses) >= READ_SHARE && covered(`${before} ${lead}`, verses) >= SUMMARY_SHARE) return "read";
   if (NOT_NOW.test(near)) return "discuss";
+  // Next in the reading, not now: "and then we will read verse seventy" while verse 68 is read
+  // (New Heritage, 2026-12-09): Luke 1:70 went up over it. It waits as a card.
+  if (/\b(?:(?:and )?then|after (?:that|this)|later(?: on)?|next)\s*,?\s+(?:we|i)(?:'ll| will| shall| are going to| am going to|'re going to|'m going to) (?:also )?read\b/i.test(near)) return "discuss";
   // Pointed to for reading later, anywhere before it in the line: "If you read James chapter 3 verse 2 and you read down to verse 10…".
   if (/\b(?:if you (?:are )?read(?:ing)?\b(?!\s+(?:with|along))|you can read it\b|ask you to read\b|if you doubt,? read\b)/i.test(lead)) return "discuss";
   if (RECAP.test(near)) return "discuss";

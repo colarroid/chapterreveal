@@ -700,3 +700,20 @@ export function withoutLeadIn(title: string): string {
   // Nothing left (the whole title was a lead-in): keep it as written.
   return t ? t[0].toUpperCase() + t.slice(1) : title;
 }
+
+/**
+ * The title said word for word straight after a signpost of the form "the
+ * first one is…", "the second thing we have to do is to…": the point stated
+ * plainly. "So the first one is the fleeting days" and "the second one is the
+ * essence of life" waited as cards at The Habitat Church (2026-12-09), the
+ * AI not sure; a title from anywhere else ("Take the first step", "In the
+ * twelve months") still waits.
+ */
+export function saidAfterIs(title: string, heard: string): boolean {
+  const norm = (x: string) => x.toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+  const t = norm(title);
+  if (!t) return false;
+  const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`\\b(?:first|second|third|fourth|fifth|sixth|seventh|last|final|next) (?:one|thing|point|lesson|key|step|truth|principle|way)(?: [a-z']+){0,6}? is (?:that |to )?${escaped}\\b`);
+  return re.test(norm(heard));
+}

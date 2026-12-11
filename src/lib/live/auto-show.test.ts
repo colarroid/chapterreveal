@@ -36,6 +36,13 @@ describe("auto mode readiness", () => {
     expect(ready("Psalm one one says")).toBe("Psalm 1:1 now");
   });
 
+  it("waits on 'seventeen' where the chapter has a verse seventy too: the transcriber may settle on it (New Heritage, 2026-12-09)", () => {
+    expect(ready("Luke chapter one verse seventeen")).toBe("Luke 1:17 hold");
+    expect(ready("Luke chapter one verse seventeen", true)).toBe("Luke 1:17 now");
+    // No verse sixty in John 3: "sixteen" goes up at once, as before.
+    expect(ready("John three sixteen")).toBe("John 3:16 now");
+  });
+
   it("holds when a range or list may follow", () => {
     expect(ready("John 3 verse 16 to")).toBe("John 3:16 hold");
     expect(ready("Proverbs 3, 5 and")).toBe("Proverbs 3:5 hold");
