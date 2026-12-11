@@ -127,6 +127,13 @@ export const POINT_MAX_MS = 20_000;
  */
 export const EARLY_MIN_MS = 1_500;
 export const EARLY_WORDS = 3;
+/**
+ * The next point named while one is still being heard ("Point one, this is
+ * this. Point two, this is also this."): said together, they go up together,
+ * on one slide. Up to this many in a group, each within POINT_WINDOW_MS of
+ * the one before.
+ */
+export const GROUP_MAX = 5;
 /** A sentence finished: it ends in a full stop, question or exclamation mark. */
 const SENTENCE_END = /[.!?]["'’”)\]]*\s*$/;
 /** Enough words to be sure the point was said, before the window ends early. */
@@ -336,7 +343,7 @@ export class PointTracker {
   private seriesAt = 0;
   private lastNumber = 0;
   private done = new Set<string>();
-  private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean; line: string; early?: boolean } | null = null;
+  private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean; line: string; early?: boolean; group?: number[]; lastCueAt?: number } | null = null;
   private last: { key: string; label: string; at: number; strong: boolean } | null = null;
   /** The point being heard starts a new set. */
   private restarting = false;
@@ -535,8 +542,17 @@ export class PointTracker {
     }
     if (cue) {
       const key = `${cue.series}|${cue.number}`;
-      if (this.open && this.open.cue.series === cue.series && this.open.cue.number === cue.number) {
+      const o = this.open;
+      const next = o ? Math.max(o.cue.number, ...(o.group ?? [])) + 1 : 0;
+      if (o && o.cue.series === cue.series && o.cue.number === cue.number) {
         // Said again straight away ("Pillar number one… Pillar number one, the world's pattern").
+        this.add(text);
+      } else if (o && cue.series === o.cue.series && cue.number === next && !CORRECTING.test(text) && !this.done.has(key) && (o.group?.length ?? 0) < GROUP_MAX - 1 && now - (o.lastCueAt ?? o.at) <= POINT_WINDOW_MS) {
+        // The next one named while this one is still heard: said together, they go up together.
+        o.group = [...(o.group ?? []), cue.number];
+        o.lastCueAt = now;
+        this.lastNumber = cue.number;
+        this.ended = !!cue.last;
         this.add(text);
       } else if (!this.done.has(key)) {
         // A new point, or a correction of the one being heard ("five. No, pillar number four").
@@ -643,7 +659,7 @@ export class PointTracker {
 
   private point(o: NonNullable<PointTracker["open"]>, restart: boolean): HeardPoint {
     const l = label(o.cue.series, o.cue.number);
-    const overview = o.cue.number === 1 && NEXT_NAMED.test(o.said.slice(0, OVERVIEW_WORDS).join(" "));
+    const overview = !!o.group?.length || (o.cue.number === 1 && NEXT_NAMED.test(o.said.slice(0, OVERVIEW_WORDS).join(" ")));
     const question = this.asked && o.at - this.asked.at <= QUESTION_BEFORE_MS && o.at >= this.asked.at ? this.asked.text : undefined;
     return {
       label: l, series: o.cue.series, number: o.cue.number, text: o.words.join(" ").trim(), said: o.said.join(" ").trim(), strong: o.cue.strong, restart,
@@ -665,12 +681,13 @@ export class PointTracker {
     this.tickMaybe(now);
     const o = this.open;
     if (!o) return;
-    const waited = now - o.at;
+    const waited = now - (o.lastCueAt ?? o.at);
     // Its first whole sentence: the title is tried now (onEarly).
-    if (this.onEarly && !o.early && o.ended && waited >= EARLY_MIN_MS && o.said.filter((w) => /[a-z0-9]/i.test(w)).length >= EARLY_WORDS && !QUESTION.test(o.line) && !this.blocked(o, this.prayed)) {
+    if (this.onEarly && !o.early && !o.group && o.ended && waited >= EARLY_MIN_MS && o.said.filter((w) => /[a-z0-9]/i.test(w)).length >= EARLY_WORDS && !QUESTION.test(o.line) && !this.blocked(o, this.prayed)) {
       o.early = true;
       this.onEarly(this.point(o, this.restarting), () => {
-        if (this.open !== o) return false;
+        // Heard out already, or another point joined it meanwhile: it goes with them.
+        if (this.open !== o || o.group) return false;
         this.finish(o, Date.now(), false);
         return true;
       });
@@ -703,11 +720,13 @@ export class PointTracker {
     }
     const key = `${o.cue.series}|${o.cue.number}`;
     this.done.add(key);
+    for (const n of o.group ?? []) this.done.add(`${o.cue.series}|${n}`);
     this.last = { key, label: label(o.cue.series, o.cue.number), at: now, strong: o.cue.strong };
     const restart = this.restarting;
     this.restarting = false;
     const heardPoint = this.point(o, restart);
-    this.setPoints.push(heardPoint.label);
+    this.setPoints.push(heardPoint.label, ...(o.group ?? []).map((n) => label(o.cue.series, n)));
+    if (o.group?.length) this.last = { key: `${o.cue.series}|${o.group.at(-1)}`, label: label(o.cue.series, o.group.at(-1)!), at: now, strong: o.cue.strong };
     if (emit) this.onPoint(heardPoint);
   }
 }
