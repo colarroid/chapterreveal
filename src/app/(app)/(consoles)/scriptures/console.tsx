@@ -37,7 +37,7 @@ import { readTo } from "@/lib/live/read-to";
 import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { scriptureIntent } from "@/lib/live/scripture-intent";
-import { PointTracker, pointWords } from "@/lib/live/sermon-points";
+import { PointTracker, pointWords, type HeardPoint } from "@/lib/live/sermon-points";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { useUpgrade } from "../../upgrade";
@@ -808,29 +808,38 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       pointsRef.current = f(pointsRef.current);
       setPoints(pointsRef.current);
     };
-    const t = new PointTracker(
-      (p) => {
-        const earlier = titled.current;
+    type Titled = { res: Response | null; data: { title?: string | null; sure?: boolean; why?: string; points?: string[] } | null; asked: number };
+    // What came just before the signpost, and the verse up, for the AI to read the point by.
+    const contextOf = (p: HeardPoint) => {
+      const all = recentWords.current.join(" ");
+      const at = all.lastIndexOf(p.text.slice(0, 40));
+      const before = at > 0 ? all.slice(Math.max(0, at - 500), at).trim() : "";
+      const up = shownRef.current && selectionRef.current?.slides[selectionRef.current.index];
+      const verse = up ? `${up.label}: ${up.lines.map((l) => l.text).join(" ")}`.slice(0, 400) : "";
+      return { earlier: titled.current, before, verse, up };
+    };
+    const askTitle = async (p: HeardPoint): Promise<Titled> => {
+      const { earlier, before, verse } = contextOf(p);
+      const asked = Date.now();
+      const res = await fetch("/api/sermons/point", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: p.label, text: p.text, earlier, before, verse, overview: !!p.overview, announced: p.announced, question: p.question }),
+      }).catch(() => null);
+      const data = (await res?.json().catch(() => null)) as Titled["data"];
+      return { res, data, asked };
+    };
+    // A point heard out (or `got`: titled early, from its first sentence, and sure).
+    const onPoint = (p: HeardPoint, got?: Titled) => {
         logPointRef.current("heard", p.label, { strong: p.strong, heard: p.text });
         const heardAt = p.at ?? Date.now();
         sermon.current.point({ label: p.label, number: p.number, restart: p.restart }, heardAt);
         outlineChanged();
-        // What came just before the signpost, and the verse up, for the AI to read the point by.
-        const all = recentWords.current.join(" ");
-        const at = all.lastIndexOf(p.text.slice(0, 40));
-        const before = at > 0 ? all.slice(Math.max(0, at - 500), at).trim() : "";
-        const up = shownRef.current && selectionRef.current?.slides[selectionRef.current.index];
-        const verse = up ? `${up.label}: ${up.lines.map((l) => l.text).join(" ")}`.slice(0, 400) : "";
+        const { up } = contextOf(p);
         // The verse it came with, for the list of all points: one put up in the last few minutes.
         const scripture = up && !up.kind && Date.now() - onScreen.current.since < POINT_SCRIPTURE_MS ? up.label.replace(/\s*\(\d+\/\d+\)$/, "") : "";
         void (async () => {
-          const asked = Date.now();
-          const res = await fetch("/api/sermons/point", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ label: p.label, text: p.text, earlier, before, verse, overview: !!p.overview, announced: p.announced, question: p.question }),
-          }).catch(() => null);
-          const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean; why?: string; points?: string[] } | null;
+          const { res, data, asked } = got ?? (await askTitle(p));
           if (!data?.title) {
             // Never lost: the point as heard waits on its row, with why the AI
             // gave no title, for the operator to check and show. Never up by itself.
@@ -891,7 +900,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           if (!liveRef.current) setPointNext(point);
           else if (!reading) showPointRef.current(point, "auto");
         })();
-      },
+    };
+    const t = new PointTracker(
+      onPoint,
       (label) => {
         logPointRef.current("taken_back", label);
         change((list) => list.filter((x) => x.label !== label || x.byHand));
@@ -914,6 +925,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         change((list) => list.filter((x) => !labels.includes(x.label) || x.byHand));
         sermon.current.resume(labels, Date.now());
         outlineChanged();
+      },
+      // Its first whole sentence heard: with Auto on, its title is asked for now, and a sure one goes
+      // up without waiting for the rest (lib/live/sermon-points.ts EARLY_MIN_MS). Otherwise it's heard out.
+      (p, accept) => {
+        if (!autoRef.current) return;
+        void (async () => {
+          const got = await askTitle(p);
+          if (!got.data?.title || !got.data.sure || !(p.strong || !p.restart) || !autoRef.current) return;
+          if (accept()) onPoint(p, got);
+        })();
       },
     );
     tracker.current = t;
