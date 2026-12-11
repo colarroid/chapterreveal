@@ -4,7 +4,7 @@
 // title, each prayer, the numbers, the lines. Using one makes a new
 // presentation of the church's own with copies of its slides.
 
-import { newId, newText, type CanvasDoc, type Layer, type ShapeLayer, type TextLayer } from "./canvas";
+import { newId, newText, type CanvasDoc, type ImageLayer, type Layer, type ShapeLayer, type TextLayer } from "./canvas";
 
 export interface TemplateCategory {
   id: string;
@@ -202,4 +202,98 @@ const night: SlideTemplate = {
   ],
 };
 
-export const SLIDE_TEMPLATES: SlideTemplate[] = [night];
+// ── Prayer point: "Glow" ──────────────────────────────────────────────────
+// After a modern hero section: black, a red-orange glow rising from the
+// bottom with blue beside it, clean sans words, orange for small labels,
+// and a wooden cross catching the light.
+
+const GLOW_BG = "/templates/prayer-point/glow.jpg";
+const CROSS = "/templates/prayer-point/cross.png";
+const FLAME = "#ff5a1f";
+
+const glowPage = (layers: Layer[]): CanvasDoc => ({
+  v: 1,
+  background: { color: "#09090b", image: GLOW_BG, fit: "cover", dim: 0 },
+  layers,
+  transition: { effect: "fade", speed: "medium" },
+});
+
+/** The cross picture (462×1051), standing at x, y, h tall. */
+const cross = (x: number, y: number, h: number, opacity = 1): ImageLayer => ({
+  id: newId(),
+  type: "image",
+  x,
+  y,
+  w: Math.round((h * 462) / 1051),
+  h,
+  rotation: 0,
+  opacity,
+  src: CROSS,
+  fit: "contain",
+  radius: 0,
+});
+
+/** A small label: an orange dot and PRAYER POINT, letter-spaced. */
+function label(x: number, y: number): Layer[] {
+  const group = newId();
+  return [
+    { id: newId(), type: "shape", shape: "ellipse", x, y: y + 17, w: 16, h: 16, rotation: 0, opacity: 1, fill: FLAME, stroke: "transparent", strokeWidth: 0, radius: 0, group },
+    newText({
+      text: "Prayer point",
+      font: "inter",
+      size: 30,
+      weight: 600,
+      color: FLAME,
+      align: "left",
+      valign: "middle",
+      uppercase: true,
+      letterSpacing: 0.18,
+      lineHeight: 1,
+      x: x + 34,
+      y,
+      w: 600,
+      h: 50,
+      group,
+    }),
+  ];
+}
+
+const glow: SlideTemplate = {
+  id: "prayer-point-glow",
+  category: "prayer-point",
+  name: "Glow",
+  look: "Black, a red and blue glow, the cross",
+  slides: () => [
+    // 1. One prayer, large, beside the cross.
+    {
+      title: "Prayer point",
+      doc: glowPage([
+        cross(1330, 110, 860),
+        ...label(140, 170),
+        newText({ text: SAMPLE[0], font: "inter", size: 80, weight: 600, color: "#ffffff", align: "left", valign: "middle", lineHeight: 1.1, letterSpacing: -0.02, x: 140, y: 250, w: 1140, h: 560 }),
+      ]),
+    },
+    // 2. Five prayers in a column, the heading and the cross to the left.
+    {
+      title: "Prayer points",
+      doc: glowPage([
+        cross(250, 430, 560, 0.95),
+        ...label(120, 120),
+        newText({ text: "Pray with us", font: "inter", size: 72, weight: 600, color: "#ffffff", align: "left", valign: "top", lineHeight: 1.05, letterSpacing: -0.02, x: 120, y: 190, w: 560, h: 200 }),
+        ...SAMPLE.flatMap((text, i): Layer[] => {
+          const group = newId();
+          const y = 130 + i * 168;
+          return [
+            newText({ text: String(i + 1).padStart(2, "0"), font: "inter", size: 30, weight: 600, color: FLAME, align: "left", valign: "top", lineHeight: 1, x: 760, y: y + 12, w: 80, h: 40, group }),
+            newText({ text, font: "inter", size: 40, weight: 500, color: "#ffffff", align: "left", valign: "top", lineHeight: 1.25, x: 850, y, w: 950, h: 130, group }),
+            ...(i < SAMPLE.length - 1 ? [line(760, y + 146, 1040, 0.16)] : []),
+          ];
+        }),
+      ]),
+    },
+    // 3. The background and the cross, between prayers.
+    { title: "Background", doc: glowPage([cross(745, 120, 840)]) },
+  ],
+};
+
+export const SLIDE_TEMPLATES: SlideTemplate[] = [night, glow];
