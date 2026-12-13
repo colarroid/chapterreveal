@@ -5,6 +5,7 @@ import { portalUrl } from "@/lib/portal";
 import { supabaseServer } from "@/lib/supabase/server";
 import { emailChurch } from "@/lib/summary/member-email";
 import { sendEmail } from "@/lib/summary/send";
+import { remindJoinRequests } from "@/lib/ops/join-reminders-send";
 import { churchSummariesOff, draftAround } from "@/lib/summary/sermon";
 
 // Hourly, called by the database (pg_cron, migration 0114), like the sign-in
@@ -16,8 +17,9 @@ import { churchSummariesOff, draftAround } from "@/lib/summary/sermon";
 // admin, signed in, sees what happened.
 //
 // Once a day (the 08:00 UTC run): a summary still waiting for approval after
-// two days gets a reminder to the church's admins, one email a church, and
-// approved sermons members weren't told about are emailed.
+// two days gets a reminder to the church's admins, one email a church,
+// approved sermons members weren't told about are emailed, and join requests
+// still waiting are reminded and, after a week, sent to ReedArk.
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
@@ -179,5 +181,11 @@ export async function GET(req: NextRequest) {
   let membersEmailed = 0;
   for (const church of new Set((untold ?? []).map((s) => s.church_id as string))) membersEmailed += await emailChurch(supabase, church);
 
-  return quiet ? NextResponse.json({ ok: true }) : NextResponse.json({ sent, membersEmailed, left, catchUp });
+  // Join requests still waiting: the admins reminded, ReedArk told after a week (lib/ops/join-reminders.ts).
+  const joins = await remindJoinRequests(supabase).catch((e: unknown) => {
+    console.error("Join request reminders:", e);
+    return { reminded: 0, escalated: 0 };
+  });
+
+  return quiet ? NextResponse.json({ ok: true }) : NextResponse.json({ sent, membersEmailed, joins, left, catchUp });
 }
