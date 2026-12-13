@@ -135,9 +135,13 @@ export function LocalVideoPanel({
       )}
 
       {silent && <Notice tone="info">Nothing is playing it yet. Open the projector with Project: the video plays there, from this computer.</Notice>}
-      <p className="text-xs text-muted">
-        Plays from this computer, nothing uploaded: on the projector window opened with Project. vMix, OBS and other computers show black while it plays.
-      </p>
+      {/* What a volunteer must know about a video slide, while it's the one open. */}
+      <Notice tone="info">
+        <ol className="list-decimal space-y-1 pl-4">
+          <li>This video can only be projected from this computer, and the file must stay where it was added from. Moved or renamed, it won&apos;t play until you find it again.</li>
+          <li>The video isn&apos;t sent to the projection link. To show it on vMix or OBS, add the file in vMix or OBS itself.</li>
+        </ol>
+      </Notice>
     </div>
   );
 }
