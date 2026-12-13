@@ -1,6 +1,6 @@
 "use client";
 
-import { Monitor, TriangleAlert } from "lucide-react";
+import { Monitor, TriangleAlert, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Tooltip } from "@/components/motion";
 import { Chip } from "@/components/ui";
@@ -32,6 +32,8 @@ interface Seen {
   /** Sent to confirmed, when this console sent it. */
   ms: number | null;
   at: number;
+  /** Playing a video silent that should be heard: the browser wants a click in that window first. */
+  soundBlocked: boolean;
 }
 
 /** The screens following now, by name: for the start card's checks (scriptures/console.tsx). */
@@ -87,7 +89,9 @@ function follow(token: string): Tracker {
     // The same update again (a screen answering the console's ping): how
     // it's getting updates now, but the time it took stays the first one.
     const again = was?.id === r.id;
-    t.screens = { ...t.screens, [r.screen]: { label: r.label || "Screen", via: r.via, id: r.id, ms: again ? was.ms : ms, at: Date.now() } };
+    // Its video's sound: as said, kept through the screen's answers to pings, and gone with the next update.
+    const soundBlocked = r.sound === "blocked" ? true : r.sound === "ok" ? false : again ? was.soundBlocked : false;
+    t.screens = { ...t.screens, [r.screen]: { label: r.label || "Screen", via: r.via, id: r.id, ms: again ? was.ms : ms, at: Date.now(), soundBlocked } };
     changed();
   };
   const onSent = (e: Event) => {
@@ -156,6 +160,21 @@ export function ScreenReceipts({ token }: { token: string }) {
   const detail = list
     .map((s) => `${s.label}: ${silent(s) ? "not answering" : s.via === "saved" ? "on backup, up to 5 s behind" : s.ms !== null ? seconds(s.ms) : "following"}`)
     .join(" · ");
+
+  // First, as it's the one the operator can fix right now: a video on a screen playing without its sound.
+  const muted = list.filter((s) => s.soundBlocked && !silent(s));
+  if (muted.length) {
+    const names = muted.map((s) => s.label).join(", ");
+    return (
+      <Tooltip label={`${names}: the browser won't play sound until someone clicks in that window. Click once inside it (or press a key there) and the video's sound comes on.`}>
+        <span tabIndex={0} className="shrink-0">
+          <Chip tone="warn">
+            <VolumeX size={12} /> {muted.length === 1 ? `No sound on ${muted[0].label}: click it once` : `No sound on ${muted.length} screens: click each once`}
+          </Chip>
+        </span>
+      </Tooltip>
+    );
+  }
 
   if (quiet.length || backup.length) {
     const first = quiet[0] ?? backup[0];

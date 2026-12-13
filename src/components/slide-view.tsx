@@ -10,6 +10,7 @@ import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } f
 import { leadAndBig, neonLines } from "@/lib/display/neon";
 import { CanvasView } from "./canvas-view";
 import { DEFAULT_TRANSITION, SPEEDS, type CanvasDoc } from "@/lib/slides/canvas";
+import { forgetVideo, playWithSound } from "@/lib/live/sound-blocked";
 
 /**
  * "full": the whole screen, in the church's look. "lower": a lower third on
@@ -1102,14 +1103,13 @@ function SlideVideo({ src, playing, muted }: { src: string; playing: boolean; mu
     if (!v) return;
     if (!playing) {
       v.pause();
+      forgetVideo(v);
       return;
     }
     v.currentTime = 0;
-    v.muted = false;
-    v.play().catch(() => {
-      v.muted = true;
-      void v.play().catch(() => {});
-    });
+    // With sound; silent (and said, sound at the window's first click) when the browser won't yet.
+    playWithSound(v);
+    return () => forgetVideo(v);
   }, [playing, src]);
   return <video ref={ref} src={src} playsInline preload="auto" muted={muted} className="h-full w-full object-contain" />;
 }
@@ -1146,21 +1146,23 @@ function LocalVideo({ id, playing, preview, soundOff, end }: { id: string; playi
     setBlack(false);
     if (preview || !playing) {
       v.pause();
+      forgetVideo(v);
       return;
     }
     v.currentTime = 0;
-    v.muted = soundOffRef.current;
-    v.play().catch(() => {
-      // The browser wants a click before sound: play silent rather than not at all.
+    if (soundOffRef.current) {
       v.muted = true;
       void v.play().catch(() => {});
-    });
+    } else playWithSound(v);
+    return () => forgetVideo(v);
   }, [playing, url, preview]);
 
   // Sound on or off from the console: while it plays, without starting it again.
   useEffect(() => {
     soundOffRef.current = soundOff;
     if (ref.current && !preview) ref.current.muted = soundOff;
+    // Sound turned off on purpose: no longer a video missing its sound.
+    if (soundOff) forgetVideo(ref.current);
   }, [soundOff, preview]);
 
   // The console's buttons.
@@ -1170,6 +1172,7 @@ function LocalVideo({ id, playing, preview, soundOff, end }: { id: string; playi
       const v = ref.current;
       if (!v) return;
       if (muted !== undefined) v.muted = muted;
+      if (muted) forgetVideo(v);
       if (action === "restart") {
         setBlack(false);
         v.currentTime = 0;
