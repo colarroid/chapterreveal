@@ -9,8 +9,9 @@ export const maxDuration = 60;
 
 // Is the service still going on? Asked by the listening console once a
 // service has run an hour, then hourly (lib/live/still-going.ts). Reads the
-// last twenty minutes of transcript; next to no words means no, without the
-// AI. Any failure answers yes: a service is never stopped for an error here.
+// last twenty minutes of transcript; next to no words is too little to judge,
+// so yes, without the AI. Any failure answers yes: a service is never stopped
+// for an error here.
 //
 //   { service_id: "…" }  →  { going: boolean, why: string }
 
@@ -30,7 +31,8 @@ export async function POST(req: Request) {
     .order("seq", { ascending: true })
     .limit(2000);
   const { text, words } = stretchOf((rows ?? []).map((r) => String(r.text ?? "")));
-  if (words < FEW_WORDS) return NextResponse.json({ going: false, why: "Next to nothing was said in the last 20 minutes." });
+  // Too little to judge (singing, a quiet offering): goes on. A really quiet room is the silence rule's to end.
+  if (words < FEW_WORDS) return NextResponse.json({ going: true, why: "Too little said in the last 20 minutes to tell." });
   const answer = await askKimi(STILL_GOING_PROMPT, text, { timeoutMs: 45_000, think: false });
   if (!answer.ok) return NextResponse.json({ going: true, why: "" });
   return NextResponse.json(readAnswer(answer.json));

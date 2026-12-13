@@ -462,6 +462,18 @@ describe("a preacher correcting the reference (every service to 2026-11-15, repl
     expect(said("I'd take one rather than the other.", rev)).toEqual([]);
   });
 
+  it("corrects only a reference just given, not years said long after (Sons of God is Zion)", () => {
+    // John 13 put up thirteen minutes earlier: "twenty sixteen… twenty twenty six rather" were years.
+    const john = { ...ctxOf("John chapter thirteen verse thirty four."), fresh: false };
+    expect(said("He's twenty sixteen. Twenty twenty six rather.", john)).toEqual([]);
+    expect(said("Sorry, eighteen.", john)).toEqual([]);
+    // Said just after the reference, it still corrects it.
+    const rev = { ...ctxOf("In Revelations chapter three verse two?"), fresh: true };
+    expect(said("Oh, eighteen rather.", rev)).toEqual(["Revelation 3:18 (correction)"]);
+    // A reference in the same words can be corrected, however old the last one.
+    expect(said("Revelation three verse two, oh, eighteen rather.", { ...rev, fresh: false })).toEqual(["Revelation 3:2", "Revelation 3:18 (correction)"]);
+  });
+
   it("reads past a preacher checking the verse: 'verse I think, is it five, five twenty?' (Habitat)", () => {
     const eph = ctxOf("In Ephesians chapter five,");
     expect(said("and verse I think, is it five five twenty? The bible says, giving", eph)).toEqual(["Ephesians 5:20"]);

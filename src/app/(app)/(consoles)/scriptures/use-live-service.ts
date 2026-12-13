@@ -4,7 +4,7 @@ import { MusicWithoutWords } from "@/lib/live/music-words";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { heardLine } from "@/lib/live/heard";
-import { CONSOLE_CHANNEL, type ConsoleMessage } from "@/lib/live/screen";
+import { CONSOLE_CHANNEL, SCREEN_SENT, type ConsoleMessage } from "@/lib/live/screen";
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
 import { commandsIn, cuesIn, type VoiceCommand } from "@/lib/live/spoken-commands";
@@ -14,7 +14,7 @@ import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/
 import { LocalListener } from "@/lib/live/local-listen";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { contextAfterWords, followupByWords } from "@/lib/scripture/followup-words";
-import { contextAfterReading, detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
+import { contextAfterReading, CORRECT_WITHIN_MS, detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
 import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from "@/lib/scripture/verse-text";
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
@@ -32,7 +32,7 @@ import { watchStalls } from "@/lib/live/stalls";
 import { CHATTER_ANSWER_MS, ChatterWatch } from "@/lib/live/chatter";
 import { consoleInfo, type ConsoleInfo } from "@/lib/live/console-info";
 import { setErrorService } from "@/lib/ops/error-report";
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, LOOK_BACK_MS } from "@/lib/live/still-going";
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, LOOK_BACK_MS, NotServiceVerdict } from "@/lib/live/still-going";
 
 /** A verse's words in the Bible loaded, for telling which chapter a "verse N" means by them. */
 const verseIn = (b: Translation) => (book: number, chapter: number, verse: number) => b.books[book]?.[chapter - 1]?.[verse - 1];
@@ -379,11 +379,16 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // Live objects and values read inside callbacks.
   const bibleRef = useRef(bible);
   const ctxRef = useRef<ParseContext>({});
+  /** When a reference was last given (heard, or put up by the operator): a bare "eighteen rather" corrects only a fresh one. */
+  const refAt = useRef(0);
   /** Where follow-ups ("verse 17") point now: set when a verse goes up. */
   const setContext = useCallback((ctx: ParseContext) => {
     // The chapters named lately stay (lib/scripture/followup-words.ts).
     ctxRef.current = { ...ctx, recent: ctx.recent ?? ctxRef.current.recent };
+    refAt.current = Date.now();
   }, []);
+  /** The context for the next words, with whether the last reference is fresh enough to correct. */
+  const parseCtx = useCallback((): ParseContext => ({ ...ctxRef.current, fresh: Date.now() - refAt.current < CORRECT_WITHIN_MS }), []);
   const context = useCallback(() => ctxRef.current, []);
   // The end of the last stretch when it stopped mid-reference ("…Psalm
   // ninety"), read again with the next one ("one…") so it comes out whole.
@@ -428,7 +433,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const quietSince = useRef<number | null>(null);
   const clipSince = useRef<number | null>(null);
   const lastClip = useRef(0);
-  const endRef = useRef<(reason: "operator" | "silence" | "chatter", at?: number) => Promise<void>>(async () => {});
+  const endRef = useRef<(reason: "operator" | "silence" | "chatter", at?: number, note?: string) => Promise<void>>(async () => {});
   // Talk that isn't a service (lib/live/chatter.ts), and when the operator was asked about it.
   const chatter = useRef<ChatterWatch | null>(null);
   const [chatterAsk, setChatterAsk] = useState<number | null>(null);
@@ -436,14 +441,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   useEffect(() => {
     chatterAskRef.current = chatterAsk;
   }, [chatterAsk]);
-  /** The AI's last hourly check said no service is going on (lib/live/still-going.ts); when it next asks. */
-  const aiNotService = useRef(false);
+  /** The AI's last hourly check, held until service talk is heard again (lib/live/still-going.ts); when it next asks. */
+  const aiVerdict = useRef(new NotServiceVerdict());
   const nextAiCheck = useRef(0);
   /** The last moment the transcriber was down: the AI only reads a stretch heard whole. */
   const lastDownAt = useRef(0);
   const keepListening = useCallback(() => {
     chatter.current?.keep(Date.now());
-    aiNotService.current = false;
+    aiVerdict.current.clear();
     setChatterAsk(null);
   }, []);
   // This console, as the other one sees it when taking over listening (see Handoff).
@@ -893,7 +898,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const plan = plannedRef.current?.() ?? [];
     const inTranslation = plannedTranslationsRef.current?.() ?? [];
     let dets = b
-      ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current).detections.map((d) => followupByWords(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()), text, ctxRef.current.recent, verseIn(b)))
+      ? detectWithCarry(text, shapeOf(b), parseCtx(), carryRef.current).detections.map((d) => followupByWords(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()), text, ctxRef.current.recent, verseIn(b)))
       : [];
     if (b && !dets.length) {
       const quote = quoteDetection(text, false);
@@ -902,7 +907,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // Auto mode acts before React renders anything.
     if (dets.length) onHeardRef.current?.(dets, text, false, lagMs);
     setPartial({ text, detections: dets });
-  }, [quoteDetection, setPartial]);
+  }, [quoteDetection, setPartial, parseCtx]);
 
   const onFinal = useCallback(
     (text: string, lagMs: number, heardAs?: number, offline = false) => {
@@ -914,6 +919,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       soundCheck.current.words(text);
       musicWords.current.words(text, now);
       chatter.current?.line(text, now);
+      aiVerdict.current.line(text);
       if (lagMs <= LATE_MS) {
         fireCommands(text);
         // The short ones ("Next.", "Twenty six.") only from a finished sentence that is nothing else.
@@ -922,7 +928,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       onTextRef.current?.(text, true, lagMs);
       // The next stretch of speech starts counting from zero.
       commandsFired.current = 0;
-      const res = b ? detectWithCarry(text, shapeOf(b), ctxRef.current, carryRef.current) : { detections: [], context: ctxRef.current, missing: [] };
+      const res = b ? detectWithCarry(text, shapeOf(b), parseCtx(), carryRef.current) : { detections: [], context: ctxRef.current, missing: [] };
+      if (res.detections.length) refAt.current = Date.now();
       const plan = plannedRef.current?.() ?? [];
       // A day's passage: clear when referred to, and in the translation chosen for it.
       const inTranslation = plannedTranslationsRef.current?.() ?? [];
@@ -1027,7 +1034,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }
       segStart.current = 0;
     },
-    [addSuggestions, addNotFound, churchId, quoteDetection, askParaphrase],
+    [addSuggestions, addNotFound, churchId, quoteDetection, askParaphrase, parseCtx],
   );
 
   // ---- Service time ---------------------------------------------------------
@@ -1184,7 +1191,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // The one this browser was running (a refresh or crash cut it off), else
     // the church's latest.
     const mine = svc ? null : runningHere(churchId);
-    const services = () => supabase.from("services").select("id, started_at, ended_at, end_reason, audio_seconds").eq("church_id", churchId);
+    const services = () => supabase.from("services").select("id, started_at, ended_at, end_reason, end_note, audio_seconds").eq("church_id", churchId);
     const { data: own } = mine ? await services().eq("id", mine).maybeSingle() : { data: null };
     const { data: last } = svc ? { data: null } : own ? { data: own } : await services().order("started_at", { ascending: false }).limit(1).maybeSingle();
     // Listening on another computer now (it named itself in listening_on and
@@ -1211,13 +1218,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const endedJustNow = !!endedAt && Date.now() - endedAt.getTime() < RESUME_WITHIN_MS && endedAt.toDateString() === new Date().toDateString();
     if (last && (cutOff || endedJustNow)) {
       const [{ error: reopenErr }, { data: lastSeg }] = await Promise.all([
-        supabase.from("services").update({ ended_at: null, end_reason: null }).eq("id", last.id),
+        supabase.from("services").update({ ended_at: null, end_reason: null, end_note: null }).eq("id", last.id),
         supabase.from("transcript_segments").select("seq").eq("service_id", last.id).order("seq", { ascending: false }).limit(1).maybeSingle(),
       ]);
       if (!reopenErr) {
         // Ended and started again: the time between wasn't heard.
         // With what ended it (cleared on the row just now): silence, the operator, left open…
-        if (endedAt) logGap(last.id, endedAt.getTime(), Date.now(), "restarted", last.end_reason ? `ended: ${last.end_reason}` : undefined);
+        if (endedAt) logGap(last.id, endedAt.getTime(), Date.now(), "restarted", last.end_reason ? `ended: ${last.end_reason}${last.end_note ? ` (${last.end_note})` : ""}` : undefined);
         svc = last;
         resumed = true;
         resumedSeq = lastSeg?.seq ?? 0;
@@ -1407,7 +1414,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   const end = useCallback(
     // `at`: when it really ended, if earlier than now (silence: the last sound heard).
-    async (reason: "operator" | "silence" | "chatter", at?: number) => {
+    async (reason: "operator" | "silence" | "chatter", at?: number, note?: string) => {
       const endedAt = Math.min(Date.now(), at ?? Date.now());
       // Following: End ends the service for every console.
       if (followingRef.current) return followingRef.current.end(reason);
@@ -1429,6 +1436,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       outbox(supabaseBrowser()).updateService(service, {
         ended_at: new Date(endedAt).toISOString(),
         end_reason: reason,
+        // Why it ended, when there's more to say (migration 0120): read back in History's gaps.
+        ...(note && { end_note: note.slice(0, 200) }),
         audio_seconds: Math.round(audioBaseRef.current + (transcriber.current?.audioSeconds ?? 0)),
         ...(stallsRef.current && { ui_stalls: stallsRef.current.read() }),
       });
@@ -1644,7 +1653,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     }, 10_000);
     // Talk that isn't a service (lib/live/chatter.ts), judged from now.
     chatter.current = new ChatterWatch(Date.now());
-    aiNotService.current = false;
+    aiVerdict.current.clear();
     nextAiCheck.current = 0;
     lastDownAt.current = Date.now();
     // Minutes of low or unclear sound (lib/live/sound-check.ts). A dropped
@@ -1697,16 +1706,26 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         nextAiCheck.current = now + CHECK_EVERY_MS;
         void fetch("/api/services/still-going", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ service_id: service }) })
           .then((r) => (r.ok ? r.json() : null))
-          .then((a: { going?: boolean } | null) => {
-            if (serviceRef.current === service) aiNotService.current = a?.going === false;
+          .then((a: { going?: boolean; why?: string } | null) => {
+            if (serviceRef.current === service) aiVerdict.current.answer(a?.going !== false, typeof a?.why === "string" ? a.why : "");
           })
           .catch(() => {})
           .finally(() => (aiAsking = false));
       }
-      if (!chatter.current?.chatter(now) && !aiNotService.current) return setChatterAsk((a) => (a === null ? a : null));
+      const onlyTalk = !!chatter.current?.chatter(now);
+      if (!onlyTalk && !aiVerdict.current.notService) return setChatterAsk((a) => (a === null ? a : null));
       if (chatterAskRef.current === null) return setChatterAsk(now);
-      if (now - chatterAskRef.current >= CHATTER_ANSWER_MS) void endRef.current("chatter");
+      // Why, for History: the AI's reason, or only talk heard for half an hour.
+      if (now - chatterAskRef.current >= CHATTER_ANSWER_MS) void endRef.current("chatter", undefined, onlyTalk ? "only talk heard for 30 minutes" : `AI: ${aiVerdict.current.why || "no service going on"}`);
     }, 30_000);
+    // Anything put on screen from this tab (lyrics, a slide, a verse) counts as the service going on, as
+    // a loud sound does: a pulpit mic that doesn't hear the band hears worship as silence, and listening
+    // stopped mid-worship at The Hope Nation Church (2026-12-13) while lyrics went up every minute. Not as
+    // words: the 45 minutes without any (WORDLESS_END_MINUTES) still end a service left on.
+    const projecting = () => {
+      lastLoud.current = Date.now();
+    };
+    window.addEventListener(SCREEN_SENT, projecting);
     // Someone using Settings in another tab counts as the service going on.
     const others = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CONSOLE_CHANNEL);
     if (others) {
@@ -1725,6 +1744,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setMusicNoWords(false);
       setChatterAsk(null);
       others?.close();
+      window.removeEventListener(SCREEN_SENT, projecting);
     };
   }, [phase, silenceEndMinutes, logGap, listenerId]);
 

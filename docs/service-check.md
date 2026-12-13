@@ -43,7 +43,10 @@ its `detail`.
   start it? Did it happen during music?
 - Poor sound, and the music-with-no-words tip (the singers' mics aren't
   reaching ReedArk).
-- Services that ended on their own while people were still there.
+- Services that ended on their own while people were still there. A
+  "chatter" ending carries its reason in `services.end_note` (migration
+  0120): the AI's answer, or "only talk heard for 30 minutes"; History's
+  "restarted" gap repeats it.
 
 ### 2. Scriptures: detection and projection
 `verses_shown` (source, confidence, `to_screen_ms`), `auto_decisions`

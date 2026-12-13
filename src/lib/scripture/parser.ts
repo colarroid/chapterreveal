@@ -90,7 +90,20 @@ export interface ParseContext {
    * N is that one's (lib/scripture/followup-words.ts).
    */
   recent?: [book: number, chapter: number][];
+  /**
+   * Whether the last reference was given lately (the console: within
+   * CORRECT_WITHIN_MS). A number with "rather" or "sorry" corrects the
+   * reference just given, not one from long ago: at Sons of God is Zion
+   * (2026-12-13), "He's twenty sixteen. Twenty twenty six rather", years,
+   * put up John 20:26 thirteen minutes after John 13. False: only a
+   * reference earlier in the same words can be corrected that way.
+   * Unset (replays, tests): as before.
+   */
+  fresh?: boolean;
 }
+
+/** A bare number corrects a reference given at most this long ago ("Oh, eighteen rather"). */
+export const CORRECT_WITHIN_MS = 90_000;
 
 /** How many chapters `recent` keeps. */
 const RECENT_CHAPTERS = 6;
@@ -824,7 +837,7 @@ export function detect(
     // chapter three verse two? Oh, eighteen rather." (CLC Maryland,
     // 2026-11-15), "sorry, eighteen", "no, four two". Its verse in the
     // chapter in hand; two numbers are a chapter and verse in the book.
-    if (mode === "speech" && book !== undefined && chapter !== undefined && num(tokens[i]) !== undefined) {
+    if (mode === "speech" && book !== undefined && chapter !== undefined && (out.length > 0 || ctx.fresh !== false) && num(tokens[i]) !== undefined) {
       const two = num(tokens[i + 1]) !== undefined;
       const next = tokens[two ? i + 2 : i + 1];
       // "eighteen rather", not "one rather than the other".
