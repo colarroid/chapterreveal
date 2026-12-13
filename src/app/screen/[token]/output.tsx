@@ -12,6 +12,7 @@ import { CATCH_UP_MS, isTickerMessage, localReceiptChannel, localScreenChannel, 
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { TickerBand } from "@/components/ticker-band";
 import { supabaseScreen } from "@/lib/supabase/client";
+import { SOUND_BLOCKED, SOUND_OK } from "@/lib/live/sound-blocked";
 
 // The page vMix loads as a browser input and the projector shows full
 // screen. No login: the token in the URL is the key. It listens on the
@@ -346,11 +347,23 @@ export function OutputScreen({
     const label = describe(layout, online, only, tickerOnly);
     const receipts = supabase.channel(receiptTopic(token), { config: { private: true } });
     const localReceipts = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localReceiptChannel(token));
-    function receipt(id: string, via: ScreenReceipt["via"]) {
-      const r: ScreenReceipt = { screen: screenId, label, id, via };
+    /** How the update on screen came, for a receipt about its sound. */
+    let lastVia: ScreenReceipt["via"] = "live";
+    function receipt(id: string, via: ScreenReceipt["via"], sound?: ScreenReceipt["sound"]) {
+      if (via !== "gone") lastVia = via;
+      const r: ScreenReceipt = { screen: screenId, label, id, via, ...(sound && { sound }) };
       localReceipts?.postMessage(r);
       if (via !== "local") void receipts.send({ type: "broadcast", event: RECEIPT_EVENT, payload: r }).catch(() => {});
     }
+    // A video that should be heard playing silent (the browser wants a click in this window first), and back.
+    const soundBlocked = () => {
+      if (showing) receipt(showing, lastVia, "blocked");
+    };
+    const soundOk = () => {
+      if (showing) receipt(showing, lastVia, "ok");
+    };
+    window.addEventListener(SOUND_BLOCKED, soundBlocked);
+    window.addEventListener(SOUND_OK, soundOk);
     connect();
     // Closing (the projector window shut, the tab closed): the consoles hear
     // it's gone at once, rather than still counting it for minutes.
@@ -383,6 +396,8 @@ export function OutputScreen({
       stopVideos();
       local?.close();
       localReceipts?.close();
+      window.removeEventListener(SOUND_BLOCKED, soundBlocked);
+      window.removeEventListener(SOUND_OK, soundOk);
       clearInterval(poll);
       if (retry) clearTimeout(retry);
       if (channel) void supabase.removeChannel(channel);

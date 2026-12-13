@@ -138,6 +138,12 @@ export interface ScreenReceipt {
    * "gone": the page is closing (the projector window shut).
    */
   via: "live" | "local" | "saved" | "start" | "gone";
+  /**
+   * A video on it that should be heard: "blocked", playing silent because the
+   * browser wants a click in the window first (lib/live/sound-blocked.ts);
+   * "ok", its sound back. Kept until the next update.
+   */
+  sound?: "blocked" | "ok";
 }
 
 /** Fired on window as an update leaves this console; detail: { id, at } (performance.now()). */

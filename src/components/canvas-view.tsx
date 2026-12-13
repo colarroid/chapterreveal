@@ -10,6 +10,7 @@ import { useDeviceVideo } from "@/lib/slides/device-video";
 import { drawChart } from "@/lib/slides/chart";
 import { startsHidden, type Fx, type FxFrame } from "@/lib/slides/fx";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
+import { forgetVideo, playWithSound } from "@/lib/live/sound-blocked";
 
 // Draws a canvas slide (lib/slides/canvas.ts), the same everywhere: the
 // projector and the vMix and OBS outputs, the console's preview and slide
@@ -537,19 +538,22 @@ function VideoBody({ layer: l }: { layer: VideoLayer }) {
     if (!due) {
       v.pause();
       v.currentTime = 0;
+      forgetVideo(v);
       return;
     }
     // Its wait, when its click was just reached (or the page just went up); jumped to, at once.
     const wait = entering === l.play || (l.play === 0 && entering === null) ? l.at : 0;
     const t = setTimeout(() => {
-      v.muted = l.muted;
-      v.play().catch(() => {
-        // The browser wants a click in the window first: muted rather than not at all.
+      // With sound; silent (and said, sound at the window's first click) when the browser won't yet.
+      if (l.muted) {
         v.muted = true;
         void v.play().catch(() => {});
-      });
+      } else playWithSound(v);
     }, wait);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      forgetVideo(v);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- by when it's due (and found), not every click
   }, [due, src]);
   if (!shown || !src) return l.poster ? <Picture src={l.poster} fit="contain" /> : <div className="h-full w-full bg-black" />;
