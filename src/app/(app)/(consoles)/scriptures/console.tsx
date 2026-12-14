@@ -2522,8 +2522,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           bible={bible}
           translations={translations}
           error={plan.error}
-          current={selection?.ref ?? null}
           onSave={(next) => void plan.save(next)}
+          onAdd={() => searchBox.current?.focus()}
           // In the translation chosen for it, as a verse quoted in it would be.
           onShow={(ref, inTranslation) => showRef(ref, "search", inTranslation ? { key: refKey(ref), ref, confidence: 1, kind: "explicit", at: Date.now(), translation: inTranslation } : undefined)}
         />

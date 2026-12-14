@@ -2506,3 +2506,12 @@ dialog.dialog-in[open]::backdrop {
     scrollbar-color: rgb(255 255 255 / 0.2) transparent;
   }
 }
+
+/* Today's scriptures' name (scriptures/today-scriptures.tsx), lettered as the
+   Song Lyrics playlist's name in its dropdown beside it in the other console. */
+.today-title {
+  font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
