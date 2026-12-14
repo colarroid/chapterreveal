@@ -114,10 +114,15 @@ export function TemplatesTab({ churchId, userId, onUse, search = "" }: { churchI
         <Dropdown
           ariaLabel="Category"
           className="plain-dropdown h-10 w-56 [&_.dropdown-option]:text-sm [&_.dropdown-trigger]:text-sm [&_.dropdown-trigger]:font-semibold"
-          value={category}
+          value={category === SAVED ? LATEST : category}
           onChange={setCategory}
-          options={[{ value: LATEST, label: "Latest" }, { value: SAVED, label: "Saved", hint: saved?.size ? String(saved.size) : undefined }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+          options={[{ value: LATEST, label: "Latest" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
         />
+        {/* Beside the categories: the church's saved templates, and back (as the dropdown does too). */}
+        <Button size="sm" variant={category === SAVED ? "secondary" : "outline"} aria-pressed={category === SAVED} onClick={() => setCategory((c) => (c === SAVED ? LATEST : SAVED))} className="h-10!">
+          <Bookmark size={14} className={category === SAVED ? "fill-current text-accent" : ""} /> Saved
+          {!!saved?.size && <span className="text-faint tabular-nums">{saved.size}</span>}
+        </Button>
         {q && <p className="text-sm font-semibold text-muted">Matching “{search.trim()}” in every category</p>}
       </div>
       {saveError && <p className="text-sm font-semibold text-negative-ink">{saveError}</p>}
