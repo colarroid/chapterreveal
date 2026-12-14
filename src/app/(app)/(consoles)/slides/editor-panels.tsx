@@ -538,6 +538,11 @@ export function LayerSettingsPanel({
               </IconToggle>
             </div>
           </Field>
+          {/* Words too long for the box get smaller until they fit (components/canvas-view.tsx FitWords). */}
+          <label className="mt-2.5 flex items-center gap-2 text-[13px]" title="Longer words get smaller so they stay inside the box; shorter ones go back to the size set">
+            <input type="checkbox" checked={!!l.fit} onChange={(e) => set({ fit: e.target.checked || undefined })} className="h-4 w-4 accent-[var(--accent-fill)]" />
+            Shrink text to fit the box
+          </label>
         </Group>
       )}
 

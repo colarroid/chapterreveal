@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, memo, useContext, useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createContext, memo, useContext, useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cleanHtml } from "@/lib/slides/clean-html";
 import { loadWebFonts } from "@/lib/slides/web-fonts";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { BUILD_MS, CANVAS_H, CANVAS_W, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, FIT_MIN, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
 import { useDeviceVideo } from "@/lib/slides/device-video";
 import { drawChart } from "@/lib/slides/chart";
 import { startsHidden, type Fx, type FxFrame } from "@/lib/slides/fx";
@@ -444,6 +444,54 @@ function useWebFonts(doc: CanvasDoc) {
   }, [key]);
 }
 
+/**
+ * A text box's words in their column. Shrink to fit on (TextLayer.fit): the
+ * largest size, down to FIT_MIN of theirs, at which they stay inside the box,
+ * worked out again as the words, the box or the screen change and once the
+ * fonts have loaded. Off, the words are as set, as before.
+ */
+function FitWords({ layer: l, children }: { layer: TextLayer; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  const base = scaled(l.size);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const inner = words.current;
+    if (!l.fit || !el || !inner) return;
+    const fits = () => inner.offsetHeight <= el.clientHeight + 1 && inner.scrollWidth <= inner.clientWidth + 1;
+    const fit = () => {
+      el.style.fontSize = base;
+      if (fits()) return;
+      // Halving the gap seven times: within 1% of the largest size that fits.
+      let lo = FIT_MIN;
+      let hi = 1;
+      for (let i = 0; i < 7; i++) {
+        const mid = (lo + hi) / 2;
+        el.style.fontSize = `calc(${base} * ${mid})`;
+        if (fits()) lo = mid;
+        else hi = mid;
+      }
+      el.style.fontSize = `calc(${base} * ${lo})`;
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    void document.fonts?.ready.then(fit);
+    return () => watch.disconnect();
+  }, [l.fit, base, l.text, l.marks, l.font, l.weight, l.lineHeight, l.letterSpacing, l.uppercase, l.italic, l.w, l.h]);
+  if (!l.fit)
+    return (
+      <div className="flex h-full w-full flex-col" style={wordsStyle(l)}>
+        {children}
+      </div>
+    );
+  return (
+    <div ref={box} className="flex h-full w-full flex-col" style={wordsStyle(l)}>
+      <div ref={words}>{children}</div>
+    </div>
+  );
+}
+
 /** One layer, as it shows. */
 export function LayerBody({ layer: l }: { layer: Layer }) {
   const { step, entering } = useContext(Steps);
@@ -472,7 +520,7 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
     // A paragraph at a time: one not in yet keeps its place, unseen (as in PowerPoint).
     if (step !== undefined && l.build?.paragraphs) {
       return (
-        <div className="flex h-full w-full flex-col" style={wordsStyle(l)}>
+        <FitWords layer={l}>
           {paragraphsOf(l.text).map((p, i, all) => {
             const at = paragraphStep(l, i);
             // Where this line starts in the layer's words (each line before it, and its line break).
@@ -483,11 +531,11 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
               </span>
             );
           })}
-        </div>
+        </FitWords>
       );
     }
     return (
-      <div className="flex h-full w-full flex-col" style={wordsStyle(l)}>
+      <FitWords layer={l}>
         {/* A wrapper, so styled runs flow as one paragraph in the column. */}
         {l.marks?.length ? (
           <span>
@@ -496,7 +544,7 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
         ) : (
           l.text
         )}
-      </div>
+      </FitWords>
     );
   }
   if (l.type === "image") {

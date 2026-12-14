@@ -17,6 +17,8 @@ export const CANVAS_H = 1080;
 /** More than any slide needs; a pasted runaway can't fill the database. */
 export const MAX_LAYERS = 60;
 const MAX_TEXT = 2000;
+/** The smallest a shrink-to-fit text box's words get: a share of their size (TextLayer.fit). */
+export const FIT_MIN = 0.3;
 
 /** The faces a text layer can use (lib/display/theme.ts FONTS). */
 export const CANVAS_FONTS = ["inter", "serif", "sans", "bold", "elegant", "tall"] as const;
@@ -127,6 +129,12 @@ export interface TextLayer extends Base {
   shadow: boolean;
   /** Some of the words styled apart from the rest: bold, a colour… (text layers). */
   marks?: TextMark[];
+  /**
+   * Shrink to fit: words that don't fit the box get smaller until they do
+   * (to FIT_MIN of their size), and grow back as they're cut. A template's
+   * prayer, say, replaced by a longer one (components/canvas-view.tsx FitWords).
+   */
+  fit?: boolean;
   /**
    * The words as they were designed (an imported PowerPoint's, in its own
    * font): a picture drawn instead of `text` until the words are edited
@@ -606,6 +614,7 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       italic: o.italic === true,
       uppercase: o.uppercase === true,
       shadow: o.shadow === true,
+      ...(o.fit === true && { fit: true }),
       ...((): { marks?: TextMark[] } => {
         const marks = cleanMarks(o.marks, typeof o.text === "string" ? Math.min(o.text.length, MAX_TEXT) : 0);
         return marks ? { marks } : {};
