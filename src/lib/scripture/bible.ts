@@ -183,7 +183,7 @@ export interface Slide {
    * one ("our anchor scripture is… we have other references…"). `passage` is
    * the first, for a projector page still on the version before.
    */
-  sermonTitle?: { passage?: string; passages?: string[] };
+  sermonTitle?: { passage?: string; passages?: string[]; look?: "paper" | "notes" };
   /**
    * Sermon points named in one breath, on one slide: each label ("Point 1")
    * over its words, with space between them. `lines` holds the same words,
