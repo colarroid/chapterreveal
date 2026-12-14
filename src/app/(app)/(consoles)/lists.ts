@@ -35,17 +35,24 @@ export async function querySongs(supabase: SupabaseClient, churchId: string): Pr
   const first = await page(0, true);
   const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil((first.count ?? 0) / PAGE) - 1) }, (_, i) => page(i + 1)));
   const library: LibrarySong[] = [];
-  type Row = { song_id: string; title: string; author: string; first_line: string | null; edited: boolean };
+  type Row = { song_id: string; title: string; author: string; first_line: string | null; edited: boolean; added_at?: string | null };
   for (const { data, error } of [first, ...rest]) {
     if (error) throw new Error(`Could not load songs: ${(error as { message?: string }).message}`);
     for (const r of (data ?? []) as unknown as Row[]) {
-      library.push({ id: r.song_id, title: r.title, author: r.author, firstLine: r.first_line ?? "", edited: r.edited });
+      library.push({ id: r.song_id, title: r.title, author: r.author, firstLine: r.first_line ?? "", edited: r.edited, addedAt: r.added_at ?? "" });
     }
   }
-  library.sort((a, b) => a.title.localeCompare(b.title));
+  library.sort(newestFirst);
   const { data: setlists } = await setlistsQuery;
   return { library, setlists: (setlists ?? []) as Setlist[] };
 }
+
+/**
+ * The library's order: the songs added last first, so one just pasted in or
+ * added is at the top (it landed mid-way down an A-to-Z list, 2026-12-14);
+ * songs added together, and any without a date, A to Z.
+ */
+export const newestFirst = (a: LibrarySong, b: LibrarySong) => (b.addedAt ?? "").localeCompare(a.addedAt ?? "") || a.title.localeCompare(b.title);
 
 /** The church's slides and presentations, and its plan. Throws when it can't. */
 export async function querySlides(supabase: SupabaseClient, churchId: string): Promise<SlidesList> {
