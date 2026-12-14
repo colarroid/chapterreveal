@@ -62,6 +62,8 @@ export interface LibrarySong {
   firstLine: string;
   /** The church's own version (its edit of the library song). */
   edited?: boolean;
+  /** When the church added it (migration 0122): the library lists the newest first. */
+  addedAt?: string;
 }
 
 const SETLIST_KEY = "scripture.setlist";
