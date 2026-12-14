@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
-import { findTitleCue, TitleTracker, titlePassage, TITLE_WINDOW_MS, PASSAGE_AFTER_MS, type HeardTitle } from "./sermon-title";
+import { findTitleCue, TitleTracker, titlePassage, titlePassages, TITLE_WINDOW_MS, PASSAGE_AFTER_MS, type HeardTitle } from "./sermon-title";
 
 describe("findTitleCue", () => {
   it.each([
@@ -68,5 +68,11 @@ describe("titlePassage", () => {
     expect(titlePassage("A heart that remembers. The book of Deuteronomy chapter two, chapter eight. Deuteronomy eight two.", "", shape)).toBe("Deuteronomy 8:2");
     expect(titlePassage("this morning I will talk about leading.", "Luke chapter 8 in verse 22.", shape)).toBe("Luke 8:22");
     expect(titlePassage("Every time you saw the move of God in the book of Acts, they were always in company.", "", shape)).toBe("");
+  });
+  it("stacks the passages named with the title, one per chapter, up to three", () => {
+    // The Habitat Church, 2026-10-28.
+    const after = "the topic is striving for mastery. Striving for mastery. And our anchor scripture is First Corinthians nine verse twenty five. First Corinthians nine verse twenty five. We'll be reading the KJV version. We have other references. Please, can we read? Philippians three verse thirteen to fourteen. Philippians three verse thirteen Brethren";
+    expect(titlePassages(after, "", shape)).toEqual(["1 Corinthians 9:25", "Philippians 3:13-14"]);
+    expect(titlePassages("Genesis 12 verse 1. Genesis 12 verse 4. Hebrews 11 verse 8. Romans 4 verse 3. James 2 verse 23.", "", shape)).toEqual(["Genesis 12:1", "Hebrews 11:8", "Romans 4:3"]);
   });
 });

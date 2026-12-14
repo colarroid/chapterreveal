@@ -48,6 +48,9 @@ function songSize(chars: number, lines: number, layout: SlideLayout): number {
   return 3.5;
 }
 
+/** The sermon's title in a lower third: its words, then its passages on a line under them, each kept whole ("1 Corinthians 9:25"). */
+const titleRows = (title: string, passages: string[]) => [{ label: "", text: title }, ...(passages.length ? [{ label: "", text: passages.map((x) => x.replace(/ /g, "\u00a0")).join(" · ") }] : [])];
+
 /**
  * A song slide's lines as the lower third shows them: two rows at most, so
  * the band stays short over the video. Four lines become lines 1 and 2 on
@@ -716,7 +719,7 @@ export const SlideView = memo(function SlideView({
       // A sermon point in the lower third or a frame: just the words, a line
       // each ("POINT 1: BE CONFIDENT IN YOURSELF"), as plain as a verse there.
       <div className="leading-[1.25] text-balance" style={{ ...words, textTransform: "uppercase", fontSize: pointLine }}>
-        {(slide.points?.length ? slide.points : slide.sermonTitle ? [{ label: "", text: `${slide.lines[0]?.text ?? ""}${slide.sermonTitle.passage ? ` · ${slide.sermonTitle.passage}` : ""}` }] : [{ label: slide.heading ?? slide.label, text: slide.lines[0]?.text ?? "" }]).map((p, i) => (
+        {(slide.points?.length ? slide.points : slide.sermonTitle ? titleRows(slide.lines[0]?.text ?? "", slide.sermonTitle.passages ?? (slide.sermonTitle.passage ? [slide.sermonTitle.passage] : [])) : [{ label: slide.heading ?? slide.label, text: slide.lines[0]?.text ?? "" }]).map((p, i) => (
           <span key={i} className="block">
             {p.label ? `${p.label}: ` : ""}
             {p.text}
@@ -867,7 +870,7 @@ export const SlideView = memo(function SlideView({
 
   if (slide?.sermonTitle && full) {
     // The sermon's title, in its own look, for every church.
-    return <SermonTitleView key={slide.lines[0]?.text ?? ""} title={slide.lines[0]?.text ?? ""} passage={slide.sermonTitle.passage} visible={on} chroma={chroma} still={still} />;
+    return <SermonTitleView key={slide.lines[0]?.text ?? ""} title={slide.lines[0]?.text ?? ""} passages={slide.sermonTitle.passages ?? (slide.sermonTitle.passage ? [slide.sermonTitle.passage] : [])} visible={on} chroma={chroma} still={still} />;
   }
 
   if (slide?.kind === "video" && slide.local && (!lower || frame)) {

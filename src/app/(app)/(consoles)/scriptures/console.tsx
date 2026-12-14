@@ -38,7 +38,7 @@ import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { scriptureIntent } from "@/lib/live/scripture-intent";
 import { PointTracker, pointWords, type HeardPoint } from "@/lib/live/sermon-points";
-import { TitleTracker, titlePassage } from "@/lib/live/sermon-title";
+import { MAX_PASSAGES, TitleTracker, titlePassages } from "@/lib/live/sermon-title";
 import { FIX_TRIES, FIX_WITHIN_MS, mayCorrect } from "@/lib/live/point-fix";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
@@ -969,11 +969,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           const had = pointsRef.current.find((x) => x.sermonTitle);
           if (had?.byHand || titleShown.current) return;
           const shape = shapeNow();
-          const passage = shape ? titlePassage(h.text, "", shape) : "";
+          const passages = shape ? titlePassages(h.text, "", shape) : [];
           const auto = autoRef.current;
           const reading = Date.now() - onScreen.current.readAt <= POINT_AFTER_READING_MS;
           const waiting = !auto ? undefined : !data.sure ? "Check the title, then show it" : liveRef.current && reading ? "Held while a verse was read. Show it when ready" : undefined;
-          const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: h.at, sermonTitle: passage ? { passage } : {}, ...(waiting && { waiting }) };
+          const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: h.at, sermonTitle: passages.length ? { passages } : {}, ...(waiting && { waiting }) };
           change((list) => [item, ...list.filter((x) => !x.sermonTitle)]);
           if (!auto || !data.sure) return;
           if (!liveRef.current) setPointNext(item);
@@ -981,13 +981,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         })();
       },
       (h, after, before) => {
-        // The passage, named in the minute after the title (or just before it): added, and on the screen if it's up.
+        // The passages named in the minute after the title (or just before it): added to any it
+        // came with, stacked, and on the screen if it's up.
         const shape = shapeNow();
         const cur = pointsRef.current.find((x) => x.sermonTitle);
-        if (!shape || !cur || cur.byHand || cur.sermonTitle?.passage || cur.heardAt !== h.at) return;
-        const passage = titlePassage(after, before, shape);
-        if (!passage) return;
-        const next: SermonPoint = { ...cur, sermonTitle: { passage } };
+        if (!shape || !cur || cur.byHand || cur.heardAt !== h.at) return;
+        const had = cur.sermonTitle?.passages ?? [];
+        const passages = [...new Set([...had, ...titlePassages(after, before, shape)])].slice(0, MAX_PASSAGES);
+        if (passages.length === had.length) return;
+        const next: SermonPoint = { ...cur, sermonTitle: { passages } };
         change((list) => list.map((x) => (x === cur ? next : x)));
         if (liveRef.current && pointUpRef.current === SERMON_TITLE_LABEL) void screen.current?.show(pointSlideOf(next));
         if (pointNextRef.current?.label === SERMON_TITLE_LABEL) setPointNext(next);
@@ -1157,11 +1159,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const label = was?.sermonTitle ? SERMON_TITLE_LABEL : wanted && !clash(wanted) ? wanted : (was?.label ?? nextLabel(onlyPoints(pointsRef.current)));
     // A run-through keeps one point per part between the slashes.
     const parts = was?.points ? title.split("/").map((t) => t.trim()).filter(Boolean) : [];
-    // The title's card: "Title // Passage", the passage at the bottom of the screen.
-    const [titleWords, passage = ""] = was?.sermonTitle ? title.split("//").map((x) => x.trim()) : [title];
+    // The title's card: "Title // Passage; Passage", the passages stacked at the bottom of the screen.
+    const [titleWords, passageWords = ""] = was?.sermonTitle ? title.split("//").map((x) => x.trim()) : [title];
+    const passages = passageWords.split(";").map((x) => x.trim().slice(0, 40)).filter(Boolean).slice(0, MAX_PASSAGES);
     if (was?.sermonTitle && !titleWords) return;
     const edited: SermonPoint = was?.sermonTitle
-      ? { label, title: titleWords, byHand: true, sermonTitle: passage ? { passage: passage.slice(0, 40) } : {}, ...(was.heardAt !== undefined && { heardAt: was.heardAt }) }
+      ? { label, title: titleWords, byHand: true, sermonTitle: passages.length ? { passages } : {}, ...(was.heardAt !== undefined && { heardAt: was.heardAt }) }
       : was?.points && parts.length
       ? { label, title: parts.join(POINTS_JOIN), points: parts.map((t, i) => ({ label: was.points![i]?.label ?? `${was.points![0].label.replace(/\d+$/, "")}${Number(was.points![0].label.match(/\d+$/)?.[0] ?? 1) + i}`, title: t })), byHand: true, ...(was.scripture && { scripture: was.scripture }) }
       : { label, title, byHand: true, ...(was?.scripture && { scripture: was.scripture }) };
@@ -2204,8 +2207,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 aria-label="Point words"
                                 value={editing.title}
                                 maxLength={p?.points ? 400 : 120}
-                                placeholder={p?.sermonTitle ? "Title // Genesis 12:1-3" : "What the point says"}
-                                title={p?.points ? "One point between each slash" : p?.sermonTitle ? "The title, then // and the passage for the bottom of the screen" : undefined}
+                                placeholder={p?.sermonTitle ? "Title // Genesis 12:1-3; Hebrews 11:8" : "What the point says"}
+                                title={p?.points ? "One point between each slash" : p?.sermonTitle ? "The title, then // and the passages for the bottom of the screen, a ; between them" : undefined}
                                 onChange={(e) => setEditingPoint({ ...editing, title: e.target.value })}
                                 onKeyDown={(e) => {
                                   e.stopPropagation();
@@ -2222,7 +2225,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 {" · "}
                                 {p.title}
                                 {/* The title's passage, for the bottom of the screen. */}
-                                {p.sermonTitle?.passage && <span className="mt-0.5 block text-xs text-muted">{p.sermonTitle.passage}</span>}
+                                {!!p.sermonTitle?.passages?.length && <span className="mt-0.5 block text-xs text-muted">{p.sermonTitle.passages.join(" · ")}</span>}
                                 {/* What it's being preached from, as the outline has it. */}
                                 {!p.sermonTitle && scripturesOf(outline, onlyPoints(points), p.label).length > 0 && <span className="mt-0.5 block text-xs text-muted">{scripturesOf(outline, onlyPoints(points), p.label).join(" · ")}</span>}
                                 {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
@@ -2232,7 +2235,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           )}
                           {p && !editing && (
                             <>
-                              <IconButton label={`Edit or rename ${p.label}`} onClick={() => setEditingPoint({ key: p.label, label: p.label, title: p.sermonTitle?.passage ? `${p.title} // ${p.sermonTitle.passage}` : p.title })}>
+                              <IconButton label={`Edit or rename ${p.label}`} onClick={() => setEditingPoint({ key: p.label, label: p.label, title: p.sermonTitle?.passages?.length ? `${p.title} // ${p.sermonTitle.passages.join("; ")}` : p.title })}>
                                 <Pencil size={13} />
                               </IconButton>
                               {isUp ? (
