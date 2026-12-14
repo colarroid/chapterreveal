@@ -197,3 +197,11 @@ describe("imported words: their size, and a picture of them", () => {
     expect(canvasPictures(doc!)).toContain(OWN);
   });
 });
+
+describe("shrink to fit", () => {
+  it("keeps a text box's shrink to fit, and only a plain yes", () => {
+    const doc = { v: 1, background: { color: "#000000", dim: 0 }, layers: [newText({ text: "A long prayer", fit: true }), newText({ text: "Plain" }), { ...newText({ text: "Odd" }), fit: "yes" }] };
+    const read = parseCanvas(JSON.parse(JSON.stringify(doc)), () => false).layers;
+    expect(read.map((l) => (l.type === "text" ? l.fit : null))).toEqual([true, undefined, undefined]);
+  });
+});
