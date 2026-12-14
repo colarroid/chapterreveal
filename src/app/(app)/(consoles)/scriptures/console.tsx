@@ -1961,7 +1961,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           live={live}
           praying={praying && auto && live.phase === "live"}
           // Before the service starts, Design sits on the mic row; once it starts, below the preview.
-          design={canEditDisplay && notStarted ? <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} drop="down" /> : null}
+          design={canEditDisplay && notStarted ? <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} drop="down" labelClassName="hidden @[36rem]:inline" /> : null}
         />
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
   
