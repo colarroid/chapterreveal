@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { SermonTitleNotes } from "./sermon-title-notes";
+import { SermonPointsNotes, SermonTitleNotes, type NotesItem } from "./sermon-title-notes";
 
 /** The title's two looks, one picked at random for each title: the paper and Bible page, or the notes app. */
 export type SermonTitleLook = "paper" | "notes";
@@ -111,7 +111,10 @@ export function SermonTitleView({
   still = false,
   look = "paper",
   kicker,
+  list,
 }: {
+  /** Sermon points as a list (Show all, points said together): in the notes look, `title` unused. */
+  list?: { heading?: string; items: NotesItem[] };
   /** A sermon point's label ("Point 2"), over its words (the notes look only). */
   kicker?: string;
   title: string;
@@ -150,12 +153,17 @@ export function SermonTitleView({
       className="relative h-full w-full overflow-hidden"
       style={{ background: chroma ?? "#d9d9d9", containerType: "inline-size" }}
     >
-      {loaded && look === "notes" && (
+      {loaded && list && (
+        <div className={`absolute inset-0 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}>
+          <SermonPointsNotes heading={list.heading} items={list.items} chroma={chroma} moving={moving} />
+        </div>
+      )}
+      {loaded && !list && look === "notes" && (
         <div className={`absolute inset-0 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}>
           <SermonTitleNotes title={title} passages={passages} kicker={kicker} chroma={chroma} moving={moving} />
         </div>
       )}
-      {loaded && look !== "notes" && (
+      {loaded && !list && look !== "notes" && (
         <div
           className={`absolute inset-0 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}
         >

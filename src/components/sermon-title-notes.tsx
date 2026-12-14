@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 // The sermon's title, the "notes" look (one of two, chosen at random for each
 // title: lib/live/sermon-title.ts, sermon-title-view.tsx, and every single
@@ -74,17 +74,12 @@ function Icon({ d, size = 1.5 }: { d: string; size?: number }) {
 
 const KEY_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 
-export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { title: string; passages: string[]; kicker?: string; chroma?: string; moving: boolean }) {
-  // Typed in, a letter at a time, as into the notes; all at once in a thumbnail or with less motion.
-  const [typed, setTyped] = useState(() => (moving && !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) ? 0 : title.length));
-  useEffect(() => {
-    if (typed >= title.length) return;
-    const t = setTimeout(() => setTyped((n) => n + 1), typed === 0 ? 450 : TYPE_MS);
-    return () => clearTimeout(t);
-  }, [typed, title.length]);
-  const done = typed >= title.length;
-  const size = titleSize(title.length);
-  const words: CSSProperties = { fontFamily: FACE, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 0.98, color: "#fff", fontSize: `${size}cqw`, textShadow: "0 0.04em 0.4em rgba(0,0,0,0.45)" };
+/**
+ * The notes look's setting: the background, the see-through phone in the
+ * middle with its top bar, and (while typing) its keyboard; what's written
+ * goes over it (children), and the grain over everything.
+ */
+function NotesFrame({ chroma, moving, keyboard, children }: { chroma?: string; moving: boolean; keyboard: boolean; children: ReactNode }) {
   return (
     <div className="absolute inset-0 overflow-hidden" style={{ background: chroma ?? "#0b0b0c" }}>
       {!chroma && <div aria-hidden className="absolute inset-0" style={{ backgroundImage: BACKGROUND, backgroundSize: "cover", backgroundPosition: "center" }} />}
@@ -114,7 +109,8 @@ export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { 
             <span style={{ fontWeight: 700 }}>Done</span>
           </span>
         </div>
-        {/* The keyboard, its top rows showing above the bottom of the screen. */}
+        {/* The keyboard, its top rows showing above the bottom of the screen: while typing only. */}
+        {keyboard && (
         <div className="absolute inset-x-[0.6cqw] top-[37.5cqw] rounded-[1.4cqw] px-[0.8cqw] pt-[0.9cqw]" style={{ background: "rgba(70,70,76,0.4)", border: "0.08cqw solid rgba(255,255,255,0.08)", fontFamily: FACE, color: "#fff" }}>
           <div className="flex items-center justify-between px-[0.8cqw] pb-[0.9cqw]" style={{ color: "rgba(255,255,255,0.75)", fontSize: "1.4cqw" }}>
             <span style={{ fontWeight: 500 }}>Aa</span>
@@ -141,7 +137,27 @@ export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { 
             </div>
           ))}
         </div>
+        )}
       </div>
+      {children}
+      {!chroma && <div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-overlay" style={{ backgroundImage: GRAIN, backgroundSize: "200px 200px", opacity: 0.4 }} />}
+    </div>
+  );
+}
+
+export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { title: string; passages: string[]; kicker?: string; chroma?: string; moving: boolean }) {
+  // Typed in, a letter at a time, as into the notes; all at once in a thumbnail or with less motion.
+  const [typed, setTyped] = useState(() => (moving && !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) ? 0 : title.length));
+  useEffect(() => {
+    if (typed >= title.length) return;
+    const t = setTimeout(() => setTyped((n) => n + 1), typed === 0 ? 450 : TYPE_MS);
+    return () => clearTimeout(t);
+  }, [typed, title.length]);
+  const done = typed >= title.length;
+  const size = titleSize(title.length);
+  const words: CSSProperties = { fontFamily: FACE, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 0.98, color: "#fff", fontSize: `${size}cqw`, textShadow: "0 0.04em 0.4em rgba(0,0,0,0.45)" };
+  return (
+    <NotesFrame chroma={chroma} moving={moving} keyboard>
       {/* The title, typed over the phone and wider than it, and the passages under it. */}
       {/* Between the phone's top bar and its keyboard, a little wider than the phone on both sides. */}
       <div className="absolute inset-x-0 top-[7.5cqw] bottom-[17cqw] flex items-center justify-center">
@@ -167,7 +183,89 @@ export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { 
           )}
         </div>
       </div>
-      {!chroma && <div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-overlay" style={{ backgroundImage: GRAIN, backgroundSize: "200px 200px", opacity: 0.4 }} />}
-    </div>
+    </NotesFrame>
+  );
+}
+
+/** A sermon point on the notes list: its label ("Point 2"), its words, and the verse it came with, if any. */
+export interface NotesItem {
+  label: string;
+  text: string;
+  scripture?: string;
+}
+
+/**
+ * Sermon points as a list in the notes look (Show all, and points said
+ * together): the same setting with no keyboard, the list's name small in
+ * yellow, each point's number in yellow and its words in white, wider than
+ * the phone like the title, coming in one after another. A long list shrinks
+ * to fit between the top bar and the bottom of the screen.
+ */
+export function SermonPointsNotes({ heading, items, chroma, moving }: { heading?: string; items: NotesItem[]; chroma?: string; moving: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // The largest size (0.4 to 1 of the set one) at which the whole list fits.
+  const [fit, setFit] = useState(1);
+  const key = JSON.stringify(items);
+  useLayoutEffect(() => {
+    const outer = box.current;
+    const inner = list.current;
+    if (!outer || !inner) return;
+    const measure = () => {
+      let lo = 0.4;
+      let hi = 1;
+      inner.style.setProperty("--fit", "1");
+      if (inner.scrollHeight <= outer.clientHeight) return setFit(1);
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        inner.style.setProperty("--fit", String(mid));
+        if (inner.scrollHeight <= outer.clientHeight) lo = mid;
+        else hi = mid;
+      }
+      inner.style.setProperty("--fit", String(lo));
+      setFit(lo);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(outer);
+    void document.fonts?.ready.then(measure);
+    return () => ro.disconnect();
+  }, [key]);
+  const n = items.length;
+  // Fewer points, larger words.
+  const base = n <= 2 ? 4.4 : n <= 3 ? 3.8 : n <= 5 ? 3.1 : 2.5;
+  const numberOf = (label: string, i: number) => label.match(/(\d+)\s*$/)?.[1] ?? String(i + 1);
+  return (
+    <NotesFrame chroma={chroma} moving={moving} keyboard={false}>
+      <div ref={box} className="absolute inset-x-0 top-[8cqw] bottom-[3cqw] flex items-center justify-center">
+        <div ref={list} className="w-fit max-w-[60cqw]" style={{ "--fit": String(fit), fontFamily: FACE } as CSSProperties}>
+          {heading && (
+            <p className={`mb-[calc(1.6cqw*var(--fit))] ${moving ? "sermon-title-sub" : ""}`} style={{ fontWeight: 700, color: YELLOW, fontSize: "calc(2cqw * max(var(--fit), 0.7))", letterSpacing: "0.02em" }}>
+              {heading}
+            </p>
+          )}
+          <ol className="flex flex-col" style={{ gap: `calc(${(base * 0.42).toFixed(2)}cqw * var(--fit))` }}>
+            {items.map((it, i) => {
+              const verse = it.scripture && it.scripture !== items[i - 1]?.scripture ? it.scripture : "";
+              return (
+                <li key={`${it.label}|${it.text}`} className={`grid grid-cols-[auto_1fr] items-baseline gap-x-[0.5em] ${moving ? "sermon-title-sub" : ""}`} style={{ fontSize: `calc(${base}cqw * var(--fit))`, animationDelay: moving ? `${150 + i * 140}ms` : undefined }}>
+                  <span className="tabular-nums" style={{ fontWeight: 800, color: YELLOW, letterSpacing: "-0.02em" }}>
+                    {numberOf(it.label, i)}.
+                  </span>
+                  <span className="text-pretty" style={{ fontWeight: 800, color: "#fff", letterSpacing: "-0.03em", lineHeight: 1.04, textShadow: "0 0.04em 0.4em rgba(0,0,0,0.45)" }}>
+                    {it.text}
+                    {verse && (
+                      <span className="mt-[0.2em] block" style={{ fontWeight: 600, fontSize: "0.42em", letterSpacing: 0, color: "rgba(255,255,255,0.55)" }}>
+                        {verse}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </div>
+    </NotesFrame>
   );
 }
