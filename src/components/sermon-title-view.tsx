@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
+import { SermonTitleNotes } from "./sermon-title-notes";
+
+/** The title's two looks, one picked at random for each title: the paper and Bible page, or the notes app. */
+export type SermonTitleLook = "paper" | "notes";
 
 // The sermon's title on the full screen (lib/live/sermon-title.ts): the title
 // in heavy capitals in the middle, a pale copy of it set behind, a short
@@ -41,17 +45,16 @@ export function preloadSermonTitle(): Promise<void> {
       kept = img;
       img.decode().then(done, done);
     });
-    // The type: next/font gives the face a name of its own, read from the page.
-    const family = getComputedStyle(document.body)
-      .getPropertyValue("--font-bold-face")
-      .trim();
-    const type =
-      family && document.fonts
-        ? Promise.all([
-            document.fonts.load(`900 64px ${family}`),
-            document.fonts.load(`800 64px ${family}`),
-          ]).catch(() => {})
-        : Promise.resolve();
+    // The type, both looks': next/font gives each face a name of its own, read from the page.
+    const face = (v: string) => getComputedStyle(document.body).getPropertyValue(v).trim();
+    const bold = face("--font-bold-face");
+    const inter = face("--font-inter-face");
+    const type = document.fonts
+      ? Promise.all([
+          ...(bold ? [document.fonts.load(`900 64px ${bold}`), document.fonts.load(`800 64px ${bold}`)] : []),
+          ...(inter ? [document.fonts.load(`800 64px ${inter}`), document.fonts.load(`700 64px ${inter}`)] : []),
+        ]).catch(() => {})
+      : Promise.resolve();
     await Promise.all([picture, type]);
     void kept;
     isReady = true;
@@ -106,9 +109,11 @@ export function SermonTitleView({
   visible = true,
   chroma,
   still = false,
+  look = "paper",
 }: {
   title: string;
   passages?: string[];
+  look?: SermonTitleLook;
   visible?: boolean;
   chroma?: string;
   still?: boolean;
@@ -142,7 +147,12 @@ export function SermonTitleView({
       className="relative h-full w-full overflow-hidden"
       style={{ background: chroma ?? "#d9d9d9", containerType: "inline-size" }}
     >
-      {loaded && (
+      {loaded && look === "notes" && (
+        <div className={`absolute inset-0 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}>
+          <SermonTitleNotes title={title} passages={passages} chroma={chroma} moving={moving} />
+        </div>
+      )}
+      {loaded && look !== "notes" && (
         <div
           className={`absolute inset-0 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}
         >

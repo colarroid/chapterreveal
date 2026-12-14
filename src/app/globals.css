@@ -1763,6 +1763,20 @@ html {
   from { opacity: 0; transform: translateY(0.4em); }
   to { opacity: 1; transform: none; }
 }
+/* The notes look (components/sermon-title-notes.tsx): the phone rises into place, the cursor blinks once the title is typed. */
+@keyframes sermon-notes-phone {
+  from { opacity: 0; transform: translateY(3cqw); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sermon-notes-caret {
+  0%, 45% { opacity: 1; }
+  55%, 100% { opacity: 0; }
+}
+.sermon-notes-phone { animation: sermon-notes-phone 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sermon-notes-caret { animation: sermon-notes-caret 1.05s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .sermon-notes-phone, .sermon-notes-caret { animation: none; }
+}
 .sermon-title-in { animation: sermon-title-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .sermon-title-ghost { animation: sermon-title-ghost 900ms 150ms ease-out both; }
 .sermon-title-rule { animation: sermon-title-rule 600ms 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }

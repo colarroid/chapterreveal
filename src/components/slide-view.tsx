@@ -873,7 +873,7 @@ export const SlideView = memo(function SlideView({
 
   if (slide?.sermonTitle && full) {
     // The sermon's title, in its own look, for every church.
-    return <SermonTitleView key={slide.lines[0]?.text ?? ""} title={slide.lines[0]?.text ?? ""} passages={slide.sermonTitle.passages ?? (slide.sermonTitle.passage ? [slide.sermonTitle.passage] : [])} visible={on} chroma={chroma} still={still} />;
+    return <SermonTitleView key={`${slide.lines[0]?.text ?? ""}|${slide.sermonTitle.look ?? ""}`} look={slide.sermonTitle.look === "notes" ? "notes" : "paper"} title={slide.lines[0]?.text ?? ""} passages={slide.sermonTitle.passages ?? (slide.sermonTitle.passage ? [slide.sermonTitle.passage] : [])} visible={on} chroma={chroma} still={still} />;
   }
 
   if (slide?.kind === "video" && slide.local && (!lower || frame)) {
