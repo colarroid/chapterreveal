@@ -90,7 +90,19 @@ export interface SermonPoint {
   byHand?: boolean;
   /** When the preacher signposted it (ms): the scriptures from then until the next point are its. */
   heardAt?: number;
+  /**
+   * The sermon's title, not a point (lib/live/sermon-title.ts): first on the
+   * list, up full screen in its own look, with the passage named with it.
+   * Not one of the points in Show all, nor counted for the next label.
+   */
+  sermonTitle?: { passage?: string };
 }
+
+/** The title's row on the list of points. */
+export const SERMON_TITLE_LABEL = "Sermon title";
+
+/** The points alone, without the sermon's title. */
+export const onlyPoints = (list: SermonPoint[]) => list.filter((p) => !p.sermonTitle);
 
 /** `pointUp` while every point is up together (Show all). */
 export const ALL_POINTS = "\u0000all";
@@ -100,7 +112,9 @@ export const POINTS_JOIN = " / ";
 
 /** A sermon point as a slide. `point`: every output scripture goes to shows it too (output.tsx). */
 export const pointSlideOf = (p: SermonPoint): Slide =>
-  p.points?.length
+  p.sermonTitle
+    ? { kind: "text", point: true, sermonTitle: { ...(p.sermonTitle.passage && { passage: p.sermonTitle.passage }) }, label: p.label, lines: [{ verse: 0, text: p.title }], translation: "" }
+    : p.points?.length
     ? { kind: "text", point: true, label: p.label, points: p.points.map((x) => ({ label: x.label, text: x.title })), lines: p.points.map((x) => ({ verse: 0, text: x.title })), translation: "" }
     : { kind: "text", point: true, label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
 

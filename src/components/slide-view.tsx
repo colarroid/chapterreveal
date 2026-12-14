@@ -9,6 +9,7 @@ import { wordKey } from "@/lib/scripture/words";
 import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
 import { leadAndBig, neonLines } from "@/lib/display/neon";
 import { CanvasView } from "./canvas-view";
+import { SermonTitleView } from "./sermon-title-view";
 import { DEFAULT_TRANSITION, SPEEDS, type CanvasDoc } from "@/lib/slides/canvas";
 import { forgetVideo, playWithSound } from "@/lib/live/sound-blocked";
 
@@ -715,7 +716,7 @@ export const SlideView = memo(function SlideView({
       // A sermon point in the lower third or a frame: just the words, a line
       // each ("POINT 1: BE CONFIDENT IN YOURSELF"), as plain as a verse there.
       <div className="leading-[1.25] text-balance" style={{ ...words, textTransform: "uppercase", fontSize: pointLine }}>
-        {(slide.points?.length ? slide.points : [{ label: slide.heading ?? slide.label, text: slide.lines[0]?.text ?? "" }]).map((p, i) => (
+        {(slide.points?.length ? slide.points : slide.sermonTitle ? [{ label: "", text: `${slide.lines[0]?.text ?? ""}${slide.sermonTitle.passage ? ` · ${slide.sermonTitle.passage}` : ""}` }] : [{ label: slide.heading ?? slide.label, text: slide.lines[0]?.text ?? "" }]).map((p, i) => (
           <span key={i} className="block">
             {p.label ? `${p.label}: ` : ""}
             {p.text}
@@ -862,6 +863,11 @@ export const SlideView = memo(function SlideView({
         </div>
       </div>
     );
+  }
+
+  if (slide?.sermonTitle && full) {
+    // The sermon's title, in its own look, for every church.
+    return <SermonTitleView key={slide.lines[0]?.text ?? ""} title={slide.lines[0]?.text ?? ""} passage={slide.sermonTitle.passage} visible={on} chroma={chroma} still={still} />;
   }
 
   if (slide?.kind === "video" && slide.local && (!lower || frame)) {

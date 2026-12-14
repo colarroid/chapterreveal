@@ -38,7 +38,7 @@ const inter = localFont({
   display: "swap",
   preload: false,
 });
-const bold = Montserrat({ variable: "--font-bold-face", subsets: ["latin", "latin-ext"], weight: ["700", "800"], preload: false });
+const bold = Montserrat({ variable: "--font-bold-face", subsets: ["latin", "latin-ext"], weight: ["700", "800", "900"], preload: false });
 const elegant = Playfair_Display({ variable: "--font-elegant-face", subsets: ["latin", "latin-ext"], weight: ["500", "600"], preload: false });
 // The Neon lyrics style's tall display face (Design → Song Lyrics → Text).
 const neon = Bebas_Neue({ variable: "--font-neon-face", subsets: ["latin", "latin-ext"], weight: "400", preload: false });
