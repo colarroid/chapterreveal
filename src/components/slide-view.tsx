@@ -355,9 +355,12 @@ export const SlideView = memo(function SlideView({
   // The slide's other text (the reference, verse numbers, headings, credits)
   // is in the app's sans-serif, or, for a face with a `sub` weight (Inter),
   // in that face at that weight: data-sub on the slide's root (globals.css).
+  // Sermon points, every church: Montserrat Black, as the sermon's title is
+  // (sermon-title-view.tsx), whatever face the scripture is in.
+  const pointFace = !!slide?.point;
   const words: CSSProperties = {
-    fontFamily: font.family,
-    fontWeight: font.weight,
+    fontFamily: pointFace ? "var(--font-bold-face), system-ui, sans-serif" : font.family,
+    fontWeight: pointFace ? 900 : font.weight,
     textTransform: (lower && !styled ? lt.uppercase : t.uppercase) ? "uppercase" : undefined,
     // The lower third has its own shadow setting (Design → Livestream): on
     // green a solid, sharp one under the edge (a blurred one keys out as a
