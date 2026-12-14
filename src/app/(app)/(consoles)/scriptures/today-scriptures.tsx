@@ -7,7 +7,7 @@
 // they always were. While listening, a reference to one, or its words
 // read, goes up as clear (lib/scripture/plan.ts).
 
-import { ListMusic, Plus, X } from "lucide-react";
+import { BookOpen, Plus, X } from "lucide-react";
 import { IconButton } from "@/components/ui";
 import { type TranslationInfo } from "@/lib/scripture/translations";
 import { joinEntry, splitEntry } from "@/lib/scripture/plan";
@@ -48,9 +48,9 @@ export function TodayScriptures({
   const shortOf = (id?: string) => (id ? (translations.find((t) => t.id === id)?.short ?? id.toUpperCase()) : "");
   return (
     <div data-tour="today">
-      {/* Its header as the Song Lyrics playlist's (songs/setlist.tsx): icon, name in the console's lettering, a + to add. */}
+      {/* Its header as the Song Lyrics playlist's (songs/setlist.tsx), with a book for its icon: name in the console's lettering, a + to add. */}
       <div className="flex items-center gap-2 rounded-lg bg-surface-2 p-2">
-        <ListMusic size={16} className="ml-1 shrink-0 text-muted" />
+        <BookOpen size={16} className="ml-1 shrink-0 text-muted" />
         <span className="today-title min-w-0 flex-1 truncate px-3 text-ink">Today&apos;s scriptures</span>
         <IconButton label="Add a verse: find it below and press its +" onClick={onAdd} className="h-8 w-8 hover:bg-ink/10!">
           <Plus size={16} />
