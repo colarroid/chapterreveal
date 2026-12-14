@@ -163,20 +163,40 @@ export class TitleTracker {
   }
 }
 
+/** The most passages stacked at the bottom of the title. */
+export const MAX_PASSAGES = 3;
+
 /**
- * The passage named with the title: "I've titled this blessed to be a
- * blessing. I love to read from Genesis 12 from verse 1 to 3." A chapter and
- * verse, the first said after the title (else just before it); a chapter
- * alone only when said plainly ("2 Samuel 5"). "Deuteronomy chapter two,
- * chapter eight. Deuteronomy eight two" is Deuteronomy 8:2 (Harvesting
- * Faith, 2026-11-15), and "the book of Acts" alone is no passage.
+ * The passages named with the title, in the order said: "I've titled this
+ * blessed to be a blessing. I love to read from Genesis 12 from verse 1 to
+ * 3." Those said after the title (else just before it), up to three,
+ * stacked on the screen. A chapter and verse; a chapter alone only when
+ * said plainly ("2 Samuel 5"), and not when the same book has a verse:
+ * "Deuteronomy chapter two, chapter eight. Deuteronomy eight two" is
+ * Deuteronomy 8:2 (Harvesting Faith, 2026-11-15). One per chapter: reading
+ * on through it ("verse four…") isn't another passage. "The book of Acts"
+ * alone is none.
  */
-export function titlePassage(after: string, before: string, shape: BibleShape): string {
+export function titlePassages(after: string, before: string, shape: BibleShape): string[] {
   const pick = (text: string) => {
-    const ds = text ? detect(text, shape, {}).detections.filter((d) => d.kind === "explicit") : [];
-    const verse = ds.find((d) => d.ref.verseStart !== undefined && d.confidence >= 0.6);
-    const chapter = ds.find((d) => d.confidence >= 0.8);
-    return verse ? formatRef(verse.ref) : chapter ? formatRef(chapter.ref) : "";
+    const ds = text ? detect(text, shape, {}).detections.filter((d) => d.kind === "explicit" && (d.ref.verseStart !== undefined ? d.confidence >= 0.6 : d.confidence >= 0.8)) : [];
+    const withVerse = new Set(ds.filter((d) => d.ref.verseStart !== undefined).map((d) => d.ref.book));
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const d of ds) {
+      if (d.ref.verseStart === undefined && withVerse.has(d.ref.book)) continue;
+      const chapter = `${d.ref.book}.${d.ref.chapter}`;
+      if (seen.has(chapter)) continue;
+      seen.add(chapter);
+      out.push(formatRef(d.ref));
+    }
+    return out.slice(0, MAX_PASSAGES);
   };
-  return pick(after) || pick(before);
+  const said = pick(after);
+  return said.length ? said : pick(before);
+}
+
+/** The first passage named with the title (titlePassages). */
+export function titlePassage(after: string, before: string, shape: BibleShape): string {
+  return titlePassages(after, before, shape)[0] ?? "";
 }

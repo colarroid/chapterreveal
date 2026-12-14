@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 // The sermon's title on the full screen (lib/live/sermon-title.ts): the title
 // in heavy capitals in the middle, a pale copy of it set behind, a short
-// accent rule under it, and the passage it comes from at the bottom left
+// accent rule under it, and the passages it comes from stacked at the bottom left
 // ("GENESIS 12:1-3//"), over a grained paper background with an old Bible
 // page at the right. The same for every church.
 
@@ -48,7 +48,7 @@ function Words({ text }: { text: string }) {
   );
 }
 
-export function SermonTitleView({ title, passage, visible = true, chroma, still = false }: { title: string; passage?: string; visible?: boolean; chroma?: string; still?: boolean }) {
+export function SermonTitleView({ title, passages = [], visible = true, chroma, still = false }: { title: string; passages?: string[]; visible?: boolean; chroma?: string; still?: boolean }) {
   const { main, sub } = splitTitle(title);
   const size = titleSize(main.length);
   const moving = !still;
@@ -81,11 +81,17 @@ export function SermonTitleView({ title, passage, visible = true, chroma, still 
           )}
           <span aria-hidden className={`mt-[1.1cqw] block h-[0.42cqw] w-[34cqw] origin-left ${moving ? "sermon-title-rule" : ""}`} style={{ background: ACCENT }} />
         </div>
-        {passage && (
-          <p className={`absolute bottom-[8.6%] left-[7.5%] ${moving ? "sermon-title-sub" : ""}`} style={{ fontFamily: "var(--font-bold-face), system-ui, sans-serif", fontWeight: 800, textTransform: "uppercase", letterSpacing: "-0.01em", fontSize: "1.9cqw", color: INK }}>
-            {passage}
-            {"//"}
-          </p>
+        {passages.length > 0 && (
+          // One passage, or several stacked ("our anchor scripture is… other references…"), the
+          // last on the line the design has: a little smaller as they add up. One heard later comes in on its own.
+          <div className="absolute bottom-[8.6%] left-[7.5%] flex flex-col gap-[0.35cqw]" style={{ fontFamily: "var(--font-bold-face), system-ui, sans-serif", fontWeight: 800, textTransform: "uppercase", letterSpacing: "-0.01em", fontSize: `${passages.length === 1 ? 1.9 : passages.length === 2 ? 1.65 : 1.45}cqw`, lineHeight: 1.1, color: INK }}>
+            {passages.map((p) => (
+              <p key={p} className={moving ? "sermon-title-sub" : ""}>
+                {p}
+                {"//"}
+              </p>
+            ))}
+          </div>
         )}
         {!chroma && <div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-overlay" style={{ backgroundImage: GRAIN, backgroundSize: "220px 220px", opacity: 0.55 }} />}
       </div>
