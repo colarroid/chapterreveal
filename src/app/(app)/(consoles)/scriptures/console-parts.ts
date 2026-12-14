@@ -95,14 +95,11 @@ export interface SermonPoint {
    * list, up full screen in its own look, with the passage named with it.
    * Not one of the points in Show all, nor counted for the next label.
    */
-  sermonTitle?: { passages?: string[]; look?: "paper" | "notes" };
+  sermonTitle?: { passages?: string[] };
 }
 
 /** The title's passages (one or more), as a slide carries them. */
 export const titleSlidePassages = (passages: string[] | undefined) => (passages?.length ? { passage: passages[0], passages } : {});
-
-/** One of the title's two looks, at random, for each title heard: it stays with that title. */
-export const randomTitleLook = (): "paper" | "notes" => (Math.random() < 0.5 ? "paper" : "notes");
 
 /** The title's row on the list of points. */
 export const SERMON_TITLE_LABEL = "Sermon title";
@@ -119,7 +116,7 @@ export const POINTS_JOIN = " / ";
 /** A sermon point as a slide. `point`: every output scripture goes to shows it too (output.tsx). */
 export const pointSlideOf = (p: SermonPoint): Slide =>
   p.sermonTitle
-    ? { kind: "text", point: true, sermonTitle: { ...titleSlidePassages(p.sermonTitle.passages), ...(p.sermonTitle.look && { look: p.sermonTitle.look }) }, label: p.label, lines: [{ verse: 0, text: p.title }], translation: "" }
+    ? { kind: "text", point: true, sermonTitle: titleSlidePassages(p.sermonTitle.passages), label: p.label, lines: [{ verse: 0, text: p.title }], translation: "" }
     : p.points?.length
     ? { kind: "text", point: true, label: p.label, points: p.points.map((x) => ({ label: x.label, text: x.title })), lines: p.points.map((x) => ({ verse: 0, text: x.title })), translation: "" }
     : { kind: "text", point: true, label: p.label, heading: p.label, lines: [{ verse: 0, text: p.title }], translation: "" };
