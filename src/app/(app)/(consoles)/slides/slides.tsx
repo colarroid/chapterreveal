@@ -1405,7 +1405,7 @@ export function Slides({
           <section aria-label={tab === "announcements" ? "Announcements" : tab === "templates" ? "Templates" : "Presentations"} className="flex min-h-0 flex-1 flex-col overflow-y-auto card p-5">
             {tab === "presentations" && q && <p className="mb-4 text-sm font-semibold text-muted">Matching “{search.trim()}”</p>}
             {tab === "templates" ? (
-              <TemplatesTab onUse={adoptTemplate} search={search} />
+              <TemplatesTab churchId={churchId} userId={userId} onUse={adoptTemplate} search={search} />
             ) : tab === "announcements" ? (
               <Announcements
                 churchId={churchId}
