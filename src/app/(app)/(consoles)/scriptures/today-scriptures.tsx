@@ -2,10 +2,10 @@
 
 // Today's Scriptures: the verses planned for the service, above the Bible.
 
-import { X } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
-import { Button, Kbd } from "@/components/ui";
+import { Button, IconButton, Kbd } from "@/components/ui";
 import { type TranslationInfo } from "@/lib/scripture/translations";
 import { joinEntry, splitEntry } from "@/lib/scripture/plan";
 import { MAX_PLAN } from "./use-scripture-plan";
@@ -14,6 +14,22 @@ import { formatRef, parseSearch, type VerseRef } from "@/lib/scripture/parser";
 import { bookLabel, completeOnSpace, exactRef, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
 import { findTyped, warmWords } from "@/lib/scripture/word-search";
 import { InfoTip } from "@/components/motion";
+
+// The row buttons, as the Song Lyrics playlist's (songs/setlist.tsx).
+const SMALL = "h-7 w-7 hover:bg-ink/10!";
+
+/** The list with one entry moved up or down a place. */
+const moved = (list: string[], i: number, dir: -1 | 1): string[] => {
+  const j = i + dir;
+  if (j < 0 || j >= list.length) return list;
+  const next = [...list];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+};
+
+/** Whether a planned passage holds the verse on screen. */
+const covers = (planned: VerseRef, shown: VerseRef) =>
+  planned.book === shown.book && planned.chapter === shown.chapter && (planned.verseStart === undefined || (shown.verseStart !== undefined && shown.verseStart >= planned.verseStart && shown.verseStart <= (planned.verseEnd ?? planned.verseStart)));
 
 /**
  * Today's scriptures: the sermon's passages, typed in before the service
@@ -26,6 +42,7 @@ export function TodayScriptures({
   translations,
   translationId,
   error,
+  current,
   onSave,
   onShow,
 }: {
@@ -35,6 +52,8 @@ export function TodayScriptures({
   /** The translation on screen: each verse added is in it unless another is chosen. */
   translationId: string;
   error: string;
+  /** The verse on screen now: its row is lit, as the song playing is in the playlist. */
+  current?: VerseRef | null;
   onSave: (next: string[]) => void;
   onShow: (ref: VerseRef, translation?: string) => void;
 }) {
@@ -232,23 +251,40 @@ export function TodayScriptures({
       )}
       {(bad || error) && <p className="mt-1.5 px-1 text-xs font-semibold text-warning">{bad || error}</p>}
       {refs.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-1.5">
-          {refs.map((r) => {
+        // As the Song Lyrics playlist: numbered, in order, each to move or take off, the one on screen lit.
+        <ol className="mt-2 max-h-56 space-y-0.5 overflow-y-auto rounded-lg bg-surface-2 p-1.5">
+          {refs.map((r, i) => {
             const { text: label, translation: tr } = splitEntry(r);
             const ref = bible ? parseSearch(label, shapeOf(bible)) : null;
+            const onScreen = !!ref && !!current && covers(ref, current);
             return (
-              <li key={r} className="inline-flex items-center rounded-full bg-surface-2 ring-1 ring-line">
-                <button type="button" disabled={!ref} onClick={() => ref && onShow(ref, tr)} title={`Show ${label}${tr ? ` in the ${shortOf(tr)}` : ""}`} className="h-8 pr-1 pl-3 text-xs font-bold hover:text-accent">
+              <li key={r} className={`group flex items-center gap-1 rounded-md pl-2 ${onScreen ? "bg-accent-fill/15" : "hover:bg-surface-3"}`}>
+                <span className="w-4 shrink-0 text-right text-[11px] font-bold text-faint tabular-nums">{i + 1}</span>
+                <button
+                  type="button"
+                  disabled={!ref}
+                  onClick={() => ref && onShow(ref, tr)}
+                  title={`Show ${label}${tr ? ` in the ${shortOf(tr)}` : ""}`}
+                  className="min-w-0 flex-1 truncate py-1.5 pl-1.5 text-left text-sm font-semibold"
+                >
                   {label}
-                  {tr && <span className="ml-1 font-semibold text-faint">· {shortOf(tr)}</span>}
+                  {tr && <span className="ml-1.5 text-xs font-semibold text-faint">{shortOf(tr)}</span>}
                 </button>
-                <button type="button" aria-label={`Remove ${label}`} onClick={() => onSave(refs.filter((x) => x !== r))} className="grid h-8 w-7 place-items-center rounded-full text-muted hover:text-negative-ink">
-                  <X size={12} />
-                </button>
+                <span className="flex opacity-60 group-hover:opacity-100">
+                  <IconButton label="Move up" onClick={() => onSave(moved(refs, i, -1))} disabled={i === 0} className={SMALL}>
+                    <ArrowUp size={14} />
+                  </IconButton>
+                  <IconButton label="Move down" onClick={() => onSave(moved(refs, i, 1))} disabled={i === refs.length - 1} className={SMALL}>
+                    <ArrowDown size={14} />
+                  </IconButton>
+                  <IconButton label={`Remove ${label}`} onClick={() => onSave(refs.filter((x) => x !== r))} className={`${SMALL} hover:text-negative-ink`}>
+                    <X size={14} />
+                  </IconButton>
+                </span>
               </li>
             );
           })}
-        </ul>
+        </ol>
       )}
     </section>
   );
