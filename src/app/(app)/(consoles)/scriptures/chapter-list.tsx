@@ -85,7 +85,14 @@ export const ChapterList = memo(function ChapterList({
                 }`}
               >
                 <span className={`${block ? "w-auto min-w-6" : "w-6"} shrink-0 text-right text-xs font-bold tabular-nums ${active ? "text-accent" : "text-faint"}`}>{block ? `${v}–${block.to}` : v}</span>
-                {text ? <span className="font-serif">{text}</span> : <span className="text-faint italic">Not included in this translation</span>}
+                {/* Three lines at most, so the chapter reads as a list to pick from; the whole verse on hover, and on the screen when picked. */}
+                {text ? (
+                  <span className="line-clamp-3 font-serif" title={text}>
+                    {text}
+                  </span>
+                ) : (
+                  <span className="text-faint italic">Not included in this translation</span>
+                )}
               </button>
             </li>
           );
