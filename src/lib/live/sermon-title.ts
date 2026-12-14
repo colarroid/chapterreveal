@@ -13,7 +13,7 @@
 // books and church programmes. Those are passed over here when the words
 // say so, and the AI is asked about the rest with what came before.
 
-import { detect, formatRef, type BibleShape } from "@/lib/scripture/parser";
+import { detect, formatRef, parseSearch, type BibleShape } from "@/lib/scripture/parser";
 
 /** A cue that names the title outright ("titled", "the title of my message"). */
 const STRONG: RegExp[] = [
@@ -199,4 +199,21 @@ export function titlePassages(after: string, before: string, shape: BibleShape):
 /** The first passage named with the title (titlePassages). */
 export function titlePassage(after: string, before: string, shape: BibleShape): string {
   return titlePassages(after, before, shape)[0] ?? "";
+}
+
+/**
+ * The passages the operator typed on the title's card, a ";" between them:
+ * each written out as a reference when it reads as one ("gen 12 1-3" is
+ * "Genesis 12:1-3"), else kept as typed. Up to three.
+ */
+export function typedPassages(typed: string, shape: BibleShape | null): string[] {
+  return typed
+    .split(";")
+    .map((x) => x.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((x) => {
+      const ref = shape ? parseSearch(x, shape, {}) : null;
+      return (ref ? formatRef(ref) : x).slice(0, 40);
+    })
+    .slice(0, MAX_PASSAGES);
 }
