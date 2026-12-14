@@ -1,5 +1,6 @@
 "use client";
 
+import { preloadSermonTitle } from "@/components/sermon-title-view";
 import { useEffect, useRef, useState } from "react";
 import { SlideView, type SlideLayout } from "@/components/slide-view";
 import { CHROMA_GREEN, cleanTheme, DEFAULT_DISPLAY, isOwnMedia } from "@/lib/display/theme";
@@ -86,6 +87,13 @@ export function OutputScreen({
   const replacedRef = useRef(false);
   // When the screen last changed, for reloading only while it's quiet (below).
   const lastChange = useRef(0);
+
+  // The sermon title's background and type, fetched while nothing needs them: ready when the
+  // preacher announces the title, so it all goes up together (components/sermon-title-view.tsx).
+  useEffect(() => {
+    const t = setTimeout(() => void preloadSermonTitle(), 3000);
+    return () => clearTimeout(t);
+  }, []);
 
   // Opened by "Present on projector": go fullscreen, by the console's request
   // when Chrome allows it, otherwise on the first click or key press here.
