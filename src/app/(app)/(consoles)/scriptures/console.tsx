@@ -53,7 +53,7 @@ import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, typ
 import { ControlBar, StartOverlay, PreServiceChecks } from "./live-controls";
 import { ConsoleGuide } from "../guide";
 import { TranscriptStrip } from "./transcript";
-import { TodayScriptures } from "./today-scriptures";
+import { isPlanned, TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
 import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
@@ -2457,20 +2457,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
 
       {/* Bible sidebar: find a verse, then browse its chapter. */}
       <SideColumn>
-      {/* Not in a narrow window (split screen): the Bible keeps the room. */}
-      <div className="hidden lg:contents">
-      <TodayScriptures
-        refs={plan.refs}
-        bible={bible}
-        translations={translations}
-        translationId={translation}
-        error={plan.error}
-        current={selection?.ref ?? null}
-        onSave={(next) => void plan.save(next)}
-        // In the translation chosen for it, as a verse quoted in it would be.
-        onShow={(ref, inTranslation) => showRef(ref, "search", inTranslation ? { key: refKey(ref), ref, confidence: 1, kind: "explicit", at: Date.now(), translation: inTranslation } : undefined)}
-      />
-      </div>
       <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 sm:min-h-0">
         <div className="flex items-center gap-2 px-1 pt-1">
           <h2 className="console-title">Bible</h2>
@@ -2530,6 +2516,17 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               </span>
             </p>
           ))}
+        {/* Today's scriptures, above the search, as the Song Lyrics playlist sits above the song search: verses join it with the + beside each one found. */}
+        <TodayScriptures
+          refs={plan.refs}
+          bible={bible}
+          translations={translations}
+          error={plan.error}
+          current={selection?.ref ?? null}
+          onSave={(next) => void plan.save(next)}
+          // In the translation chosen for it, as a verse quoted in it would be.
+          onShow={(ref, inTranslation) => showRef(ref, "search", inTranslation ? { key: refKey(ref), ref, confidence: 1, kind: "explicit", at: Date.now(), translation: inTranslation } : undefined)}
+        />
         {/* Search: the same box as every console's (components/search-field), with the button that shows the verse, and what it found under it. */}
         <form data-tour="search" onSubmit={submitSearch} className="inset-field shrink-0 rounded-xl bg-surface-2">
           <SearchField
@@ -2585,7 +2582,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 // The verses with those words: the highlighted one is what Enter shows.
                 <ul role="listbox" aria-label="Verses with those words">
                   {wordHits.map((h, i) => (
-                    <li key={formatRef(h.ref)} role="option" aria-selected={i === wordPick}>
+                    <li key={formatRef(h.ref)} role="option" aria-selected={i === wordPick} className={`group flex items-center rounded-lg transition ${i === wordPick ? "bg-ink/5" : ""}`} onMouseEnter={() => setPick(i)}>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
@@ -2595,31 +2592,31 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           typeQuery("");
                           searchBox.current?.blur();
                         }}
-                        onMouseEnter={() => setPick(i)}
-                        className={`flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left transition ${i === wordPick ? "bg-ink/5" : ""}`}
+                        className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2 text-left"
                       >
                         <p className="line-clamp-2 min-w-0 flex-1">
                           <span className="font-bold text-accent">{formatRef(h.ref)}</span> <span className="font-serif text-muted">{h.text}</span>
                         </p>
                         {i === wordPick && <Kbd>Enter</Kbd>}
                       </button>
+                      <PlanButton planned={isPlanned(plan.refs, h.ref)} onAdd={() => void plan.save(withPlanned(plan.refs, h.ref, translation))} />
                     </li>
                   ))}
                 </ul>
               ) : searchRef && bible ? (
-                // Clicking the result does the same as pressing Enter.
-                <button
-                  type="submit"
-                  className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-ink/5 active:scale-[0.99]"
-                >
-                  <p className="line-clamp-2 min-w-0 flex-1">
-                    <span className="font-bold text-accent">{formatRef(searchRef)}</span>{" "}
-                    <span className="font-serif text-muted">
-                      {versesFor(bible, searchRef.verseStart ? searchRef : { ...searchRef, verseStart: 1 })[0]?.text}
-                    </span>
-                  </p>
-                  <Kbd>Enter</Kbd>
-                </button>
+                // Clicking the result does the same as pressing Enter; the + adds it to today's scriptures.
+                <div className="group flex items-center rounded-lg transition hover:bg-ink/5">
+                  <button type="submit" className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-left active:scale-[0.99]">
+                    <p className="line-clamp-2 min-w-0 flex-1">
+                      <span className="font-bold text-accent">{formatRef(searchRef)}</span>{" "}
+                      <span className="font-serif text-muted">
+                        {versesFor(bible, searchRef.verseStart ? searchRef : { ...searchRef, verseStart: 1 })[0]?.text}
+                      </span>
+                    </p>
+                    <Kbd>Enter</Kbd>
+                  </button>
+                  <PlanButton planned={isPlanned(plan.refs, searchRef)} onAdd={() => void plan.save(withPlanned(plan.refs, searchRef, translation))} />
+                </div>
               ) : (
                 <p className="px-3 py-2.5 text-faint">{searchNote ?? (/[a-z]{2,}\s+[a-z]{2,}/i.test(query) ? "No verse found with those words." : "No reference recognised yet.")}</p>
               )}
@@ -2659,3 +2656,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
  * word: it never shows alongside Fill projector screen and Stop presenting.
  */
 const BUTTON_LABEL = "hidden @[34rem]:inline";
+
+/** Beside a verse the search found: adds it to today's scriptures, as the + beside a song adds it to the playlist (songs/song-parts.tsx). */
+function PlanButton({ planned, onAdd }: { planned: boolean; onAdd: () => void }) {
+  return planned ? (
+    <span className="console-label mr-2 shrink-0 text-faint">Added</span>
+  ) : (
+    // Keeps the focus in the search box, so the next verse can be typed straight away.
+    <IconButton label="Add to today's scriptures" onMouseDown={(e) => e.preventDefault()} onClick={onAdd} className="mr-1 h-8 w-8 opacity-60 group-hover:opacity-100">
+      <Plus size={16} />
+    </IconButton>
+  );
+}
