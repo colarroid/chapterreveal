@@ -2,9 +2,8 @@
 
 import { useLayoutEffect, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-// The sermon's title, the "notes" look (one of two, chosen at random for each
-// title: lib/live/sermon-title.ts, sermon-title-view.tsx, and every single
-// sermon point on the full screen): a see-through phone, no body or outline,
+// The sermon's title, and its points, on the full screen, for every church
+// (sermon-title-view.tsx): a see-through phone, no body or outline,
 // its notes app straight up in the middle of a dark, blurred, scratched background,
 // its keyboard half off the bottom of the screen, and the title typed in
 // over it, wider than the phone, with the passages under it in yellow. All
@@ -24,17 +23,25 @@ function seeded(seed: number) {
   };
 }
 
+const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+
 /**
- * The background, once per page: near black, soft grey shapes as of a
- * photograph out of focus, a few long scratches, dust, and a vignette.
+ * The background's soft light, as of a photograph out of focus: grey shapes,
+ * blurred. Two layers of it (two seeds), drifting slowly against each other.
  */
-const BACKGROUND = (() => {
-  const r = seeded(20261214);
-  const blobs = Array.from({ length: 9 }, () => {
+function light(seed: number, count: number) {
+  const r = seeded(seed);
+  const blobs = Array.from({ length: count }, () => {
     const g = Math.round(55 + r() * 75);
-    return `<ellipse cx="${Math.round(r() * 1920)}" cy="${Math.round(r() * 1080)}" rx="${Math.round(120 + r() * 300)}" ry="${Math.round(160 + r() * 340)}" fill="rgb(${g},${g},${g})" opacity="${(0.35 + r() * 0.4).toFixed(2)}"/>`;
+    return `<ellipse cx="${Math.round(r() * 1920)}" cy="${Math.round(r() * 1080)}" rx="${Math.round(120 + r() * 300)}" ry="${Math.round(160 + r() * 340)}" fill="rgb(${g},${g},${g})" opacity="${(0.3 + r() * 0.4).toFixed(2)}"/>`;
   }).join("");
-  const scratches = Array.from({ length: 11 }, () => {
+  return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice"><defs><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter></defs><g filter="url(#b)">${blobs}</g></svg>`);
+}
+
+/** A frame of dust and a few short scratches. Two of them, shown in turn, make the film flicker. */
+function dust(seed: number) {
+  const r = seeded(seed);
+  const scratches = Array.from({ length: 7 }, () => {
     const x = r() * 1920;
     const y = r() * 1080;
     const len = 50 + r() * 260;
@@ -44,10 +51,15 @@ const BACKGROUND = (() => {
     const bend = (r() - 0.5) * 40;
     return `<path d="M${x.toFixed(0)} ${y.toFixed(0)} Q${((x + x2) / 2 + bend).toFixed(0)} ${((y + y2) / 2 - bend).toFixed(0)} ${x2.toFixed(0)} ${y2.toFixed(0)}" stroke="#fff" stroke-width="${(0.6 + r() * 1.2).toFixed(1)}" opacity="${(0.1 + r() * 0.3).toFixed(2)}" fill="none"/>`;
   }).join("");
-  const dust = Array.from({ length: 140 }, () => `<circle cx="${Math.round(r() * 1920)}" cy="${Math.round(r() * 1080)}" r="${(0.5 + r() * 2).toFixed(1)}" fill="#fff" opacity="${(0.15 + r() * 0.5).toFixed(2)}"/>`).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice"><defs><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter><radialGradient id="v" cx="50%" cy="50%" r="75%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.85"/></radialGradient></defs><rect width="1920" height="1080" fill="#0b0b0c"/><g filter="url(#b)">${blobs}</g>${scratches}${dust}<rect width="1920" height="1080" fill="url(#v)"/></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-})();
+  const specks = Array.from({ length: 90 }, () => `<circle cx="${Math.round(r() * 1920)}" cy="${Math.round(r() * 1080)}" r="${(0.5 + r() * 2).toFixed(1)}" fill="#fff" opacity="${(0.15 + r() * 0.5).toFixed(2)}"/>`).join("");
+  return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">${scratches}${specks}</svg>`);
+}
+
+// Drawn once per page, the same on every screen.
+const LIGHT_A = light(20261214, 7);
+const LIGHT_B = light(1225, 5);
+const DUST_A = dust(7);
+const VIGNETTE = "radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.85) 100%)";
 
 /** Film grain over everything, the words included. */
 const GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 1.3 -0.15"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>')}")`;
@@ -79,17 +91,29 @@ const KEY_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
  * middle with its top bar, and (while typing) its keyboard; what's written
  * goes over it (children), and the grain over everything.
  */
-function NotesFrame({ chroma, moving, keyboard, topBar, children }: { chroma?: string; moving: boolean; keyboard: boolean; topBar: boolean; children: ReactNode }) {
+function NotesFrame({ chroma, moving, alive, keyboard, topBar, children }: { chroma?: string; moving: boolean; alive: boolean; keyboard: boolean; topBar: boolean; children: ReactNode }) {
   return (
     <div className="absolute inset-0 overflow-hidden" style={{ background: chroma ?? "#0b0b0c" }}>
-      {!chroma && <div aria-hidden className="absolute inset-0" style={{ backgroundImage: BACKGROUND, backgroundSize: "cover", backgroundPosition: "center" }} />}
+      {/* The background, moving like a film loop on the projector and livestream (`alive`; still in the
+          console's previews, so the operator's computer isn't drawing several): its light drifting, its dust
+          and scratches flickering frame to frame, its grain dancing. Movement only, no redrawing. */}
+      {!chroma && (
+        <div aria-hidden className="absolute inset-0 overflow-hidden">
+          {/* Two layers of light: one still, one drifting over it (two drifting cost a slow computer three times the frames). */}
+          <div className="absolute -inset-[8%]" style={{ backgroundImage: LIGHT_B, backgroundSize: "cover", backgroundPosition: "center", opacity: 0.8 }} />
+          <div className={`absolute -inset-[8%] ${alive ? "sermon-notes-drift" : ""}`} style={{ backgroundImage: LIGHT_A, backgroundSize: "cover", backgroundPosition: "center", willChange: alive ? "transform" : undefined }} />
+          {/* Film dust: one frame of it, shaken and flickering. */}
+          <div className={`absolute inset-0 ${alive ? "sermon-notes-dust-a" : ""}`} style={{ backgroundImage: DUST_A, backgroundSize: "cover" }} />
+          <div className="absolute inset-0" style={{ background: VIGNETTE }} />
+        </div>
+      )}
       {/* The phone: straight, in the middle, running off the bottom of the screen. It never moves. */}
       <div
         aria-hidden
         className={`absolute left-[calc(50%-15cqw)] top-[3.4cqw] h-[70cqw] w-[30cqw] overflow-hidden rounded-[3cqw] ${moving ? "sermon-notes-phone" : ""}`}
         style={{ background: "transparent" }}
       >
-        {/* Its top bar: back to Notes, and share, more and Done. The title only: never on a sermon point. */}
+        {/* Its top bar: back to Notes, and share, more and Done. Not over a list of points. */}
         {topBar && (
         <div className="flex items-center justify-between px-[1.6cqw] pt-[2.3cqw]" style={{ fontFamily: FACE, fontWeight: 600, fontSize: "1.3cqw", color: YELLOW }}>
           <span className="flex items-center gap-[0.3cqw]">
@@ -142,14 +166,17 @@ function NotesFrame({ chroma, moving, keyboard, topBar, children }: { chroma?: s
         )}
       </div>
       {children}
-      {!chroma && <div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-overlay" style={{ backgroundImage: GRAIN, backgroundSize: "200px 200px", opacity: 0.4 }} />}
+      {!chroma && (
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          {/* Plain see-through grain, not blended: blending the whole screen each frame is what a slow computer feels. */}
+          <div className={`absolute -inset-[6%] ${alive ? "sermon-notes-grain" : ""}`} style={{ backgroundImage: GRAIN, backgroundSize: "200px 200px", opacity: 0.16 }} />
+        </div>
+      )}
     </div>
   );
 }
 
-export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { title: string; passages: string[]; kicker?: string; chroma?: string; moving: boolean }) {
-  // A sermon point (it has a label, "Point 2") goes up without the notes' top bar: the title keeps it.
-  const point = !!kicker;
+export function SermonTitleNotes({ title, passages, kicker, chroma, moving, alive }: { title: string; passages: string[]; kicker?: string; chroma?: string; moving: boolean; alive: boolean }) {
   // Typed in, a letter at a time, as into the notes; all at once in a thumbnail or with less motion.
   const [typed, setTyped] = useState(() => (moving && !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) ? 0 : title.length));
   useEffect(() => {
@@ -161,7 +188,7 @@ export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { 
   const size = titleSize(title.length);
   const words: CSSProperties = { fontFamily: FACE, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 0.98, color: "#fff", fontSize: `${size}cqw`, textShadow: "0 0.04em 0.4em rgba(0,0,0,0.45)" };
   return (
-    <NotesFrame chroma={chroma} moving={moving} keyboard topBar={!point}>
+    <NotesFrame chroma={chroma} moving={moving} alive={alive} keyboard topBar>
       {/* The title, typed over the phone and wider than it, and the passages under it. */}
       {/* Between the phone's top bar and its keyboard, a little wider than the phone on both sides. */}
       <div className="absolute inset-x-0 top-[7.5cqw] bottom-[17cqw] flex items-center justify-center">
@@ -203,10 +230,10 @@ export interface NotesItem {
  * together): the same setting with no keyboard, the list's name small in
  * yellow, each point's number in yellow and its words in white, wider than
  * the phone like the title, coming in one after another (on screen already,
- * only a point added comes in). No top bar: that's the title's. A long list
+ * only a point added comes in). No top bar over a list. A long list
  * shrinks to fit the screen.
  */
-export function SermonPointsNotes({ heading, items, chroma, moving }: { heading?: string; items: NotesItem[]; chroma?: string; moving: boolean }) {
+export function SermonPointsNotes({ heading, items, chroma, moving, alive }: { heading?: string; items: NotesItem[]; chroma?: string; moving: boolean; alive: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   // The largest size (0.4 to 1 of the set one) at which the whole list fits.
@@ -250,7 +277,7 @@ export function SermonPointsNotes({ heading, items, chroma, moving }: { heading?
   const base = n <= 2 ? 4.4 : n <= 3 ? 3.8 : n <= 5 ? 3.1 : 2.5;
   const numberOf = (label: string, i: number) => label.match(/(\d+)\s*$/)?.[1] ?? String(i + 1);
   return (
-    <NotesFrame chroma={chroma} moving={moving} keyboard={false} topBar={false}>
+    <NotesFrame chroma={chroma} moving={moving} alive={alive} keyboard={false} topBar={false}>
       <div ref={box} className="absolute inset-x-0 top-[3.5cqw] bottom-[3cqw] flex items-center justify-center">
         <div ref={list} className="w-fit max-w-[60cqw]" style={{ "--fit": String(fit), fontFamily: FACE } as CSSProperties}>
           {heading && (

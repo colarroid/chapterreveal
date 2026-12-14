@@ -1746,24 +1746,13 @@ html {
   }
 }
 
-/* The sermon title (components/sermon-title-view.tsx): the title rises in, its pale copy slides in behind, the rule draws across. */
-@keyframes sermon-title-in {
-  from { opacity: 0; transform: translateY(0.35em); clip-path: inset(0 0 100% 0); }
-  to { opacity: 1; transform: none; clip-path: inset(0 0 -10% 0); }
-}
-@keyframes sermon-title-ghost {
-  from { opacity: 0; translate: 6% 0; }
-  to { opacity: 0.85; translate: 0 0; }
-}
-@keyframes sermon-title-rule {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
+/* The sermon title and points, the notes look (components/sermon-title-notes.tsx): words and passages
+   rise in, the phone rises into place, the cursor blinks once the title is typed. The background moves
+   like a film loop: its light drifts, its dust and scratches flicker frame to frame, its grain dances. */
 @keyframes sermon-title-sub {
   from { opacity: 0; transform: translateY(0.4em); }
   to { opacity: 1; transform: none; }
 }
-/* The notes look (components/sermon-title-notes.tsx): the phone rises into place, the cursor blinks once the title is typed. */
 @keyframes sermon-notes-phone {
   from { opacity: 0; transform: translateY(3cqw); }
   to { opacity: 1; transform: none; }
@@ -1772,17 +1761,37 @@ html {
   0%, 45% { opacity: 1; }
   55%, 100% { opacity: 0; }
 }
+@keyframes sermon-notes-drift {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-3%, 2%) scale(1.07); }
+  100% { transform: translate(2%, -1.5%) scale(1.03); }
+}
+/* Film dust and scratches, shaken and flickering frame to frame. */
+@keyframes sermon-notes-dust-a {
+  0% { opacity: 1; transform: translate(0, 0); }
+  17% { opacity: 0.55; transform: translate(3%, -2%) rotate(180deg); }
+  33% { opacity: 0.9; transform: translate(-2%, 3%); }
+  50% { opacity: 0.4; transform: translate(-3%, -3%) rotate(180deg); }
+  67% { opacity: 1; transform: translate(2%, 2%); }
+  83% { opacity: 0.6; transform: translate(-1%, 3%) rotate(180deg); }
+  100% { opacity: 0.85; transform: translate(1%, -1%); }
+}
+@keyframes sermon-notes-grain {
+  0% { transform: translate(0, 0); }
+  20% { transform: translate(-3%, 2%); }
+  40% { transform: translate(2%, -3%); }
+  60% { transform: translate(-2%, -1%); }
+  80% { transform: translate(3%, 3%); }
+  100% { transform: translate(-1%, 1%); }
+}
+.sermon-title-sub { animation: sermon-title-sub 600ms 650ms ease-out both; }
 .sermon-notes-phone { animation: sermon-notes-phone 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .sermon-notes-caret { animation: sermon-notes-caret 1.05s steps(1) infinite; }
+.sermon-notes-drift { animation: sermon-notes-drift 38s ease-in-out infinite alternate; }
+.sermon-notes-dust-a { animation: sermon-notes-dust-a 0.75s steps(1) infinite; }
+.sermon-notes-grain { animation: sermon-notes-grain 0.6s steps(1) infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .sermon-notes-phone, .sermon-notes-caret { animation: none; }
-}
-.sermon-title-in { animation: sermon-title-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sermon-title-ghost { animation: sermon-title-ghost 900ms 150ms ease-out both; }
-.sermon-title-rule { animation: sermon-title-rule 600ms 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sermon-title-sub { animation: sermon-title-sub 600ms 650ms ease-out both; }
-@media (prefers-reduced-motion: reduce) {
-  .sermon-title-in, .sermon-title-ghost, .sermon-title-rule, .sermon-title-sub { animation: none; }
+  .sermon-title-sub, .sermon-notes-phone, .sermon-notes-caret, .sermon-notes-drift, .sermon-notes-dust-a, .sermon-notes-grain { animation: none; }
 }
 
 /* Designed slides coming onto the screen (components/slide-view.tsx), as each is set to. */

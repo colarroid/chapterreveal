@@ -178,12 +178,12 @@ export interface Slide {
   /**
    * Text slides (with `point`): the sermon's title as the preacher announced
    * it (lib/live/sermon-title.ts), its words the one line. Full screen, in
-   * its own look (components/sermon-title-view.tsx), with the passage named
-   * with it at the bottom left: `passages`, stacked when he named more than
+   * the notes look (components/sermon-title-notes.tsx), with the passage named
+   * with it under the title: `passages`, stacked when he named more than
    * one ("our anchor scripture is… we have other references…"). `passage` is
    * the first, for a projector page still on the version before.
    */
-  sermonTitle?: { passage?: string; passages?: string[]; look?: "paper" | "notes" };
+  sermonTitle?: { passage?: string; passages?: string[] };
   /**
    * Sermon points named in one breath, on one slide: each label ("Point 1")
    * over its words, with space between them. `lines` holds the same words,

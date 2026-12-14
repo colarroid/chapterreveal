@@ -57,7 +57,7 @@ import { TranscriptStrip } from "./transcript";
 import { isPlanned, TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
-import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, randomTitleLook, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
+import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
 
 interface Props {
   churchId: string;
@@ -976,7 +976,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           const reading = Date.now() - onScreen.current.readAt <= POINT_AFTER_READING_MS;
           const waiting = !auto ? undefined : !data.sure ? "Check the title, then show it" : liveRef.current && reading ? "Held while a verse is read. Goes up when the verse comes off" : undefined;
           titleHeld.current = !!auto && !!data.sure && liveRef.current && reading;
-          const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: h.at, sermonTitle: { ...(passages.length && { passages }), look: randomTitleLook() }, ...(waiting && { waiting }) };
+          const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: h.at, sermonTitle: passages.length ? { passages } : {}, ...(waiting && { waiting }) };
           change((list) => [item, ...list.filter((x) => !x.sermonTitle)]);
           if (!auto || !data.sure) return;
           if (!liveRef.current) setPointNext(item);
@@ -1172,7 +1172,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const shape = bibleNow.current ? shapeOf(bibleNow.current) : null;
     const passages = typedPassages(e.passages ?? "", shape);
     const edited: SermonPoint = was?.sermonTitle
-      ? { label, title: titleWords, byHand: true, sermonTitle: { ...(passages.length && { passages }), ...(was.sermonTitle.look && { look: was.sermonTitle.look }) }, ...(was.heardAt !== undefined && { heardAt: was.heardAt }) }
+      ? { label, title: titleWords, byHand: true, sermonTitle: passages.length ? { passages } : {}, ...(was.heardAt !== undefined && { heardAt: was.heardAt }) }
       : was?.points && parts.length
       ? { label, title: parts.join(POINTS_JOIN), points: parts.map((t, i) => ({ label: was.points![i]?.label ?? `${was.points![0].label.replace(/\d+$/, "")}${Number(was.points![0].label.match(/\d+$/)?.[0] ?? 1) + i}`, title: t })), byHand: true, ...(was.scripture && { scripture: was.scripture }) }
       : { label, title, byHand: true, ...(was?.scripture && { scripture: was.scripture }) };
