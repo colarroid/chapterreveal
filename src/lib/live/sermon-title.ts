@@ -1,0 +1,182 @@
+// The sermon's title, as the preacher announces it: "So I titled this
+// crossing over into transformation", "The title of my sermon is simply
+// this, the power of God", "My subject this morning is the empowered gift".
+// Heard from the finished sentences of the transcript, like the points
+// (sermon-points.ts); the words after the cue go to the AI for the title as
+// it goes on the screen (api/sermons/title, lib/live/title-ai.ts), and the
+// passage he names with it goes at the bottom.
+//
+// Cues taken from 40 sermon transcripts and our churches' services
+// (2026-10 to 2026-12). "Titled" is said of more than sermons: testimonies
+// ("is from Valerie and is titled God's faithfulness", New Heritage), hymns
+// ("the title of the hymn is Onward Christian Soldiers", City of Christ),
+// books and church programmes. Those are passed over here when the words
+// say so, and the AI is asked about the rest with what came before.
+
+import { detect, formatRef, type BibleShape } from "@/lib/scripture/parser";
+
+/** A cue that names the title outright ("titled", "the title of my message"). */
+const STRONG: RegExp[] = [
+  // "I titled this…", "we titled this…", "a subject I've titled…", "what I titled The Pursuit".
+  /\b(?:i|we|i've|we've|i have|we have)\s+(?:titled|entitled)\b/i,
+  // "A message that's titled…", "Message entitled, have you received?", "the series titled…".
+  /\b(?:message|sermon|teaching|word|subject|topic|talk|series|study)\s+(?:that's\s+|that\s+is\s+|which\s+is\s+|is\s+)?(?:titled|entitled|called)\b/i,
+  // "Titled today's message a heart that remembers."
+  /\btitled\s+(?:today's|this|the|my)\s+(?:message|sermon|word|teaching)\b/i,
+  // "The title of my sermon is…", "the title of this short word…", "the title of today's message".
+  /\bthe\s+title\s+of\s+(?:my|the|this|today's|our|tonight's|this\s+morning's)\s+(?:short\s+)?(?:message|sermon|teaching|word|talk|discourse|exhortation)\b/i,
+  // "My subject this morning is…", "our topic for this morning is…".
+  /\b(?:my|our|today's|tonight's|this\s+morning's)\s+(?:message|sermon|subject|topic|title)(?:\s+(?:for|of))?(?:\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service)))?\s+(?:is|will\s+be)\b/i,
+  // "The message this morning is…": with "the", only with the day said.
+  /\bthe\s+(?:message|sermon|subject|topic|title)(?:\s+(?:for|of))?\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service))\s+(?:is|will\s+be)\b/i,
+];
+/** A plainer cue: often the title, often not ("I want to talk about my experience in the bank"). */
+const WEAK: RegExp[] = [
+  // "The topic is only one life", but "the message is one: go ye into the world…" (Elevation Church, 2026-11-29).
+  /\bthe\s+(?:message|sermon|subject|topic|title)\s+(?:is|will\s+be)\b/i,
+  // "This morning I will talk about developing capacity to lead through uncertainty."
+  /\b(?:i|we)\s+(?:want\s+to|wanna|would\s+like\s+to|will|shall|am\s+going\s+to|'m\s+going\s+to|'m\s+gonna|am\s+gonna|'ll)\s+(?:talk|speak|preach|minister|share|teach)(?:\s+(?:to\s+you|with\s+you|to\s+us|this\s+morning|today|tonight))?\s+(?:on|about)\b/i,
+  // "Today we look at unlocking the power…", "this morning we're looking at…".
+  /\b(?:today|tonight|this\s+(?:morning|afternoon|evening))\s*,?\s+(?:we|i)(?:'re|\s+are|\s+am|'m)?\s+(?:look|looking|talking|speaking)\s+(?:at|about|on)\b/i,
+];
+/** "Titled" said of something other than the sermon, in the words just before or after the cue. */
+const NOT_SERMON = /\b(?:song|songs|hymn|hymns|chorus|choir|book|books|album|video|film|movie|programme|program|conference|event|testimony|testimonies|poem|play|drama|anthem|tune|seminar|crusade|camp|retreat|concert|theme\s+for\s+(?:this|next|the)\s+year)\b/i;
+/**
+ * Another meeting's topic, in the announcements: "The mid week service will
+ * hold on Wednesday at six PM, and the topic is how to attract divine
+ * visitation" (New Heritage, 2026-12-06 and 12-13).
+ */
+const OTHER_MEETING = /\b(?:mid\s*-?\s*week|next\s+(?:week|sunday|service|month)|will\s+(?:hold|be\s+holding)|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|announcements?|vigil|bible\s+study|prayer\s+meeting)\b/i;
+/** "Entitled to…": a right, not a title. */
+const ENTITLED_TO = /\bentitled\s+to\b/i;
+
+/** How long to listen after the cue for the title itself. */
+export const TITLE_WINDOW_MS = 8_000;
+/** A title still being said waits for its sentence to end, up to this long after the cue. */
+export const TITLE_MAX_MS = 20_000;
+/** Enough words heard for the title, whatever the time. */
+const ENOUGH_WORDS = 45;
+/** The passage, if he names one, comes in this long after the title (or the title came just after it). */
+export const PASSAGE_AFTER_MS = 60_000;
+/** What came before the cue, for the AI: this many characters. */
+const BEFORE_CHARS = 500;
+/** What came before the cue, kept for the passage named just before the title ("Luke chapter 8 verse 22. And this morning I will talk about…"). */
+const BEFORE_PASSAGE_CHARS = 250;
+
+export interface HeardTitle {
+  /** The cue and the words after it, for the AI. */
+  text: string;
+  /** What the preacher said just before the cue. */
+  before: string;
+  /** A cue that names the title outright ("titled", "my subject this morning is"). */
+  strong: boolean;
+  /** When the cue was heard (ms). */
+  at: number;
+}
+
+interface Cue {
+  start: number;
+  strong: boolean;
+}
+
+/** The title cue in a stretch of speech, if any. */
+export function findTitleCue(text: string, before = ""): Cue | null {
+  const hit = (list: RegExp[], strong: boolean): Cue | null => {
+    for (const re of list) {
+      const m = re.exec(text);
+      if (!m) continue;
+      const near = text.slice(Math.max(0, m.index - 60), m.index + m[0].length + 25);
+      if (ENTITLED_TO.test(text.slice(m.index, m.index + m[0].length + 4))) continue;
+      if (NOT_SERMON.test(near)) continue;
+      if (OTHER_MEETING.test(`${before.slice(-120)} ${text.slice(0, m.index)}`.slice(-140))) continue;
+      return { start: m.index, strong };
+    }
+    return null;
+  };
+  return hit(STRONG, true) ?? hit(WEAK, false);
+}
+
+/**
+ * Hears the sermon title as it's announced. `onTitle` gets the cue and the
+ * words after it once he's finished saying it; `onPassage` gets what was said
+ * around it (the minute after, and just before), for the passage named with it
+ * (titlePassage).
+ */
+export class TitleTracker {
+  private recent = "";
+  private open: { at: number; strong: boolean; words: string[]; ended: boolean; before: string } | null = null;
+  private passage: { at: number; title: HeardTitle; words: string[]; before: string } | null = null;
+  /** A strong title heard: weak cues after it are passed over. */
+  private titled = false;
+
+  constructor(
+    private onTitle: (t: HeardTitle) => void,
+    /** What he said from the cue to a minute after it (`after`), and just before the cue (`before`). */
+    private onPassage: (t: HeardTitle, after: string, before: string) => void = () => {},
+  ) {}
+
+  /** A new service: nothing carried over. */
+  reset() {
+    this.recent = "";
+    this.open = null;
+    this.passage = null;
+    this.titled = false;
+  }
+
+  /** A finished stretch of speech. */
+  heard(text: string, now: number) {
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    if (this.passage) this.passage.words.push(...clean.split(" "));
+    if (this.open) {
+      this.open.words.push(...clean.split(" "));
+      this.open.ended = /[.!?]["')\]]?$/.test(clean);
+    } else {
+      const cue = findTitleCue(clean, this.recent);
+      if (cue && (cue.strong || !this.titled)) {
+        const said = clean.slice(cue.start);
+        const before = `${this.recent} ${clean.slice(0, cue.start)}`.trim();
+        this.open = { at: now, strong: cue.strong, words: said.split(" "), ended: /[.!?]["')\]]?$/.test(clean) && said.split(" ").length > 6, before };
+      }
+    }
+    this.recent = `${this.recent} ${clean}`.slice(-BEFORE_CHARS * 2);
+    this.tick(now);
+  }
+
+  tick(now: number) {
+    const o = this.open;
+    if (o) {
+      const waited = now - o.at;
+      if ((waited >= TITLE_WINDOW_MS && (o.ended || waited >= TITLE_MAX_MS)) || o.words.length >= ENOUGH_WORDS) {
+        this.open = null;
+        if (o.strong) this.titled = true;
+        const t: HeardTitle = { text: o.words.join(" "), before: o.before.slice(-BEFORE_CHARS), strong: o.strong, at: o.at };
+        this.onTitle(t);
+        this.passage = { at: o.at, title: t, words: [...o.words], before: o.before.slice(-BEFORE_PASSAGE_CHARS) };
+      }
+    }
+    const p = this.passage;
+    if (p && now - p.at >= PASSAGE_AFTER_MS) {
+      this.passage = null;
+      this.onPassage(p.title, p.words.join(" "), p.before);
+    }
+  }
+}
+
+/**
+ * The passage named with the title: "I've titled this blessed to be a
+ * blessing. I love to read from Genesis 12 from verse 1 to 3." A chapter and
+ * verse, the first said after the title (else just before it); a chapter
+ * alone only when said plainly ("2 Samuel 5"). "Deuteronomy chapter two,
+ * chapter eight. Deuteronomy eight two" is Deuteronomy 8:2 (Harvesting
+ * Faith, 2026-11-15), and "the book of Acts" alone is no passage.
+ */
+export function titlePassage(after: string, before: string, shape: BibleShape): string {
+  const pick = (text: string) => {
+    const ds = text ? detect(text, shape, {}).detections.filter((d) => d.kind === "explicit") : [];
+    const verse = ds.find((d) => d.ref.verseStart !== undefined && d.confidence >= 0.6);
+    const chapter = ds.find((d) => d.confidence >= 0.8);
+    return verse ? formatRef(verse.ref) : chapter ? formatRef(chapter.ref) : "";
+  };
+  return pick(after) || pick(before);
+}

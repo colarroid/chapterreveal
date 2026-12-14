@@ -176,6 +176,13 @@ export interface Slide {
   /** Text slides: a sermon point, which goes to every output scripture goes to (the lower thirds included). */
   point?: boolean;
   /**
+   * Text slides (with `point`): the sermon's title as the preacher announced
+   * it (lib/live/sermon-title.ts), its words the one line. Full screen, in
+   * its own look (components/sermon-title-view.tsx), with the passage named
+   * with it at the bottom left.
+   */
+  sermonTitle?: { passage?: string };
+  /**
    * Sermon points named in one breath, on one slide: each label ("Point 1")
    * over its words, with space between them. `lines` holds the same words,
    * for whatever reads a slide's lines.

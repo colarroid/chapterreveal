@@ -38,6 +38,7 @@ import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { scriptureIntent } from "@/lib/live/scripture-intent";
 import { PointTracker, pointWords, type HeardPoint } from "@/lib/live/sermon-points";
+import { TitleTracker, titlePassage } from "@/lib/live/sermon-title";
 import { FIX_TRIES, FIX_WITHIN_MS, mayCorrect } from "@/lib/live/point-fix";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
@@ -56,7 +57,7 @@ import { TranscriptStrip } from "./transcript";
 import { isPlanned, TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
-import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
+import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
 
 interface Props {
   churchId: string;
@@ -780,6 +781,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   /** Every point titled this service, for the AI to keep the wording consistent. */
   const titled = useRef<string[]>([]);
   const tracker = useRef<PointTracker | null>(null);
+  // The sermon's title, heard as it's announced (lib/live/sermon-title.ts), and whether it has been up.
+  const titleTracker = useRef<TitleTracker | null>(null);
+  const titleShown = useRef(false);
   // Put up by the point tracker's callback (set below, once showPoint exists).
   const showPointRef = useRef<(p: SermonPoint, how: PointShownHow) => void>(() => {});
   // Every point heard, its title, and what was done with it are kept with the
@@ -868,7 +872,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           }
           // A new set of points, confirmed as a point: the earlier ones were the last speaker's.
           if (p.restart) {
-            change(() => []);
+            change((list) => list.filter((x) => x.sermonTitle));
             titled.current = [];
           }
           // Named in one breath: one card and one slide for them all ("Points 1–3").
@@ -945,11 +949,57 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       },
     );
     tracker.current = t;
+    // The sermon's title: titled by the AI (api/sermons/title) and held to the
+    // same rules as a point. With Auto on, a sure one goes up by itself, once;
+    // any other waits on its card, first on the list. The passage named with
+    // it goes at the bottom when heard (in the title, or within the minute).
+    const shapeNow = () => (bibleNow.current ? shapeOf(bibleNow.current) : null);
+    const tt = new TitleTracker(
+      (h) => {
+        logPointRef.current("heard", SERMON_TITLE_LABEL, { strong: h.strong, heard: h.text });
+        void (async () => {
+          const res = await fetch("/api/sermons/title", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: h.text, before: h.before, strong: h.strong }) }).catch(() => null);
+          const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean; why?: string } | null;
+          if (!data?.title) {
+            logPointRef.current("titled", SERMON_TITLE_LABEL, { title: null, sure: false, why: !res ? "No connection" : data?.why === "not-a-title" ? "AI said it isn't the title" : "AI gave no title" });
+            return;
+          }
+          logPointRef.current("titled", SERMON_TITLE_LABEL, { title: data.title, sure: !!data.sure, strong: h.strong });
+          // One the operator wrote stands, and once a title has been up, it's the sermon's.
+          const had = pointsRef.current.find((x) => x.sermonTitle);
+          if (had?.byHand || titleShown.current) return;
+          const shape = shapeNow();
+          const passage = shape ? titlePassage(h.text, "", shape) : "";
+          const auto = autoRef.current;
+          const reading = Date.now() - onScreen.current.readAt <= POINT_AFTER_READING_MS;
+          const waiting = !auto ? undefined : !data.sure ? "Check the title, then show it" : liveRef.current && reading ? "Held while a verse was read. Show it when ready" : undefined;
+          const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: h.at, sermonTitle: passage ? { passage } : {}, ...(waiting && { waiting }) };
+          change((list) => [item, ...list.filter((x) => !x.sermonTitle)]);
+          if (!auto || !data.sure) return;
+          if (!liveRef.current) setPointNext(item);
+          else if (!reading) showPointRef.current(item, "auto");
+        })();
+      },
+      (h, after, before) => {
+        // The passage, named in the minute after the title (or just before it): added, and on the screen if it's up.
+        const shape = shapeNow();
+        const cur = pointsRef.current.find((x) => x.sermonTitle);
+        if (!shape || !cur || cur.byHand || cur.sermonTitle?.passage || cur.heardAt !== h.at) return;
+        const passage = titlePassage(after, before, shape);
+        if (!passage) return;
+        const next: SermonPoint = { ...cur, sermonTitle: { passage } };
+        change((list) => list.map((x) => (x === cur ? next : x)));
+        if (liveRef.current && pointUpRef.current === SERMON_TITLE_LABEL) void screen.current?.show(pointSlideOf(next));
+        if (pointNextRef.current?.label === SERMON_TITLE_LABEL) setPointNext(next);
+      },
+    );
+    titleTracker.current = tt;
     // The tracker hears with the sermon's context: in prayer, in a story, or after the close.
     pointRef.current = (text) => {
       const now = Date.now();
       const st = sermon.current.state();
       t.heard(text, now, { praying: prayerWatch.current.praying(now), story: st.activity === "illustration", closed: st.conclusionAt !== null });
+      tt.heard(text, now);
       // The point just put up, said again with its wording put right ("Distraction. Not detraction."):
       // with Auto on, the AI gives the corrected title and it replaces the one up.
       const fx = fixFor.current;
@@ -971,7 +1021,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         })
         .catch(() => {});
     };
-    const tick = setInterval(() => t.tick(Date.now()), 1000);
+    const tick = setInterval(() => {
+      t.tick(Date.now());
+      tt.tick(Date.now());
+    }, 1000);
     return () => {
       clearInterval(tick);
       pointRef.current = null;
@@ -980,6 +1033,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // A new service starts with no points.
   useEffect(() => {
     tracker.current?.reset();
+    titleTracker.current?.reset();
+    titleShown.current = false;
     sermon.current.reset();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a new service, known only from the live service
     setOutline(null);
@@ -1024,7 +1079,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     }
     const slide = pointSlideOf(p);
     void screen.current?.show(slide);
-    fixFor.current = p.points?.length ? null : fixFor.current?.label === p.label ? { ...fixFor.current, at: Date.now() } : { label: p.label, at: Date.now(), tries: 0 };
+    if (p.sermonTitle) titleShown.current = true;
+    fixFor.current = p.points?.length || p.sermonTitle ? null : fixFor.current?.label === p.label ? { ...fixFor.current, at: Date.now() } : { label: p.label, at: Date.now(), tries: 0 };
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.
     shownRef.current = null;
@@ -1054,9 +1110,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const withScriptures = (list: SermonPoint[], o: SermonState | null) => list.map((p) => ({ ...p, scripture: scripturesOf(o, list, p.label)[0] ?? p.scripture }));
   // Every point so far, up together as one list (Show all).
   const showAllPoints = () => {
-    if (!liveRef.current || !pointsRef.current.length) return;
+    if (!liveRef.current || !onlyPoints(pointsRef.current).length) return;
     logPoint("shown", "All points", { how: "operator" });
-    const slide = allPointsSlide(withScriptures(pointsRef.current, sermon.current.state()));
+    const slide = allPointsSlide(withScriptures(onlyPoints(pointsRef.current), sermon.current.state()));
     void screen.current?.show(slide);
     markCleared(false);
     shownRef.current = null;
@@ -1075,7 +1131,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     editingPointRef.current = e;
     setEditingPointState(e);
   };
-  const addPoint = () => setEditingPoint({ key: null, label: nextLabel(pointsRef.current), title: "" });
+  const addPoint = () => setEditingPoint({ key: null, label: nextLabel(onlyPoints(pointsRef.current)), title: "" });
   /** The operator's order for the list (and Show all): one point moved to another's place. New ones still come in at the end. */
   const movePoint = (from: number, to: number) => {
     const list = [...pointsRef.current];
@@ -1098,10 +1154,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // A label another point has already: this one keeps its own (a new one, the next free).
     const wanted = e.label.replace(/\s+/g, " ").trim().slice(0, 40);
     const clash = (l: string) => pointsRef.current.some((x) => x !== was && x.label.toLowerCase() === l.toLowerCase());
-    const label = wanted && !clash(wanted) ? wanted : (was?.label ?? nextLabel(pointsRef.current));
+    const label = was?.sermonTitle ? SERMON_TITLE_LABEL : wanted && !clash(wanted) ? wanted : (was?.label ?? nextLabel(onlyPoints(pointsRef.current)));
     // A run-through keeps one point per part between the slashes.
     const parts = was?.points ? title.split("/").map((t) => t.trim()).filter(Boolean) : [];
-    const edited: SermonPoint = was?.points && parts.length
+    // The title's card: "Title // Passage", the passage at the bottom of the screen.
+    const [titleWords, passage = ""] = was?.sermonTitle ? title.split("//").map((x) => x.trim()) : [title];
+    if (was?.sermonTitle && !titleWords) return;
+    const edited: SermonPoint = was?.sermonTitle
+      ? { label, title: titleWords, byHand: true, sermonTitle: passage ? { passage: passage.slice(0, 40) } : {}, ...(was.heardAt !== undefined && { heardAt: was.heardAt }) }
+      : was?.points && parts.length
       ? { label, title: parts.join(POINTS_JOIN), points: parts.map((t, i) => ({ label: was.points![i]?.label ?? `${was.points![0].label.replace(/\d+$/, "")}${Number(was.points![0].label.match(/\d+$/)?.[0] ?? 1) + i}`, title: t })), byHand: true, ...(was.scripture && { scripture: was.scripture }) }
       : { label, title, byHand: true, ...(was?.scripture && { scripture: was.scripture }) };
     pointsRef.current = was ? pointsRef.current.map((x) => (x === was ? edited : x)) : [...pointsRef.current, edited];
@@ -1109,7 +1170,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // The AI's memory of the sermon's points, for its wording: this one as it now is.
     const old = was?.label;
     titled.current = old ? titled.current.filter((t) => !t.startsWith(`${old}: `)) : titled.current;
-    if (edited.points) for (const x of edited.points) titled.current = [...titled.current.filter((t) => !t.startsWith(`${x.label}: `)), `${x.label}: ${x.title}`];
+    if (edited.sermonTitle) titled.current = titled.current.filter((t) => !t.startsWith(`${SERMON_TITLE_LABEL}: `));
+    else if (edited.points) for (const x of edited.points) titled.current = [...titled.current.filter((t) => !t.startsWith(`${x.label}: `)), `${x.label}: ${x.title}`];
     else titled.current = [...titled.current, `${label}: ${title}`];
     titled.current = titled.current.slice(-12);
     logPoint(was ? "edited" : "added", label, { title: edited.title, ...(old && old !== label && { why: `was ${old}`.slice(0, 40) }) });
@@ -1929,7 +1991,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const onAirKey = selection && onAir ? refKey(selection.ref) : null;
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
-  const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(withScriptures(points, outline)) : pointShown ? pointSlideOf(pointShown) : null;
+  const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(withScriptures(onlyPoints(points), outline)) : pointShown ? pointSlideOf(pointShown) : null;
   const pointWaiting = !isLive && pointNext ? pointSlideOf(pointNext) : null;
   const previewSlide = qr ?? pointOnAir ?? pointWaiting ?? selectedSlide;
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
@@ -2036,9 +2098,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <div className="flex items-center gap-1 pt-1.5 pr-1 pb-0.5 pl-3">
                     <p className="console-action flex min-w-0 flex-1 items-center gap-2 text-accent">
                       <ListOrdered size={14} aria-hidden /> Sermon points
-                      {points.length > 0 && <span className="console-label text-faint tabular-nums">{points.length}</span>}
+                      {onlyPoints(points).length > 0 && <span className="console-label text-faint tabular-nums">{onlyPoints(points).length}</span>}
                     </p>
-                    {points.length > 1 &&
+                    {onlyPoints(points).length > 1 &&
                       (pointUp === ALL_POINTS ? (
                         <button type="button" onClick={clear} title="Take the list off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
                           Take off all
@@ -2068,7 +2130,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p, i) => {
                       const editing = editingPoint && (p ? editingPoint.key === p.label : editingPoint.key === null) ? editingPoint : null;
                       const isUp = !!p && pointUp === p.label;
-                      const movable = !!p && !editing && points.length > 1;
+                      // The title stays first: only the points move.
+                      const movable = !!p && !p.sermonTitle && !editing && onlyPoints(points).length > 1;
                       // Where a dragged point lands: a line above this one (or below, dragging down).
                       const landing = dragging !== null && dragOver === i && dragging !== i ? (dragging < i ? "shadow-[inset_0_-2px_0_var(--color-accent)]" : "shadow-[inset_0_2px_0_var(--color-accent)]") : "";
                       return (
@@ -2125,6 +2188,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                               <input
                                 aria-label="Point label"
                                 value={editing.label}
+                                readOnly={!!p?.sermonTitle}
                                 maxLength={40}
                                 placeholder="Point 1"
                                 onChange={(e) => setEditingPoint({ ...editing, label: e.target.value })}
@@ -2140,8 +2204,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 aria-label="Point words"
                                 value={editing.title}
                                 maxLength={p?.points ? 400 : 120}
-                                placeholder="What the point says"
-                                title={p?.points ? "One point between each slash" : undefined}
+                                placeholder={p?.sermonTitle ? "Title // Genesis 12:1-3" : "What the point says"}
+                                title={p?.points ? "One point between each slash" : p?.sermonTitle ? "The title, then // and the passage for the bottom of the screen" : undefined}
                                 onChange={(e) => setEditingPoint({ ...editing, title: e.target.value })}
                                 onKeyDown={(e) => {
                                   e.stopPropagation();
@@ -2157,8 +2221,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 <b>{p.label}</b>
                                 {" · "}
                                 {p.title}
+                                {/* The title's passage, for the bottom of the screen. */}
+                                {p.sermonTitle?.passage && <span className="mt-0.5 block text-xs text-muted">{p.sermonTitle.passage}</span>}
                                 {/* What it's being preached from, as the outline has it. */}
-                                {scripturesOf(outline, points, p.label).length > 0 && <span className="mt-0.5 block text-xs text-muted">{scripturesOf(outline, points, p.label).join(" · ")}</span>}
+                                {!p.sermonTitle && scripturesOf(outline, onlyPoints(points), p.label).length > 0 && <span className="mt-0.5 block text-xs text-muted">{scripturesOf(outline, onlyPoints(points), p.label).join(" · ")}</span>}
                                 {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
                                 {!p.untitled && p.waiting && <span className="mt-0.5 block text-xs font-semibold text-accent">{p.waiting}.</span>}
                               </span>
@@ -2166,7 +2232,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           )}
                           {p && !editing && (
                             <>
-                              <IconButton label={`Edit or rename ${p.label}`} onClick={() => setEditingPoint({ key: p.label, label: p.label, title: p.title })}>
+                              <IconButton label={`Edit or rename ${p.label}`} onClick={() => setEditingPoint({ key: p.label, label: p.label, title: p.sermonTitle?.passage ? `${p.title} // ${p.sermonTitle.passage}` : p.title })}>
                                 <Pencil size={13} />
                               </IconButton>
                               {isUp ? (

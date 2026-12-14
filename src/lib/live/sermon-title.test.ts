@@ -1,0 +1,72 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+import { shapeOf, type Translation } from "@/lib/scripture/bible";
+import { findTitleCue, TitleTracker, titlePassage, TITLE_WINDOW_MS, PASSAGE_AFTER_MS, type HeardTitle } from "./sermon-title";
+
+describe("findTitleCue", () => {
+  it.each([
+    ["So, I titled this crossing over into transformation.", true],
+    ["As we wrap up this series today, like I said, I've titled this blessed to be a blessing.", true],
+    ["All right, very quickly, the title of my sermon is simply this, the power of God.", true],
+    ["My subject this morning is the empowered gift.", true],
+    ["I wanna teach you a message that's titled", true],
+    ["titled today's message a heart that remembers.", true],
+    ["And our topic for this morning is David's coronation and the capture of Jerusalem.", true],
+    ["And this morning I will talk about leading.", false],
+    ["So I want to talk about confession of faith.", false],
+  ])("hears %s", (text, strong) => {
+    expect(findTitleCue(text)).toMatchObject({ strong });
+  });
+
+  it.each([
+    "Next is our congressional hymn titled To God Be the Glory.",
+    "So the next song is titled Oh Lord God of Israel.",
+    "the title of the hymn is Onward Christian Soldiers.",
+    "is from Valerie and is titled God's faithfulness. Her testimony",
+    "I never collected a dime. Even though I was entitled to it.",
+    "Okay. God bless you. I will talk about you later.",
+  ])("passes over %s", (text) => {
+    expect(findTitleCue(text)?.strong ?? null).not.toBe(true);
+  });
+
+  it("passes over another meeting's topic in the announcements", () => {
+    expect(findTitleCue("the topic is how to attract divine visitation.", "The mid week service will hold on Wednesday at six PM, and")).toBeNull();
+  });
+});
+
+describe("TitleTracker", () => {
+  it("hears the title out, across lines, then the passage named after it", () => {
+    const titles: HeardTitle[] = [];
+    const passages: string[] = [];
+    const t = new TitleTracker((h) => titles.push(h), (_h, after, before) => passages.push(`${before} | ${after}`));
+    t.heard("We're gonna keep at it. I wanna teach you a message that's titled", 0);
+    t.heard("getting ready to receive. Getting ready to what? Receive.", 2_000);
+    for (let at = 3_000; at <= TITLE_WINDOW_MS + 1_000; at += 1_000) t.tick(at);
+    expect(titles).toHaveLength(1);
+    expect(titles[0].text).toContain("getting ready to receive");
+    expect(titles[0].before).toContain("keep at it");
+    t.heard("Acts twenty verse thirty five.", 20_000);
+    t.tick(PASSAGE_AFTER_MS + 1);
+    expect(passages[0]).toContain("Acts twenty verse thirty five");
+  });
+
+  it("after a clear title, a plain 'I want to talk about' isn't another", () => {
+    const titles: HeardTitle[] = [];
+    const t = new TitleTracker((h) => titles.push(h));
+    t.heard("I titled this the power of God. The power of God.", 0);
+    for (let at = 1_000; at <= 30_000; at += 1_000) t.tick(at);
+    t.heard("Now I want to talk about my experience when I was in the bank.", 40_000);
+    for (let at = 41_000; at <= 80_000; at += 1_000) t.tick(at);
+    expect(titles).toHaveLength(1);
+  });
+});
+
+describe("titlePassage", () => {
+  const shape = shapeOf(JSON.parse(fs.readFileSync("data/bibles/kjv.json", "utf8")) as Translation);
+  it.skipIf(!fs.existsSync("data/bibles/kjv.json"))("takes the chapter and verse named after the title", () => {
+    expect(titlePassage("I've titled this blessed to be a blessing. I love to read from Genesis 12 from verse 1 to 3.", "", shape)).toBe("Genesis 12:1-3");
+    expect(titlePassage("A heart that remembers. The book of Deuteronomy chapter two, chapter eight. Deuteronomy eight two.", "", shape)).toBe("Deuteronomy 8:2");
+    expect(titlePassage("this morning I will talk about leading.", "Luke chapter 8 in verse 22.", shape)).toBe("Luke 8:22");
+    expect(titlePassage("Every time you saw the move of God in the book of Acts, they were always in company.", "", shape)).toBe("");
+  });
+});
