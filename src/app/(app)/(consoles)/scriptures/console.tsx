@@ -784,6 +784,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // The sermon's title, heard as it's announced (lib/live/sermon-title.ts), and whether it has been up.
   const titleTracker = useRef<TitleTracker | null>(null);
   const titleShown = useRef(false);
+  /** The title was held while a verse was read: it goes up the moment the verse comes off (clear). */
+  const titleHeld = useRef(false);
   // Put up by the point tracker's callback (set below, once showPoint exists).
   const showPointRef = useRef<(p: SermonPoint, how: PointShownHow) => void>(() => {});
   // Every point heard, its title, and what was done with it are kept with the
@@ -972,7 +974,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           const passages = shape ? titlePassages(h.text, "", shape) : [];
           const auto = autoRef.current;
           const reading = Date.now() - onScreen.current.readAt <= POINT_AFTER_READING_MS;
-          const waiting = !auto ? undefined : !data.sure ? "Check the title, then show it" : liveRef.current && reading ? "Held while a verse was read. Show it when ready" : undefined;
+          const waiting = !auto ? undefined : !data.sure ? "Check the title, then show it" : liveRef.current && reading ? "Held while a verse is read. Goes up when the verse comes off" : undefined;
+          titleHeld.current = !!auto && !!data.sure && liveRef.current && reading;
           const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: h.at, sermonTitle: passages.length ? { passages } : {}, ...(waiting && { waiting }) };
           change((list) => [item, ...list.filter((x) => !x.sermonTitle)]);
           if (!auto || !data.sure) return;
@@ -1037,6 +1040,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     tracker.current?.reset();
     titleTracker.current?.reset();
     titleShown.current = false;
+    titleHeld.current = false;
     sermon.current.reset();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a new service, known only from the live service
     setOutline(null);
@@ -1081,7 +1085,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     }
     const slide = pointSlideOf(p);
     void screen.current?.show(slide);
-    if (p.sermonTitle) titleShown.current = true;
+    if (p.sermonTitle) {
+      titleShown.current = true;
+      titleHeld.current = false;
+    }
     fixFor.current = p.points?.length || p.sermonTitle ? null : fixFor.current?.label === p.label ? { ...fixFor.current, at: Date.now() } : { label: p.label, at: Date.now(), tries: 0 };
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.
@@ -1383,6 +1390,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     markCleared(true);
     setPointUp(null);
     leaveQr();
+    // The sermon's title, held while a verse was read: up the moment the verse comes off
+    // (taken down, Hide content, Esc), as the operator's card now has it. Not if it was dismissed.
+    if (titleHeld.current) {
+      titleHeld.current = false;
+      const title = pointsRef.current.find((x) => x.sermonTitle);
+      if (title && !titleShown.current) showPointRef.current(title, "auto");
+    }
   }, [markCleared, leaveQr, logDecision]);
 
   // Switching translation redraws what's selected in the new wording, and
