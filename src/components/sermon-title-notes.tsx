@@ -3,7 +3,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 
 // The sermon's title, the "notes" look (one of two, chosen at random for each
-// title: lib/live/sermon-title.ts, sermon-title-view.tsx): a see-through phone,
+// title: lib/live/sermon-title.ts, sermon-title-view.tsx, and every single
+// sermon point on the full screen): a see-through phone, no body or outline,
 // its notes app straight up in the middle of a dark, blurred, scratched background,
 // its keyboard half off the bottom of the screen, and the title typed in
 // over it, wider than the phone, with the passages under it in yellow. All
@@ -73,7 +74,7 @@ function Icon({ d, size = 1.5 }: { d: string; size?: number }) {
 
 const KEY_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 
-export function SermonTitleNotes({ title, passages, chroma, moving }: { title: string; passages: string[]; chroma?: string; moving: boolean }) {
+export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { title: string; passages: string[]; kicker?: string; chroma?: string; moving: boolean }) {
   // Typed in, a letter at a time, as into the notes; all at once in a thumbnail or with less motion.
   const [typed, setTyped] = useState(() => (moving && !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) ? 0 : title.length));
   useEffect(() => {
@@ -91,7 +92,7 @@ export function SermonTitleNotes({ title, passages, chroma, moving }: { title: s
       <div
         aria-hidden
         className={`absolute left-[calc(50%-15cqw)] top-[3.4cqw] h-[70cqw] w-[30cqw] overflow-hidden rounded-[3cqw] ${moving ? "sermon-notes-phone" : ""}`}
-        style={{ background: "transparent", border: "0.12cqw solid rgba(255,255,255,0.16)" }}
+        style={{ background: "transparent" }}
       >
         {/* Its top bar: back to Notes, and share, more and Done. */}
         <div className="flex items-center justify-between px-[1.6cqw] pt-[2.3cqw]" style={{ fontFamily: FACE, fontWeight: 600, fontSize: "1.3cqw", color: YELLOW }}>
@@ -145,6 +146,12 @@ export function SermonTitleNotes({ title, passages, chroma, moving }: { title: s
       {/* Between the phone's top bar and its keyboard, a little wider than the phone on both sides. */}
       <div className="absolute inset-x-0 top-[7.5cqw] bottom-[17cqw] flex items-center justify-center">
         <div className="max-w-[46cqw] text-center">
+          {/* A sermon point's label ("Point 2"), small in yellow over its words. */}
+          {kicker && (
+            <p className={`mb-[1.4cqw] ${moving ? "sermon-title-sub" : ""}`} style={{ fontFamily: FACE, fontWeight: 700, color: YELLOW, fontSize: "2.1cqw", letterSpacing: "0.02em", animationDelay: "0ms" }}>
+              {kicker}
+            </p>
+          )}
           <p className="text-balance" style={words}>
             {/* The whole title holds the space; the part not yet typed is there, unseen, so nothing reflows as it types. */}
             <span>{title.slice(0, typed)}</span>

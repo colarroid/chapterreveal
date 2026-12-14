@@ -110,7 +110,10 @@ export function SermonTitleView({
   chroma,
   still = false,
   look = "paper",
+  kicker,
 }: {
+  /** A sermon point's label ("Point 2"), over its words (the notes look only). */
+  kicker?: string;
   title: string;
   passages?: string[];
   look?: SermonTitleLook;
@@ -149,7 +152,7 @@ export function SermonTitleView({
     >
       {loaded && look === "notes" && (
         <div className={`absolute inset-0 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}>
-          <SermonTitleNotes title={title} passages={passages} chroma={chroma} moving={moving} />
+          <SermonTitleNotes title={title} passages={passages} kicker={kicker} chroma={chroma} moving={moving} />
         </div>
       )}
       {loaded && look !== "notes" && (
