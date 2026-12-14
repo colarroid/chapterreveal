@@ -1253,7 +1253,7 @@ export function Worship({
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
         <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
           {/* A div, not a label: a click on a list option inside a label "clicks" the picker again, and the list reopened. */}
-          <div data-tour="mic" className="flex min-w-0 items-center">
+          <div data-tour="mic" className="flex min-w-36 flex-1 items-center">
             <span className="sr-only">Audio input</span>
             {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
             <Dropdown
@@ -1266,11 +1266,12 @@ export function Worship({
               options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
               // The level fills the picker behind the microphone's name (no bar beside it).
               backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
-              className="h-9 w-48 max-w-full text-sm font-semibold @[50rem]:w-56 @[64rem]:w-80"
+              className="h-9 w-full max-w-80 text-sm font-semibold"
             />
           </div>
           {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
-          <div className="ml-auto flex items-center gap-3">
+          {/* The buttons keep to one row beside the picker: in a narrow bar they show their icons only. */}
+          <div className="ml-auto flex shrink-0 items-center gap-2 @[36rem]:gap-3">
 
             {/* Listening shows on the song panel; only a dropped connection shows here. */}
             {live.phase === "live" && live.status !== "live" && (
@@ -1282,7 +1283,7 @@ export function Worship({
             {notStarted && <OutputLinksButton />}
             {canEditDisplay && notStarted && (
               <span data-tour="design" className="inline-flex">
-                <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} drop="down" />
+                <DisplayQuick churchId={churchId} kind="songs" display={display} onChange={setDisplay} drop="down" labelClassName="hidden @[36rem]:inline" />
               </span>
             )}
             <EndServiceButton live={live} label="End worship" confirmTitle="End worship?" confirmBody="Listening stops. What's on the screen stays until you change it." />
