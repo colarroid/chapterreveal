@@ -7,6 +7,8 @@ import type { CSSProperties } from "react";
 // page at the right. The same for every church.
 
 export const SERMON_TITLE_BACKGROUND = "/templates/sermon-title/background.webp";
+/** The same at 4K (3840 × 2160), for big screens: the browser picks it only where the screen has the pixels for it. */
+export const SERMON_TITLE_BACKGROUND_4K = "/templates/sermon-title/background-4k.webp";
 
 /** Film grain over everything, the words included, as the design has it: one still tile, drawn once. */
 const GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 1.4 -0.2"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>')}")`;
@@ -58,7 +60,7 @@ export function SermonTitleView({ title, passages = [], visible = true, chroma, 
       <div className={`absolute inset-0 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}>
         {!chroma && (
           // eslint-disable-next-line @next/next/no-img-element -- a fixed picture from this app, drawn as it is
-          <img src={SERMON_TITLE_BACKGROUND} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+          <img src={SERMON_TITLE_BACKGROUND} srcSet={`${SERMON_TITLE_BACKGROUND} 1920w, ${SERMON_TITLE_BACKGROUND_4K} 3840w`} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
         )}
         {/* Clear of the Bible page on the right: the middle of the free space. */}
         <div className="absolute inset-y-0 left-[10%] right-[18%] flex flex-col items-center justify-center text-center">
