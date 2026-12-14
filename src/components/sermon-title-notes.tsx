@@ -3,8 +3,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 
 // The sermon's title, the "notes" look (one of two, chosen at random for each
-// title: lib/live/sermon-title.ts, sermon-title-view.tsx): a phone's notes
-// app straight up in the middle of a dark, blurred, scratched background,
+// title: lib/live/sermon-title.ts, sermon-title-view.tsx): a see-through phone,
+// its notes app straight up in the middle of a dark, blurred, scratched background,
 // its keyboard half off the bottom of the screen, and the title typed in
 // over it, wider than the phone, with the passages under it in yellow. All
 // drawn here, nothing to fetch but the type (Inter, the screens' own face).
@@ -91,7 +91,7 @@ export function SermonTitleNotes({ title, passages, chroma, moving }: { title: s
       <div
         aria-hidden
         className={`absolute left-[calc(50%-15cqw)] top-[3.4cqw] h-[70cqw] w-[30cqw] overflow-hidden rounded-[3cqw] ${moving ? "sermon-notes-phone" : ""}`}
-        style={{ background: "rgba(20,20,22,0.72)", border: "0.12cqw solid rgba(255,255,255,0.09)", boxShadow: "0 2cqw 6cqw rgba(0,0,0,0.6)", backdropFilter: "blur(14px)" }}
+        style={{ background: "transparent", border: "0.12cqw solid rgba(255,255,255,0.16)" }}
       >
         {/* Its top bar: back to Notes, and share, more and Done. */}
         <div className="flex items-center justify-between px-[1.6cqw] pt-[2.3cqw]" style={{ fontFamily: FACE, fontWeight: 600, fontSize: "1.3cqw", color: YELLOW }}>
@@ -114,7 +114,7 @@ export function SermonTitleNotes({ title, passages, chroma, moving }: { title: s
           </span>
         </div>
         {/* The keyboard, its top rows showing above the bottom of the screen. */}
-        <div className="absolute inset-x-[0.6cqw] top-[37.5cqw] rounded-[1.4cqw] px-[0.8cqw] pt-[0.9cqw]" style={{ background: "rgba(58,58,62,0.92)", fontFamily: FACE, color: "#fff" }}>
+        <div className="absolute inset-x-[0.6cqw] top-[37.5cqw] rounded-[1.4cqw] px-[0.8cqw] pt-[0.9cqw]" style={{ background: "rgba(70,70,76,0.4)", border: "0.08cqw solid rgba(255,255,255,0.08)", fontFamily: FACE, color: "#fff" }}>
           <div className="flex items-center justify-between px-[0.8cqw] pb-[0.9cqw]" style={{ color: "rgba(255,255,255,0.75)", fontSize: "1.4cqw" }}>
             <span style={{ fontWeight: 500 }}>Aa</span>
             <Icon d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
@@ -133,7 +133,7 @@ export function SermonTitleNotes({ title, passages, chroma, moving }: { title: s
           {KEY_ROWS.map((row, i) => (
             <div key={row} className="flex justify-center gap-[0.45cqw] pb-[0.6cqw]" style={{ paddingInline: `${i * 1.3}cqw` }}>
               {[...row].map((k) => (
-                <span key={k} className="flex h-[3.4cqw] flex-1 items-center justify-center rounded-[0.45cqw]" style={{ background: "rgba(120,120,126,0.85)", fontSize: "1.5cqw", boxShadow: "0 0.12cqw 0 rgba(0,0,0,0.35)" }}>
+                <span key={k} className="flex h-[3.4cqw] flex-1 items-center justify-center rounded-[0.45cqw]" style={{ background: "rgba(150,150,158,0.38)", fontSize: "1.5cqw", boxShadow: "0 0.12cqw 0 rgba(0,0,0,0.3)" }}>
                   {k}
                 </span>
               ))}
