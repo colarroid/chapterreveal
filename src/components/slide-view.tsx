@@ -873,7 +873,8 @@ export const SlideView = memo(function SlideView({
 
   if (slide?.kind === "text" && slide.point && full && !slide.sermonTitle && slide.points?.length) {
     // Sermon points as a list (Show all), or named together: in the notes look too, for every church.
-    return <SermonTitleView key={slide.points.map((p) => p.text).join("|")} title="" list={{ heading: slide.list ? slide.heading : slide.label, items: slide.points }} visible={on} chroma={chroma} still={still} />;
+    // One view kept while the list grows, so only a point added comes in; those up already stay still.
+    return <SermonTitleView key="sermon-points" title="" list={{ heading: slide.list ? slide.heading : slide.label, items: slide.points }} visible={on} chroma={chroma} still={still} />;
   }
 
   if (slide?.kind === "text" && slide.point && full && !slide.sermonTitle && !slide.list && !slide.points?.length && slide.lines[0]?.text) {

@@ -79,7 +79,7 @@ const KEY_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
  * middle with its top bar, and (while typing) its keyboard; what's written
  * goes over it (children), and the grain over everything.
  */
-function NotesFrame({ chroma, moving, keyboard, children }: { chroma?: string; moving: boolean; keyboard: boolean; children: ReactNode }) {
+function NotesFrame({ chroma, moving, keyboard, topBar, children }: { chroma?: string; moving: boolean; keyboard: boolean; topBar: boolean; children: ReactNode }) {
   return (
     <div className="absolute inset-0 overflow-hidden" style={{ background: chroma ?? "#0b0b0c" }}>
       {!chroma && <div aria-hidden className="absolute inset-0" style={{ backgroundImage: BACKGROUND, backgroundSize: "cover", backgroundPosition: "center" }} />}
@@ -89,7 +89,8 @@ function NotesFrame({ chroma, moving, keyboard, children }: { chroma?: string; m
         className={`absolute left-[calc(50%-15cqw)] top-[3.4cqw] h-[70cqw] w-[30cqw] overflow-hidden rounded-[3cqw] ${moving ? "sermon-notes-phone" : ""}`}
         style={{ background: "transparent" }}
       >
-        {/* Its top bar: back to Notes, and share, more and Done. */}
+        {/* Its top bar: back to Notes, and share, more and Done. The title only: never on a sermon point. */}
+        {topBar && (
         <div className="flex items-center justify-between px-[1.6cqw] pt-[2.3cqw]" style={{ fontFamily: FACE, fontWeight: 600, fontSize: "1.3cqw", color: YELLOW }}>
           <span className="flex items-center gap-[0.3cqw]">
             <Icon d="M15 5l-7 7 7 7" size={1.6} />
@@ -109,6 +110,7 @@ function NotesFrame({ chroma, moving, keyboard, children }: { chroma?: string; m
             <span style={{ fontWeight: 700 }}>Done</span>
           </span>
         </div>
+        )}
         {/* The keyboard, its top rows showing above the bottom of the screen: while typing only. */}
         {keyboard && (
         <div className="absolute inset-x-[0.6cqw] top-[37.5cqw] rounded-[1.4cqw] px-[0.8cqw] pt-[0.9cqw]" style={{ background: "rgba(70,70,76,0.4)", border: "0.08cqw solid rgba(255,255,255,0.08)", fontFamily: FACE, color: "#fff" }}>
@@ -146,6 +148,8 @@ function NotesFrame({ chroma, moving, keyboard, children }: { chroma?: string; m
 }
 
 export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { title: string; passages: string[]; kicker?: string; chroma?: string; moving: boolean }) {
+  // A sermon point (it has a label, "Point 2") goes up without the notes' top bar: the title keeps it.
+  const point = !!kicker;
   // Typed in, a letter at a time, as into the notes; all at once in a thumbnail or with less motion.
   const [typed, setTyped] = useState(() => (moving && !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) ? 0 : title.length));
   useEffect(() => {
@@ -157,7 +161,7 @@ export function SermonTitleNotes({ title, passages, kicker, chroma, moving }: { 
   const size = titleSize(title.length);
   const words: CSSProperties = { fontFamily: FACE, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 0.98, color: "#fff", fontSize: `${size}cqw`, textShadow: "0 0.04em 0.4em rgba(0,0,0,0.45)" };
   return (
-    <NotesFrame chroma={chroma} moving={moving} keyboard>
+    <NotesFrame chroma={chroma} moving={moving} keyboard topBar={!point}>
       {/* The title, typed over the phone and wider than it, and the passages under it. */}
       {/* Between the phone's top bar and its keyboard, a little wider than the phone on both sides. */}
       <div className="absolute inset-x-0 top-[7.5cqw] bottom-[17cqw] flex items-center justify-center">
@@ -198,8 +202,9 @@ export interface NotesItem {
  * Sermon points as a list in the notes look (Show all, and points said
  * together): the same setting with no keyboard, the list's name small in
  * yellow, each point's number in yellow and its words in white, wider than
- * the phone like the title, coming in one after another. A long list shrinks
- * to fit between the top bar and the bottom of the screen.
+ * the phone like the title, coming in one after another (on screen already,
+ * only a point added comes in). No top bar: that's the title's. A long list
+ * shrinks to fit the screen.
  */
 export function SermonPointsNotes({ heading, items, chroma, moving }: { heading?: string; items: NotesItem[]; chroma?: string; moving: boolean }) {
   const box = useRef<HTMLDivElement>(null);
@@ -232,12 +237,21 @@ export function SermonPointsNotes({ heading, items, chroma, moving }: { heading?
     return () => ro.disconnect();
   }, [key]);
   const n = items.length;
+  // The first points come in one after another; once they're all in, one added comes in at once.
+  const [settled, setSettled] = useState(!moving);
+  useEffect(() => {
+    if (settled) return;
+    const t = setTimeout(() => setSettled(true), 150 + n * 140 + 700);
+    return () => clearTimeout(t);
+    // Once, from the first list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Fewer points, larger words.
   const base = n <= 2 ? 4.4 : n <= 3 ? 3.8 : n <= 5 ? 3.1 : 2.5;
   const numberOf = (label: string, i: number) => label.match(/(\d+)\s*$/)?.[1] ?? String(i + 1);
   return (
-    <NotesFrame chroma={chroma} moving={moving} keyboard={false}>
-      <div ref={box} className="absolute inset-x-0 top-[8cqw] bottom-[3cqw] flex items-center justify-center">
+    <NotesFrame chroma={chroma} moving={moving} keyboard={false} topBar={false}>
+      <div ref={box} className="absolute inset-x-0 top-[3.5cqw] bottom-[3cqw] flex items-center justify-center">
         <div ref={list} className="w-fit max-w-[60cqw]" style={{ "--fit": String(fit), fontFamily: FACE } as CSSProperties}>
           {heading && (
             <p className={`mb-[calc(1.6cqw*var(--fit))] ${moving ? "sermon-title-sub" : ""}`} style={{ fontWeight: 700, color: YELLOW, fontSize: "calc(2cqw * max(var(--fit), 0.7))", letterSpacing: "0.02em" }}>
@@ -248,7 +262,7 @@ export function SermonPointsNotes({ heading, items, chroma, moving }: { heading?
             {items.map((it, i) => {
               const verse = it.scripture && it.scripture !== items[i - 1]?.scripture ? it.scripture : "";
               return (
-                <li key={`${it.label}|${it.text}`} className={`grid grid-cols-[auto_1fr] items-baseline gap-x-[0.5em] ${moving ? "sermon-title-sub" : ""}`} style={{ fontSize: `calc(${base}cqw * var(--fit))`, animationDelay: moving ? `${150 + i * 140}ms` : undefined }}>
+                <li key={`${it.label}|${it.text}`} className={`grid grid-cols-[auto_1fr] items-baseline gap-x-[0.5em] ${moving ? "sermon-title-sub" : ""}`} style={{ fontSize: `calc(${base}cqw * var(--fit))`, animationDelay: moving && !settled ? `${150 + i * 140}ms` : undefined }}>
                   <span className="tabular-nums" style={{ fontWeight: 800, color: YELLOW, letterSpacing: "-0.02em" }}>
                     {numberOf(it.label, i)}.
                   </span>
