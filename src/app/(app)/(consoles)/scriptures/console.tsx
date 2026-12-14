@@ -38,7 +38,7 @@ import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { scriptureIntent } from "@/lib/live/scripture-intent";
 import { PointTracker, pointWords, type HeardPoint } from "@/lib/live/sermon-points";
-import { MAX_PASSAGES, TitleTracker, titlePassages } from "@/lib/live/sermon-title";
+import { MAX_PASSAGES, TitleTracker, titlePassages, typedPassages } from "@/lib/live/sermon-title";
 import { FIX_TRIES, FIX_WITHIN_MS, mayCorrect } from "@/lib/live/point-fix";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
@@ -1126,10 +1126,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // Adding a point by hand, or editing one on its card: its label ("Point 4",
   // renamed from "Step 4") and its words. One on screen changes there too.
   // `key`: the point's label before the edit; null while adding a new one.
-  const [editingPoint, setEditingPointState] = useState<{ key: string | null; label: string; title: string } | null>(null);
+  const [editingPoint, setEditingPointState] = useState<{ key: string | null; label: string; title: string; passages?: string } | null>(null);
   // Read by savePoint, not the render's copy: Esc, then the box's blur as it goes, mustn't save what was left.
-  const editingPointRef = useRef<{ key: string | null; label: string; title: string } | null>(null);
-  const setEditingPoint = (e: { key: string | null; label: string; title: string } | null) => {
+  const editingPointRef = useRef<{ key: string | null; label: string; title: string; passages?: string } | null>(null);
+  const setEditingPoint = (e: { key: string | null; label: string; title: string; passages?: string } | null) => {
     editingPointRef.current = e;
     setEditingPointState(e);
   };
@@ -1159,10 +1159,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const label = was?.sermonTitle ? SERMON_TITLE_LABEL : wanted && !clash(wanted) ? wanted : (was?.label ?? nextLabel(onlyPoints(pointsRef.current)));
     // A run-through keeps one point per part between the slashes.
     const parts = was?.points ? title.split("/").map((t) => t.trim()).filter(Boolean) : [];
-    // The title's card: "Title // Passage; Passage", the passages stacked at the bottom of the screen.
-    const [titleWords, passageWords = ""] = was?.sermonTitle ? title.split("//").map((x) => x.trim()) : [title];
-    const passages = passageWords.split(";").map((x) => x.trim().slice(0, 40)).filter(Boolean).slice(0, MAX_PASSAGES);
-    if (was?.sermonTitle && !titleWords) return;
+    // The title's card: its words, and its passages (a ";" between them) stacked at the bottom of the
+    // screen. A passage typed loosely ("gen 12 1-3") is written out as a reference ("Genesis 12:1-3").
+    const titleWords = title;
+    const shape = bibleNow.current ? shapeOf(bibleNow.current) : null;
+    const passages = typedPassages(e.passages ?? "", shape);
     const edited: SermonPoint = was?.sermonTitle
       ? { label, title: titleWords, byHand: true, sermonTitle: passages.length ? { passages } : {}, ...(was.heardAt !== undefined && { heardAt: was.heardAt }) }
       : was?.points && parts.length
@@ -1179,7 +1180,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     titled.current = titled.current.slice(-12);
     logPoint(was ? "edited" : "added", label, { title: edited.title, ...(old && old !== label && { why: `was ${old}`.slice(0, 40) }) });
     // The outline follows: a point added here opens from now; an edit renames or retitles it.
-    if (old) sermon.current.titled(old, edited.title, old !== label ? label : undefined);
+    if (edited.sermonTitle) {
+      // The title isn't a point of the outline.
+    } else if (old) sermon.current.titled(old, edited.title, old !== label ? label : undefined);
     else {
       sermon.current.point({ label, number: Number(label.match(/(\d+)\s*$/)?.[1] ?? pointsRef.current.length) }, timeNow());
       sermon.current.titled(label, edited.title);
@@ -2183,15 +2186,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           {editing ? (
                             // The label (rename it: "Step 4" to "Point 4") and the words. Enter saves, Esc leaves it as it was.
                             <div
-                              className="flex min-w-0 flex-1 gap-1.5"
+                              className={`flex min-w-0 flex-1 gap-1.5 ${p?.sermonTitle ? "flex-col" : ""}`}
                               onBlur={(e) => {
                                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) savePoint();
                               }}
                             >
+                              {p?.sermonTitle ? null : (
                               <input
                                 aria-label="Point label"
                                 value={editing.label}
-                                readOnly={!!p?.sermonTitle}
                                 maxLength={40}
                                 placeholder="Point 1"
                                 onChange={(e) => setEditingPoint({ ...editing, label: e.target.value })}
@@ -2202,13 +2205,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 }}
                                 className="h-8 w-24 shrink-0 rounded-md bg-bg px-2 text-sm font-bold ring-1 ring-line outline-none field-glow"
                               />
+                              )}
                               <input
                                 autoFocus
-                                aria-label="Point words"
+                                aria-label={p?.sermonTitle ? "Sermon title" : "Point words"}
                                 value={editing.title}
                                 maxLength={p?.points ? 400 : 120}
-                                placeholder={p?.sermonTitle ? "Title // Genesis 12:1-3; Hebrews 11:8" : "What the point says"}
-                                title={p?.points ? "One point between each slash" : p?.sermonTitle ? "The title, then // and the passages for the bottom of the screen, a ; between them" : undefined}
+                                placeholder={p?.sermonTitle ? "Sermon title" : "What the point says"}
+                                title={p?.points ? "One point between each slash" : undefined}
                                 onChange={(e) => setEditingPoint({ ...editing, title: e.target.value })}
                                 onKeyDown={(e) => {
                                   e.stopPropagation();
@@ -2217,6 +2221,23 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 }}
                                 className="h-8 min-w-0 flex-1 rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none field-glow"
                               />
+                              {/* The title's passages, for the bottom of the screen: a ";" between them, up to three. */}
+                              {p?.sermonTitle && (
+                                <input
+                                  aria-label="Passages"
+                                  value={editing.passages ?? ""}
+                                  maxLength={130}
+                                  placeholder="Passages, e.g. Genesis 12:1-3; Hebrews 11:8"
+                                  title="Up to three, a ; between them. They stack at the bottom left."
+                                  onChange={(e) => setEditingPoint({ ...editing, passages: e.target.value })}
+                                  onKeyDown={(e) => {
+                                    e.stopPropagation();
+                                    if (e.key === "Enter") savePoint();
+                                    if (e.key === "Escape") setEditingPoint(null);
+                                  }}
+                                  className="h-8 w-full rounded-md bg-bg px-2 text-sm ring-1 ring-line outline-none field-glow"
+                                />
+                              )}
                             </div>
                           ) : (
                             p && (
@@ -2235,7 +2256,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                           )}
                           {p && !editing && (
                             <>
-                              <IconButton label={`Edit or rename ${p.label}`} onClick={() => setEditingPoint({ key: p.label, label: p.label, title: p.sermonTitle?.passages?.length ? `${p.title} // ${p.sermonTitle.passages.join("; ")}` : p.title })}>
+                              <IconButton label={p.sermonTitle ? "Edit the sermon title and its passages" : `Edit or rename ${p.label}`} onClick={() => setEditingPoint({ key: p.label, label: p.label, title: p.title, ...(p.sermonTitle && { passages: (p.sermonTitle.passages ?? []).join("; ") }) })}>
                                 <Pencil size={13} />
                               </IconButton>
                               {isUp ? (
