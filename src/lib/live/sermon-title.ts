@@ -6,6 +6,10 @@
 // it goes on the screen (api/sermons/title, lib/live/title-ai.ts), and the
 // passage he names with it goes at the bottom.
 //
+// "Sermon" is often heard as "seminar" (Grace Assembly, 2026-12-15: "So
+// today's seminar is titled the life of Christ in us"), or "salmon": both
+// count as "sermon" in the cues, and a seminar isn't passed over.
+//
 // Cues taken from 40 sermon transcripts and our churches' services
 // (2026-10 to 2026-12). "Titled" is said of more than sermons: testimonies
 // ("is from Valerie and is titled God's faithfulness", New Heritage), hymns
@@ -20,15 +24,15 @@ const STRONG: RegExp[] = [
   // "I titled this…", "we titled this…", "a subject I've titled…", "what I titled The Pursuit".
   /\b(?:i|we|i've|we've|i have|we have)\s+(?:titled|entitled)\b/i,
   // "A message that's titled…", "Message entitled, have you received?", "the series titled…".
-  /\b(?:message|sermon|teaching|word|subject|topic|talk|series|study)\s+(?:that's\s+|that\s+is\s+|which\s+is\s+|is\s+)?(?:titled|entitled|called)\b/i,
+  /\b(?:message|sermon|seminar|salmon|teaching|word|subject|topic|talk|series|study)\s+(?:that's\s+|that\s+is\s+|which\s+is\s+|is\s+)?(?:titled|entitled|called)\b/i,
   // "Titled today's message a heart that remembers."
-  /\btitled\s+(?:today's|this|the|my)\s+(?:message|sermon|word|teaching)\b/i,
+  /\btitled\s+(?:today's|this|the|my)\s+(?:message|sermon|seminar|salmon|word|teaching)\b/i,
   // "The title of my sermon is…", "the title of this short word…", "the title of today's message".
-  /\bthe\s+title\s+of\s+(?:my|the|this|today's|our|tonight's|this\s+morning's)\s+(?:short\s+)?(?:message|sermon|teaching|word|talk|discourse|exhortation)\b/i,
+  /\bthe\s+title\s+of\s+(?:my|the|this|today's|our|tonight's|this\s+morning's)\s+(?:short\s+)?(?:message|sermon|seminar|salmon|teaching|word|talk|discourse|exhortation)\b/i,
   // "My subject this morning is…", "our topic for this morning is…".
-  /\b(?:my|our|today's|tonight's|this\s+morning's)\s+(?:message|sermon|subject|topic|title)(?:\s+(?:for|of))?(?:\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service)))?\s+(?:is|will\s+be)\b/i,
+  /\b(?:my|our|today's|tonight's|this\s+morning's)\s+(?:message|sermon|seminar|salmon|subject|topic|title)(?:\s+(?:for|of))?(?:\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service)))?\s+(?:is|will\s+be)\b/i,
   // "The message this morning is…": with "the", only with the day said.
-  /\bthe\s+(?:message|sermon|subject|topic|title)(?:\s+(?:for|of))?\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service))\s+(?:is|will\s+be)\b/i,
+  /\bthe\s+(?:message|sermon|seminar|salmon|subject|topic|title)(?:\s+(?:for|of))?\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service))\s+(?:is|will\s+be)\b/i,
 ];
 /** A plainer cue: often the title, often not ("I want to talk about my experience in the bank"). */
 const WEAK: RegExp[] = [
@@ -40,7 +44,7 @@ const WEAK: RegExp[] = [
   /\b(?:today|tonight|this\s+(?:morning|afternoon|evening))\s*,?\s+(?:we|i)(?:'re|\s+are|\s+am|'m)?\s+(?:look|looking|talking|speaking)\s+(?:at|about|on)\b/i,
 ];
 /** "Titled" said of something other than the sermon, in the words just before or after the cue. */
-const NOT_SERMON = /\b(?:song|songs|hymn|hymns|chorus|choir|book|books|album|video|film|movie|programme|program|conference|event|testimony|testimonies|poem|play|drama|anthem|tune|seminar|crusade|camp|retreat|concert|theme\s+for\s+(?:this|next|the)\s+year)\b/i;
+const NOT_SERMON = /\b(?:song|songs|hymn|hymns|chorus|choir|book|books|album|video|film|movie|programme|program|conference|event|testimony|testimonies|poem|play|drama|anthem|tune|crusade|camp|retreat|concert|theme\s+for\s+(?:this|next|the)\s+year)\b/i;
 /**
  * Another meeting's topic, in the announcements: "The mid week service will
  * hold on Wednesday at six PM, and the topic is how to attract divine

@@ -196,7 +196,12 @@ const NOT_A_LIST = /^(?:here|there|more|minutes?|hours?|days?|weeks?|months?|yea
 const PRAYER_ITEM = /\b(?:intercede|we want to pray|let us pray|let'?s pray|pray for|you want to (?:thank|pray|say|ask))\b/i;
 /** A short set started inside a point and the main count then resumed: this long at most. */
 const RESUME_MS = 20 * 60_000;
-/** "That's the first step.": a statement in a story, not a signpost. */
+/**
+ * "That's the first step.": a statement in a story, not a signpost. Never
+ * with the word "point", which is only ever the sermon's: "That's the first
+ * point for today. Living in Christ." (Grace Assembly, 2026-12-15).
+ */
+const STATEMENT_POINT = /\b(?:first|second|third|fourth|fifth|sixth|seventh|last|next)\s+point\b/i;
 const STATEMENT = /\b(?:that'?s|that is|it'?s|it is|this is|was)\s+(?:\w+\s+){0,2}?(?:the|my|our)\s+(?:first|second|third|fourth|fifth|sixth|seventh|last|next)\b/i;
 /** Number words: a signpost followed by nothing but these is counting ("Number one, two, three…" before an altar call). */
 const COUNTING = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)$/i;
@@ -624,7 +629,7 @@ export class PointTracker {
       this.onSide("other", cue.number, text);
       return null;
     }
-    if (asked || PRAYER_POINT.test(text) || SERVICE.test(sentence) || DATE.test(sentence) || STATEMENT.test(sentence)) return null;
+    if (asked || PRAYER_POINT.test(text) || SERVICE.test(sentence) || DATE.test(sentence) || (STATEMENT.test(sentence) && !STATEMENT_POINT.test(sentence))) return null;
     // The sermon's own word ("Second key to understanding the parable…", three keys announced) isn't a side list's item.
     const ownWord = !!this.announced && singular(this.announced.noun) === singular(cue.series);
     if (this.aside && !ownWord && now < this.aside.until && this.aside.left > 0) {
