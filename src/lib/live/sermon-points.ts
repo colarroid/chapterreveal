@@ -20,8 +20,10 @@ const NOUNS = [
   "mystery", "strategy", "instruction", "pillar", "fact",
   // "The second season the Lord revealed to me is…" (Joshua Selman: five prophetic seasons, numbered as points).
   "season",
+  // "So the first aspect of the psychology of witchcraft is an evil expectation" (Amazing Love Church, 2026-12-12).
+  "aspect",
 ];
-const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact", "season"]);
+const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact", "season", "aspect"]);
 const NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };

@@ -38,7 +38,7 @@ import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { scriptureIntent } from "@/lib/live/scripture-intent";
 import { PointTracker, pointWords, type HeardPoint } from "@/lib/live/sermon-points";
-import { MAX_PASSAGES, TitleTracker, titlePassages, typedPassages } from "@/lib/live/sermon-title";
+import { MAX_PASSAGES, NEW_TITLE_MS, TitleTracker, titlePassages, typedPassages } from "@/lib/live/sermon-title";
 import { FIX_TRIES, FIX_WITHIN_MS, mayCorrect } from "@/lib/live/point-fix";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
@@ -783,7 +783,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const tracker = useRef<PointTracker | null>(null);
   // The sermon's title, heard as it's announced (lib/live/sermon-title.ts), and whether it has been up.
   const titleTracker = useRef<TitleTracker | null>(null);
-  const titleShown = useRef(false);
+  /** When a title was last up (0: none this service). Another heard NEW_TITLE_MS later is a new speaker's. */
+  const titleShown = useRef(0);
   /** The title was held while a verse was read: it goes up the moment the verse comes off (clear). */
   const titleHeld = useRef(false);
   /** Looked back once for a title missed, at the first point (lookBackRef); and the call that does it. */
@@ -972,9 +973,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             return;
           }
           logPointRef.current("titled", SERMON_TITLE_LABEL, { title: data.title, sure: !!data.sure, strong: h.strong });
-          // One the operator wrote stands, and once a title has been up, it's the sermon's.
+          // One the operator wrote stands, and once a title has been up, it's the sermon's: until a title
+          // heard well after it, another speaker's (a Bible study, then the sermon).
           const had = pointsRef.current.find((x) => x.sermonTitle);
-          if (had?.byHand || titleShown.current) return;
+          const newSpeaker = titleShown.current > 0 && h.at - titleShown.current >= NEW_TITLE_MS;
+          if (had?.byHand || (titleShown.current > 0 && !newSpeaker)) return;
           const shape = shapeNow();
           const passages = shape ? titlePassages(h.text, "", shape) : [];
           const auto = autoRef.current;
@@ -1007,7 +1010,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // At the first point, with no title: the AI reads the last few minutes once for a title announced in
     // words no cue fits ("…seminar is titled…" when "sermon" was misheard). What it finds waits on a card.
     lookBackRef.current = () => {
-      if (lookedBack.current || titleShown.current || pointsRef.current.some((x) => x.sermonTitle)) return;
+      if (lookedBack.current || titleShown.current > 0 || pointsRef.current.some((x) => x.sermonTitle)) return;
       lookedBack.current = true;
       const text = tt.lookBack();
       if (text.split(" ").length < 40) return;
@@ -1016,7 +1019,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         const res = await fetch("/api/sermons/title", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lookBack: true }) }).catch(() => null);
         const data = (await res?.json().catch(() => null)) as { title?: string | null; why?: string } | null;
         logPointRef.current("titled", SERMON_TITLE_LABEL, { title: data?.title ?? null, sure: false, why: data?.title ? "found looking back" : !res ? "No connection" : data?.why === "not-a-title" ? "None looking back" : "AI gave no title" });
-        if (!data?.title || titleShown.current || pointsRef.current.some((x) => x.sermonTitle)) return;
+        if (!data?.title || titleShown.current > 0 || pointsRef.current.some((x) => x.sermonTitle)) return;
         const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: Date.now(), sermonTitle: {}, waiting: "Found looking back. Check it, then show it" };
         change((list) => [item, ...list.filter((x) => !x.sermonTitle)]);
       })();
@@ -1061,7 +1064,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   useEffect(() => {
     tracker.current?.reset();
     titleTracker.current?.reset();
-    titleShown.current = false;
+    titleShown.current = 0;
     titleHeld.current = false;
     lookedBack.current = false;
     sermon.current.reset();
@@ -1109,7 +1112,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     const slide = pointSlideOf(p);
     void screen.current?.show(slide);
     if (p.sermonTitle) {
-      titleShown.current = true;
+      titleShown.current = Date.now();
       titleHeld.current = false;
     }
     fixFor.current = p.points?.length || p.sermonTitle ? null : fixFor.current?.label === p.label ? { ...fixFor.current, at: Date.now() } : { label: p.label, at: Date.now(), tries: 0 };

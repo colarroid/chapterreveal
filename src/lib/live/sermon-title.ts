@@ -32,10 +32,18 @@ const STRONG: RegExp[] = [
   // "My subject this morning is…", "our topic for this morning is…".
   /\b(?:my|our|today's|tonight's|this\s+morning's)\s+(?:message|sermon|seminar|salmon|subject|topic|title)(?:\s+(?:for|of))?(?:\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service)))?\s+(?:is|will\s+be)\b/i,
   // "The message this morning is…": with "the", only with the day said.
+  // "I want to call it the goodness of God…", "something I tagged, the mind of Christ…" (Hope Nation, 2026-10-25 and 11-29).
+  /\b(?:i|we)\s+(?:want\s+to\s+|would\s+like\s+to\s+|will\s+|'ll\s+|am\s+going\s+to\s+|'m\s+going\s+to\s+)?(?:call|tag|name)\s+(?:it|this|this\s+message|today's\s+message)\b/i,
+  /\b(?:i|we)\s+tagged\b/i,
   /\bthe\s+(?:message|sermon|seminar|salmon|subject|topic|title)(?:\s+(?:for|of))?\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service))\s+(?:is|will\s+be)\b/i,
 ];
 /** A plainer cue: often the title, often not ("I want to talk about my experience in the bank"). */
 const WEAK: RegExp[] = [
+  // "We'll be looking at wonders of spiritual authority" (Shiloh, 2026-12-08), "I want to look at…", "let's look at…".
+  /\b(?:(?:we|i)(?:'ll|\s+will|\s+shall)\s+be\s+looking\s+at|(?:we|i)(?:'re|\s+are|\s+am|'m)\s+going\s+to\s+look\s+at|(?:i|we)\s+want\s+to\s+look\s+at|let's\s+look\s+at)\b/i,
+  // "…as we talk about cultivating a grateful heart" (New Heritage, 2026-11-29), "to talk to you about the doctrine of revelation" (House On The Rock, 2026-12-13).
+  /\b(?:as|when)\s+we\s+(?:talk|look)\s+(?:about|at)\b/i,
+  /\bto\s+(?:talk|speak|share|preach)\s+(?:to|with)\s+(?:you|us)\s+(?:on|about)\b/i,
   // "The topic is only one life", but "the message is one: go ye into the world…" (Elevation Church, 2026-11-29).
   /\bthe\s+(?:message|sermon|subject|topic|title)\s+(?:is|will\s+be)\b/i,
   // "This morning I will talk about developing capacity to lead through uncertainty."
@@ -49,7 +57,7 @@ const WEAK: RegExp[] = [
  * misheard). It goes to the AI like a plain cue: up by itself only when said
  * twice, else a card. A title is never lost for want of the exact words.
  */
-const WIDE = /\b(?:titled|entitled|the\s+title|title\s+of|topic|theme)\b/i;
+const WIDE = /\b(?:titled|entitled|the\s+title|title\s+of|topic|theme|subject\s+matter)\b/i;
 
 /** "Titled" said of something other than the sermon, in the words just before or after the cue. */
 const NOT_SERMON = /\b(?:song|songs|hymn|hymns|chorus|choir|book|books|album|video|film|movie|programme|program|conference|event|testimony|testimonies|poem|play|drama|anthem|tune|crusade|camp|retreat|concert|theme\s+for\s+(?:this|next|the)\s+year)\b/i;
@@ -72,6 +80,13 @@ const ENOUGH_WORDS = 45;
 export const PASSAGE_AFTER_MS = 60_000;
 /** Looking back for a title missed (lookBack): about the last four minutes of speech. */
 export const LOOK_BACK_CHARS = 3500;
+/**
+ * After a title, another title heard this much later is a new one: the
+ * service's second speaker. At New Heritage (2026-11-29) the morning's Bible
+ * study was "David's coronation…" and the sermon, an hour on, "Cultivating a
+ * grateful heart".
+ */
+export const NEW_TITLE_MS = 20 * 60_000;
 /** What came before the cue, for the AI: this many characters. */
 const BEFORE_CHARS = 500;
 /** What came before the cue, kept for the passage named just before the title ("Luke chapter 8 verse 22. And this morning I will talk about…"). */
@@ -124,8 +139,8 @@ export class TitleTracker {
   private log = "";
   private open: { at: number; strong: boolean; words: string[]; ended: boolean; before: string } | null = null;
   private passage: { at: number; title: HeardTitle; words: string[]; before: string } | null = null;
-  /** A strong title heard: weak cues after it are passed over. */
-  private titled = false;
+  /** When a strong title was heard: weak cues after it are passed over, until NEW_TITLE_MS (another speaker's). */
+  private titled = -Infinity;
 
   constructor(
     private onTitle: (t: HeardTitle) => void,
@@ -139,7 +154,7 @@ export class TitleTracker {
     this.log = "";
     this.open = null;
     this.passage = null;
-    this.titled = false;
+    this.titled = -Infinity;
   }
 
   /**
@@ -161,7 +176,7 @@ export class TitleTracker {
       this.open.ended = /[.!?]["')\]]?$/.test(clean);
     } else {
       const cue = findTitleCue(clean, this.recent);
-      if (cue && (cue.strong || !this.titled)) {
+      if (cue && (cue.strong || now - this.titled >= NEW_TITLE_MS)) {
         const said = clean.slice(cue.start);
         const before = `${this.recent} ${clean.slice(0, cue.start)}`.trim();
         this.open = { at: now, strong: cue.strong, words: said.split(" "), ended: /[.!?]["')\]]?$/.test(clean) && said.split(" ").length > 6, before };
@@ -178,7 +193,7 @@ export class TitleTracker {
       const waited = now - o.at;
       if ((waited >= TITLE_WINDOW_MS && (o.ended || waited >= TITLE_MAX_MS)) || o.words.length >= ENOUGH_WORDS) {
         this.open = null;
-        if (o.strong) this.titled = true;
+        if (o.strong) this.titled = o.at;
         const t: HeardTitle = { text: o.words.join(" "), before: o.before.slice(-BEFORE_CHARS), strong: o.strong, at: o.at };
         this.onTitle(t);
         this.passage = { at: o.at, title: t, words: [...o.words], before: o.before.slice(-BEFORE_PASSAGE_CHARS) };

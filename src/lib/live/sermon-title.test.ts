@@ -103,3 +103,29 @@ describe("the wide net", () => {
     expect(t.lookBack()).toBe("");
   });
 });
+
+describe("more ways a title is announced (full scan, 2026-12-15)", () => {
+  it.each([
+    ["And today, my sermon just changed right now. And I want to call it the goodness of God that comes when you follow him.", true],
+    ["Alright, ehm, I want to just show you about something I tagged, the mind of Christ which is the winning mindset.", true],
+    ["In the name of Jesus, we'll be looking at wonders of spiritual authority.", false],
+    ["So we'll be bringing this series to a close this as we talk about cultivating a grateful heart.", false],
+    ["So I must take a few moments before I go to my meat to talk to you about the doctrine of revelation.", false],
+    ["And that takes me to the next subject matter. Are you a wheat?", false],
+  ])("hears %s", (text, strong) => {
+    expect(findTitleCue(text)).toMatchObject({ strong });
+  });
+
+  it("hears another speaker's title well after the first", () => {
+    const titles: HeardTitle[] = [];
+    const t = new TitleTracker((h) => titles.push(h));
+    t.heard("And our topic for this morning is David's coronation and the capture of Jerusalem.", 0);
+    for (let at = 1_000; at <= 30_000; at += 1_000) t.tick(at);
+    t.heard("So we'll be bringing this series to a close as we talk about cultivating a grateful heart.", 5 * 60_000);
+    for (let at = 5 * 60_000; at <= 6 * 60_000; at += 1_000) t.tick(at);
+    expect(titles).toHaveLength(1);
+    t.heard("So we'll be bringing this series to a close as we talk about cultivating a grateful heart.", 70 * 60_000);
+    for (let at = 70 * 60_000; at <= 71 * 60_000; at += 1_000) t.tick(at);
+    expect(titles).toHaveLength(2);
+  });
+});
