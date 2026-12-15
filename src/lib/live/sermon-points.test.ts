@@ -836,3 +836,64 @@ describe("a statement with the word point", () => {
     expect(heard).toEqual(["Point 1"]);
   });
 });
+
+// Every numbered item the detector would send to the AI, read over 137 sermons (2026-12-15).
+describe("what isn't a sermon point (137 sermons read, 2026-12-15)", () => {
+  it.each([
+    ["Second Timothy chapter one verse seven. It says for God has not given us", "point"],
+    ["First John three seven. First John three seven.", "point"],
+    ["Take the first step. Mhmm. Yes, sir.", null],
+    ["Finally, brethren, whatsoever things are true", "point"],
+    ["first thing tomorrow morning. Submit it.", null],
+    ["Bewadebe, start us from level one. I don't waste my time.", null],
+    ["And you came out with the composite subject as the answer is fifteen point two seven.", null],
+  ])("no signpost in %s", (text, series) => {
+    expect(findCue(text, series, 1)).toBeNull();
+  });
+
+  it.each([
+    ["a passage", [[1, "Number one, James four verse seven. James four verse seven. Then I will tell us something about that."]]],
+    ["a passage", [[1, "Number five, First Corinthians ten ten. First Corinthians ten ten. Let's see that."]]],
+    ["a testimony", [[1, "Firstly I want to thank God for helping me pass my professional exams. I'd written in March."]]],
+    ["the media desk", [[1, "Number two song. Copy it to this place. My three song, copy it to this place."]]],
+    ["an app", [[1, "Number one, download it. Step two, tap sign and create your free profile. If you already have one, log in."]]],
+    ["a decree", [[1, "Number two, whoever that is supposed to remember you for good this month, I commission them to remember you."]]],
+    ["a story", [[1, "He comes to God and the first thing God asked him is, what do you have? What do you have?"]]],
+    ["a rank", [[1, "Jesus wants to be what? Number one. Number one."]]],
+    ["a question", [[1, "The first thing I want to ask you this morning, whose mindset are you carrying?"]]],
+  ] as [string, [number, string][]][])("passes over %s", (_kind, lines) => {
+    expect(service(lines)).toEqual([]);
+  });
+
+  it("numbered announcements, and the sermon's own count after them (Faith Tabernacle, 2026-11-29)", () => {
+    const heard = service([
+      [30, "Number one, the Shiloh prayer hour commences tomorrow, Wednesday, and takes place at 6 a.m. daily."],
+      [30.5, "Number two, good news. Shilo 2026."],
+      [31, "Number three, praise the Lord. Covenant hour of prayer continues, Monday to Saturday, in over 600 locations."],
+      [31.5, "Number four, be reminded of our free transport operation at major hubs."],
+      [60, "Number one, I must start thinking as a commander of angels. I must start thinking as a commander of angels."],
+      [61, "Secondly, I must start thinking of the supernatural as my natural lifestyle."],
+      [62, "Number three, I must start thinking unlimited possibilities for that is my heritage in redemption."],
+    ]);
+    expect(shown(heard)).toEqual(["Point 1", "Point 2?", "Point 3"]);
+  });
+
+  it("still hears the points of a teaching told as a story (Pastor E.A. Adeboye)", () => {
+    const heard = service([
+      [12, "The first thing that happened that day was that the Holy Spirit came down. Power came down."],
+      [13, "And the second thing that happened was that God, the Father spoke."],
+    ]);
+    expect(heard.map((p) => p.label)).toEqual(["Point 1", "Point 2"]);
+  });
+});
+
+describe("a point that only mentions a time, a place or a link", () => {
+  it.each([
+    "Number two, wake up at 5 a.m. and pray before the day starts. Wake up at 5 a.m.",
+    "Number two, transformation takes place in the mind before it shows on the outside.",
+    "Number two, there is a link between your faith and your works. A link.",
+    "Number two, tap on the anointing of the Holy Spirit. Tap on the anointing.",
+  ])("is still a point: %s", (text) => {
+    expect(service([[1, "Number one, God is faithful. God is faithful."], [2, text]]).map((p) => p.label)).toEqual(["Point 1", "Point 2"]);
+  });
+});
