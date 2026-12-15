@@ -81,3 +81,9 @@ describe("titlePassage", () => {
     expect(typedPassages("", shape)).toEqual([]);
   });
 });
+
+describe("sermon heard as seminar", () => {
+  it.each(["So today's seminar is titled the life of Christ in us.", "The title of today's seminar is the life of Christ in us."])("hears %s", (text) => {
+    expect(findTitleCue(text)?.strong).toBe(true);
+  });
+});

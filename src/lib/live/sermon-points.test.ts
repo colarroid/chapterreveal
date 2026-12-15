@@ -822,3 +822,17 @@ describe("points said together", () => {
     expect(got).toEqual(["Point 4"]);
   });
 });
+
+describe("a statement with the word point", () => {
+  it("hears \"That's the first point for today. Living in Christ.\" as point 1", () => {
+    const heard: string[] = [];
+    const t = new PointTracker((p) => heard.push(p.label));
+    let now = 0;
+    for (const l of ["That's the first point for today.", "Living in Christ.", "So we are expected as Christians to live in Christ.", "How we moved, how we talked to people."]) {
+      now += 2500;
+      t.heard(l, now);
+    }
+    for (let at = now; at < now + 25_000; at += 500) t.tick(at);
+    expect(heard).toEqual(["Point 1"]);
+  });
+});

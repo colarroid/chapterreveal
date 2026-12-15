@@ -12,6 +12,8 @@ import { asHeard } from "./sermon-points";
 const SYSTEM = `You help a church's media team during a live service. Speech recognition is transcribing the service, and it mishears words.
 Someone may have just announced the title of the sermon. "heard" is the words from the cue ("I titled this…", "my subject this morning is…", "I want to talk about…") on; "said_before" is what was said just before, for context.
 
+Speech recognition often hears "sermon" as "seminar" or "salmon": read those as "sermon".
+
 Decide whether this is the preacher announcing the title or topic of his sermon (the message he is preaching now or about to preach). It is NOT when it is: a testimony, song, hymn, book, video or programme being introduced ("the next testimony is titled…", "our hymn is titled…"); the church's theme for the year or month; another meeting's topic in the announcements ("the midweek service will hold on Wednesday… the topic is…"); a past or future message ("next week I will teach on…", "last week I preached on…"); or a passing remark ("I want to talk about my experience in the bank", "I want to talk to you"). An announced series name counts only when he says today's message is it.
 
 If it is the sermon title, write it for the projector screen:
