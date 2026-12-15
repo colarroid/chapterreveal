@@ -64,7 +64,10 @@ export async function titleSermon(input: { text: string; before?: string; strong
   const passage = typeof reply?.passage === "string" ? reply.passage.trim().slice(0, 40) : "";
   const doubtful = Array.isArray(reply?.doubtful) ? reply.doubtful.filter((w): w is string => typeof w === "string" && !!w.trim()) : [];
   const n = title.split(/\s+/).length;
-  // A plain cue ("I want to talk about…") goes up by itself only when he said it twice: the way a title is announced.
+  // After a plain cue ("I want us to look at Jehovah Jireh.") a title said once goes up by itself when the AI
+  // confirms it, sure of every word (2026-12-15: in the AI test, every title held only for being said once was
+  // real; the sentences that weren't titles, the AI wasn't sure of). When the AI hedges, only a title said
+  // twice, or after a clear cue, still goes up.
   const twice = said(title, input.text) >= 2;
   // Said plainly, straight after the cue and whole ("I've titled this blessed to be a blessing."):
   // it goes up even when the AI hedged. Its "sure" varied from run to run on the same words.
@@ -86,9 +89,7 @@ export async function titleSermon(input: { text: string; before?: string; strong
             ? "cut off"
             : !asHeard(title, input.text)
               ? "words not as heard"
-              : !input.strong && !twice
-                ? "said once, after a plain cue"
-                : undefined;
+              : undefined;
   return { ok: true, result: { title, sure: !held, ...(held && { held }), ...(passage && { passage }) } };
 }
 
