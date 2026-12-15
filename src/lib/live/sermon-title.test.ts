@@ -129,3 +129,73 @@ describe("more ways a title is announced (full scan, 2026-12-15)", () => {
     expect(titles).toHaveLength(2);
   });
 });
+
+// Every sentence the detector would send to the AI, read over 137 sermons (2026-12-15): what a title
+// was said with, and what else was caught. The tracker is fed line by line, as the console feeds it.
+describe("what goes to the AI (137 sermons read, 2026-12-15)", () => {
+  const heard = (lines: string[], before = ""): HeardTitle[] => {
+    const titles: HeardTitle[] = [];
+    const t = new TitleTracker((h) => titles.push(h));
+    if (before) t.heard(before, 0);
+    lines.forEach((l, k) => t.heard(l, 1_000 + k * 2_000));
+    for (let at = 1_000; at <= 60_000; at += 1_000) t.tick(at);
+    return titles;
+  };
+
+  it.each([
+    [["Now let's quickly move because of time. I want us to", "talk about the misconception", "of power and authority. I've told you practically"]],
+    [["So I want us to look at very quickly the", "subject no more lack. And then we take the communion."]],
+    [["And that takes me to the next subject matter. Are you a wheat? Are you a chaff?"]],
+    [["To teach you about what? Receiving. That's what today's teaching is about."]],
+    [["We're going to be talking about dispelling fear. God has not given us the spirit of fear."]],
+    [["So I'm talking to you about the Christian attitude. New Testament attitude."]],
+    [["And in the morning, we're looking at when God visit. What are the things that happen when he visit?"]],
+    [["Tonight we've been asked to consider the topic be ready."]],
+    [["Okay, so today's bible study topic is raising Godly children. Raising Godly children."]],
+  ])("sends %j", (lines) => {
+    expect(heard(lines)).toHaveLength(1);
+  });
+
+  it.each([
+    [["Let's look at Romans chapter seven verse fifteen. Let's look at KJV."]],
+    [["Let's look at slide four. Let's look at slide four."]],
+    [["We're going to look at Psalm 30 11-12. Psalm 30 11-12 it says."]],
+    [["I call it a little stressing because it's not as if it's at the point of death."]],
+    [["We call it fall. Mhmm. We're not surprised when snow started coming."]],
+    [["That's what I'm talking about. You enter into the house."]],
+    [["We are talking about mindset. If God will partner with you to take territories."]],
+    [["They are entitled to stipend from time to time, maybe on a monthly basis."]],
+    [["Our theme for November twenty twenty six is the power of seed."]],
+    [["Scroll down. Change the title and the description. Scroll down."]],
+    [["Next Sunday the topic we will be looking into seed of gratitude. Please, let's take note of that.", "Let's remind others and let's ask them to come early to church."]],
+    [["We'll be looking at the topic wheat and chaff. So let's come together. The service starts by eight thirty AM."]],
+    [["I want to speak with you about something. Church, never send academicity to my boss before."]],
+    [["Tongue titled good God. May you be blessed as we listen in Jesus name."]],
+  ])("passes over %j", (lines) => {
+    expect(heard(lines)).toHaveLength(0);
+  });
+
+  it("a false 'we call it' doesn't stop the real title after it (Pastor Mensa Otabil)", () => {
+    const titles = heard(
+      ["So I'm going to focus this week and next week uh at addressing that.", "And so I've titled my message", "today conceived by the Holy Spirit. Conceived by the Holy Spirit."],
+      "Gold, frankincense and myrrh, we call it gold frankincense and myrrh.",
+    );
+    expect(titles).toHaveLength(1);
+    expect(titles[0]).toMatchObject({ strong: true });
+    expect(titles[0].text).toContain("conceived by the Holy Spirit");
+  });
+
+  it("a plain cue still listening gives way to a strong one", () => {
+    const titles = heard(["The theme of of Christmas is the incarnation, Jesus becoming flesh.", "And so I've titled my message today conceived by the Holy Spirit."]);
+    expect(titles.map((t) => t.strong)).toEqual([true]);
+  });
+
+  it("'I want to call it' is a clear title only with the sermon named just before", () => {
+    expect(findTitleCue("I want to call this as a note of warning.")).toMatchObject({ strong: false });
+    expect(findTitleCue("And I want to call it the goodness of God that comes when you follow him.", "And today, my sermon just changed right now.")).toMatchObject({ strong: true });
+  });
+
+  it("'Today's sermon is that…' isn't a title", () => {
+    expect(heard(["The point of today's sermon is that everyone should have a relationship with Christ."])).toHaveLength(0);
+  });
+});
