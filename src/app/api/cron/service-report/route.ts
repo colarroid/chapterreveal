@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LEGAL } from "@/lib/brand";
 import { scoreServices, type DecisionRow, type GapRow, type LineRow, type PointRow, type ServiceRow, type VerseRow } from "@/lib/ops/service-report";
 import { supabaseServer } from "@/lib/supabase/server";
+import { kimiBalance, LOW_CREDIT } from "@/lib/ops/kimi-credit";
 import { sendEmail } from "@/lib/summary/send";
 
 // Twice a week, Thursday about 9 pm and Sunday about 5 pm Nigeria time,
@@ -96,8 +97,12 @@ export async function GET(req: NextRequest) {
   const problems = scores.reduce((n, s) => n + s.issues.length, 0);
   const subject = `ReedArk services: ${scores.length} service${scores.length === 1 ? "" : "s"}, ${problems ? `${problems} thing${problems === 1 ? "" : "s"} to look at` : "nothing went wrong"}`;
   const day = (iso: string) => new Date(iso).toUTCString().slice(0, 22);
+  // What's left on Kimi's account (sermon points and titles, summaries, song search), and a nudge when it's low.
+  const credit = await kimiBalance();
+  const creditLine = credit === null ? "AI credit: couldn't be read." : `AI credit: $${credit.toFixed(2)}${credit < LOW_CREDIT ? ". Low: top up at platform.moonshot.ai before the next service." : "."}`;
   const html =
     `<p><b>${escape(subject)}</b></p>` +
+    `<p style="margin:4px 0${credit !== null && credit < LOW_CREDIT ? ";color:#b42318" : ""}">${escape(creditLine)}</p>` +
     scores
       .map(
         (s) =>
@@ -107,7 +112,7 @@ export async function GET(req: NextRequest) {
             : `<p style="margin:0;color:#0a7a2f">Nothing went wrong.</p>`),
       )
       .join("");
-  const text = `${subject}\n\n${scores.map((s) => `${s.church}, ${day(s.started_at)} UTC: ${s.minutes} min, ${s.auto} by Auto${s.speedMs !== null ? ` (typically ${(s.speedMs / 1000).toFixed(1)} s to the screen)` : ""}, ${s.operator} by the operator.\n${s.issues.map((i) => `  ${mmss(i.minute)}: ${i.what}`).join("\n") || "  Nothing went wrong."}`).join("\n\n")}`;
+  const text = `${subject}\n${creditLine}\n\n${scores.map((s) => `${s.church}, ${day(s.started_at)} UTC: ${s.minutes} min, ${s.auto} by Auto${s.speedMs !== null ? ` (typically ${(s.speedMs / 1000).toFixed(1)} s to the screen)` : ""}, ${s.operator} by the operator.\n${s.issues.map((i) => `  ${mmss(i.minute)}: ${i.what}`).join("\n") || "  Nothing went wrong."}`).join("\n\n")}`;
 
   // The scheduled run (the database calls it without signing in, like the
   // sign-in check), or an admin asking for it with ?send=1. An admin just

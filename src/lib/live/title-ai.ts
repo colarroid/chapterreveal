@@ -1,5 +1,5 @@
 import "server-only";
-import { askKimi } from "@/lib/summary/sermon";
+import { askKimiRetry } from "@/lib/summary/sermon";
 import { asHeard } from "./sermon-points";
 
 // The sermon title the preacher has just announced (lib/live/sermon-title.ts),
@@ -10,7 +10,9 @@ import { asHeard } from "./sermon-points";
 // service and by the replay of past sermons.
 
 const SYSTEM = `You help a church's media team during a live service. Speech recognition is transcribing the service, and it mishears words.
-Someone may have just announced the title of the sermon. "heard" is the words from the cue ("I titled this…", "my subject this morning is…", "I want to talk about…") on; "said_before" is what was said just before, for context.
+Someone may have just announced the title of the sermon. "heard" is the words from the cue ("I titled this…", "my subject this morning is…", "I want to talk about…") on; "said_before" is what was said in the two minutes or so before, for context.
+
+First decide which part of the service this is, from "said_before" and "heard": "sermon" (the preacher about to preach or preaching his message), "testimony", "offering", "prayer", "announcements", "altar_call", or "other" (worship, a video, a drama…). Only in the sermon can it be the sermon's title.
 
 Speech recognition often hears "sermon" as "seminar" or "salmon": read those as "sermon".
 
@@ -25,7 +27,7 @@ If it is the sermon title, write it for the projector screen:
 
 When "looking_back" is true, "heard" is instead the last few minutes before the sermon's first point, in which no title was caught: look through all of it for the preacher announcing the title of his sermon in any words ("the message I've called…", "what I'll be sharing with you is…"), by the same rules. Only a title he plainly announced, never a summary of what he talked about.
 
-Answer in JSON only: {"title": true, "text": "...", "sure": true, "doubtful": [], "passage": ""} or {"title": false}.`;
+Answer in JSON only: {"part": "sermon", "title": true, "text": "...", "sure": true, "doubtful": [], "passage": ""} or {"part": "...", "title": false}.`;
 
 /** The longest title that goes up by itself. */
 const MAX_WORDS = 12;
@@ -43,17 +45,18 @@ export interface SermonTitle {
   held?: string;
   /** The passage the AI heard named with it ("Genesis 12:1-3"), unchecked: the console reads it again with its own parser. */
   passage?: string;
+  /** Not the title because it was said outside the sermon: the part the AI heard. */
+  part?: string;
 }
 
 export async function titleSermon(input: { text: string; before?: string; strong?: boolean; lookBack?: boolean }): Promise<{ ok: true; result: SermonTitle } | { ok: false; why: string }> {
-  const ask = () => askKimi(SYSTEM, JSON.stringify({ heard: input.text, ...(input.before && { said_before: input.before }), ...(input.lookBack && { looking_back: true }) }), { timeoutMs: 15_000, think: false });
-  let answer = await ask();
-  if (!answer.ok && /429/.test(answer.why)) {
-    await new Promise((r) => setTimeout(r, 1500));
-    answer = await ask();
-  }
+  // Asked again if it fails, within the time a title is still worth showing (askKimiRetry).
+  const answer = await askKimiRetry(SYSTEM, JSON.stringify({ heard: input.text, ...(input.before && { said_before: input.before }), ...(input.lookBack && { looking_back: true }) }), { timeoutMs: 15_000, withinMs: 25_000 });
   if (!answer.ok) return { ok: false, why: answer.why };
-  const reply = answer.json as { title?: unknown; text?: unknown; sure?: unknown; doubtful?: unknown; passage?: unknown } | null;
+  const reply = answer.json as { part?: unknown; title?: unknown; text?: unknown; sure?: unknown; doubtful?: unknown; passage?: unknown } | null;
+  // Said outside the sermon (a testimony "titled…", a play in the announcements): not its title.
+  const part = typeof reply?.part === "string" ? reply.part.trim().toLowerCase() : "";
+  if (part && part !== "sermon" && part !== "other" && !input.lookBack) return { ok: true, result: { title: null, sure: false, why: "not-a-title", part } };
   const raw = reply?.title === true && typeof reply.text === "string" ? reply.text : "";
   const cleaned = raw.trim().replace(/^["“']+|["”']+$/g, "").replace(LEAD_IN, "").replace(/[.。!]+$/, "").trim();
   const title = cleaned ? (cleaned[0].toUpperCase() + cleaned.slice(1)).slice(0, 90) : "";
@@ -67,7 +70,9 @@ export async function titleSermon(input: { text: string; before?: string; strong
   // it goes up even when the AI hedged. Its "sure" varied from run to run on the same words.
   const plain = !doubtful.length && n <= 8 && !DANGLING.test(title) && (input.strong || twice) && rightAfterCue(title, input.text);
   // Found looking back, after the sermon moved on to its points: a card for the operator, never up by itself.
-  const held = input.lookBack
+  const held = part === "other" && !input.lookBack
+    ? "AI not sure it's the sermon"
+    : input.lookBack
     ? !asHeard(title, input.text)
       ? "words not as heard"
       : "found looking back"

@@ -21,9 +21,9 @@ export async function POST(req: Request) {
   // Looking back over the last few minutes (lib/live/sermon-title.ts lookBack), or a cue and the words after it.
   const text = clip(body.text, lookBack ? 3600 : 1500).trim();
   if (!text) return NextResponse.json({ error: "Nothing to read." }, { status: 400 });
-  const answer = await titleSermon({ text, before: clip(body.before, 600).trim(), strong: body.strong === true, lookBack });
+  const answer = await titleSermon({ text, before: clip(body.before, 2000).trim(), strong: body.strong === true, lookBack });
   if (!answer.ok) return NextResponse.json({ error: answer.why }, { status: 502 });
-  const { title, sure, why, held } = answer.result;
+  const { title, sure, why, held, part } = answer.result;
   // Not titled: say why, so a card can say what held it back.
-  return NextResponse.json({ title, sure, why, ...(held && { held }) });
+  return NextResponse.json({ title, sure, why, ...(held && { held }), ...(part && { part }) });
 }

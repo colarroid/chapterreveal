@@ -12,6 +12,7 @@ import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/t
 import { Button, Dots, IconButton, Kbd } from "@/components/ui";
 import { AUTO_MIN_CONFIDENCE, AutoShow, eligible, HAND_HOLD_MS, LATE_MS, TakeDowns } from "@/lib/live/auto-show";
 import { PRAYER_HOLD_MS, PrayerWatch } from "@/lib/live/prayer";
+import { ServicePartWatch } from "@/lib/live/service-part";
 import { outbox } from "@/lib/live/outbox";
 import { OPEN_VERSE_EVENT, takeOpenVerse } from "@/lib/live/open-verse";
 import { asksForScreen, BRING_BACK_MS, cleanTakeDown, PUT_BACK_MS, isReading, isTalkedAbout, verseKeywords, versePhrases, waitingSince, type TakeDown } from "@/lib/live/take-down";
@@ -37,7 +38,7 @@ import { readTo } from "@/lib/live/read-to";
 import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { scriptureIntent } from "@/lib/live/scripture-intent";
-import { PointTracker, pointWords, type HeardPoint } from "@/lib/live/sermon-points";
+import { PointTracker, pointWords, type HeardPoint, POINT_CONTEXT_CHARS } from "@/lib/live/sermon-points";
 import { MAX_PASSAGES, NEW_TITLE_MS, TitleTracker, titlePassages, typedPassages } from "@/lib/live/sermon-title";
 import { FIX_TRIES, FIX_WITHIN_MS, mayCorrect } from "@/lib/live/point-fix";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -194,6 +195,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   /** Whether the service is in prayer (lib/live/prayer.ts): verses heard then stay cards. */
   const prayerWatch = useRef(new PrayerWatch());
   const isPraying = useCallback(() => prayerWatch.current.praying(Date.now()), []);
+  /** Which part of the service it is (lib/live/service-part.ts): points and titles heard outside the sermon aren't its own. */
+  const partWatch = useRef(new ServicePartWatch());
   /** The sermon as it's understood so far (lib/live/sermon-context.ts): its points, their scriptures, stories, the close. */
   const sermon = useRef(new SermonContext());
   /** Changes when the outline does, for what the points list shows of it. */
@@ -218,10 +221,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     }
     if (final && !late) {
       prayerWatch.current.hear(text, Date.now());
+      partWatch.current.hear(text, Date.now());
       setPraying(prayerWatch.current.praying(Date.now()));
     }
     if (final) {
-      recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-200);
+      // About two minutes of speech: the AI reads a point or a title with what led up to it.
+      recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-400);
       pointRef.current?.(text);
       // The sermon's outline, after the tracker (it heard this line with the outline as it was before it).
       const now = Date.now();
@@ -825,12 +830,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       pointsRef.current = f(pointsRef.current);
       setPoints(pointsRef.current);
     };
-    type Titled = { res: Response | null; data: { title?: string | null; sure?: boolean; why?: string; points?: string[] } | null; asked: number };
+    type Titled = { res: Response | null; data: { title?: string | null; sure?: boolean; why?: string; points?: string[]; part?: string; error?: string } | null; asked: number };
     // What came just before the signpost, and the verse up, for the AI to read the point by.
     const contextOf = (p: HeardPoint) => {
       const all = recentWords.current.join(" ");
       const at = all.lastIndexOf(p.text.slice(0, 40));
-      const before = at > 0 ? all.slice(Math.max(0, at - 500), at).trim() : "";
+      const before = at > 0 ? all.slice(Math.max(0, at - POINT_CONTEXT_CHARS), at).trim() : "";
       const up = shownRef.current && selectionRef.current?.slides[selectionRef.current.index];
       const verse = up ? `${up.label}: ${up.lines.map((l) => l.text).join(" ")}`.slice(0, 400) : "";
       return { earlier: titled.current, before, verse, up };
@@ -865,12 +870,16 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             const why = !res
               ? "No connection"
               : data?.why === "not-a-point"
-                ? "AI said it isn't a point"
+                ? data.part
+                  ? `AI said it was the ${partName(data.part)}, not the sermon`
+                  : "AI said it isn't a point"
                 : res.ok
                   ? "AI gave no title"
-                  : Date.now() - asked > 14_000
-                    ? "AI took too long"
-                    : "AI couldn't be reached";
+                  : data?.error === AI_OUT_OF_CREDIT
+                    ? "AI out of credit"
+                    : Date.now() - asked > 24_000
+                      ? "AI took too long"
+                      : "AI couldn't be reached";
             logPointRef.current("titled", p.label, { title: null, sure: false, why });
             const heard = pointWords(p.said);
             if (!heard) return;
@@ -967,9 +976,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         logPointRef.current("heard", SERMON_TITLE_LABEL, { strong: h.strong, heard: h.text });
         void (async () => {
           const res = await fetch("/api/sermons/title", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: h.text, before: h.before, strong: h.strong }) }).catch(() => null);
-          const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean; why?: string } | null;
+          const data = (await res?.json().catch(() => null)) as { title?: string | null; sure?: boolean; why?: string; part?: string; error?: string } | null;
           if (!data?.title) {
-            logPointRef.current("titled", SERMON_TITLE_LABEL, { title: null, sure: false, why: !res ? "No connection" : data?.why === "not-a-title" ? "AI said it isn't the title" : "AI gave no title" });
+            const why = !res ? "No connection" : data?.error === AI_OUT_OF_CREDIT ? "AI out of credit" : data?.why === "not-a-title" ? (data.part ? `AI said it was the ${partName(data.part)}, not the sermon` : "AI said it isn't the title") : "AI gave no title";
+            logPointRef.current("titled", SERMON_TITLE_LABEL, { title: null, sure: false, why });
             return;
           }
           logPointRef.current("titled", SERMON_TITLE_LABEL, { title: data.title, sure: !!data.sure, strong: h.strong });
@@ -1028,8 +1038,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     pointRef.current = (text) => {
       const now = Date.now();
       const st = sermon.current.state();
-      t.heard(text, now, { praying: prayerWatch.current.praying(now), story: st.activity === "illustration", closed: st.conclusionAt !== null });
-      tt.heard(text, now);
+      const part = partWatch.current.part(now);
+      t.heard(text, now, { praying: prayerWatch.current.praying(now), story: st.activity === "illustration", closed: st.conclusionAt !== null, part });
+      tt.heard(text, now, part);
       // The point just put up, said again with its wording put right ("Distraction. Not detraction."):
       // with Auto on, the AI gives the corrected title and it replaces the one up.
       const fx = fixFor.current;
@@ -2786,6 +2797,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
  * word: it never shows alongside Fill projector screen and Stop presenting.
  */
 const BUTTON_LABEL = "hidden @[34rem]:inline";
+/** The point and title routes' error when Kimi's account has no credit (lib/summary/sermon.ts OUT_OF_CREDIT). */
+const AI_OUT_OF_CREDIT = "Kimi out of credit";
+/** A part of the service as the AI named it, for the operator's card. */
+const partName = (part: string) => ({ testimony: "testimonies", offering: "offering", prayer: "prayer", announcements: "announcements", altar_call: "altar call" })[part] ?? part.replace(/_/g, " ");
 
 /** Beside a verse the search found: adds it to today's scriptures, as the + beside a song adds it to the playlist (songs/song-parts.tsx). */
 function PlanButton({ planned, onAdd }: { planned: boolean; onAdd: () => void }) {

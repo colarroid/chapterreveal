@@ -22,9 +22,9 @@ export async function POST(req: Request) {
   if (!label || !text) return NextResponse.json({ error: "Nothing to read." }, { status: 400 });
   const earlier = Array.isArray(body.earlier) ? body.earlier.slice(-12).map((e) => clip(e, 140)).filter(Boolean) : [];
 
-  const answer = await titlePoint({ label, text, earlier, before: clip(body.before, 600).trim(), verse: clip(body.verse, 400).trim(), overview: body.overview === true, announced: clip(body.announced, 200).trim(), question: clip(body.question, 200).trim(), count: typeof body.count === "number" ? Math.min(5, Math.max(0, Math.round(body.count))) : undefined });
+  const answer = await titlePoint({ label, text, earlier, before: clip(body.before, 2000).trim(), verse: clip(body.verse, 400).trim(), overview: body.overview === true, announced: clip(body.announced, 200).trim(), question: clip(body.question, 200).trim(), count: typeof body.count === "number" ? Math.min(5, Math.max(0, Math.round(body.count))) : undefined });
   if (!answer.ok) return NextResponse.json({ error: answer.why }, { status: 502 });
   // No title: say why, for the console's row (the operator still gets the point, as heard).
-  const { title, sure, why, points } = answer.result;
-  return NextResponse.json({ title, sure, why, points });
+  const { title, sure, why, points, part } = answer.result;
+  return NextResponse.json({ title, sure, why, points, ...(part && { part }) });
 }

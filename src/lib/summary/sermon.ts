@@ -195,6 +195,31 @@ function sameSermon(supabase: SupabaseClient, churchId: string) {
 type KimiAnswer = { ok: true; json: unknown } | { ok: false; why: string };
 
 /** Asks Kimi for a JSON object. Failures say why, in a few words. */
+/** Kimi's account has no credit left: every call fails until it's topped up. */
+export const OUT_OF_CREDIT = "Kimi out of credit";
+const OUT_OF_CREDIT_REPLY = /insufficient balance|exceeded_current_quota|suspended|recharge/i;
+
+/**
+ * Kimi asked again when it fails (busy, slow, unreachable), within a time
+ * limit: a point or title that reaches the screen two minutes late is wrong,
+ * the preacher has moved on. Up to `tries` times, each given what's left of
+ * `withinMs`; never again when the account is out of credit. What still
+ * fails waits on a card for the operator, never on the screen.
+ */
+export async function askKimiRetry(system: string, user: string, { timeoutMs = 12_000, withinMs = 25_000, tries = 3 } = {}): Promise<KimiAnswer> {
+  const until = Date.now() + withinMs;
+  let answer: KimiAnswer = { ok: false, why: "Kimi took too long" };
+  for (let i = 0; i < tries; i++) {
+    const left = until - Date.now();
+    if (left < 2_000) break;
+    answer = await askKimi(system, user, { timeoutMs: Math.min(timeoutMs, left), think: false });
+    if (answer.ok || answer.why === OUT_OF_CREDIT || answer.why === "Kimi key not set") return answer;
+    // A moment before the next try: longer each time, within what's left.
+    if (i < tries - 1) await new Promise((r) => setTimeout(r, Math.max(0, Math.min(1_000 * (i + 1), until - Date.now() - 2_000))));
+  }
+  return answer;
+}
+
 export async function askKimi(system: string, user: string, { timeoutMs = KIMI_TIMEOUT_MS, think = true } = {}): Promise<KimiAnswer> {
   const key = process.env.MOONSHOT_API_KEY?.trim();
   if (!key) return { ok: false, why: "Kimi key not set" };
@@ -214,7 +239,14 @@ export async function askKimi(system: string, user: string, { timeoutMs = KIMI_T
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
-      console.error(`Kimi failed (${res.status}):`, (await res.text()).slice(0, 300));
+      const body = (await res.text()).slice(0, 300);
+      console.error(`Kimi failed (${res.status}):`, body);
+      // The account out of money (2026-12-15: "suspended due to insufficient balance"): asking again won't help.
+      if (OUT_OF_CREDIT_REPLY.test(body)) {
+        // The owner is told (by email, at most every few hours).
+        void import("@/lib/ops/kimi-credit").then((m) => m.noteOutOfCredit()).catch(() => {});
+        return { ok: false, why: OUT_OF_CREDIT };
+      }
       return { ok: false, why: `Kimi answered ${res.status}` };
     }
     const reply = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
