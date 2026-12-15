@@ -1,5 +1,5 @@
 import "server-only";
-import { askKimi } from "@/lib/summary/sermon";
+import { askKimi, askKimiRetry } from "@/lib/summary/sermon";
 import { BOOKS } from "@/lib/scripture/books";
 import { acceptFix } from "./point-fix";
 import { asHeard, saidAfterIs, withoutLeadIn } from "./sermon-points";
@@ -21,7 +21,9 @@ export const isReference = (title: string) => REFERENCE.test(title) && title.spl
 const PLAIN_WORDS = 8;
 
 const SYSTEM = `You help a church's media team during a live service. Speech recognition is transcribing the preacher, and it mishears words.
-The preacher has just signposted a numbered point of the sermon. "signpost" is how it was numbered (e.g. "Pillar 3"); "heard" is the signpost and the words after it; "earlier_points" are the titles of the points before it; "said_before" is what the preacher said just before the signpost, and "on_screen" the Bible verse on the screen, if any: context, not part of the point.
+The preacher has just signposted a numbered point of the sermon. "signpost" is how it was numbered (e.g. "Pillar 3"); "heard" is the signpost and the words after it; "earlier_points" are the titles of the points before it; "said_before" is what was said in the two minutes or so before the signpost, and "on_screen" the Bible verse on the screen, if any: context, not part of the point.
+
+First decide which part of the service this is, from "said_before" and "heard": "sermon" (the preacher teaching his message), "testimony" (someone telling what God did for them, or reading testimonies out), "offering" (tithes, offerings, seeds, giving), "prayer" (praying, prayer points, decrees and declarations over the people: "Number two, you are going to end this year gloriously"), "announcements", "altar_call", or "other" (worship, a video, the media team…). Only in the sermon can it be a sermon point: in any other part it isn't one, however it was numbered ("Number one, my door was locked…" in a testimony; "Number one, the end of year sacrifice is…" in the offering).
 
 Write this point's title for the projector screen:
 - Use the preacher's own words for the point as he stated it, usually the phrase straight after the signpost, before he starts explaining it. Don't summarise his explanation and don't add ideas.
@@ -37,7 +39,7 @@ Write this point's title for the projector screen:
 
 - When "run_through" is true, the preacher named this point and the next ones in one breath ("The first one is putting Jesus first. Second one is carrying your cross and the last one is ready to sacrifice"). Then also give "points": every point he named there, in order, the first one included, each a title in his words by the rules above (e.g. ["Putting Jesus first", "Carrying your cross", "Ready to sacrifice"]). "doubtful" and "sure" then cover them all. When "points_named" is given, he named exactly that many: give exactly that many, and none of his explanation as a point.
 
-Answer in JSON only: {"point": true, "title": "...", "sure": true, "doubtful": []} (with "points": [...] for a run-through) or {"point": false}.`;
+Answer in JSON only: {"part": "sermon", "point": true, "title": "...", "sure": true, "doubtful": []} (with "points": [...] for a run-through) or {"part": "...", "point": false}.`;
 
 /**
  * The longest title that goes up by itself. Hope Nation's first point on
@@ -45,8 +47,10 @@ Answer in JSON only: {"point": true, "title": "...", "sure": true, "doubtful": [
  */
 const MAX_WORDS = 12;
 
-/** How long the AI has to title a point. */
+/** How long the AI has to title a point, each try. */
 const TITLE_TIMEOUT_MS = 15_000;
+/** All tries together: a point shown later than this has been left behind. */
+export const ASK_WITHIN_MS = 25_000;
 
 /** A title ending on one of these stopped mid-phrase. */
 const DANGLING = /\b(?:of|your|my|our|his|her|their|the|a|an|to|and|or|but|for|in|on|with|by|from|at|as|that|is|are|be|will|should|shall|must|can)$/i;
@@ -60,6 +64,8 @@ export interface PointTitle {
   held?: string;
   /** A run-through: every point named, in order, the first one included. */
   points?: string[];
+  /** Not a point because it was said outside the sermon: the part the AI heard ("testimony", "offering"…). */
+  part?: string;
 }
 
 export async function titlePoint(input: {
@@ -75,21 +81,20 @@ export async function titlePoint(input: {
   question?: string;
 }): Promise<{ ok: true; result: PointTitle } | { ok: false; why: string }> {
   const { label, text, earlier, before, verse, overview, announced, question, count } = input;
-  const ask = () =>
-    askKimi(
-      SYSTEM,
-      JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }), ...(overview && count && count >= 2 && { points_named: count }), ...(announced && { list_announced: announced }), ...(question && { question_before: question }) }),
-      // 15 s: at Habitat (2026-11-18) 9 s wasn't enough and the point went untitled.
-      { timeoutMs: TITLE_TIMEOUT_MS, think: false },
-    );
-  let answer = await ask();
-  // The AI busy (429): once more, after a moment.
-  if (!answer.ok && /429/.test(answer.why)) {
-    await new Promise((r) => setTimeout(r, 1500));
-    answer = await ask();
-  }
+  // Asked again if it fails, within the time a point is still worth showing (askKimiRetry).
+  const answer = await askKimiRetry(
+    SYSTEM,
+    JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }), ...(overview && count && count >= 2 && { points_named: count }), ...(announced && { list_announced: announced }), ...(question && { question_before: question }) }),
+    // 15 s a try: at Habitat (2026-11-18) 9 s wasn't enough and the point went untitled.
+    { timeoutMs: TITLE_TIMEOUT_MS, withinMs: ASK_WITHIN_MS },
+  );
   if (!answer.ok) return { ok: false, why: answer.why };
-  const reply = answer.json as { point?: unknown; title?: unknown; sure?: unknown; doubtful?: unknown; points?: unknown } | null;
+  const reply = answer.json as { part?: unknown; point?: unknown; title?: unknown; sure?: unknown; doubtful?: unknown; points?: unknown } | null;
+  // Said outside the sermon (a testimony, the offering…): not its point, whatever else the AI said. "Other"
+  // (worship, a video…) is a guess too vague to lose a point by: it waits on a card. ("The third is rest. Rest is a
+  // weapon": Phaneroo's third point went as "other" in the AI test, 2026-12-15.)
+  const part = typeof reply?.part === "string" ? reply.part.trim().toLowerCase() : "";
+  if (part && part !== "sermon" && part !== "other") return { ok: true, result: { title: null, sure: false, why: "not-a-point", part } };
   // Listing points, the AI often leaves "title" out: the first point is the title.
   const firstOf = overview && Array.isArray(reply?.points) && typeof reply.points[0] === "string" ? reply.points[0] : null;
   const rawTitle = typeof reply?.title === "string" && reply.title.trim() ? reply.title : firstOf;
@@ -109,7 +114,9 @@ export async function titlePoint(input: {
   // Not sure, but stated plainly after "the first one is…", word for word, short and whole: it goes up.
   const plain = !doubtful.length && all.length === 1 && title.split(/\s+/).length <= PLAIN_WORDS && !DANGLING.test(title) && saidAfterIs(title, text);
   const held =
-    all.some(isReference)
+    part === "other"
+      ? "AI not sure it's the sermon"
+      : all.some(isReference)
       ? "a scripture reference"
       : reply?.sure !== true && !plain
         ? "AI not sure"

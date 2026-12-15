@@ -19,6 +19,7 @@
 
 import { BOOKS } from "@/lib/scripture/books";
 import { detect, formatRef, parseSearch, type BibleShape } from "@/lib/scripture/parser";
+import type { ServicePart } from "./service-part";
 
 /** The Bible's books by name, for "we're going to look at Psalm 30" (not a title). */
 const BOOK_NAMES = [...new Set(BOOKS.filter((b) => !b.commonWord && !b.deutero).flatMap((b) => b.spoken))].join("|");
@@ -153,7 +154,7 @@ export const NEW_TITLE_MS = 20 * 60_000;
 /** The end of the last line, read with the next for a cue said over both. */
 const TAIL_CHARS = 30;
 /** What came before the cue, for the AI: this many characters. */
-const BEFORE_CHARS = 500;
+const BEFORE_CHARS = 1800;
 /** What came before the cue, kept for the passage named just before the title ("Luke chapter 8 verse 22. And this morning I will talk about…"). */
 const BEFORE_PASSAGE_CHARS = 250;
 
@@ -241,6 +242,8 @@ export class TitleTracker {
     words: string[];
     ended: boolean;
     before: string;
+    /** The part of the service it was said in (service-part.ts). */
+    part: ServicePart;
   } | null = null;
   private passage: {
     at: number;
@@ -276,7 +279,7 @@ export class TitleTracker {
   }
 
   /** A finished stretch of speech. */
-  heard(text: string, now: number) {
+  heard(text: string, now: number, part: ServicePart = "sermon") {
     const clean = text.replace(/\s+/g, " ").trim();
     if (!clean) return;
     if (this.passage) this.passage.words.push(...clean.split(" "));
@@ -304,6 +307,7 @@ export class TitleTracker {
         words: said.split(" "),
         ended: /[.!?]["')\]]?$/.test(clean) && said.split(" ").length > 6,
         before,
+        part,
       };
     }
     this.recent = `${this.recent} ${clean}`.slice(-BEFORE_CHARS * 2);
@@ -318,12 +322,17 @@ export class TitleTracker {
       if ((waited >= TITLE_WINDOW_MS && (o.ended || waited >= TITLE_MAX_MS)) || o.words.length >= ENOUGH_WORDS) {
         this.open = null;
         const text = o.words.join(" ");
-        if (!notTitle(o.cue, text, o.before)) {
-          if (o.cue.strong) this.titled = o.at;
+        // In a testimony, the offering, the altar call or the announcements ("This testimony is from Valerie and is
+        // titled God's faithfulness", "our stage play titled Shift"): a plain cue isn't the sermon's title, and a clear
+        // one goes to the AI as a plain one, never up on its own.
+        const outside = o.part !== "sermon";
+        if (!(outside && !o.cue.strong) && !notTitle(o.cue, text, o.before)) {
+          const strong = o.cue.strong && !outside;
+          if (strong) this.titled = o.at;
           const t: HeardTitle = {
             text,
             before: o.before.slice(-BEFORE_CHARS),
-            strong: o.cue.strong,
+            strong,
             at: o.at,
           };
           this.onTitle(t);

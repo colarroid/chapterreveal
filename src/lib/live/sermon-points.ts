@@ -9,6 +9,7 @@
 // knows" and "the first one is for your tithe": all handled here or by the AI.
 
 import { BOOKS } from "@/lib/scripture/books";
+import type { ServicePart } from "./service-part";
 
 /** The Bible's books by name ("James four verse seven" is a passage, not a point). */
 const BOOK_NAMES = [...new Set(BOOKS.filter((b) => !b.commonWord && !b.deutero).flatMap((b) => b.spoken))].join("|");
@@ -268,6 +269,8 @@ const NOT_A_POINT: [RegExp, string][] = [
   // "Number one, thank him because of peace that he had given you" (City of Christ).
   [/^[\s,:;-]*(?:thank\s+(?:him|god|the\s+lord|jesus)\b|say\s+father\b)|\bi\s+(?:commission|decree|declare)\s+(?:them|that|it|you|over)\b/i, "prayer"],
 ];
+/** What the preacher said before a point, sent to the AI with it: about the last two minutes. */
+export const POINT_CONTEXT_CHARS = 1800;
 /** Numbered announcements go on: the next items, this soon after one, are announcements too. */
 const NOTICES_MS = 3 * 60_000;
 
@@ -440,7 +443,7 @@ export class PointTracker {
   private seriesAt = 0;
   private lastNumber = 0;
   private done = new Set<string>();
-  private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean; line: string; early?: boolean; group?: number[]; lastCueAt?: number } | null = null;
+  private open: { cue: Cue; at: number; words: string[]; said: string[]; ended: boolean; line: string; early?: boolean; group?: number[]; lastCueAt?: number; part?: ServicePart } | null = null;
   private last: { key: string; label: string; at: number; strong: boolean } | null = null;
   /** The point being heard starts a new set. */
   private restarting = false;
@@ -471,6 +474,8 @@ export class PointTracker {
   /** The service is in prayer now (heard's `praying`), and the sermon has closed (`closed`). */
   private praying = false;
   private closed = false;
+  /** The part of the service the last line was heard in (service-part.ts). */
+  private part: ServicePart = "sermon";
   /** The labels of the points of the set being heard, and the set before it (for taking a short set back as sub-points). */
   private setPoints: string[] = [];
   private prevSet: { series: string | null; lastNumber: number; done: Set<string>; last: PointTracker["last"]; at: number; points: string[] } | null = null;
@@ -540,8 +545,9 @@ export class PointTracker {
    * church, we want to intercede…", Mensa Otabil; "Number one, you want to thank
    * the Almighty God…", E.A. Adeboye), not the sermon's.
    */
-  heard(text: string, now: number, context: boolean | { praying?: boolean; story?: boolean; closed?: boolean } = false) {
-    const { praying = false, story = false, closed = false } = typeof context === "boolean" ? { praying: context } : context;
+  heard(text: string, now: number, context: boolean | { praying?: boolean; story?: boolean; closed?: boolean; part?: ServicePart } = false) {
+    const { praying = false, story = false, closed = false, part = "sermon" } = typeof context === "boolean" ? { praying: context } : context;
+    this.part = part;
     if (this.series && now - this.seriesAt > SERIES_MS) this.series = null;
     if (GIVING.test(text)) this.givingAt = now;
     let cue = findCue(text, this.series, this.lastNumber);
@@ -747,7 +753,7 @@ export class PointTracker {
     // Lord. Alright? Now the second point is…") belongs to the last point.
     const before = text.slice(0, cue.start);
     const from = text.slice(Math.max(before.lastIndexOf(". "), before.lastIndexOf("? "), before.lastIndexOf("! ")) + 1).replace(/^[.!?:;\s]+/, "");
-    return { cue, at: now, words: words(from), said: words(text.slice(cue.end)), ended: SENTENCE_END.test(text), line: from };
+    return { cue, at: now, words: words(from), said: words(text.slice(cue.end)), ended: SENTENCE_END.test(text), line: from, part: this.part };
   }
 
   /** The kept "first", once heard in full. */
@@ -810,6 +816,9 @@ export class PointTracker {
     // Nothing but the numbers, all told: "What is the number one? Number one. Number one."
     if ((o.words.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? []).every((w) => COUNTING.test(w))) return "counting";
     if (o.at < this.noticesUntil) return "notice";
+    // Said in a testimony, the offering, the altar call or the announcements: not the sermon's.
+    if (o.part === "notices") return "notice";
+    if (o.part && o.part !== "sermon") return "other";
     if (!o.cue.strong && IN_A_STORY.test(o.said.join(" "))) return "other";
     const words = o.said.join(" ").slice(0, 250);
     for (const [re, kind] of NOT_A_POINT) if (re.test(words)) return kind === "notice" ? "notice" : "other";
