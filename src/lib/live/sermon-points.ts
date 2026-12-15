@@ -8,6 +8,15 @@
 // renewed mind on ability", alongside asides like "number one, your father
 // knows" and "the first one is for your tithe": all handled here or by the AI.
 
+import { BOOKS } from "@/lib/scripture/books";
+
+/** The Bible's books by name ("James four verse seven" is a passage, not a point). */
+const BOOK_NAMES = [...new Set(BOOKS.filter((b) => !b.commonWord && !b.deutero).flatMap((b) => b.spoken))].join("|");
+/** Every book, with those that are also names or words ("James", "Job"): only when "verse" or "chapter" follows. */
+const ALL_BOOK_NAMES = [...new Set(BOOKS.filter((b) => !b.deutero).flatMap((b) => b.spoken))].join("|");
+/** The books said with a number before them: "Second Timothy", "First John" are passages, not a second or first point. */
+const NUMBERED_BOOKS = [...new Set(BOOKS.filter((b) => b.ordinal).flatMap((b) => b.spoken))].join("|");
+
 // The words preachers number their points with: "Pillar number one", "Key
 // three", "the second nugget"… Each shows as itself ("Key 3"), except the
 // plain ones ("the second thing"), which show as "Point". No book of the
@@ -35,7 +44,8 @@ const NOUN = `(${[...new Set(NOUNS)].join("|")})s?`;
 /** One noun, not several: "the first step", never "taking first steps". */
 const NOUN_ONE = `(${[...new Set(NOUNS)].join("|")})`;
 /** Number words, for "five point two" (a decimal, not a point); "o point five" too ("zero" as heard). */
-const NUMBER_WORD = String.raw`(?:\d+|zero|o|oh|nought|naught|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+// ("…the answer is fifteen point two seven", a maths class: Hope Nation, 2026-12.)
+const NUMBER_WORD = String.raw`(?:\d+|zero|o|oh|nought|naught|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)`;
 /** After the number, an amount: "point five billion" is a sum (The Hope Nation Church, 2026-11-29, "o point five billion"). */
 const AMOUNT = String.raw`(?:billion|million|thousand|hundred|percent|per\s+cent|naira|dollars?|pounds?|kilos?|litres?|liters?)`;
 const NUM = `(${Object.keys(NUMBERS).join("|")}|\\d{1,2})`;
@@ -49,7 +59,7 @@ const START = String.raw`(?:^|[.!?:;]\s+)`;
  * (setup sessions at Grace Assembly and Habitat).
  */
 const NAMED = new RegExp(
-  `(?<!\\b(?:this|that|a|which|what|some|any|every|no|turning|boiling|main)\\s+)(?<!\\b${NUMBER_WORD}\\s+)\\b${NOUN}\\s+(?:number\\s+|no\\.?\\s+)?${NUM}\\b(?!\\s+point\\b)(?!\\s+${AMOUNT}\\b)`,
+  `(?<!\\b(?:this|that|a|which|what|some|any|every|no|turning|boiling|main|from)\\s+)(?<!\\b${NUMBER_WORD}\\s+)\\b${NOUN}\\s+(?:number\\s+|no\\.?\\s+)?${NUM}\\b(?!\\s+point\\b)(?!\\s+${AMOUNT}\\b)`,
   "gi",
 );
 /**
@@ -105,6 +115,17 @@ const NEXT_NAMED = new RegExp(
   `\\b(?:secondly\\b|number\\s+two\\b|(?:the\\s+)?second\\s+(?:one|${NOUN_ONE})\\s+(?:is|are|was)\\b|(?:the\\s+)?second\\s+(?:one|${NOUN_ONE})\\s*[,:])`,
   "i",
 );
+/**
+ * Words that only sound like a signpost: "Second Timothy chapter one", "First
+ * John three seven" (a passage); "take the first step" (City of Christ,
+ * Sons of God is Zion, Pastor Dolapo Lawal); "Finally, brethren, whatsoever
+ * things are…" (Philippians 4:8, read out); "first thing tomorrow morning".
+ */
+const NOT_A_SIGNPOST = new RegExp(
+  String.raw`\b(?:first|second|third|1st|2nd|3rd)\s+(?:${NUMBERED_BOOKS})\b|\b(?:take|takes|took|taking)\s+(?:the|a|your|that)\s+first\s+step\b|\b(?:finally|lastly)\s*,?\s+(?:my\s+)?(?:beloved\s+)?brethren\b|\bfirst\s+thing\s+(?:tomorrow|in\s+the\s+morning|this\s+morning|we\s+(?:do|will\s+do|want\s+to\s+do)\s+(?:this|today|tonight|now))\b`,
+  "gi",
+);
+
 /** A run-through names the next point soon after the first: within this many words. */
 const OVERVIEW_WORDS = 30;
 
@@ -191,11 +212,54 @@ const SERVICE = /\b(?:watching online|for joining us|first[- ]?timers?|(?:your|t
 /** A date or a day: "The first phase begins on the 7th of December" (a fast announced), "this Wednesday". */
 const DATE = /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}\b|\b(?:on|this|next|every)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 /** "The second statement says…", "So the first part of the parable…": after a list announced, its items in any word. */
-const ANY_ORDINAL = /^\W*(?:(?:so|and|now|then|okay|alright)[,\s]+)?(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh)\s+(?!(?:is|was|are|were|one|of|in|on|to|that|which|who|time|times|day|thing)\b)([a-z]{3,})\b/i;
+const ANY_ORDINAL = new RegExp(
+  String.raw`^\W*(?:(?:so|and|now|then|okay|alright)[,\s]+)?(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh)\s+(?!(?:is|was|are|were|one|of|in|on|to|that|which|who|time|times|day|thing|${NUMBERED_BOOKS})\b)([a-z]{3,})\b`,
+  "i",
+);
 /** Not a list's noun: "there are two here", "three minutes". */
 const NOT_A_LIST = /^(?:here|there|more|minutes?|hours?|days?|weeks?|months?|years?|times?|services?|of|in|that|which|who|ways?\s+to)$/i;
 /** Praying in the signpost's own sentence: "Firstly, church, we want to intercede for…". */
 const PRAYER_ITEM = /\b(?:intercede|we want to pray|let us pray|let'?s pray|pray for|you want to (?:thank|pray|say|ask))\b/i;
+/**
+ * What a numbered item says that shows it isn't a sermon point (read over
+ * 137 sermons, 2026-12-15). Each is passed over like a prayer point.
+ */
+const NOT_A_POINT: [RegExp, string][] = [
+  // A passage, read or named: "Number one, James four verse seven", "Number five, First Corinthians ten ten"
+  // (Habitat, New Heritage), "the first one is in the book of Esther chapter nine", "Lastly, we'll read Esther 9 and 22".
+  [
+    new RegExp(
+      String.raw`^[\s,:;-]*(?:(?:is|are|was)\s+)?(?:in\s+)?(?:(?:we'll|we\s+will|let's|let\s+us|i'll|we're\s+going\s+to)\s+(?:read|look\s+at|turn\s+to)\s+)?(?:the\s+book\s+of\s+)?(?:(?:first|second|third|1st|2nd|3rd|[123])\s+)?(?:${BOOK_NAMES})\s+(?:chapter\b|\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)`,
+      "i",
+    ),
+    "passage",
+  ],
+  // "Number one, James four verse seven" (Habitat, 2026-11-15): a book that's also a name or a word, with its verse said.
+  [new RegExp(String.raw`^[\s,:;-]*(?:${ALL_BOOK_NAMES})\s+(?:\w+\s+){1,3}?(?:verse|verses|chapter)\b`, "i"), "passage"],
+  // "The first thing I want to ask you this morning, whose mindset…" (Hope Nation); "Jesus wants to be what? Number one.
+  // Not number two" (Sons of God is Zion): a question, a rank. "Lastly, I want you to pray" (City of Christ).
+  [/^[\s,:;-]*(?:(?:i\s+want\s+to|let\s+me|i'?ll)\s+ask\b|[.?!]?\s*not\s+number\b|i\s+want\s+(?:you|us)\s+to\s+pray\b|let(?:'s|\s+us)\s+pray\b)/i, "prayer"],
+  // The announcements, numbered: "Number two, announcement. There shall be a watch night service…" (DGC), "Number two, good news. Shilo 2026. The general Shilo rally … 5th December", "Number one is
+  // the Shilo prayer hour which commences tomorrow … at 6 a.m. daily", "…at the link displayed" (Faith Tabernacle).
+  [
+    // Said as a notice ("Number three, praise the Lord. …"), or a time, a date or a web address with a meeting: not "Number
+    // two, wake up at 5 a.m. and pray", nor "transformation takes place in the mind".
+    /^[\s,:;-]*(?:(?:praise\s+the\s+lord|good\s+news)\s*[.!]|announcements?\b)|^(?=[\s\S]*\b(?:\d{1,2}(?::\d\d)?\s*[ap]\.?\s?m\b|\d{1,2}\s+o'?clock\b|this\s+coming\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d{1,2}(?:st|nd|rd|th)\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|www\.|\S\.com\b|\S\.org\b|links?\s+displayed\b|via\s+the\s+(?:various\s+)?links?\b))(?=[\s\S]*\b(?:service|meeting|rally|summit|programme|program|convention|conference|fellowship|prayer\s+hour|hour\s+of\s+prayer|vigil|holds?|commences|location|venue|transport|testimon\w*|registration)\b)|\bfree\s+transport\b/i,
+    "notice",
+  ],
+  // A testimony read: "Firstly, I want to thank God for helping me pass my professional exams", "And finally, I got a new
+  // car" (RCCG The Oasis, DGC), "Secondly, I want to use this medium to appreciate every member" (Habitat).
+  [/^[\s,:;-]*(?:i\s+(?:also\s+)?(?:want\s+to\s+|would\s+like\s+to\s+|wish\s+to\s+)?(?:thank|appreciate|celebrate|use\s+this\s+medium|take\s+time\s+to\s+(?:thank|celebrate|appreciate))|i\s+got\s+(?:a|my)\b|(?:the\s+lord|god)\s+(?:helped|blessed|gave|healed|provided|granted)\s+(?:me|us|my)\b)/i, "testimony"],
+  // The media desk, an app, an award: "Number two song. Copy it to this place" (Habitat), "Step two, tap sign and
+  // create your free profile" (DGC), "the nominees are… and the winner is".
+  [/\b(?:copy\s+it|paste\s+it|create\s+your\s+(?:free\s+)?(?:profile|account)|log\s*in|tap\s+(?:sign|log)|download\s+the\s+app|nominees|the\s+winner\s+is)\b/i, "notice"],
+  // A decree or a thanksgiving item, out of prayer: "Number two, whoever that is supposed to remember you … I commission them",
+  // "Number one, thank him because of peace that he had given you" (City of Christ).
+  [/^[\s,:;-]*(?:thank\s+(?:him|god|the\s+lord|jesus)\b|say\s+father\b)|\bi\s+(?:commission|decree|declare)\s+(?:them|that|it|you|over)\b/i, "prayer"],
+];
+/** Numbered announcements go on: the next items, this soon after one, are announcements too. */
+const NOTICES_MS = 3 * 60_000;
+
 /** A short set started inside a point and the main count then resumed: this long at most. */
 const RESUME_MS = 20 * 60_000;
 /**
@@ -205,8 +269,18 @@ const RESUME_MS = 20 * 60_000;
  */
 const STATEMENT_POINT = /\b(?:first|second|third|fourth|fifth|sixth|seventh|last|next)\s+point\b/i;
 const STATEMENT = /\b(?:that'?s|that is|it'?s|it is|this is|was)\s+(?:\w+\s+){0,2}?(?:the|my|our)\s+(?:first|second|third|fourth|fifth|sixth|seventh|last|next)\b/i;
-/** Number words: a signpost followed by nothing but these is counting ("Number one, two, three…" before an altar call). */
-const COUNTING = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)$/i;
+/**
+ * Number words: a signpost followed by nothing but these is counting ("Number one, two, three…" before an altar
+ * call), or a rank ("Jesus wants to be what? Number one. Number one.", Sons of God is Zion, 2026-11-29).
+ */
+const COUNTING = /^(?:number|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)$/i;
+/**
+ * A plain "first thing" in a story: who did it, and what they did. "The first thing God asked him is, what do
+ * you have?" (Sons of God is Zion), "the first thing he saw was his hand", "the first thing that came to your
+ * mind", "the first thing they will say". Not "the first thing that happened was that the Holy Spirit came
+ * down": the points of a teaching (Pastor E.A. Adeboye).
+ */
+const IN_A_STORY = /^[\s,]*(?:that\s+|which\s+)?(?:(?:he|she|they|god|jesus|i|you|we|it|people|somebody|someone)\s+(?:\w+\s+)?(?:asked|saw|said|did|changed|noticed|heard|told|thought|will\s+say|would\s+say|wanted)|came\s+to\s+(?:your|my|his|her|their)\s+mind)\b/i;
 /**
  * A list announced, and how long: "There are five prophetic seasons… write
  * them down", "Let me show you two scriptures", "There are three prayer
@@ -300,7 +374,9 @@ const seriesOf = (noun: string) => (AS_POINT.has(noun.toLowerCase()) || /\bpoint
  * the word the preacher has been numbering with, and `lastNumber` the
  * last point heard, for "the fifth is…" and "finally…".
  */
-export function findCue(text: string, series: string | null, lastNumber = 0): Cue | null {
+export function findCue(said: string, series: string | null, lastNumber = 0): Cue | null {
+  // Words that only sound like a signpost, blanked out (the same length, so places in the text hold).
+  const text = said.replace(NOT_A_SIGNPOST, (m) => "~".repeat(m.length));
   let found = null as Cue | null;
   const all: Cue[] = [];
   const at = (s: string, n: number, end: number, start: number, strong = true, last = false) => {
@@ -371,7 +447,7 @@ export class PointTracker {
    * James four verse seven" said again and again was one sermon's asides
    * (Habitat, 2026-11-15). Heard like any point, but kept until then.
    */
-  private maybe: { point: HeardPoint | null; at: number; open: PointTracker["open"]; other?: string } | null = null;
+  private maybe: { point: HeardPoint | null; at: number; open: PointTracker["open"]; other?: string; heard?: NonNullable<PointTracker["open"]> } | null = null;
   /** The sermon's list, as announced before its first point ("five prophetic seasons"). */
   private announced: { noun: string; count: number; said: string } | null = null;
   /** The last question heard, for the point that answers it. */
@@ -388,6 +464,8 @@ export class PointTracker {
   private prevSet: { series: string | null; lastNumber: number; done: Set<string>; last: PointTracker["last"]; at: number; points: string[] } | null = null;
   /** A side list announced (scriptures, prayer points, a point's own sub-points, a recap): its numbered items to pass over. */
   private aside: { left: number; until: number; kind: "sub" | "recap" | "other" } | null = null;
+  /** Until when numbered items are the announcements (NOTICES_MS). */
+  private noticesUntil = -Infinity;
 
   constructor(
     private onPoint: (p: HeardPoint) => void,
@@ -415,6 +493,7 @@ export class PointTracker {
   /** A new service: nothing carried over. */
   reset() {
     this.series = null;
+    this.noticesUntil = -Infinity;
     this.lastNumber = 0;
     this.done.clear();
     this.open = null;
@@ -523,7 +602,9 @@ export class PointTracker {
         // The second of the new set: the first was a new set after all.
         const first = this.maybe;
         // Still being heard when the second came: what was said of it so far.
-        const fp = first.point ?? (first.open && this.point(first.open, false));
+        // (Not if it was never a point: "Number one. Number one." said as a rank, a passage, a notice.)
+        const heard = first.open ?? first.heard;
+        const fp = heard && this.blocked(heard, false) ? null : (first.point ?? (first.open && this.point(first.open, false)));
         this.maybe = null;
         this.startOver();
         this.restarting = false;
@@ -663,6 +744,7 @@ export class PointTracker {
     if (waited < POINT_WINDOW_MS && o.words.length < ENOUGH_WORDS) return;
     if (!o.ended && waited < POINT_MAX_MS && o.words.length < ENOUGH_WORDS) return;
     this.maybe.open = null;
+    this.maybe.heard = o;
     this.maybe.point = this.point(o, false);
   }
 
@@ -707,10 +789,16 @@ export class PointTracker {
     this.finish(o, now, true);
   }
 
-  /** Counting, or a prayer point said in prayer: not a sermon point. */
-  private blocked(o: NonNullable<PointTracker["open"]>, prayed: boolean): "counting" | "prayer" | null {
+  /** Counting, a prayer point said in prayer, or an item that isn't the sermon's (NOT_A_POINT): not a sermon point. */
+  private blocked(o: NonNullable<PointTracker["open"]>, prayed: boolean): "counting" | "prayer" | "notice" | "other" | null {
     const said = o.said.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? [];
     if (said.length >= 2 && said.filter((w) => COUNTING.test(w)).length / said.length >= 0.6) return "counting";
+    // Nothing but the numbers, all told: "What is the number one? Number one. Number one."
+    if ((o.words.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? []).every((w) => COUNTING.test(w))) return "counting";
+    if (o.at < this.noticesUntil) return "notice";
+    if (!o.cue.strong && IN_A_STORY.test(o.said.join(" "))) return "other";
+    const words = o.said.join(" ").slice(0, 250);
+    for (const [re, kind] of NOT_A_POINT) if (re.test(words)) return kind === "notice" ? "notice" : "other";
     // Said in prayer, and praying ("Father…", "we want to intercede", "you want to thank…"): a prayer point.
     if (prayed && (PRAYING_WORDS.test(o.words.join(" ")) || (this.closed && PRAYING_AFTER_CLOSE.test(o.words.join(" "))))) return "prayer";
     return null;
@@ -723,7 +811,14 @@ export class PointTracker {
     this.prayed = false;
     const blocked = this.blocked(o, prayed);
     if (blocked === "counting") return;
-    if (blocked === "prayer") {
+    if (blocked === "notice") {
+      // The announcements' numbers aren't the sermon's: its "Number one", "Secondly"… count afresh.
+      this.noticesUntil = o.at + NOTICES_MS;
+      this.lastNumber = 0;
+      this.done.clear();
+      this.last = null;
+    }
+    if (blocked) {
       this.onSide("other", o.cue.number, o.words.join(" "));
       return;
     }
