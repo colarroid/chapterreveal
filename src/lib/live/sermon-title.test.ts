@@ -199,3 +199,16 @@ describe("what goes to the AI (137 sermons read, 2026-12-15)", () => {
     expect(heard(["The point of today's sermon is that everyone should have a relationship with Christ."])).toHaveLength(0);
   });
 });
+
+describe("ten new sermons (2026-12-15)", () => {
+  it("a cue that names the sermon is clear, whatever was said just before (Phaneroo)", () => {
+    expect(findTitleCue("Ask your neighbor, why aren't you in the choir? So today I want to preach a sermon entitled Be Still and Know He is God.")).toMatchObject({ strong: true });
+  });
+  it("'the message is very…' isn't a title", () => {
+    const titles: HeardTitle[] = [];
+    const t = new TitleTracker((h) => titles.push(h));
+    t.heard("The message is very I cannot remember. You see, because when you are telling the truth.", 0);
+    for (let at = 1_000; at <= 30_000; at += 1_000) t.tick(at);
+    expect(titles).toHaveLength(0);
+  });
+});

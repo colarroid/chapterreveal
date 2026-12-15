@@ -129,7 +129,7 @@ const FILLER = /^(?:\s*(?:,|uh|um|ehm|er|quickly|very\s+quickly|just|now|again|f
  * Church…", "the message is so powerful". Not a title.
  */
 const NOT_TITLE_AFTER = new RegExp(
-  String.raw`^${FILLER.source.slice(1)}\s*(?:verses?\b|chapters?\b|the\s+(?:book|text|scriptures?|passage|slide|screen)\b|a\s+(?:scripture|passage|few|couple)\b|scriptures?\b|slides?\b|(?:it|this|that|these|those|them|him|her|you|me|us|some\s+of|one\s+or\s+two|my\s+(?:life|experience|story)|number\s+\w+)\b(?!\s+(?:of|is|was)\b)|something\s*(?:[.?!,]|$)|(?:so|too|not|over|done|finished|recorded)\b|(?:(?:first|second|third|1st|2nd|3rd|[123])\s+)?(?:${BOOK_NAMES})\b)`,
+  String.raw`^${FILLER.source.slice(1)}\s*(?:verses?\b|chapters?\b|the\s+(?:book|text|scriptures?|passage|slide|screen)\b|a\s+(?:scripture|passage|few|couple)\b|scriptures?\b|slides?\b|(?:it|this|that|these|those|them|him|her|you|me|us|some\s+of|one\s+or\s+two|my\s+(?:life|experience|story)|number\s+\w+)\b(?!\s+(?:of|is|was)\b)|something\s*(?:[.?!,]|$)|(?:so|too|not|over|done|finished|recorded)\b|very\b(?!\s+quickly)|(?:(?:first|second|third|1st|2nd|3rd|[123])\s+)?(?:${BOOK_NAMES})\b)`,
   "i",
 );
 
@@ -187,7 +187,9 @@ export function findTitleCue(text: string, before = ""): Cue | null {
       // Words that suggest it isn't the sermon (a song, the midweek service) never throw a strong
       // cue away: one word may be misheard ("today's seminar is titled…" was "sermon"). It goes to
       // the AI as a plain cue, which can't go up on its own words once.
-      const doubt = NOT_SERMON.test(near) || OTHER_MEETING.test(`${before.slice(-120)} ${text.slice(0, m.index)}`.slice(-140));
+      // (Not when the cue names the sermon itself: "…why aren't you in the choir? So today I want to preach a sermon
+      // entitled Be Still and Know He is God", Phaneroo, 2026-12-13.)
+      const doubt = (NOT_SERMON.test(near) && !SERMON_NAMED.test(m[0])) || OTHER_MEETING.test(`${before.slice(-120)} ${text.slice(0, m.index)}`.slice(-140));
       return {
         start: m.index,
         length: m[0].length,

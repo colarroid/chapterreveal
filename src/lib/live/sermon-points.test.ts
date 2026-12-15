@@ -897,3 +897,44 @@ describe("a point that only mentions a time, a place or a link", () => {
     expect(service([[1, "Number one, God is faithful. God is faithful."], [2, text]]).map((p) => p.label)).toEqual(["Point 1", "Point 2"]);
   });
 });
+
+// Ten sermons the rules were not tuned on (shared 2026-12-15): the ways they signposted points.
+describe("ten new sermons (2026-12-15)", () => {
+  it("'the next thing is', 'the third one', 'and then the final thing' (Celebration Church, 2026-12-13)", () => {
+    const heard = service([
+      [100, "Number one, instructions on sanctification. Come on. Are you listening to me?"],
+      [103, "And the next thing is there will be instructions on consecration. Consecration."],
+      [112, "And the third one, I know people don't like to talk about it because it's often abused in the church."],
+      [119, "And then the final thing you must do after a camp meeting is to thank God for the things you have received."],
+    ]);
+    expect(heard.map((p) => p.label)).toEqual(["Point 1", "Point 2", "Point 3", "Point 4"]);
+  });
+
+  it("'the second weapon is' (Phaneroo, 2026-12-13)", () => {
+    const heard = service([
+      [86, "And let me talk about some of those weapons. Number one, right? One of the weapons, his name. His name."],
+      [102, "The second weapon is worship and praise. Psalms 8:2."],
+      [115, "The third is rest. Rest is a weapon. Isaiah 30:15."],
+      [118, "And last but not least, the spoken word."],
+    ]);
+    expect(heard.map((p) => p.label)).toEqual(["Point 1", "Point 2", "Point 3", "Point 4"]);
+  });
+
+  it("a second list whose 'number two' is said after its point (Apostle Joshua Selman, 2026-12-13)", () => {
+    const heard = service([
+      [185, "Number one, let's look at the life of Saul. Saul, the king of Israel, he was trusted with the throne."],
+      [196, "Number one, can you be trusted with money and material resources without it destroying you?"],
+      [197, "Can you be trusted with access and greatness? That's number two. Can God trust you with access?"],
+      [198, "Number three, can you be trusted with fame and influence? Fame and influence."],
+    ]);
+    expect(heard.map((p) => `${p.label}${p.restart ? " (new set)" : ""}`)).toEqual(["Point 1", "Point 1 (new set)", "Point 3"]);
+  });
+
+  it("not 'the last one' asked of a verse, nor 'then lastly' in a run-through", () => {
+    const heard = service([
+      [1, "Number one, God is faithful. God is faithful."],
+      [2, "Please, can you take us to the last verse, please? The last one. I think it's thirty."],
+    ]);
+    expect(heard.map((p) => p.label)).toEqual(["Point 1"]);
+  });
+});
