@@ -25,12 +25,13 @@ describe("findTitleCue", () => {
     "is from Valerie and is titled God's faithfulness. Her testimony",
     "I never collected a dime. Even though I was entitled to it.",
     "Okay. God bless you. I will talk about you later.",
-  ])("passes over %s", (text) => {
+  ])("never treats %s as a clear title (the AI judges it)", (text) => {
     expect(findTitleCue(text)?.strong ?? null).not.toBe(true);
   });
 
-  it("passes over another meeting's topic in the announcements", () => {
-    expect(findTitleCue("the topic is how to attract divine visitation.", "The mid week service will hold on Wednesday at six PM, and")).toBeNull();
+  it("sends another meeting's topic to the AI, never up on its own words", () => {
+    // The AI is the judge (it said this wasn't the sermon at New Heritage, 2026-12-13); a word is never enough to drop it.
+    expect(findTitleCue("the topic is how to attract divine visitation.", "The mid week service will hold on Wednesday at six PM, and")).toMatchObject({ strong: false });
   });
 });
 
@@ -85,5 +86,20 @@ describe("titlePassage", () => {
 describe("sermon heard as seminar", () => {
   it.each(["So today's seminar is titled the life of Christ in us.", "The title of today's seminar is the life of Christ in us."])("hears %s", (text) => {
     expect(findTitleCue(text)?.strong).toBe(true);
+  });
+});
+
+describe("the wide net", () => {
+  it.each(["So today's teaching session is titled the life of Christ in us.", "The theme of this morning's word is faith that works.", "The topic of the day is the life of Christ in us."])("sends %s to the AI, as a plain cue", (text) => {
+    expect(findTitleCue(text)).toMatchObject({ strong: false });
+  });
+
+  it("keeps the last few minutes to look back over", () => {
+    const t = new TitleTracker(() => {});
+    t.heard("What the Lord laid on my heart, I call it the life of Christ in us.", 0);
+    t.heard("Can you say the life of Christ in us?", 2_000);
+    expect(t.lookBack()).toContain("I call it the life of Christ in us");
+    t.reset();
+    expect(t.lookBack()).toBe("");
   });
 });

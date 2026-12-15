@@ -23,6 +23,8 @@ If it is the sermon title, write it for the projector screen:
 - "sure": true only when he clearly said the whole title in the words heard and your title keeps his exact wording. false when it's cut off, garbled, or you had to guess where it ends or what he meant.
 - "passage": the Bible passage he names with the title in "heard" or at the end of "said_before" (e.g. "Genesis 12:1-3", "2 Corinthians 3:18"), or "" if none.
 
+When "looking_back" is true, "heard" is instead the last few minutes before the sermon's first point, in which no title was caught: look through all of it for the preacher announcing the title of his sermon in any words ("the message I've called…", "what I'll be sharing with you is…"), by the same rules. Only a title he plainly announced, never a summary of what he talked about.
+
 Answer in JSON only: {"title": true, "text": "...", "sure": true, "doubtful": [], "passage": ""} or {"title": false}.`;
 
 /** The longest title that goes up by itself. */
@@ -43,8 +45,8 @@ export interface SermonTitle {
   passage?: string;
 }
 
-export async function titleSermon(input: { text: string; before?: string; strong?: boolean }): Promise<{ ok: true; result: SermonTitle } | { ok: false; why: string }> {
-  const ask = () => askKimi(SYSTEM, JSON.stringify({ heard: input.text, ...(input.before && { said_before: input.before }) }), { timeoutMs: 15_000, think: false });
+export async function titleSermon(input: { text: string; before?: string; strong?: boolean; lookBack?: boolean }): Promise<{ ok: true; result: SermonTitle } | { ok: false; why: string }> {
+  const ask = () => askKimi(SYSTEM, JSON.stringify({ heard: input.text, ...(input.before && { said_before: input.before }), ...(input.lookBack && { looking_back: true }) }), { timeoutMs: 15_000, think: false });
   let answer = await ask();
   if (!answer.ok && /429/.test(answer.why)) {
     await new Promise((r) => setTimeout(r, 1500));
@@ -64,8 +66,12 @@ export async function titleSermon(input: { text: string; before?: string; strong
   // Said plainly, straight after the cue and whole ("I've titled this blessed to be a blessing."):
   // it goes up even when the AI hedged. Its "sure" varied from run to run on the same words.
   const plain = !doubtful.length && n <= 8 && !DANGLING.test(title) && (input.strong || twice) && rightAfterCue(title, input.text);
-  const held =
-    reply?.sure !== true && !plain
+  // Found looking back, after the sermon moved on to its points: a card for the operator, never up by itself.
+  const held = input.lookBack
+    ? !asHeard(title, input.text)
+      ? "words not as heard"
+      : "found looking back"
+    : reply?.sure !== true && !plain
       ? "AI not sure"
       : doubtful.length
         ? `doubtful: ${doubtful.join(", ")}`

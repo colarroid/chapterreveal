@@ -16,11 +16,14 @@ export async function POST(req: Request) {
   const { data: member } = await (await supabaseServer()).from("church_members").select("church_id").eq("user_id", user.id).maybeSingle();
   if (!member) return NextResponse.json({ error: "Only a church's media team can do this." }, { status: 403 });
 
-  const body = (await req.json().catch(() => ({}))) as { text?: unknown; before?: unknown; strong?: unknown };
-  const text = clip(body.text, 1500).trim();
+  const body = (await req.json().catch(() => ({}))) as { text?: unknown; before?: unknown; strong?: unknown; lookBack?: unknown };
+  const lookBack = body.lookBack === true;
+  // Looking back over the last few minutes (lib/live/sermon-title.ts lookBack), or a cue and the words after it.
+  const text = clip(body.text, lookBack ? 3600 : 1500).trim();
   if (!text) return NextResponse.json({ error: "Nothing to read." }, { status: 400 });
-  const answer = await titleSermon({ text, before: clip(body.before, 600).trim(), strong: body.strong === true });
+  const answer = await titleSermon({ text, before: clip(body.before, 600).trim(), strong: body.strong === true, lookBack });
   if (!answer.ok) return NextResponse.json({ error: answer.why }, { status: 502 });
-  const { title, sure, why } = answer.result;
-  return NextResponse.json({ title, sure, why });
+  const { title, sure, why, held } = answer.result;
+  // Not titled: say why, so a card can say what held it back.
+  return NextResponse.json({ title, sure, why, ...(held && { held }) });
 }

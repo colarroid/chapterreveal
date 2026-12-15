@@ -786,6 +786,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const titleShown = useRef(false);
   /** The title was held while a verse was read: it goes up the moment the verse comes off (clear). */
   const titleHeld = useRef(false);
+  /** Looked back once for a title missed, at the first point (lookBackRef); and the call that does it. */
+  const lookedBack = useRef(false);
+  const lookBackRef = useRef<() => void>(() => {});
   // Put up by the point tracker's callback (set below, once showPoint exists).
   const showPointRef = useRef<(p: SermonPoint, how: PointShownHow) => void>(() => {});
   // Every point heard, its title, and what was done with it are kept with the
@@ -845,6 +848,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // A point heard out (or `got`: titled early, from its first sentence, and sure).
     const onPoint = (p: HeardPoint, got?: Titled) => {
         logPointRef.current("heard", p.label, { strong: p.strong, heard: p.text });
+        // The sermon's points have begun and no title was heard: one last look back for it.
+        lookBackRef.current();
         const heardAt = p.at ?? Date.now();
         sermon.current.point({ label: p.label, number: p.number, restart: p.restart }, heardAt);
         outlineChanged();
@@ -999,6 +1004,23 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       },
     );
     titleTracker.current = tt;
+    // At the first point, with no title: the AI reads the last few minutes once for a title announced in
+    // words no cue fits ("…seminar is titled…" when "sermon" was misheard). What it finds waits on a card.
+    lookBackRef.current = () => {
+      if (lookedBack.current || titleShown.current || pointsRef.current.some((x) => x.sermonTitle)) return;
+      lookedBack.current = true;
+      const text = tt.lookBack();
+      if (text.split(" ").length < 40) return;
+      logPointRef.current("heard", SERMON_TITLE_LABEL, { strong: false, heard: `(looking back) ${text.slice(-1400)}` });
+      void (async () => {
+        const res = await fetch("/api/sermons/title", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lookBack: true }) }).catch(() => null);
+        const data = (await res?.json().catch(() => null)) as { title?: string | null; why?: string } | null;
+        logPointRef.current("titled", SERMON_TITLE_LABEL, { title: data?.title ?? null, sure: false, why: data?.title ? "found looking back" : !res ? "No connection" : data?.why === "not-a-title" ? "None looking back" : "AI gave no title" });
+        if (!data?.title || titleShown.current || pointsRef.current.some((x) => x.sermonTitle)) return;
+        const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: Date.now(), sermonTitle: {}, waiting: "Found looking back. Check it, then show it" };
+        change((list) => [item, ...list.filter((x) => !x.sermonTitle)]);
+      })();
+    };
     // The tracker hears with the sermon's context: in prayer, in a story, or after the close.
     pointRef.current = (text) => {
       const now = Date.now();
@@ -1041,6 +1063,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     titleTracker.current?.reset();
     titleShown.current = false;
     titleHeld.current = false;
+    lookedBack.current = false;
     sermon.current.reset();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a new service, known only from the live service
     setOutline(null);

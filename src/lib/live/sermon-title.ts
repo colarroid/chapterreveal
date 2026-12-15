@@ -43,6 +43,14 @@ const WEAK: RegExp[] = [
   // "Today we look at unlocking the power…", "this morning we're looking at…".
   /\b(?:today|tonight|this\s+(?:morning|afternoon|evening))\s*,?\s+(?:we|i)(?:'re|\s+are|\s+am|'m)?\s+(?:look|looking|talking|speaking)\s+(?:at|about|on)\b/i,
 ];
+/**
+ * The wide net: a sentence with "titled", "title", "topic" or "theme" in it
+ * that no cue above fits ("So today's seminar is titled…", when "sermon" was
+ * misheard). It goes to the AI like a plain cue: up by itself only when said
+ * twice, else a card. A title is never lost for want of the exact words.
+ */
+const WIDE = /\b(?:titled|entitled|the\s+title|title\s+of|topic|theme)\b/i;
+
 /** "Titled" said of something other than the sermon, in the words just before or after the cue. */
 const NOT_SERMON = /\b(?:song|songs|hymn|hymns|chorus|choir|book|books|album|video|film|movie|programme|program|conference|event|testimony|testimonies|poem|play|drama|anthem|tune|crusade|camp|retreat|concert|theme\s+for\s+(?:this|next|the)\s+year)\b/i;
 /**
@@ -62,6 +70,8 @@ export const TITLE_MAX_MS = 20_000;
 const ENOUGH_WORDS = 45;
 /** The passage, if he names one, comes in this long after the title (or the title came just after it). */
 export const PASSAGE_AFTER_MS = 60_000;
+/** Looking back for a title missed (lookBack): about the last four minutes of speech. */
+export const LOOK_BACK_CHARS = 3500;
 /** What came before the cue, for the AI: this many characters. */
 const BEFORE_CHARS = 500;
 /** What came before the cue, kept for the passage named just before the title ("Luke chapter 8 verse 22. And this morning I will talk about…"). */
@@ -90,14 +100,16 @@ export function findTitleCue(text: string, before = ""): Cue | null {
       const m = re.exec(text);
       if (!m) continue;
       const near = text.slice(Math.max(0, m.index - 60), m.index + m[0].length + 25);
-      if (ENTITLED_TO.test(text.slice(m.index, m.index + m[0].length + 4))) continue;
-      if (NOT_SERMON.test(near)) continue;
-      if (OTHER_MEETING.test(`${before.slice(-120)} ${text.slice(0, m.index)}`.slice(-140))) continue;
-      return { start: m.index, strong };
+      // Words that suggest it isn't the sermon (a song, a testimony, the midweek service, "entitled
+      // to…") never throw the sentence away: one word may be misheard ("today's seminar is titled…"
+      // was "sermon"). It goes to the AI as a plain cue, which can't go up on its own words once.
+      const doubt =
+        ENTITLED_TO.test(text.slice(m.index, m.index + m[0].length + 4)) || NOT_SERMON.test(near) || OTHER_MEETING.test(`${before.slice(-120)} ${text.slice(0, m.index)}`.slice(-140));
+      return { start: m.index, strong: strong && !doubt };
     }
     return null;
   };
-  return hit(STRONG, true) ?? hit(WEAK, false);
+  return hit(STRONG, true) ?? hit(WEAK, false) ?? hit([WIDE], false);
 }
 
 /**
@@ -108,6 +120,8 @@ export function findTitleCue(text: string, before = ""): Cue | null {
  */
 export class TitleTracker {
   private recent = "";
+  /** The last few minutes, for looking back (lookBack). */
+  private log = "";
   private open: { at: number; strong: boolean; words: string[]; ended: boolean; before: string } | null = null;
   private passage: { at: number; title: HeardTitle; words: string[]; before: string } | null = null;
   /** A strong title heard: weak cues after it are passed over. */
@@ -122,9 +136,19 @@ export class TitleTracker {
   /** A new service: nothing carried over. */
   reset() {
     this.recent = "";
+    this.log = "";
     this.open = null;
     this.passage = null;
     this.titled = false;
+  }
+
+  /**
+   * The last few minutes of speech, for one last look for a title announced in
+   * words no cue fits, once the first sermon point is heard and none was
+   * found (the console asks the AI; what it finds waits on a card).
+   */
+  lookBack(): string {
+    return this.log.trim();
   }
 
   /** A finished stretch of speech. */
@@ -144,6 +168,7 @@ export class TitleTracker {
       }
     }
     this.recent = `${this.recent} ${clean}`.slice(-BEFORE_CHARS * 2);
+    this.log = `${this.log} ${clean}`.slice(-LOOK_BACK_CHARS);
     this.tick(now);
   }
 
