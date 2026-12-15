@@ -187,7 +187,7 @@ export function findTitleCue(text: string, before = ""): Cue | null {
       const near = text.slice(Math.max(0, m.index - 60), m.index + m[0].length + 25);
       // Words that suggest it isn't the sermon (a song, the midweek service) never throw a strong
       // cue away: one word may be misheard ("today's seminar is titled…" was "sermon"). It goes to
-      // the AI as a plain cue, which can't go up on its own words once.
+      // the AI as a plain cue: up by itself only when the AI is sure it's the sermon's title.
       // (Not when the cue names the sermon itself: "…why aren't you in the choir? So today I want to preach a sermon
       // entitled Be Still and Know He is God", Phaneroo, 2026-12-13.)
       const doubt = (NOT_SERMON.test(near) && !SERMON_NAMED.test(m[0])) || OTHER_MEETING.test(`${before.slice(-120)} ${text.slice(0, m.index)}`.slice(-140));
