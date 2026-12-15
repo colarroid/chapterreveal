@@ -31,8 +31,10 @@ const NOUNS = [
   "season",
   // "So the first aspect of the psychology of witchcraft is an evil expectation" (Amazing Love Church, 2026-12-12).
   "aspect",
+  // "The second weapon is worship and praise" (Phaneroo, 2026-12-13).
+  "weapon",
 ];
-const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact", "season", "aspect"]);
+const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact", "season", "aspect", "weapon"]);
 const NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
@@ -103,10 +105,19 @@ const FIRST_ONE = new RegExp(`${START}(?:(?:and|so|now)\\s+)?the\\s+first\\s+one
  * point five, The Hope Nation Church, 2026-11-29.)
  */
 const LAST = new RegExp(
-  `${START}(?:(?:and|so|now|okay|alright)[,\\s]+)?(lastly|finally|last but not least|the (?:last|final) one is|(?:my|the|our) (?:last|final) (?:point|one|thing|step|key|lesson|principle) (?:is|for today)|(?:the )?(?:last|final) (?:point|one|thing)[,:])`,
+  // ("And then the final thing you must do…": Celebration Church, 2026-12-13. Not "…then lastly is accountability. The
+  // first one is…", a run-through: Habitat, 2026-12-09.)
+  `${START}(?:(?:(?:and|so|now|okay|alright)[,\\s]+)?(lastly|finally|last but not least|the (?:last|final) one is|(?:the )?(?:last|final) (?:point|one|thing)[,:])|(?:(?:and|so|now|then)[,\\s]+)*(?:my|the|our) (?:last|final) ${NOUN_ONE}\\b)`,
   "gi",
 );
 
+/**
+ * "And the next thing is there will be instructions on consecration"
+ * (Celebration Church, 2026-12-13), once points are being numbered: the next
+ * one. Not "the next thing you will see is a hamper", in a story: only a
+ * thing that "is", or that he wants to say.
+ */
+const NEXT_ONE = new RegExp(`${START}(?:(?:and|so|now|then)[,\\s]+)*the\\s+next\\s+(?:one|${NOUN_ONE})\\s+(?:is|i\\s+want\\s+to)\\b`, "gi");
 /**
  * The next point named straight after the first: "Second one is…",
  * "secondly…", "number two…", "the second thing…".
@@ -402,6 +413,7 @@ export function findCue(said: string, series: string | null, lastNumber = 0): Cu
   if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false, true);
+  if (series && lastNumber) for (const m of text.matchAll(NEXT_ONE)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
   // "Number one, faith. Number two, hope. Number three, love.": counting up
   // in one breath is a run-through, from its first, not a correction to its
   // last. Only from the next point: once one is done, "…number one. Number
@@ -598,7 +610,9 @@ export class PointTracker {
         this.maybe.open = this.opened(cue, text, now);
         this.tickMaybe(now);
         return;
-      } else if (this.maybe && cue.number === 2 && !this.open && (!this.maybe.other || cue.series === this.maybe.other)) {
+      } else if (this.maybe && (cue.number === 2 || (cue.number === 3 && cue.strong)) && !this.open && (!this.maybe.other || cue.series === this.maybe.other)) {
+        // (Or a clear "Number three", the second said after its point: "Can you be trusted with access and greatness?
+        // That's number two. … Number three, can you be trusted with fame…", Apostle Joshua Selman, 2026-12-13.)
         // The second of the new set: the first was a new set after all.
         const first = this.maybe;
         // Still being heard when the second came: what was said of it so far.
