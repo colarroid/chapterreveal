@@ -718,11 +718,27 @@ export const SlideView = memo(function SlideView({
       </div>
     ) : slide?.kind === "text" && slide.point && slide.list && slide.points?.length && full ? (
       <PointList slide={slide} words={words} accent={accent} sized={sized} scale={scale} chroma={chroma} chromaEdge={chromaEdge} />
+    ) : slide?.kind === "text" && slide.point && !full && slide.points?.length && !slide.sermonTitle ? (
+      // Sermon points as a list (Show all, or named together) on the livestream (the lower third or the
+      // frame): each point's number and words ("1: BE CONFIDENT IN YOURSELF"), in two columns once
+      // there are four or more, read down the first and then the second, so the words stay large.
+      <div
+        className="mx-auto w-fit max-w-full text-left leading-[1.25]"
+        style={{ ...words, textTransform: "uppercase", fontSize: pointLine, ...(slide.points.length >= 4 && { columnCount: 2, columnGap: "1.6em" }) }}
+      >
+        {slide.points.map((p, i) => (
+          // A point that wraps carries on under its words, not under its number.
+          <span key={i} className="grid break-inside-avoid grid-cols-[auto_1fr] gap-x-[0.3em]">
+            <span>{`${p.label.match(/(\d+)\s*$/)?.[1] ?? i + 1}:`}</span>
+            <span>{p.text}</span>
+          </span>
+        ))}
+      </div>
     ) : slide?.kind === "text" && slide.point && !full ? (
       // A sermon point in the lower third or a frame: just the words, a line
       // each ("POINT 1: BE CONFIDENT IN YOURSELF"), as plain as a verse there.
       <div className="leading-[1.25] text-balance" style={{ ...words, textTransform: "uppercase", fontSize: pointLine }}>
-        {(slide.points?.length ? slide.points : slide.sermonTitle ? titleRows(slide.lines[0]?.text ?? "", slide.sermonTitle.passages ?? (slide.sermonTitle.passage ? [slide.sermonTitle.passage] : [])) : [{ label: slide.heading ?? slide.label, text: slide.lines[0]?.text ?? "" }]).map((p, i) => (
+        {(slide.sermonTitle ? titleRows(slide.lines[0]?.text ?? "", slide.sermonTitle.passages ?? (slide.sermonTitle.passage ? [slide.sermonTitle.passage] : [])) : [{ label: slide.heading ?? slide.label, text: slide.lines[0]?.text ?? "" }]).map((p, i) => (
           <span key={i} className="block">
             {p.label ? `${p.label}: ` : ""}
             {p.text}
