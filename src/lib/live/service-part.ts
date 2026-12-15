@@ -31,25 +31,34 @@ const SIGNS: Record<Exclude<ServicePart, "sermon">, Signs> = {
   testimony: {
     // "I'm going to read through a few testimonies… the first one is from Ivonne" (Celebration Church), "My testimony is
     // about my family", "I came to testify" (Apostle Joshua Selman, 2026-12-13).
-    sure: /\b(?:testimon(?:y|ies) (?:is |are )?(?:from|titled)|my testimony is (?:about|that|on)|(?:i|we) (?:came|come|am here|'m here) to (?:testify|share (?:my|a|this) testimony)|read (?:through )?(?:a few|some|the) testimonies|(?:come|came) (?:out |up )?(?:and|to) (?:share|give) (?:your|their|his|her|a) testimon(?:y|ies))\b/,
+    // Not "testimonies from" alone: "when I hear testimonies from people that knew me then", "if I tell you testimonies
+    // from this house" were sermons (Hope Nation; The Logic Church).
+    sure: /\b(?:(?:this|the|our|next|first|second|third|fourth|fifth|sixth|last|another|one more|my) testimony (?:is |comes )?(?:from|titled)|written testimon(?:y|ies)|my testimony is (?:about|that|on)|(?:i|we) (?:came|come|am here|'m here) to (?:testify|share (?:my|a|this) testimony)|read (?:through )?(?:a few|some|the) testimonies|(?:come|came) (?:out |up )?(?:and|to) (?:share|give) (?:your|their|his|her|a) testimon(?:y|ies))\b/,
     goingOn: /\b(?:testimon(?:y|ies)|testify|i (?:want to |would like to |also )?thank (?:god|the lord|jesus|apostle|pastor|daddy|mummy|mama|papa|everyone|all)|i give (?:god|him|jesus) (?:all )?the glory|thank you (?:pastor|apostle|sir|ma|mama|papa|daddy|mummy)|(?:the lord|god) (?:did it|helped me|healed me|blessed me|gave me|provided)|i (?:was|got) (?:diagnosed|admitted|healed|delivered|promoted|married|pregnant|a job|a visa|a car)|my (?:husband|wife|daughter|son|baby|mother|father|family) and i|hospital|doctors?)\b/,
     holdMs: 240_000,
   },
   offering: {
-    // "There are three motives… Number one, the end of year sacrifice…" (Apostle Joshua Selman, 2026-12-13).
-    sure: /\b(?:(?:end of (?:the )?year|thanksgiving|special|kingdom|building) (?:sacrifice|offering|seed|project offering)|(?:offering|tithe)s? (?:time|basket|baskets|box|boxes)|(?:our|the|church(?:'s)?) account (?:name|number|details)|sort code|ushers? (?:will|should|please|can) (?:come|bring|go|pass)|bring (?:your|our) (?:offering|tithe|seed)s?|(?:give|giving|sow|sowing|bring) (?:your|our) (?:offering|tithe|seed|sacrifice)s? (?:now|today|this (?:morning|evening)|right now))\b/,
+    // "There are three motives… Number one, the end of year sacrifice…" (Apostle Joshua Selman, 2026-12-13); "ushers, you
+    // can quickly go round", "if you want to give electronically", "can we collect the offering?" (Hope Nation, City of Christ).
+    sure: /\b(?:(?:end of (?:the )?year|thanksgiving|special|kingdom|building) (?:sacrifice|offering|seed|project offering)|(?:offering|tithe)s? (?:time|basket|baskets)|(?:our|the|church(?:'s)?) account (?:name|number|details)|sort code|ushers? (?:will|should|please|can) (?:come|bring|go|pass)|bring (?:your|our) (?:offering|tithe|seed)s?|(?:give|giving|sow|sowing|bring) (?:your|our) (?:offering|tithe|seed|sacrifice)s? (?:now|today|this (?:morning|evening)|right now)|give electronically|(?:collect|collecting) (?:the|our) (?:offerings?|tithes?)|ushers,? (?:are waving|will get to you|you can (?:quickly )?go round|will move around)|(?:have|need|require) an envelope|(?:tithing|tithe|offering) envelope|ways of giving|making a transfer|tithes and offerings (?:ready|now))\b/,
     goingOn: /\b(?:offerings?|tithes?|seeds?|sacrifice|giving|give|sow|sowing|partner(?:s|ship)?|pledge|bank|transfer|account|ushers?|donat\w+|fund)\b/,
     holdMs: 120_000,
   },
   altar_call: {
     // "An altar call is a call to make it right with Jesus… The altar call is for two groups of people" (same service).
-    sure: /\b(?:(?:the|an|this|our) altar call|(?:if you|who) (?:want|would like|are ready) to (?:give|surrender) (?:your|their) (?:life|lives|heart|hearts) to (?:jesus|christ)|(?:never|not yet) (?:consciously |willingly )?(?:surrendered|given) (?:your|their) (?:life|lives|heart|hearts) to)\b/,
+    // Its own words, not "the altar call" in passing: "we've reduced salvation to an altar call" (Mensa Otabil), "then he
+    // made an altar call" (a story, House On The Rock), "we go down for the altar call and then…" (RCCG The Oasis).
+    sure: /\b(?:(?:it'?s|it is|this is) (?:the |an |our )?altar call|altar call (?:is (?:a|for)|time)|(?:make|making) (?:an|the) altar call (?:now|tonight|today|this)|allow me to make an altar call|(?:do|make) the (?:final )?altar call|you want to give your life to (?:jesus|christ)|(?:if you|who) (?:want|would like|are ready) to (?:give|surrender) (?:your|their) (?:life|lives|heart|hearts) to (?:jesus|christ)|(?:never|not yet) (?:consciously |willingly )?(?:surrendered|given) (?:your|their) (?:life|lives|heart|hearts) to)\b/,
     goingOn: /\b(?:come forward|step forward|every head bowed|eyes closed|raise your hands?|born again|surrender(?:ed)?|repent|backslid\w*|rededicat\w+|lord and saviou?r|say this prayer|pray this prayer|repeat after me|say after me)\b/,
     holdMs: 180_000,
   },
   notices: {
     // "Announcements… The general Shilo rally for 2026 shall take place this coming Saturday, 5th December" (Faith Tabernacle).
-    sure: /\b(?:(?:our|the|some|few|a few) announcements?|announcement time|(?:for|with) the announcements?|(?:let me|we want to|i want to) (?:give|make|read) (?:you |the |some )?(?:announcements?|notices?))\b/,
+    // ("…let's listen to the following announcement" in nine services; "I'll just take a quick announcement", "I have a couple
+    // of announcements", "a brief announcement, and then we'll close up".)
+    // Taking the announcements, not the word in passing: "the announcement of the angel Gabriel to Mary" (Mensa Otabil),
+    // "you hear the announcement consistently and yet…" (The Elevation Church), "when the announcement was made".
+    sure: /\b(?:(?:take|taking|to make|read|reading|give|giving|listen(?:ing)? to|stay tuned for|ready for|continue with) (?:you )?(?:the |our |some |a few |all the )?announcements?(?! of\b)|(?:a few|some|our|all the) announcements?(?! of\b)|(?:it'?s |shilo )?announcements? (?:time|number|for the week|this (?:morning|evening))|(?:let me|we want to|i want to) (?:give|make|read) (?:you |the |some )?(?:announcements?|notices?)|(?:the )?following announcements?|(?:we|i) have (?:a |an |some |certain |a couple of |a few |one |two |three )?(?:quick |brief |short |special |main )?announcements?|(?:take|taking|make) (?:a |an |one )?(?:quick|brief|short) announcements?|(?:a|this) (?:quick|brief|short) announcement|today's announcements?|over to you,? announcements?|(?:it'?s|it is|listen(?:ing)? to) (?:the |our )?(?:faith tabernacle|church|video|weekly|shilo) announcements?|video announcements?|a couple of announcements?|one more announcement)\b/,
     goingOn: /\b(?:announcements?|next (?:sunday|week|month)|this coming (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week)|join us|register|registration|programme|program|watch ?night|venue|\d{1,2}(?::\d\d)?\s*[ap]\.?\s?m\b|\d{1,2}(?:st|nd|rd|th) (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)|www\.|\.com\b|\.org\b|link)\b/,
     holdMs: 120_000,
   },

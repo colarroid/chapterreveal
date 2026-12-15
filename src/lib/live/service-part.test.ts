@@ -86,3 +86,29 @@ describe("points and titles outside the sermon", () => {
     expect(titles.every((t) => !t.strong)).toBe(true);
   });
 });
+
+// Every stretch the watcher found in 147 sermons, read (2026-12-15): what starts a part, and what a sermon says in passing.
+describe("a part starts with its own words, not the word in passing", () => {
+  it.each([
+    ["When I hear testimonies from people that knew me then,", "sermon"],
+    ["If I tell you testimonies from this house, it will shock you.", "sermon"],
+    ["Church has not helped because we've reduced salvation to an altar call.", "sermon"],
+    ["And then when he was done he made an altar call I wasn't expecting that.", "sermon"],
+    ["Of the announcement of the angel Gabriel to Mary.", "sermon"],
+    ["You hear the announcement consistently and yet you are not able to register.", "sermon"],
+    ["So the school had told us, because before now, we had been making announcements.", "sermon"],
+    ["In the offering box. And I lost it.", "sermon"],
+    ["Our fourth testimony is from sister Ada.", "testimony"],
+    ["So as we are collecting the offering, let's listen to the following announcement.", "offering"],
+    ["Let us listen to the following announcement.", "notices"],
+    ["I'll just take a quick announcement before I celebrate our first timers.", "notices"],
+    ["Please let's listen to the faith tabernacle announcement for this second service.", "notices"],
+    ["A brief announcement, and then we'll close up.", "notices"],
+    ["If you do not have an envelope, please raise your hands.", "offering"],
+    ["Our preference is that you give electronically.", "offering"],
+    ["Please allow me for the sake of time to do the final altar call.", "altar_call"],
+    ["Born again, or you want to give your life to Christ Jesus, can you just raise your hand?", "altar_call"],
+  ])("%s", (line, part) => {
+    expect(parts([line])).toEqual([part]);
+  });
+});
