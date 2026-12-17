@@ -1154,8 +1154,17 @@ export function Slides({
   };
 
   // ---- Reordering: drag a slide onto another to put it there -----------------
+  /** Room around the dragged slide's copy for its shadow (.slide-drag-ghost in globals.css). */
+  const GHOST_PAD = 32;
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
+  /** The slide just dropped in its new place, settling (a short animation). */
+  const [landed, setLanded] = useState<string | null>(null);
+  /** Dropped: it settles into its place. */
+  const settle = (id: string) => {
+    setLanded(id);
+    window.setTimeout(() => setLanded((x) => (x === id ? null : x)), 400);
+  };
   /** A slide's right-click menu: where, and which slide. */
   const [slideMenu, setSlideMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   /** Puts a slide before another (or, with null, at the end). */
@@ -1590,6 +1599,21 @@ export function Slides({
                 onDragStart={(e) => {
                   setDragging(s.id);
                   e.dataTransfer.effectAllowed = "move";
+                  // The lifted slide follows the pointer: a copy of its thumbnail, bigger, tilted, with a deep shadow,
+                  // drawn off screen for the browser to picture, then removed.
+                  const thumb = e.currentTarget.querySelector<HTMLElement>("[data-thumb]");
+                  if (thumb) {
+                    const r = thumb.getBoundingClientRect();
+                    const ghost = document.createElement("div");
+                    ghost.className = "slide-drag-ghost";
+                    const copy = thumb.cloneNode(true) as HTMLElement;
+                    copy.style.width = `${r.width}px`;
+                    copy.style.height = `${r.height}px`;
+                    ghost.appendChild(copy);
+                    document.body.appendChild(ghost);
+                    e.dataTransfer.setDragImage(ghost, e.clientX - r.left + GHOST_PAD, e.clientY - r.top + GHOST_PAD);
+                    window.setTimeout(() => ghost.remove(), 0);
+                  }
                 }}
                 onDragOver={(e) => {
                   if (!dragging) return;
@@ -1601,7 +1625,10 @@ export function Slides({
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (dragging && dropOn) void move(dragging, dropOn === "end" ? null : dropOn);
+                  if (dragging && dropOn) {
+                    void move(dragging, dropOn === "end" ? null : dropOn);
+                    settle(dragging);
+                  }
                   setDragging(null);
                   setDropOn(null);
                 }}
@@ -1616,7 +1643,7 @@ export function Slides({
                   setSlideMenu({ x: e.clientX, y: e.clientY, id: s.id });
                 }}
                 // Out of view, a slide's thumbnail isn't drawn until it's scrolled to (a long presentation opens quickly).
-                className={`relative rounded-lg transition-opacity [contain-intrinsic-size:auto_110px] [content-visibility:auto] ${dragging === s.id ? "opacity-35" : ""}`}
+                className="relative rounded-lg [contain-intrinsic-size:auto_110px] [content-visibility:auto]"
               >
                 {/* Where it lands: a line between slides. */}
                 {dragging && dropOn === s.id && <DropLine edge="top" />}
@@ -1632,10 +1659,12 @@ export function Slides({
                     <span className={`text-xs font-bold tabular-nums ${s.id === selected ? "text-ink" : "text-faint"}`}>{i + 1}</span>
                     {!isLive && <GripVertical size={14} aria-hidden className="text-faint transition group-hover/slide:text-ink" />}
                   </span>
+                  {/* Lifts when pressed; while it's being dragged, its place waits sunken; dropped, it settles in. */}
                   <span
-                    className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-2 transition ${
+                    data-thumb
+                    className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-2 ${isLive ? "transition" : "slide-lift"} ${
                       onAir === s.id ? "ring-negative" : s.id === selected ? "ring-accent" : "ring-transparent hover:ring-line-strong"
-                    }`}
+                    } ${dragging === s.id ? "slide-lifted-out" : ""} ${landed === s.id ? "slide-settle" : ""}`}
                   >
                     <Cover slide={s} theme={display.slides} />
                   </span>
@@ -1657,7 +1686,10 @@ export function Slides({
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (dragging) void move(dragging, null);
+                  if (dragging) {
+                    void move(dragging, null);
+                    settle(dragging);
+                  }
                   setDragging(null);
                   setDropOn(null);
                 }}
