@@ -269,6 +269,8 @@ const NOT_A_POINT: [RegExp, string][] = [
   // "Number one, thank him because of peace that he had given you" (City of Christ).
   [/^[\s,:;-]*(?:thank\s+(?:him|god|the\s+lord|jesus)\b|say\s+father\b)|\bi\s+(?:commission|decree|declare)\s+(?:them|that|it|you|over)\b/i, "prayer"],
 ];
+/** The end of the last line, read with the next for a signpost said over both. */
+const TAIL_CHARS = 30;
 /** What the preacher said before a point, sent to the AI with it: about the last two minutes. */
 export const POINT_CONTEXT_CHARS = 1800;
 /** Numbered announcements go on: the next items, this soon after one, are announcements too. */
@@ -294,7 +296,7 @@ const COUNTING = /^(?:number|one|two|three|four|five|six|seven|eight|nine|ten|el
  * mind", "the first thing they will say". Not "the first thing that happened was that the Holy Spirit came
  * down": the points of a teaching (Pastor E.A. Adeboye).
  */
-const IN_A_STORY = /^[\s,]*(?:that\s+|which\s+)?(?:(?:he|she|they|god|jesus|i|you|we|it|people|somebody|someone)\s+(?:\w+\s+)?(?:asked|saw|said|did|changed|noticed|heard|told|thought|will\s+say|would\s+say|wanted)|came\s+to\s+(?:your|my|his|her|their)\s+mind)\b/i;
+const IN_A_STORY = /^[\s,]*(?:that\s+|which\s+)?(?:(?:he|she|they|god|jesus|i|you|we|it|people|somebody|someone)\s+(?:\w+\s+)?(?:asked|saw|said|did|changed|noticed|heard|told|thought|will\s+say|would\s+say|wanted)|(?:came|comes?)\s+to\s+(?:your|my|his|her|their)\s+mind)\b/i;
 /**
  * A list announced, and how long: "There are five prophetic seasons… write
  * them down", "Let me show you two scriptures", "There are three prayer
@@ -483,6 +485,8 @@ export class PointTracker {
   private aside: { left: number; until: number; kind: "sub" | "recap" | "other" } | null = null;
   /** Until when numbered items are the announcements (NOTICES_MS). */
   private noticesUntil = -Infinity;
+  /** The end of the last line heard, for a signpost said over two lines. */
+  private tail = "";
 
   constructor(
     private onPoint: (p: HeardPoint) => void,
@@ -511,6 +515,7 @@ export class PointTracker {
   reset() {
     this.series = null;
     this.noticesUntil = -Infinity;
+    this.tail = "";
     this.lastNumber = 0;
     this.done.clear();
     this.open = null;
@@ -551,6 +556,15 @@ export class PointTracker {
     if (this.series && now - this.seriesAt > SERIES_MS) this.series = null;
     if (GIVING.test(text)) this.givingAt = now;
     let cue = findCue(text, this.series, this.lastNumber);
+    // A signpost said over two lines ("…our conversation. The" / "second one is our relationship": The Habitat Church,
+    // 2026-12-16, where point 2 went unheard and its recap later took point 3's place): read with the last line's end.
+    const tail = this.tail;
+    this.tail = text.slice(-TAIL_CHARS);
+    if (!cue && tail) {
+      const shift = tail.length + 1;
+      const across = findCue(`${tail} ${text}`, this.series, this.lastNumber);
+      if (across && across.start < shift && across.end > shift) cue = { ...across, start: 0, end: across.end - shift };
+    }
     // After a list announced, its items in any word ("The second statement says…").
     if (!cue && this.announced && this.lastNumber < this.announced.count) {
       const m = ANY_ORDINAL.exec(text);
