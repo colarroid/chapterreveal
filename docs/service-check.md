@@ -122,3 +122,9 @@ window during the service (`minW`), touch or mouse, device and browser.
 1. List the findings, most serious first, with counts and churches.
 2. Fix them with tests (for all churches), check them, then push.
 3. Note here any new log needed to see a problem next time.
+
+## Logs added after checks
+
+- `services.console.build` (2026-12-18): the version of ReedArk the console
+  ran (commit, short). A console tab left open from before an update runs
+  the old version; compare with the commit that deployed the change.

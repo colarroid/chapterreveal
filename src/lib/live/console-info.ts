@@ -5,6 +5,8 @@
 // another app, an iPad. The narrowest the window got during the service is
 // kept too (minW), as a window squeezed mid-service matters as much.
 
+import { LOADED_BUILD } from "@/lib/release";
+
 export interface ConsoleInfo {
   /** The window, in CSS pixels. */
   w: number;
@@ -23,6 +25,12 @@ export interface ConsoleInfo {
   browser: "chrome" | "edge" | "safari" | "firefox" | "samsung" | "other";
   /** Less than three quarters of the screen's width: sharing it with another app. */
   split: boolean;
+  /**
+   * The version of ReedArk the console was running (the commit, short). A tab left open from before an update runs
+   * the old one: on 2026-12-16 a church's sermon title went unheard that the new version hears, and the service check
+   * couldn't tell which it ran.
+   */
+  build: string;
 }
 
 export function deviceOf(ua: string, touchPoints: number): ConsoleInfo["device"] {
@@ -61,5 +69,6 @@ export function consoleInfo(minW?: number): ConsoleInfo {
     device: deviceOf(navigator.userAgent, navigator.maxTouchPoints || 0),
     browser: browserOf(navigator.userAgent),
     split: w < sw * 0.75,
+    build: LOADED_BUILD.slice(0, 7),
   };
 }

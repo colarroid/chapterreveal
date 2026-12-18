@@ -938,3 +938,19 @@ describe("ten new sermons (2026-12-15)", () => {
     expect(heard.map((p) => p.label)).toEqual(["Point 1"]);
   });
 });
+
+describe("a signpost said over two lines (The Habitat Church, 2026-12-16)", () => {
+  it("counts 'The' / 'second one is…', so the recap's 'second one' isn't point 2 again and point 3 is heard", () => {
+    const heard = service([
+      [34.7, "comes out of our mouth. So the first one is our conversation. The"],
+      [34.71, "second one is our relationship. Who are we"],
+      [34.8, "allowing into our lives, and how do we treat them?"],
+      [38.8, "So the first one was our conversation, what comes out of your mouth."],
+      [38.81, "And the second one is our relationship, who we allow into our lives."],
+      [38.9, "And how we treat them. The third one is our thoughts"],
+      [38.91, "patterns what occupies your mind as believers."],
+    ]);
+    expect(heard.map((p) => p.label)).toEqual(["Point 1", "Point 3"]);
+    expect(heard[0].count).toBe(2);
+  });
+});
