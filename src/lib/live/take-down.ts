@@ -117,19 +117,50 @@ export const PUT_BACK_MS = 3 * 60_000;
 /** After a verse came off by itself, how long "look at the screen" brings it back. */
 export const BRING_BACK_MS = 5 * 60_000;
 
-// The preacher pointing people at the screen, or asking where the verse
-// went. At a real service the verse came off while the ushers collected the
-// offering; the preacher came back to it with "Where is this, sir?… Can you
-// look at screen?" and waited two minutes for it.
+// The preacher pointing people at the screen, asking where the verse went,
+// or asking for it again. At a real service the verse came off while the
+// ushers collected the offering; the preacher came back to it with "Where is
+// this, sir?… Can you look at screen?" and waited two minutes for it.
+
+/** What the preacher asks back: whatever came off, or a verse, a point or the title by name. */
+export type AskedBack = "any" | "scripture" | "point" | "title";
+
+// What it is, when named: "the scripture", "that verse", "the point", "the title".
+const NAMED = String.raw`(?:the|that|this|our|my)\s+(?:last\s+|previous\s+|first\s+|second\s+|other\s+)?(?:bible\s+)?(verse|scripture|passage|text|point|title|topic|sermon\s+title|message\s+title|slide)`;
+const THAT = String.raw`(?:it|that|this|that\s+one|this\s+one)`;
+// Not "bring it back from the dead", "put them back in your bag".
+const AGAIN = String.raw`(?:back(?:\s+up|\s+on(?:\s+(?:the\s+)?screens?)?)?|up\s+again|again|one\s+more\s+time|once\s+(?:more|again)|on\s+(?:the\s+)?screens?\s+again)(?!\s+(?:in|into|from|to|home|for|with)\b)`;
+
+// Not "scan the QR code on your screen", "as displayed on the screen" (the
+// notices), "put it on the screen, Psalm 69" (a new verse), nor "where is it
+// from?": asked of the media desk.
 const SCREEN_CUES = [
   /\blook(?:ing)? at (?:the |your |that |this |our )?screens?\b/i,
-  /\b(?:on|at) (?:the|your|that|this|our) screens?\b/i,
-  /\bwhere (?:is|has) (?:it|this|that|the (?:verse|scripture|bible verse))(?: gone)?\b/i,
+  /\bwhere (?:is|has) (?:it|this|that|the (?:verse|scripture|bible verse|point|title))(?:,?\s*(?:gone|sir|ma|media|please|pastor)\b|\s*\?)/i,
   /\b(?:is|it's|its|it is) not (?:showing|shown|on (?:the )?screen)\b/i,
-  /\b(?:put|bring|show) (?:it|that|the verse|the scripture) (?:back|up|again)\b/i,
+];
+// "Put that back up", "bring the point back", "show the scripture again",
+// "throw that title up again", "can we see that one more time", "let's look at
+// the verse again". The verb and "again" (or "back") both: "show it" alone is
+// the preacher showing something, "one more time" alone is a song.
+const ASK_BACK = [
+  new RegExp(String.raw`\b(?:put|bring|show|throw|flash|display|project)\s+(?:up\s+)?(?:${THAT}|${NAMED})\s+${AGAIN}`, "i"),
+  new RegExp(String.raw`\b(?:put|bring|throw|pull)\s+back\s+(?:up\s+)?(?:${THAT}|${NAMED})\b`, "i"),
+  new RegExp(String.raw`\b(?:let'?s|let\s+us|can\s+(?:we|i|you)|could\s+(?:we|i|you)|may\s+(?:we|i)|i\s+want\s+(?:us\s+)?to|we\s+want\s+to)\s+(?:all\s+)?(?:see|look\s+at|have|read)\s+(?:${THAT}|${NAMED})\s+(?:${AGAIN}|on\s+(?:the\s+)?screens?)`, "i"),
 ];
 
-/** Whether the words ask for the verse back on the screen. */
-export function asksForScreen(text: string): boolean {
-  return SCREEN_CUES.some((re) => re.test(text));
+/**
+ * Whether the words ask for what came off back on the screen, and what:
+ * "any" (it, that, the screen) or the kind named.
+ */
+export function asksForScreen(text: string): AskedBack | null {
+  for (const re of ASK_BACK) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const named = (m[1] ?? "").toLowerCase().replace(/\s+/g, " ");
+    if (!named || named === "slide") return "any";
+    if (/title|topic/.test(named)) return "title";
+    return named === "point" ? "point" : "scripture";
+  }
+  return SCREEN_CUES.some((re) => re.test(text)) ? "any" : null;
 }

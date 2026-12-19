@@ -178,7 +178,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const readRef = useRef<((text: string) => void) | null>(null);
   // The verse that came off by itself (take-down, not Esc), for bringing it
   // back when the preacher asks for it: "look at the screen", "where is it?".
-  const takenDown = useRef<{ at: number; sel: Selection | null } | null>(null);
+  /** What came off by itself, and when: the verse selected, or the point or title (its label) if one was up. */
+  const takenDown = useRef<{ at: number; sel: Selection | null; point: string | null } | null>(null);
   const backRef = useRef<((text: string) => void) | null>(null);
   // …and for "what does this word mean in the Hebrew?".
   const wordRef = useRef<((text: string) => void) | null>(null);
@@ -1984,13 +1985,29 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   }, [putUp]);
 
   useEffect(() => {
+    // "Put that back up", "bring the point back", "can we see the scripture again":
+    // what came off by itself goes back up, and stays (Keep up) until the next thing.
     backRef.current = (text) => {
       const t = takenDown.current;
-      if (!t?.sel || !autoRef.current || !actsAlone() || !clearedRef.current || Date.now() - t.at > BRING_BACK_MS) return;
-      // Only the verse that came off, if nothing else was picked since.
-      if (selectionRef.current !== t.sel || !asksForScreen(text)) return;
+      if (!t || !autoRef.current || !actsAlone() || !clearedRef.current || Date.now() - t.at > BRING_BACK_MS) return;
+      // Only what came off, if nothing went up since.
+      if (onScreen.current.since > t.at) return;
+      const asked = asksForScreen(text);
+      if (!asked) return;
+      const point = t.point ? pointsRef.current.find((x) => x.label === t.point) : undefined;
+      if (point) {
+        // Named, it must be what came off: "the scripture" isn't the point that did.
+        if (asked !== "any" && asked !== (point.sermonTitle ? "title" : "point")) return;
+        takenDown.current = null;
+        showPointRef.current(point, "auto");
+        setKept(true);
+        return;
+      }
+      // A point came off (and was deleted since): never the verse selected before it.
+      if (t.point || !t.sel || selectionRef.current !== t.sel || (asked !== "any" && asked !== "scripture")) return;
       takenDown.current = null;
       putUp(t.sel, "detected");
+      setKept(true);
     };
   }, [putUp]);
   const armed = takeDown.mode !== "manual" && auto && (!!onAir || (isLive && !!pointUp)) && !kept;
@@ -2008,8 +2025,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       setReading(follow && now - readAt < READING_HOLD_MS);
       const left = takeDown.seconds - (now - waitingSince(onScreen.current, takeDown.mode)) / 1000;
       if (left <= 0) {
+        const point = pointUpRef.current;
         clear();
-        takenDown.current = { at: now, sel: selectionRef.current };
+        takenDown.current = { at: now, sel: selectionRef.current, point: point && point !== ALL_POINTS ? point : null };
       } else setTakeDownLeft(Math.ceil(left));
     };
     tick();

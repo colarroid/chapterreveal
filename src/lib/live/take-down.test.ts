@@ -49,9 +49,40 @@ describe("the preacher asking for the verse back", () => {
     "Look at the screen, church",
     "It's not showing",
     "Media, put it back up",
-  ])("%s", (line) => expect(asksForScreen(line)).toBe(true));
+    // From real services.
+    "bring it back, sir.",
+    "Bring it back please.",
+    "Media, put it back on for me. Thank you.",
+    "Please put it back on the screen.",
+    "Can you show that again?",
+    "Let's see that one more time.",
+    "Can we see it again",
+    "Put that back up",
+  ])("%s", (line) => expect(asksForScreen(line)).toBe("any"));
 
-  it.each(["Write the amount, write your phone number.", "Where is your faith?", "I saw it on TV"])("not: %s", (line) => expect(asksForScreen(line)).toBe(false));
+  it.each([
+    ["Please put that scripture back.", "scripture"],
+    ["Can we see the verse again", "scripture"],
+    ["Bring the point back up", "point"],
+    ["Show the second point again", "point"],
+    ["Put the title back on the screen", "title"],
+    ["let's see the topic one more time", "title"],
+  ])("%s", (line, kind) => expect(asksForScreen(line)).toBe(kind));
+
+  it.each([
+    "Write the amount, write your phone number.",
+    "Where is your faith?",
+    "I saw it on TV",
+    // Real services: notices, a new verse asked for, talk.
+    "Simply scan the QR code on your screen",
+    "Our account details are displayed on the screen.",
+    "Psalm 69:34. Put it on the screen.",
+    "understand that where is it from?",
+    "Before you put them back in your bag, please follow",
+    "God said, bring it back from the dead",
+    "Let's sing it one more time",
+    "Show it to your neighbour",
+  ])("not: %s", (line) => expect(asksForScreen(line)).toBeNull());
 });
 
 // SOGIZ, 8 November 2026: Acts 20:35 taught on for minutes after it was read.
