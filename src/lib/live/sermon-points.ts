@@ -79,14 +79,31 @@ const ORDINAL = new RegExp(
 /** "Number one, faith comes by hearing." Only starting a sentence: not "…an economy that number one, your father knows". */
 const NUMBER_FIRST = new RegExp(`${START}number\\s+${NUM}\\b`, "gi");
 /**
+ * "So number one, we must guard our hearts" (the stress test, 2026-12-19): a list starting after "so", "now",
+ * "okay". Only one: "So number five, you know what I mean" is talk; the next number after a lead-in is NUMBER_LEAD's.
+ */
+const NUMBER_ONE_LEAD = new RegExp(`${START}(?:so|now|okay|alright|well)[,\\s]+number\\s+(one|1)\\b`, "gi");
+/**
+ * A number misheard after "number": "Number to, …", "Number tree, …", "Number for, …" (found by the stress test,
+ * 2026-12-19: the speech recogniser writes them so). Only as the next point of a set already being numbered.
+ */
+const MISHEARD_NUMBERS: Record<string, number> = { to: 2, too: 2, tree: 3, for: 4, fore: 4 };
+const NUMBER_MISHEARD = new RegExp(`${START}(?:(?:and|then|so|now|okay|alright)[,\\s]+)?number\\s+(${Object.keys(MISHEARD_NUMBERS).join("|")})\\b(?=\\s*[,.:;]|\\s+(?:we|you|is|the)\\b)`, "gi");
+/** And after a word points are numbered with: "Point number to, …", "Key number tree, …". */
+const NAMED_MISHEARD = new RegExp(`\\b${NOUN_ONE}\\s+number\\s+(${Object.keys(MISHEARD_NUMBERS).join("|")})\\b(?=\\s*[,.:;]|\\s+(?:we|you|is|the)\\b)`, "gi");
+/**
  * "Then number three, because prayer must…", "And number two…" (Habitat,
  * 2026-11-08): after a word that leads in, only as the next point.
  */
 const NUMBER_LEAD = new RegExp(`(?:^|[.!?:;,]\\s+)(?:and|then|so|now|okay|alright)\\s+number\\s+${NUM}\\b`, "gi");
 /** "Firstly…", "Secondly…", starting a sentence. */
-const ADVERB = new RegExp(`${START}(${Object.keys(ADVERBS).join("|")})\\b`, "gi");
+// ("And secondly…", "So firstly…": with the word that leads in. Not "then": "…is unlimited. Then secondly, our time
+// here is irreversible" was a point's own list at Habitat, 2026-12-09.)
+const ADVERB = new RegExp(`${START}(?:(?:and|so|now|okay|alright)[,\\s]+)?(${Object.keys(ADVERBS).join("|")})\\b`, "gi");
+/** "The first one, uh, is…": a filler between the signpost's words. */
+const FILL = String.raw`(?:,?\s+(?:uh|um|ehm|er|ah)\b,?)?`;
 /** "The fifth is…", once the preacher has started a series. */
-const BARE = new RegExp(`\\bthe\\s+${ORD}\\s+(?:one\\s+)?is\\b`, "gi");
+const BARE = new RegExp(`\\bthe\\s+${ORD}\\s+(?:one${FILL}\\s+)?is\\b`, "gi");
 /**
  * "The second one, imaginations and arguments" (Hope Nation, 2026-11-15),
  * once a series has started: with the pause after it, as a signpost. Not
@@ -98,7 +115,7 @@ const ORDINAL_ONE = new RegExp(`\\bthe\\s+${ORD}\\s+one\\s*(?:[,:]|(?=\\s+(?:whi
  * a sentence: a list beginning, before any series. Never during talk of
  * giving ("The first one is for your tithe").
  */
-const FIRST_ONE = new RegExp(`${START}(?:(?:and|so|now)\\s+)?the\\s+first\\s+one\\s+is\\b`, "gi");
+const FIRST_ONE = new RegExp(`${START}(?:(?:and|so|now)\\s+)?the\\s+first\\s+one${FILL}\\s+is\\b`, "gi");
 /**
  * "Lastly…", "Finally…", "The last one is…", "My last point is…", "Last but
  * not least…", starting a sentence, once a series has started: the point
@@ -411,7 +428,10 @@ export function findCue(said: string, series: string | null, lastNumber = 0): Cu
   for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length, m.index, !AS_POINT.has(m[1].toLowerCase()));
   for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index, !AS_POINT.has(m[2].toLowerCase()));
   for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(NUMBER_ONE_LEAD)) at(plain, 1, m.index + m[0].length, m.index);
   for (const m of text.matchAll(NUMBER_LEAD)) if (lastNumber > 0) at(plain, toNumber(m[1]), m.index + m[0].length, m.index, false);
+  for (const m of text.matchAll(NUMBER_MISHEARD)) if (lastNumber > 0) at(plain, MISHEARD_NUMBERS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
+  for (const m of text.matchAll(NAMED_MISHEARD)) if (lastNumber > 0 && fits(m[1])) at(seriesOf(m[1]), MISHEARD_NUMBERS[m[2].toLowerCase()], m.index + m[0].length, m.index, false);
   if (!lastNumber) for (const m of text.matchAll(FIRST_ONE)) at(plain, 1, m.index + m[0].length, m.index, false);
   // "Secondly" is as often a story's as a sermon's: like a plain phrase, only as the next point.
   for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
