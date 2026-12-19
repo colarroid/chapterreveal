@@ -29,7 +29,7 @@ import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { ImportPresentation } from "./import";
-import { TemplatesNewTip, TemplatesTab } from "./templates-tab";
+import { TemplatesNewTip, TemplatesTab, useNewTemplates } from "./templates-tab";
 import { MakeTemplate } from "./make-template";
 import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
@@ -99,6 +99,8 @@ export function Slides({
   const searchBox = useRef<HTMLInputElement>(null);
   /** The presentations, or the announcements (a ticker across the screens). */
   const [tab, setTab] = useState<"presentations" | "announcements" | "templates">("presentations");
+  // "New" on the Templates tab: one published since this person last opened it.
+  const [newTemplates, readTemplates] = useNewTemplates(userId);
   /** Until the gliding highlight has measured, the open tab has its own. */
   const [pill, setPill] = useState(false);
   /** Goes up each time New announcement is pressed (Announcements makes one and opens it). */
@@ -1336,7 +1338,10 @@ export function Slides({
                   type="button"
                   data-pill-key={t}
                   data-tour={t === "templates" ? "slides-templates" : undefined}
-                  onClick={() => setTab(t)}
+                  onClick={() => {
+                    setTab(t);
+                    if (t === "templates") readTemplates();
+                  }}
                   aria-pressed={tab === t}
                   className={`group relative inline-flex items-center gap-2.5 px-3 text-[15px] transition-colors ${tab === t ? "font-semibold text-ink" : "text-muted hover:text-ink"} ${!pill && tab === t ? "shadow-[inset_0_-2px_0_var(--accent-fill)]" : ""}`}
                 >
@@ -1347,6 +1352,11 @@ export function Slides({
                   <span className="sr-only xl:not-sr-only">{label}</span>
                   {t === "presentations" && decks.length > 0 && (
                     <span className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums ${tab === t ? "bg-ink text-bg" : "bg-surface-2 text-muted"}`}>{decks.length}</span>
+                  )}
+                  {t === "templates" && newTemplates && (
+                    <span className="rounded-full bg-accent-fill px-2 py-0.5 text-[11px] font-semibold text-on-accent" title="A template was added since you last looked">
+                      New
+                    </span>
                   )}
                   {t === "announcements" && ticker && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-accent-fill/15 px-2 py-0.5 text-[11px] font-semibold text-accent" title="One is on screen">
