@@ -169,14 +169,15 @@ function TemplateCover({ template, category, saved, onSave, onOpen }: { template
         onSave={onSave}
         className={`absolute top-2 right-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/55 backdrop-blur-sm transition hover:bg-black/75 ${saved ? "text-accent-fill" : "text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
       />
-      <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`See ${template.name}`}>
+      <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`See ${category || template.name}`}>
         <div className="relative aspect-video overflow-hidden bg-black">
           <CanvasView doc={template.slides[0].canvas} still />
         </div>
         <div className="py-2 pr-1.5 pl-3.5">
-          <span className="block truncate text-sm font-bold">{template.name}</span>
+          {/* What it's for ("Prayer point"), and how many slides it makes. */}
+          <span className="block truncate text-sm font-bold">{category || template.name}</span>
           <span className="block truncate text-xs text-muted">
-            {category} · {template.slides.length} slide{template.slides.length === 1 ? "" : "s"}
+            {template.slides.length} slide{template.slides.length === 1 ? "" : "s"}
           </span>
         </div>
       </button>
@@ -208,10 +209,9 @@ function TemplateDetails({ template, category, busy, error, saved, onSave, onUse
       <TemplateSlides template={template} />
       <div className="mt-3 flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold">{template.name}</p>
+          <p className="truncate text-sm font-bold">{category || template.name}</p>
           <p className="truncate text-xs text-muted">
-            {category} · {n} slide{n === 1 ? "" : "s"}
-            {template.look ? ` · ${template.look}` : ""}
+            {n} slide{n === 1 ? "" : "s"}
           </p>
         </div>
         <Button size="sm" variant={saved ? "secondary" : "outline"} onClick={onSave} aria-pressed={saved}>
