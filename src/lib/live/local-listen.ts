@@ -256,10 +256,28 @@ export const v2Suits = (s: ListenSpeed | null, now = Date.now()) => !s || s.v2 =
 let hearingNow = false;
 const watchers = new Set<() => void>();
 function setHearing(on: boolean) {
-  if (hearingNow === on) return;
+  if (hearingNow === on && (on || !behindNow)) return;
   hearingNow = on;
+  if (!on) behindNow = false;
   for (const w of watchers) w();
 }
+/**
+ * The backup falling behind the preacher on this computer: this much speech waiting for it. At City of Christ
+ * Arepo (2026-12-17) it ran at 0.3x real time during five dropouts, too slow to cover them, and nobody knew why
+ * the verses didn't follow. The notice says so, and to close other apps.
+ */
+export const BEHIND_NOTICE_S = 12;
+let behindNow = false;
+function setBehind(on: boolean) {
+  if (behindNow === on) return;
+  behindNow = on;
+  for (const w of watchers) w();
+}
+/** Whether the backup is falling behind now (BEHIND_NOTICE_S). */
+export const backupBehind = {
+  get: () => behindNow,
+  subscribe: (fn: () => void) => listeningHere.subscribe(fn),
+};
 export const listeningHere = {
   get: () => hearingNow,
   subscribe(fn: () => void) {
@@ -432,8 +450,10 @@ export class LocalListener implements LocalEars {
   }
 
   private next() {
+    const waiting = this.queue.reduce((s, p) => s + p.audio.length / 16000, 0);
+    setBehind(waiting >= BEHIND_NOTICE_S);
     // v2 falling behind the preacher: Moonshine base for the rest of the service.
-    if (this.model === "v2" && this.queue.reduce((s, p) => s + p.audio.length / 16000, 0) > V2_BEHIND_S) this.useBase();
+    if (this.model === "v2" && waiting > V2_BEHIND_S) this.useBase();
     if (this.busy || !this.worker) return;
     const piece = this.queue.shift();
     if (!piece) return;

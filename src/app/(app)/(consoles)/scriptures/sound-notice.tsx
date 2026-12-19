@@ -3,7 +3,7 @@
 import { Mic, MessageCircleQuestion, Music, WifiOff, X } from "lucide-react";
 import { CHATTER_ANSWER_MS } from "@/lib/live/chatter";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { listeningHere } from "@/lib/live/local-listen";
+import { backupBehind, listeningHere } from "@/lib/live/local-listen";
 import { Docked } from "@/components/notice-dock";
 
 // Told after minutes of low or unclear sound (lib/live/sound-check.ts), never
@@ -68,6 +68,8 @@ export function NotHearingNotice({ since }: { since: number | null }) {
   const [now, setNow] = useState(() => Date.now());
   // Heard on this computer meanwhile (lib/live/local-listen.ts): nothing's missed.
   const hearing = useSyncExternalStore(listeningHere.subscribe, listeningHere.get, () => false);
+  // And falling behind: this computer too slow for it (lib/live/local-listen.ts BEHIND_NOTICE_S).
+  const behind = useSyncExternalStore(backupBehind.subscribe, backupBehind.get, () => false);
   useEffect(() => {
     if (since === null) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -86,7 +88,9 @@ export function NotHearingNotice({ since }: { since: number | null }) {
         <WifiOff size={13} aria-hidden />
         {/* The internet up, the transcriber not answering (a church network blocking it, say): not "offline". */}
         <span>
-          {hearing
+          {hearing && behind
+            ? `${navigator.onLine ? "Cloud captions down" : "Offline"} · backup too slow on this computer, close other apps · ${took}`
+            : hearing
             ? `${navigator.onLine ? "Cloud captions down" : "Offline"} · backup on, less accurate · ${took}`
             : `${navigator.onLine ? "Cloud captions down" : "Offline"} · not listening · ${took}`}
         </span>
