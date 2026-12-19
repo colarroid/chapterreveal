@@ -2805,7 +2805,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         <p className="line-clamp-2 min-w-0 flex-1">
                           <span className="font-bold text-accent">{formatRef(h.ref)}</span> <span className="font-serif text-muted">{h.text}</span>
                         </p>
-                        {i === wordPick && <Kbd>{addingToPlan ? "Enter to add" : "Enter"}</Kbd>}
+                        {/* Adding to today's scriptures: the + says it; Enter still adds. */}
+                        {i === wordPick && !addingToPlan && <Kbd>Enter</Kbd>}
                       </button>
                       <PlanButton planned={isPlanned(plan.refs, h.ref)} onAdd={() => void plan.save(withPlanned(plan.refs, h.ref, translation))} />
                     </li>
@@ -2821,7 +2822,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         {versesFor(bible, searchRef.verseStart ? searchRef : { ...searchRef, verseStart: 1 })[0]?.text}
                       </span>
                     </p>
-                    <Kbd>{addingToPlan ? "Enter to add" : "Enter"}</Kbd>
+                    {!addingToPlan && <Kbd>Enter</Kbd>}
                   </button>
                   <PlanButton planned={isPlanned(plan.refs, searchRef)} onAdd={() => void plan.save(withPlanned(plan.refs, searchRef, translation))} />
                 </div>
