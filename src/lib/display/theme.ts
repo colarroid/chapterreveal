@@ -12,7 +12,7 @@ export type Background =
   | { type: "image"; url: string }
   | { type: "video"; url: string };
 
-export type FontKey = "inter" | "serif" | "sans" | "bold" | "elegant" | "tall";
+export type FontKey = "inter" | "serif" | "sans" | "bold" | "elegant" | "tall" | "classic" | "script" | "display";
 
 /** How a new lyric slide comes onto the screen (songs; on by default). */
 export type LyricTransition = "drop" | "rise" | "fade" | "zoom" | "none";
@@ -156,6 +156,10 @@ export const FONTS: { key: FontKey; label: string; family: string; weight: numbe
   { key: "bold", label: "Bold (Montserrat)", family: "var(--font-bold-face), system-ui, sans-serif", weight: 800 },
   { key: "elegant", label: "Elegant (Playfair)", family: "var(--font-elegant-face), Georgia, serif", weight: 600 },
   { key: "tall", label: "Tall (Bebas Neue)", family: 'var(--font-neon-face), "Bebas Neue", Impact, sans-serif', weight: 400 },
+  { key: "classic", label: "Classic (Cinzel)", family: "var(--font-classic-face), Georgia, serif", weight: 700 },
+  // A script: for a word or two, large ("Welcome", "Celebrating you"), never a verse or lyrics to read.
+  { key: "script", label: "Script (Great Vibes)", family: 'var(--font-script-face), "Brush Script MT", cursive', weight: 400 },
+  { key: "display", label: "Display (DM Serif)", family: "var(--font-display-face), Georgia, serif", weight: 400 },
 ];
 
 /** The song themes (Design → Song Lyrics → Theme): Classic, the lines as set under Text, or Neon. */

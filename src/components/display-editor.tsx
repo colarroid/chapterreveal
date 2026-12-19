@@ -621,7 +621,8 @@ export function DisplayEditor({
                         ariaLabel="Font"
                         value={neonOn ? (theme.neonFont ?? NEON_FONT) : theme.font}
                         onChange={(v) => set(neonOn ? { neonFont: v as FontKey } : { font: v as FontKey })}
-                        options={FONTS.map((f) => ({ value: f.key, label: f.label }))}
+                        // Not the script: hard to read as verses or lyrics (it's for a word or two on a designed slide).
+                        options={FONTS.filter((f) => f.key !== "script" || f.key === (neonOn ? theme.neonFont : theme.font)).map((f) => ({ value: f.key, label: f.label }))}
                         className="mt-1.5 h-9 w-full text-sm [&_.dropdown-trigger]:rounded-md"
                       />
                     </div>
