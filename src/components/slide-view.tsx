@@ -1,6 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { EmberSmokeGL } from "./ember-smoke";
-import { cssRgb, emberColors, type Rgb } from "@/lib/display/ember";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, DEFAULT_REFERENCE, FONTS, NEON_FONT, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
@@ -136,66 +134,6 @@ function BackgroundVideo({ src }: { src: string }) {
   );
 }
 
-/**
- * Ember's backdrop: crimson smoke drifting, rings of smoke rising, and a wide
- * soft light sweeping across, as in the lyric video it's after. Soft
- * gradients moved by transforms only (no blur filters), so a projector
- * computer draws it on the graphics card. Memoised: the words changing never
- * restarts it.
- */
-const EmberSmoke = memo(function EmberSmoke({ glow, tint }: { glow: Rgb; tint: Rgb }) {
-  return (
-    <div aria-hidden className="ember-smoke pointer-events-none absolute inset-0 overflow-hidden" style={{ "--ember-glow": cssRgb(glow), "--ember-tint": cssRgb(tint) } as CSSProperties}>
-      <div className="ember-glow-low" />
-      <div className="ember-cloud ember-cloud-a" />
-      <div className="ember-cloud ember-cloud-b" />
-      <div className="ember-sweep" />
-      <div className="ember-ring ember-ring-a" />
-      <div className="ember-ring ember-ring-b" />
-      <div className="ember-ring ember-ring-c" />
-      <div className="ember-vignette" />
-    </div>
-  );
-});
-
-/** Ember's smoke: drawn by the graphics card (./ember-smoke), or, where it can't be, the CSS layers above. */
-const EmberBackdrop = memo(function EmberBackdrop({ glow, tint }: { glow: Rgb; tint: Rgb }) {
-  const [css, setCss] = useState(false);
-  const fail = useCallback(() => setCss(true), []);
-  // A new colour (the background changed) starts a new smoke in it.
-  return css ? <EmberSmoke glow={glow} tint={tint} /> : <EmberSmokeGL key={cssRgb(glow)} glow={glow} tint={tint} onFail={fail} />;
-});
-
-/**
- * Ember's words, and the slide before them blowing away on the wind as these
- * come in (Transition other than None): the last slide's words stay a moment,
- * outside the fitting, drifting off sideways, blurring and fading.
- */
-function EmberWords({ id, moving, children }: { id: string; moving: boolean; children: ReactNode }) {
-  const prev = useRef<{ id: string; node: ReactNode } | null>(null);
-  const [gone, setGone] = useState<{ id: string; node: ReactNode } | null>(null);
-  useLayoutEffect(() => {
-    const p = prev.current;
-    if (p && p.id !== id && moving) setGone(p);
-    prev.current = { id, node: children };
-  }, [id, children, moving]);
-  useEffect(() => {
-    if (!gone) return;
-    const t = setTimeout(() => setGone(null), 900);
-    return () => clearTimeout(t);
-  }, [gone]);
-  return (
-    <div className="relative">
-      {children}
-      {gone && gone.id !== id && (
-        <div key={gone.id} aria-hidden className="ember-gone pointer-events-none absolute inset-0">
-          {gone.node}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // The background on its own, so changing the words never reloads a picture
 // or restarts a looping video.
 export const Backdrop = memo(function Backdrop({ background, dim }: { background: Background; dim: number }) {
@@ -294,9 +232,9 @@ export const SlideView = memo(function SlideView({
   /** A thumbnail: a countdown or clock shows a time without ticking, a designed page stands still. */
   still?: boolean;
   /**
-   * The projector's own screen (screen/[token]/output.tsx): the costly
-   * effects, Ember's real smoke and gusts, run only here. The console's and
-   * Design's previews keep them light, or the site drags with several up.
+   * The projector's own screen (screen/[token]/output.tsx): where any costly
+   * effect would run. The console's and Design's previews keep light, or the
+   * site drags with several up.
    */
   projector?: boolean;
   /**
@@ -407,11 +345,14 @@ export const SlideView = memo(function SlideView({
       // Neon lyrics: each line's own width. Its entrance starts the big word
       // at 1.7 times its size, which scrollWidth counts, and which shrank
       // the whole slide to a fraction of its size.
-      const neonParts = Array.from(el.querySelectorAll<HTMLElement>(".neon-lyrics > div > *, .ember-lyrics > div > *"));
+      const neonParts = Array.from(el.querySelectorAll<HTMLElement>(".neon-lyrics > div > *"));
       const fitsAcross = () => {
         const css = getComputedStyle(el);
         if (!neonParts.length) return wide() <= el.clientWidth - parseFloat(css.paddingRight) + 1;
-        return Math.max(...neonParts.map((c) => c.offsetWidth)) <= el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + 1;
+        // Inside the room Neon keeps for its glow (.neon-lyrics' padding) too.
+        const room = getComputedStyle(neonParts[0].closest(".neon-lyrics")!);
+        const pad = parseFloat(css.paddingLeft) + parseFloat(css.paddingRight) + parseFloat(room.paddingLeft) + parseFloat(room.paddingRight);
+        return Math.max(...neonParts.map((c) => c.offsetWidth)) <= el.clientWidth - pad + 1;
       };
       const fits = () => tall() <= el.clientHeight + 1 && fitsAcross();
       return { fits, tall, wide };
@@ -553,14 +494,7 @@ export const SlideView = memo(function SlideView({
   // lower thirds keep plain words, to stay readable over video. Each line's
   // last word large, the words before it small above. Sized so the longest
   // big word fits across, and the lines fit down (--fit finishes the job).
-  const neonOn = slide?.kind === "song" && (t.style === "neon" || t.style === "ember") && full;
-  // Ember (after a lyric video, 2026-12-11): Neon's layout, warm white words with a red glow, each
-  // word in out of a blur, over drifting crimson smoke (EmberSmoke).
-  const ember = neonOn && t.style === "ember";
-  // The real smoke and the gusts on the projector only; previews draw the light CSS smoke.
-  const richEmber = ember && projector;
-  // Its colours from the background, laid over whatever background is chosen (lib/display/ember.ts).
-  const emberHue = ember ? emberColors(t.background) : null;
+  const neonOn = slide?.kind === "song" && t.style === "neon" && full;
   // Words in brackets are a translation: a small line of their own (lib/display/neon.ts).
   const neon = neonOn ? neonLines(slide!.lines.map((l) => l.text)) : [];
   const neonLongest = Math.max(3, ...neon.map((l) => leadAndBig(l.words).big.length));
@@ -568,8 +502,6 @@ export const SlideView = memo(function SlideView({
   const neonBig = Math.min(14, 210 / neonLongest, 34 / Math.max(1, neonRows)) * scale;
   const neonLead = Math.max(2.6 * scale, neonBig * 0.36);
   const neonNote = Math.max(2.2 * scale, neonLead * 0.85);
-  // The reflection goes under the last line that has a big word.
-  const neonLast = neon.map((l) => l.words.length > 0).lastIndexOf(true);
   const neonFace = FONTS.find((f) => f.key === (t.neonFont ?? NEON_FONT)) ?? FONTS[0];
 
   // A sermon point or a text slide, full screen, wears the QR slide's type:
@@ -644,38 +576,6 @@ export const SlideView = memo(function SlideView({
           </p>
         )}
       </>
-    ) : ember && slide ? (
-      <EmberWords id={slide.lines.map((l) => l.text).join("|")} moving={moving}>
-      {/* Replayed (keyed by the words) when the slide changes, unless Transition is None. */}
-      <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="ember-lyrics flex flex-col items-center text-center"
-        style={{ "--neon-font": neonFace.family, "--neon-weight": neonFace.weight, ...(emberHue && { "--ember-glow": cssRgb(emberHue.glow), "--ember-tint": cssRgb(emberHue.tint) }) } as React.CSSProperties}
-      >
-        {(() => {
-          // Word by word down the slide, each a little after the one before.
-          let n = 0;
-          const word = (w: string, size: string, cls: string) => (
-            // Then, every few seconds, the word catches the wind (ember-breeze), each at its own moment.
-            <span key={n} className={`ember-text ember-breeze inline-block ${cls} ${moving ? "ember-in" : ""}`} style={{ fontSize: size, animationDelay: moving ? `${n * 140}ms, ${n * 140 + 1400 + ((n * 2300) % 7000)}ms` : `${1400 + ((n * 2300) % 7000)}ms` }} data-n={n++}>
-              {w}
-            </span>
-          );
-          return neon.map((l, i) => {
-            const { lead, big } = leadAndBig(l.words);
-            return (
-              <div key={i} className={`flex flex-col items-center ${i ? "mt-[1.2cqw]" : ""}`}>
-                {lead && <span className="flex flex-wrap justify-center gap-x-[0.28em] text-balance">{lead.split(/\s+/).map((w) => word(w, sized(neonLead), "ember-lead"))}</span>}
-                {big && word(big, sized(neonBig), "")}
-                {l.notes.map((x, k) => (
-                  <span key={`n${k}`} className={`ember-note text-balance ${moving ? "ember-in" : ""}`} style={{ fontSize: sized(neonNote), animationDelay: `${n * 140 + 200}ms` }}>
-                    {x}
-                  </span>
-                ))}
-              </div>
-            );
-          });
-        })()}
-      </div>
-      </EmberWords>
     ) : neonOn && slide ? (
       // Replayed (keyed by the words) when the slide changes, unless Transition is None.
       <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="neon-lyrics flex flex-col items-center text-center"
@@ -685,26 +585,15 @@ export const SlideView = memo(function SlideView({
           const { lead, big } = leadAndBig(l.words);
           const at = i * 160;
           return (
-            <div key={i} className={`neon-glow flex flex-col items-center ${i ? "mt-[1.4cqw]" : ""}`}>
+            <div key={i} className={`flex flex-col items-center ${i ? "mt-[1.4cqw]" : ""}`}>
               {lead && (
-                <span className={`neon-text neon-lead text-balance ${moving ? "neon-flicker" : ""}`} style={{ fontSize: sized(neonLead), animationDelay: `${at}ms` }}>
+                <span data-text={lead} className={`neon-text neon-lead text-balance ${moving ? "neon-flicker" : ""}`} style={{ fontSize: sized(neonLead), animationDelay: `${at}ms` }}>
                   {lead}
                 </span>
               )}
               {big && (
-                // The last big word keeps room below for its reflection (before any
-                // translation under it), so the screen's fit allows for it.
-                <span
-                  className={`relative ${moving ? "neon-slam" : ""}`}
-                  style={{ fontSize: sized(neonBig), animationDelay: `${at + 120}ms`, ...(i === neonLast && { marginBottom: sized(neonBig * 0.3) }) }}
-                >
-                  <span className="neon-text block">{big}</span>
-                  {/* Under the last big line only, and outside the fitting: it may run into the margin. */}
-                  {i === neonLast && (
-                    <span aria-hidden className="neon-reflect">
-                      <span className="neon-mirror">{big}</span>
-                    </span>
-                  )}
+                <span className={`relative ${moving ? "neon-slam" : ""}`} style={{ fontSize: sized(neonBig), animationDelay: `${at + 120}ms` }}>
+                  <span data-text={big} className="neon-text block">{big}</span>
                 </span>
               )}
               {l.notes.map((n, k) => (
@@ -1022,14 +911,10 @@ export const SlideView = memo(function SlideView({
     <div data-slide-root data-sub={font.sub ? font.key : undefined} className="relative h-full w-full overflow-hidden bg-black [container-type:inline-size]" style={chroma ? { background: chroma } : undefined}>
       <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
         {!chroma && <Backdrop background={t.background} dim={t.dim} />}
-        {/* Ember's smoke, over whatever background is chosen, in its colour. */}
-        {!chroma && emberHue && (richEmber ? <EmberBackdrop glow={emberHue.glow} tint={emberHue.tint} /> : <EmberSmoke glow={emberHue.glow} tint={emberHue.tint} />)}
         <div className={`absolute inset-0 flex flex-col px-[7cqw] py-[5cqw] ${justify} transition-opacity duration-300 ${text ? "opacity-100" : "opacity-0"} ${t.align === "left" ? "items-start text-left" : "items-center text-center"}`}>
           {/* The words' box: as wide as the margins allow, never taller than the screen (see the fit above). */}
           <div ref={box} className="relative max-h-full max-w-[86cqw] overflow-hidden" style={{ color: textColor }}>
             {body}
-            {/* Ember: a gust now and then, blurring the letters it passes, as the wind smears them in the video. */}
-            {richEmber && moving && <div aria-hidden className="ember-gust pointer-events-none absolute inset-y-0" />}
           </div>
         </div>
         {/* The reference in a corner of the screen, when the church put it there. */}
