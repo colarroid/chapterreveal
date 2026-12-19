@@ -1866,6 +1866,17 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     }
   }
 
+  /**
+   * Adding to today's scriptures (the + in its header): Enter, or a click on a verse found, adds it to the list
+   * instead of putting it up, and the box stays open for the next. Until the box is left or Esc pressed.
+   */
+  const [addingToPlan, setAddingToPlan] = useState(false);
+  function addToPlan(ref: NonNullable<typeof searchRef>) {
+    void plan.save(withPlanned(plan.refs, ref, translation));
+    typeQuery("");
+    searchBox.current?.focus();
+  }
+
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
     // Enter on a book still being typed takes the highlighted one, rather
@@ -1875,6 +1886,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       return;
     }
     const hit = wordHits[wordPick];
+    if (addingToPlan) {
+      if (hit) {
+        logSearch(query, wordHits.length, hit.ref);
+        addToPlan(hit.ref);
+      } else if (searchRef) addToPlan(searchRef);
+      else gaveUp();
+      return;
+    }
     if (hit) {
       logSearch(query, wordHits.length, hit.ref);
       showRef(hit.ref, "search");
@@ -2664,7 +2683,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           translations={translations}
           error={plan.error}
           onSave={(next) => void plan.save(next)}
-          onAdd={() => searchBox.current?.focus()}
+          onAdd={() => {
+            setAddingToPlan(true);
+            searchBox.current?.focus();
+          }}
           // In the translation chosen for it, as a verse quoted in it would be.
           onShow={(ref, inTranslation) => showRef(ref, "search", inTranslation ? { key: refKey(ref), ref, confidence: 1, kind: "explicit", at: Date.now(), translation: inTranslation } : undefined)}
         />
@@ -2677,16 +2699,19 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             value={query}
             onChange={(e) => typeQuery(e.target.value)}
             onKeyDown={onSearchKey}
-            onBlur={gaveUp}
+            onBlur={() => {
+              gaveUp();
+              setAddingToPlan(false);
+            }}
             aria-autocomplete="list"
             aria-controls={bookChoices.length > 0 ? "search-books" : undefined}
-            placeholder="Find a verse, e.g. John 3 16"
+            placeholder={addingToPlan ? "Add to today's scriptures, e.g. John 3 16" : "Find a verse, e.g. John 3 16"}
             enterKeyHint="go"
             end={
               <button
                 type="submit"
                 disabled={!searchRef && bookChoices.length === 0 && wordHits.length === 0}
-                aria-label="Show this verse"
+                aria-label={addingToPlan ? "Add to today's scriptures" : "Show this verse"}
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-fill text-on-accent transition hover:brightness-110 disabled:bg-surface-3 disabled:text-faint"
               >
                 <ArrowUp size={16} />
@@ -2729,6 +2754,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                           logSearch(query, wordHits.length, h.ref);
+                          if (addingToPlan) return addToPlan(h.ref);
                           showRef(h.ref, "search");
                           typeQuery("");
                           searchBox.current?.blur();
@@ -2738,7 +2764,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         <p className="line-clamp-2 min-w-0 flex-1">
                           <span className="font-bold text-accent">{formatRef(h.ref)}</span> <span className="font-serif text-muted">{h.text}</span>
                         </p>
-                        {i === wordPick && <Kbd>Enter</Kbd>}
+                        {i === wordPick && <Kbd>{addingToPlan ? "Enter to add" : "Enter"}</Kbd>}
                       </button>
                       <PlanButton planned={isPlanned(plan.refs, h.ref)} onAdd={() => void plan.save(withPlanned(plan.refs, h.ref, translation))} />
                     </li>
@@ -2747,14 +2773,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               ) : searchRef && bible ? (
                 // Clicking the result does the same as pressing Enter; the + adds it to today's scriptures.
                 <div className="group flex items-center rounded-lg transition hover:bg-ink/5">
-                  <button type="submit" className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-left active:scale-[0.99]">
+                  <button type="submit" onMouseDown={(e) => addingToPlan && e.preventDefault()} className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-left active:scale-[0.99]">
                     <p className="line-clamp-2 min-w-0 flex-1">
                       <span className="font-bold text-accent">{formatRef(searchRef)}</span>{" "}
                       <span className="font-serif text-muted">
                         {versesFor(bible, searchRef.verseStart ? searchRef : { ...searchRef, verseStart: 1 })[0]?.text}
                       </span>
                     </p>
-                    <Kbd>Enter</Kbd>
+                    <Kbd>{addingToPlan ? "Enter to add" : "Enter"}</Kbd>
                   </button>
                   <PlanButton planned={isPlanned(plan.refs, searchRef)} onAdd={() => void plan.save(withPlanned(plan.refs, searchRef, translation))} />
                 </div>
