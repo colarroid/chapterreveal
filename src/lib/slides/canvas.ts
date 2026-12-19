@@ -21,7 +21,7 @@ const MAX_TEXT = 2000;
 export const FIT_MIN = 0.3;
 
 /** The faces a text layer can use (lib/display/theme.ts FONTS). */
-export const CANVAS_FONTS = ["inter", "serif", "sans", "bold", "elegant", "tall"] as const;
+export const CANVAS_FONTS = ["inter", "serif", "sans", "bold", "elegant", "tall", "classic", "script", "display"] as const;
 export type CanvasFont = (typeof CANVAS_FONTS)[number];
 export const WEIGHTS = [400, 500, 600, 700, 800] as const;
 export type Weight = (typeof WEIGHTS)[number];

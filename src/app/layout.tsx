@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bebas_Neue, Geist, Geist_Mono, Montserrat, Noto_Serif, Noto_Serif_Hebrew, Playfair_Display, Source_Serif_4 } from "next/font/google";
+import { Bebas_Neue, Cinzel, DM_Serif_Display, Geist, Geist_Mono, Great_Vibes, Montserrat, Noto_Serif, Noto_Serif_Hebrew, Playfair_Display, Source_Serif_4 } from "next/font/google";
 import localFont from "next/font/local";
 import { Analytics } from "@/components/analytics";
 import { ConfirmHost } from "@/components/confirm";
@@ -42,6 +42,11 @@ const bold = Montserrat({ variable: "--font-bold-face", subsets: ["latin", "lati
 const elegant = Playfair_Display({ variable: "--font-elegant-face", subsets: ["latin", "latin-ext"], weight: ["500", "600"], preload: false });
 // The Neon lyrics style's tall display face (Design → Song Lyrics → Text).
 const neon = Bebas_Neue({ variable: "--font-neon-face", subsets: ["latin", "latin-ext"], weight: "400", preload: false });
+// Faces for designed slides and templates (Slides → Templates): engraved capitals,
+// a script for short accents, and a bold display serif. Not preloaded.
+const classic = Cinzel({ variable: "--font-classic-face", subsets: ["latin", "latin-ext"], weight: ["500", "700"], preload: false });
+const script = Great_Vibes({ variable: "--font-script-face", subsets: ["latin", "latin-ext"], weight: "400", preload: false });
+const display = DM_Serif_Display({ variable: "--font-display-face", subsets: ["latin", "latin-ext"], weight: "400", style: ["normal", "italic"], preload: false });
 // Word study slides: Hebrew with its vowel points, and Greek with its accents
 // (polytonic, in greek-ext). Not preloaded either.
 const hebrew = Noto_Serif_Hebrew({ variable: "--font-hebrew-face", subsets: ["hebrew"], weight: ["500"], preload: false });
@@ -92,7 +97,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* Tells people on browsers too old for the app what to use instead. */}
         <script dangerouslySetInnerHTML={{ __html: compatScript }} />
       </head>
-      <body className={`${ui.variable} ${mono.variable} ${serif.variable} ${sourceSerif.variable} ${inter.variable} ${bold.variable} ${elegant.variable} ${neon.variable} ${hebrew.variable} ${greek.variable} antialiased`}>
+      <body className={`${ui.variable} ${mono.variable} ${serif.variable} ${sourceSerif.variable} ${inter.variable} ${bold.variable} ${elegant.variable} ${neon.variable} ${classic.variable} ${script.variable} ${display.variable} ${hebrew.variable} ${greek.variable} antialiased`}>
         {children}
         <ConfirmHost />
         <Analytics />
