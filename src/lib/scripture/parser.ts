@@ -141,6 +141,8 @@ const READ_KW = new Set(["read", "reading"]);
 const READ_CONFIDENCE = 0.75;
 /** After a number, words that count things: "read four scriptures", "two times", "five minutes". */
 const COUNTED = new Set(["scriptures", "scripture", "passages", "passage", "times", "minutes", "things", "points", "chapters", "books", "of", "more", "different", "other", "people", "words", "lines", "pages", "verses"]);
+/** After a number, words that make it a pause or a count, not a verse: "Luke one, one minute, I think verse thirty four" (City of Christ, 2026-11-19). */
+const PAUSE_UNIT = new Set(["minute", "minutes", "moment", "second", "seconds", "sec", "time", "times", "more", "hour"]);
 const RANGE_KW = new Set(["to", "till", "until", "through", "thru", "-", "–", "—"]);
 const LIST_KW = new Set(["and", ","]);
 /** "fifteen or so to twenty one": a verse said roughly, the range still goes on. */
@@ -267,6 +269,8 @@ function parseNumbers(
   if (CHAPTER_KW.has(tokens[k]?.text ?? "")) {
     res.chapterKw = true;
     k += 1;
+    // "Isaiah chapter number fifty eight" (2026-11-25).
+    if (tokens[k]?.text === "number" && num(tokens[k + 1]) !== undefined) k += 1;
   }
 
   // "Jude verse 3": single-chapter books can skip the chapter.
@@ -315,7 +319,7 @@ function parseNumbers(
     // the word "chapter" it doesn't: "Matthew chapter 5, 6 and 7" lists
     // chapters (the Sermon on the Mount), so only the chapter is read.
     (sawBridge && !res.chapterKw && j === k + 1 && (tokens[k].text === "," || tokens[k].text === "."));
-  if (v !== undefined && !refStartsAt(tokens, j, mode, bible)) {
+  if (v !== undefined && !refStartsAt(tokens, j, mode, bible) && !(mode === "speech" && PAUSE_UNIT.has(tokens[j + 1]?.text ?? ""))) {
     if (j === k) {
       res.adjacent = true;
       res.verses.push([v, v]);
@@ -1016,6 +1020,12 @@ export function formatRef(r: VerseRef): string {
 
 // Words a reference can continue after: a number (the verse may follow the
 // chapter: "Isaiah forty two" | "nine"), "chapter", "verse", "and", "to"...
+/**
+ * A book's name, a reference's start, ending a stretch: "Turn with me to Psalm" | "one twenty one verse one" was
+ * Psalm 21:1, and "…to Psalm" | "twenty three" nothing, read apart (the stress test, 2026-12-19). Carried over,
+ * they're read as one. Not the books that are also everyday words ("mark", "acts", "job"): those wait for a number.
+ */
+const CARRY_BOOKS = new Set(BOOKS.filter((b) => !b.commonWord && !b.deutero).flatMap((b) => b.spoken));
 const OPEN_ENDING =
   /^(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|hundred|chapter|chapters|verse|verses|and|to|through|colon|first|second|third|\d+)$/;
 
@@ -1030,8 +1040,13 @@ export function unfinishedTail(text: string): string | null {
   const trimmed = text.trim();
   if (!trimmed || /[.!?]$/.test(trimmed)) return null;
   const words = trimmed.split(/\s+/);
-  const last = words[words.length - 1].toLowerCase().replace(/[^a-z0-9]/g, "");
-  return OPEN_ENDING.test(last) ? words.slice(-8).join(" ") : null;
+  // Past a filler at the end: "…to Psalm uh" | "twenty three".
+  const said = words.map((w) => w.toLowerCase().replace(/[^a-z0-9]/g, "")).filter((w) => w && !/^(?:uh|um|ehm|er|ah)$/.test(w));
+  const last = said[said.length - 1] ?? "";
+  if (OPEN_ENDING.test(last)) return words.slice(-8).join(" ");
+  // A book said again right after its reference isn't a new one: "Luke chapter
+  // seventeen. With Luke" | "four." (Harvesting, 2026-12-02) stays Luke 17.
+  return CARRY_BOOKS.has(last) && !said.slice(-9, -1).includes(last) ? words.slice(-8).join(" ") : null;
 }
 
 /**
@@ -1045,5 +1060,10 @@ export function detectWithCarry(text: string, shape: BibleShape, ctx: ParseConte
   const res = detect(`${carry} ${text}`, shape, ctx);
   const move = <T extends { start: number; end: number }>(list: T[]) =>
     list.filter((d) => d.end > shift).map((d) => ({ ...d, start: Math.max(0, d.start - shift), end: d.end - shift }));
-  return { context: res.context, detections: move(res.detections), missing: move(res.missing) };
+  const detections = move(res.detections);
+  const missing = move(res.missing);
+  // The carried words found nothing new: read the line alone, so a book said
+  // again at a line's end doesn't drop the chapter in hand.
+  if (detections.length === 0 && missing.length === 0) return detect(text, shape, ctx);
+  return { context: res.context, detections, missing };
 }
