@@ -228,6 +228,50 @@ function TemplateDetails({ template, category, busy, error, saved, onSave, onUse
 
 const TIP_KEY = (userId: string) => `reedark.new.slide-templates:${userId}`;
 
+/** When this person last opened Templates: the newest template then (its created_at), on this computer. */
+const SEEN_KEY = (userId: string) => `reedark.templates-seen:${userId}`;
+/** Someone who never opened Templates here: a template this recent is still new to them. */
+const NEW_FOR_MS = 14 * 24 * 60 * 60_000;
+
+/**
+ * Whether a template was published since this person last opened Templates,
+ * for the "New" tag on its tab, and what opening the tab calls to read them.
+ */
+export function useNewTemplates(userId: string): [boolean, () => void] {
+  /** The newest template's created_at, when it's new to this person. */
+  const [fresh, setFresh] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void supabaseBrowser()
+      .from("slide_templates")
+      .select("created_at")
+      .eq("published", true)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        const newest = data?.[0]?.created_at as string | undefined;
+        if (!live || !newest) return;
+        let seen: string | null = null;
+        try {
+          seen = localStorage.getItem(SEEN_KEY(userId));
+        } catch {}
+        const at = Date.parse(newest);
+        if (seen ? at > Date.parse(seen) : Date.now() - at < NEW_FOR_MS) setFresh(newest);
+      });
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  const read = () => {
+    if (!fresh) return;
+    try {
+      localStorage.setItem(SEEN_KEY(userId), fresh);
+    } catch {}
+    setFresh(null);
+  };
+  return [!!fresh, read];
+}
+
 /**
  * Once, for people who know Slides already (they finished its guide): a bubble
  * under the Templates tab saying what's new. Gone for good once they open the
