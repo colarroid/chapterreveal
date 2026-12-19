@@ -2755,7 +2755,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 aria-label={addingToPlan ? "Add to today's scriptures" : "Show this verse"}
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-fill text-on-accent transition hover:brightness-110 disabled:bg-surface-3 disabled:text-faint"
               >
-                <ArrowUp size={16} />
+                {/* Adding to today's scriptures: the box's own button adds, as Enter does. */}
+                {addingToPlan ? <Plus size={16} /> : <ArrowUp size={16} />}
               </button>
             }
           />
@@ -2805,8 +2806,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         <p className="line-clamp-2 min-w-0 flex-1">
                           <span className="font-bold text-accent">{formatRef(h.ref)}</span> <span className="font-serif text-muted">{h.text}</span>
                         </p>
-                        {/* Adding to today's scriptures: the + says it; Enter still adds. */}
-                        {i === wordPick && !addingToPlan && <Kbd>Enter</Kbd>}
+                        {i === wordPick && <Kbd>Enter</Kbd>}
                       </button>
                       <PlanButton planned={isPlanned(plan.refs, h.ref)} onAdd={() => void plan.save(withPlanned(plan.refs, h.ref, translation))} />
                     </li>
@@ -2822,7 +2822,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         {versesFor(bible, searchRef.verseStart ? searchRef : { ...searchRef, verseStart: 1 })[0]?.text}
                       </span>
                     </p>
-                    {!addingToPlan && <Kbd>Enter</Kbd>}
+                    <Kbd>Enter</Kbd>
                   </button>
                   <PlanButton planned={isPlanned(plan.refs, searchRef)} onAdd={() => void plan.save(withPlanned(plan.refs, searchRef, translation))} />
                 </div>
