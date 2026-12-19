@@ -58,7 +58,7 @@ import { TranscriptStrip } from "./transcript";
 import { isPlanned, TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
-import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
+import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
 
 interface Props {
   churchId: string;
@@ -226,7 +226,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     }
     if (final) {
       // About two minutes of speech: the AI reads a point or a title with what led up to it.
-      recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-400);
+      recentWords.current = [...recentWords.current, ...text.split(/\s+/).filter(Boolean)].slice(-650);
       pointRef.current?.(text);
       // The sermon's outline, after the tracker (it heard this line with the outline as it was before it).
       const now = Date.now();
@@ -795,6 +795,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   /** Looked back once for a title missed, at the first point (lookBackRef); and the call that does it. */
   const lookedBack = useRef(false);
   const lookBackRef = useRef<() => void>(() => {});
+  /** Looks back once for a first point never numbered, when point two comes (see findFirstRef.current below). */
+  const findFirstRef = useRef<(p: HeardPoint) => void>(() => {});
+  /** The rows folded away (isFaint) shown too. */
+  const [showFaint, setShowFaint] = useState(false);
+  /** The sets already looked back in, by series and when their point two was heard. */
+  const firstAsked = useRef(new Set<string>());
   // Put up by the point tracker's callback (set below, once showPoint exists).
   const showPointRef = useRef<(p: SermonPoint, how: PointShownHow) => void>(() => {});
   // Every point heard, its title, and what was done with it are kept with the
@@ -883,7 +889,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
             logPointRef.current("titled", p.label, { title: null, sure: false, why });
             const heard = pointWords(p.said);
             if (!heard) return;
-            const untitled: SermonPoint = { label: p.label, title: heard, untitled: why, heardAt, ...(scripture && { scripture }) };
+            // Turned down by the AI (not a point, or said in the testimonies or the offering): kept, folded away.
+            const untitled: SermonPoint = { label: p.label, title: heard, untitled: why, heardAt, ...(scripture && { scripture }), ...(why.startsWith("AI said") && { faint: true }) };
             change((list) => (list.some((x) => x.label === untitled.label) ? list.map((x) => (x.label === untitled.label && !x.byHand ? { ...untitled, heardAt: x.heardAt ?? heardAt } : x)) : [...list, untitled]));
             return;
           }
@@ -896,6 +903,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           const named = data.points && data.points.length >= 2 ? data.points.map((title, i) => ({ label: `${p.series[0].toUpperCase()}${p.series.slice(1)} ${p.number + i}`, title })) : null;
           logPointRef.current("titled", p.label, { title: named ? named.map((x) => x.title).join(POINTS_JOIN) : data.title, sure: !!data.sure, strong: p.strong });
           titled.current = [...titled.current, ...(named ? named.map((x) => `${x.label}: ${x.title}`) : [`${p.label}: ${data.title}`])].slice(-12);
+          // Numbered from two, its first point never signposted: looked for once in what came before (a card).
+          if (p.number === 2 && !named) findFirstRef.current(p);
           // Auto: a title the AI is sure of, every word as heard, goes up,
           // unless a verse is being read right now. Points come in order
           // ("Number one", then "the second thing…"); a plain "first thing"
@@ -916,7 +925,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   : undefined;
           const point: SermonPoint = named
             ? { label: `${p.series[0].toUpperCase()}${p.series.slice(1)}s ${p.number}–${p.number + named.length - 1}`, title: named.map((x) => x.title).join(POINTS_JOIN), points: named, heardAt, ...(waiting && { waiting }), ...(scripture && { scripture }) }
-            : { label: p.label, title: data.title, heardAt, ...(waiting && { waiting }), ...(scripture && { scripture }) };
+            : { label: p.label, title: data.title, heardAt, ...(waiting && { waiting }), ...(scripture && { scripture }), ...(!data.sure && !p.strong && { faint: true }) };
           // Every point of the sermon, in the order heard; one said again replaces its title
           // (not one the operator added or edited: theirs stands, and isn't put up over).
           const mine = pointsRef.current.find((x) => x.label === point.label && x.byHand);
@@ -1032,6 +1041,31 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         if (!data?.title || titleShown.current > 0 || pointsRef.current.some((x) => x.sermonTitle)) return;
         const item: SermonPoint = { label: SERMON_TITLE_LABEL, title: data.title, heardAt: Date.now(), sermonTitle: {}, waiting: "Found looking back. Check it, then show it" };
         change((list) => [item, ...list.filter((x) => !x.sermonTitle)]);
+      })();
+    };
+    // Numbered from two ("…never thanked God for salvation. Number two, we often forget to thank God for our
+    // freedom": City of Christ Arepo, 2026-12-17): the AI reads the minutes before point two once for the first
+    // point, stated without its number. What it finds waits on a card, before point two, never up by itself.
+    findFirstRef.current = (p) => {
+      const first = `${p.series[0].toUpperCase()}${p.series.slice(1)} 1`;
+      const asked = `${p.series}|${p.at ?? 0}`;
+      if (firstAsked.current.has(asked) || pointsRef.current.some((x) => x.label === first || x.points?.some((y) => y.label === first))) return;
+      firstAsked.current.add(asked);
+      const all = recentWords.current.join(" ");
+      const at = all.lastIndexOf(p.text.slice(0, 40));
+      const before = at > 0 ? all.slice(Math.max(0, at - FIRST_POINT_CONTEXT_CHARS), at).trim() : "";
+      if (before.split(/\s+/).length < 40) return;
+      void (async () => {
+        const res = await fetch("/api/sermons/point/first", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: p.label, second: p.text, before }) }).catch(() => null);
+        const data = (await res?.json().catch(() => null)) as { title?: string | null } | null;
+        logPointRef.current("titled", first, { title: data?.title ?? null, sure: false, why: data?.title ? "found looking back" : !res ? "No connection" : "None looking back" });
+        if (!data?.title) return;
+        const item: SermonPoint = { label: first, title: data.title, heardAt: (p.at ?? Date.now()) - 1, waiting: "Found looking back. Check it, then show it" };
+        change((list) => {
+          if (list.some((x) => x.label === first || x.points?.some((y) => y.label === first))) return list;
+          const i = list.findIndex((x) => x.label === p.label || x.points?.some((y) => y.label === p.label));
+          return i < 0 ? [...list, item] : [...list.slice(0, i), item, ...list.slice(i)];
+        });
       })();
     };
     // The tracker hears with the sermon's context: in prayer, in a story, or after the close.
@@ -1158,7 +1192,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const showAllPoints = () => {
     if (!liveRef.current || !onlyPoints(pointsRef.current).length) return;
     logPoint("shown", "All points", { how: "operator" });
-    const slide = allPointsSlide(withScriptures(onlyPoints(pointsRef.current), sermon.current.state()));
+    const slide = allPointsSlide(withScriptures(shownPoints(pointsRef.current), sermon.current.state()));
     void screen.current?.show(slide);
     markCleared(false);
     shownRef.current = null;
@@ -2067,7 +2101,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const onAirKey = selection && onAir ? refKey(selection.ref) : null;
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
-  const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(withScriptures(onlyPoints(points), outline)) : pointShown ? pointSlideOf(pointShown) : null;
+  const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(withScriptures(shownPoints(points), outline)) : pointShown ? pointSlideOf(pointShown) : null;
   const pointWaiting = !isLive && pointNext ? pointSlideOf(pointNext) : null;
   const previewSlide = qr ?? pointOnAir ?? pointWaiting ?? selectedSlide;
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
@@ -2206,6 +2240,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                     {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p, i) => {
                       const editing = editingPoint && (p ? editingPoint.key === p.label : editingPoint.key === null) ? editingPoint : null;
                       const isUp = !!p && pointUp === p.label;
+                      if (p && isFaint(p) && !showFaint && !isUp && !editing) return null;
                       // The title stays first: only the points move.
                       const movable = !!p && !p.sermonTitle && !editing && onlyPoints(points).length > 1;
                       // Where a dragged point lands: a line above this one (or below, dragging down).
@@ -2363,6 +2398,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       );
                     })}
                   </ol>
+                  {/* What the AI turned down or wasn't sure of, after a plain "the first thing…": kept, folded away. */}
+                  {points.some(isFaint) && (
+                    <button type="button" onClick={() => setShowFaint((v) => !v)} className="mx-3 mb-1.5 console-action text-faint transition hover:text-ink">
+                      {showFaint ? "Hide the unsure ones" : `${points.filter(isFaint).length} more heard, unsure`}
+                    </button>
+                  )}
                 </div>
               )}
               {wordAsked && (
@@ -2823,6 +2864,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
  * word: it never shows alongside Fill projector screen and Stop presenting.
  */
 const BUTTON_LABEL = "hidden @[34rem]:inline";
+/** What came before point two, read for a first point never numbered: about three minutes. */
+const FIRST_POINT_CONTEXT_CHARS = 3400;
 /** The point and title routes' error when Kimi's account has no credit (lib/summary/sermon.ts OUT_OF_CREDIT). */
 const AI_OUT_OF_CREDIT = "Kimi out of credit";
 /** A part of the service as the AI named it, for the operator's card. */

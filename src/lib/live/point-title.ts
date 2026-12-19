@@ -152,3 +152,24 @@ export async function fixPointTitle(input: { title: string; line: string; before
   if (!title || title.toLowerCase() === input.title.toLowerCase() || title.split(/\s+/).length > MAX_WORDS || !asHeard(title, `${input.line} ${input.title}`) || !acceptFix(input.title, title, input.line)) return { ok: true, title: null };
   return { ok: true, title };
 }
+
+// The preacher numbered from two: "…You have too many prayer points but you have never thanked God for salvation.
+// Number two, we often forget to thank God for our freedom" (City of Christ Arepo, 2026-12-17), his first point
+// stated without its number. The AI reads the minutes before point two for it, once; what it finds waits on a card
+// for the operator, never on the screen by itself (as a title found looking back).
+
+const FIRST_SYSTEM = `You help a church's media team during a live service. Speech recognition is transcribing the preacher, and it mishears words.
+The preacher has just said his second point ("second", its signpost and words) without having numbered a first one. "said_before" is what he said in the few minutes before it. Find his first point there: the point he made before "Number two", stated without a number (often "one of those things…", "the first is…" said loosely, or the same pattern as the second point).
+Not: his introduction, a story, a passage read, the sermon's title, a prayer, or something said in a testimony, the offering or the announcements.
+If he plainly stated a first point, give its title for the screen by the same rules as a point's title: his own words, short (3 to 8 words, never more than 12), sentence case, no full stop, parallel to the second point. Otherwise say none was found.
+Answer in JSON only: {"found": true, "title": "..."} or {"found": false}.`;
+
+export async function findFirstPoint(input: { label: string; second: string; before: string }): Promise<{ ok: true; title: string | null } | { ok: false; why: string }> {
+  const answer = await askKimiRetry(FIRST_SYSTEM, JSON.stringify({ second: { signpost: input.label, heard: input.second }, said_before: input.before }), { timeoutMs: TITLE_TIMEOUT_MS, withinMs: ASK_WITHIN_MS });
+  if (!answer.ok) return { ok: false, why: answer.why };
+  const reply = answer.json as { found?: unknown; title?: unknown } | null;
+  const raw = reply?.found === true && typeof reply.title === "string" ? withoutLeadIn(reply.title.trim().replace(/[.。]+$/, "")) : "";
+  // Too long or cut off: it isn't a point stated plainly.
+  const title = raw && raw.split(/\s+/).length <= MAX_WORDS && !DANGLING.test(raw) && !isReference(raw) ? raw.slice(0, 90) : null;
+  return { ok: true, title };
+}

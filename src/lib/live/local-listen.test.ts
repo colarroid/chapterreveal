@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_FILES, LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces, V2_FILES, V2_MIN, v2Suits } from "./local-listen";
+import { backupBehind, BASE_FILES, BEHIND_NOTICE_S, LocalListener, LONG_PIECE_S, MAX_PIECE_S, MIN_PIECE_S, Pieces, V2_FILES, V2_MIN, v2Suits } from "./local-listen";
 
 const SR = 16000;
 /** 100 ms of 16-bit audio: speech (a tone) or near silence. */
@@ -265,5 +265,22 @@ describe("LocalListener shows the line being said, provisionally", () => {
     await settle();
     speak(l, 12);
     expect(sent.length).toBe(0);
+  });
+});
+
+describe("the backup falling behind (City of Christ Arepo, 2026-12-17: 0.3x real time)", () => {
+  it("says so once this much speech is waiting for it, and not before", () => {
+    const l = new LocalListener();
+    const priv = l as unknown as { queue: { audio: Float32Array; at: number }[]; busy: boolean; next: () => void };
+    priv.busy = true;
+    priv.queue = [{ audio: new Float32Array(16000 * (BEHIND_NOTICE_S - 2)), at: 0 }];
+    priv.next();
+    expect(backupBehind.get()).toBe(false);
+    priv.queue.push({ audio: new Float32Array(16000 * 4), at: 0 });
+    priv.next();
+    expect(backupBehind.get()).toBe(true);
+    priv.queue = [];
+    priv.next();
+    expect(backupBehind.get()).toBe(false);
   });
 });

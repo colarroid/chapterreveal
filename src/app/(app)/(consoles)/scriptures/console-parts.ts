@@ -96,6 +96,12 @@ export interface SermonPoint {
    * Not one of the points in Show all, nor counted for the next label.
    */
   sermonTitle?: { passages?: string[] };
+  /**
+   * Probably not a point: the AI turned it down, or wasn't sure of it after a plain "the first thing…". Folded
+   * away under the list ("3 more heard, unsure") and left out of Show all, until the operator edits it. In a
+   * test on 147 sermons (2026-12-15) the AI made most of the numbered items that weren't points such cards.
+   */
+  faint?: boolean;
 }
 
 /** The title's passages (one or more), as a slide carries them. */
@@ -106,6 +112,12 @@ export const SERMON_TITLE_LABEL = "Sermon title";
 
 /** The points alone, without the sermon's title. */
 export const onlyPoints = (list: SermonPoint[]) => list.filter((p) => !p.sermonTitle);
+
+/** A row folded away (SermonPoint.faint), unless the operator made it theirs. */
+export const isFaint = (p: SermonPoint) => !!p.faint && !p.byHand;
+
+/** The points Show all puts up: not the ones folded away. */
+export const shownPoints = (list: SermonPoint[]) => onlyPoints(list).filter((p) => !isFaint(p));
 
 /** `pointUp` while every point is up together (Show all). */
 export const ALL_POINTS = "\u0000all";
