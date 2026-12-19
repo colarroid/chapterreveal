@@ -2,7 +2,7 @@
 
 import { BibleArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ArrowUp, AudioLines, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Eye, EyeOff, Languages, ListOrdered, Maximize, Pencil, Plus, Presentation, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
+import { ArrowUp, AudioLines, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CornerDownLeft, ExternalLink, Eye, EyeOff, Languages, ListOrdered, Maximize, Pencil, Plus, Presentation, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { DisplayQuick } from "@/components/display-quick";
@@ -2755,8 +2755,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 aria-label={addingToPlan ? "Add to today's scriptures" : "Show this verse"}
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-fill text-on-accent transition hover:brightness-110 disabled:bg-surface-3 disabled:text-faint"
               >
-                {/* Adding to today's scriptures: the box's own button adds, as Enter does. */}
-                {addingToPlan ? <Plus size={16} /> : <ArrowUp size={16} />}
+                <ArrowUp size={16} />
               </button>
             }
           />
@@ -2806,14 +2805,23 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         <p className="line-clamp-2 min-w-0 flex-1">
                           <span className="font-bold text-accent">{formatRef(h.ref)}</span> <span className="font-serif text-muted">{h.text}</span>
                         </p>
-                        {i === wordPick && <Kbd>Enter</Kbd>}
                       </button>
-                      <PlanButton planned={isPlanned(plan.refs, h.ref)} onAdd={() => void plan.save(withPlanned(plan.refs, h.ref, translation))} />
+                      <ResultButton
+                        adding={addingToPlan}
+                        planned={isPlanned(plan.refs, h.ref)}
+                        onClick={() => {
+                          logSearch(query, wordHits.length, h.ref);
+                          if (addingToPlan) return addToPlan(h.ref);
+                          showRef(h.ref, "search");
+                          typeQuery("");
+                          searchBox.current?.blur();
+                        }}
+                      />
                     </li>
                   ))}
                 </ul>
               ) : searchRef && bible ? (
-                // Clicking the result does the same as pressing Enter; the + adds it to today's scriptures.
+                // Clicking the result, or its Enter icon, does the same as pressing Enter.
                 <div className="group flex items-center rounded-lg transition hover:bg-ink/5">
                   <button type="submit" onMouseDown={(e) => addingToPlan && e.preventDefault()} className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-left active:scale-[0.99]">
                     <p className="line-clamp-2 min-w-0 flex-1">
@@ -2822,9 +2830,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                         {versesFor(bible, searchRef.verseStart ? searchRef : { ...searchRef, verseStart: 1 })[0]?.text}
                       </span>
                     </p>
-                    <Kbd>Enter</Kbd>
                   </button>
-                  <PlanButton planned={isPlanned(plan.refs, searchRef)} onAdd={() => void plan.save(withPlanned(plan.refs, searchRef, translation))} />
+                  <ResultButton adding={addingToPlan} planned={isPlanned(plan.refs, searchRef)} submit />
                 </div>
               ) : (
                 <p className="px-3 py-2.5 text-faint">{searchNote ?? (/[a-z]{2,}\s+[a-z]{2,}/i.test(query) ? "No verse found with those words." : "No reference recognised yet.")}</p>
@@ -2872,14 +2879,22 @@ const AI_OUT_OF_CREDIT = "Kimi out of credit";
 /** A part of the service as the AI named it, for the operator's card. */
 const partName = (part: string) => ({ testimony: "testimonies", offering: "offering", prayer: "prayer", announcements: "announcements", altar_call: "altar call" })[part] ?? part.replace(/_/g, " ");
 
-/** Beside a verse the search found: adds it to today's scriptures, as the + beside a song adds it to the playlist (songs/song-parts.tsx). */
-function PlanButton({ planned, onAdd }: { planned: boolean; onAdd: () => void }) {
-  return planned ? (
-    <span className="console-label mr-2 shrink-0 text-faint">Added</span>
-  ) : (
-    // Keeps the focus in the search box, so the next verse can be typed straight away.
-    <IconButton label="Add to today's scriptures" onMouseDown={(e) => e.preventDefault()} onClick={onAdd} className="mr-1 h-8 w-8 opacity-60 group-hover:opacity-100">
-      <Plus size={16} />
+/**
+ * Beside a verse the search found: the Enter icon puts it on screen, as Enter does. While adding to
+ * today's scriptures (the + in its header) it's a + that adds it, as Enter then does.
+ */
+function ResultButton({ adding, planned, submit, onClick }: { adding: boolean; planned: boolean; submit?: boolean; onClick?: () => void }) {
+  if (adding && planned) return <span className="console-label mr-2 shrink-0 text-faint">Added</span>;
+  return (
+    <IconButton
+      type={submit ? "submit" : "button"}
+      label={adding ? "Add to today's scriptures" : "Show this verse"}
+      // Adding keeps the focus in the search box, so the next verse can be typed straight away.
+      onMouseDown={(e) => (adding || !submit) && e.preventDefault()}
+      onClick={onClick}
+      className="mr-1 h-8 w-8 opacity-60 group-hover:opacity-100"
+    >
+      {adding ? <Plus size={16} /> : <CornerDownLeft size={16} />}
     </IconButton>
   );
 }
