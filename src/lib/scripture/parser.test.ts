@@ -281,6 +281,41 @@ describe("references not in the Bible", () => {
     }
     expect(found.at(-1)).toBe("2 Peter 4:7");
   });
+
+  const across = (lines: string[]) => {
+    let ctx: ParseContext = {};
+    let carry: string | null = null;
+    return lines.map((text) => {
+      const res = detectWithCarry(text, bible, ctx, carry);
+      ctx = res.context;
+      carry = unfinishedTail(carry ? `${carry} ${text}` : text);
+      return res.detections.map((d) => formatRef(d.ref));
+    });
+  };
+
+  it("carries a book said at a line's end", () => {
+    expect(across(["Turn with me to Psalm", "one twenty one verse one."]).at(-1)).toContain("Psalm 121:1");
+    expect(across(["Turn with me to Psalm uh", "twenty three."]).at(-1)).toContain("Psalm 23");
+  });
+
+  it("keeps the chapter when the book is said again (Harvesting, 2026-12-02)", () => {
+    const got = across(["Luke chapter seventeen. With Luke", "four.", "Okay, let's take it from verse fifteen."]);
+    expect(got[1]).toEqual([]);
+    expect(got[2]).toContain("Luke 17:15-37");
+  });
+
+  it("keeps the chapter through a repeated book and 'chapter number' (2026-11-25)", () => {
+    const got = across(["Isaiah fifty eight.", "Verse six to eight. Isaiah", "chapter number fifty eight.", "Verse six, seven and eight."]);
+    expect(got[3]).toContain("Isaiah 58:6-8");
+  });
+});
+
+describe("pauses", () => {
+  it("doesn't read 'one minute' as a verse (City of Christ, 2026-11-19)", () => {
+    const got = detect("Luke one, one minute, I think verse thirty four.", bible, {}).detections.map((d) => formatRef(d.ref));
+    expect(got).not.toContain("Luke 1:1");
+    expect(got).toContain("Luke 1:34");
+  });
 });
 
 describe("Deuterocanonical books", () => {
