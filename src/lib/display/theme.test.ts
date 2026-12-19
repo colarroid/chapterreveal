@@ -93,6 +93,10 @@ describe("the Neon lyrics style", () => {
     expect(DEFAULT_DISPLAY.songs.style).toBe("neon");
     expect(cleanTheme({ ...DEFAULT_DISPLAY.songs, style: "sparkly" }, DEFAULT_DISPLAY.songs)).not.toHaveProperty("style");
   });
+
+  it("takes over from Ember, which is gone", () => {
+    expect(cleanTheme({ ...DEFAULT_DISPLAY.songs, style: "ember" } as never, DEFAULT_DISPLAY.songs).style).toBe("neon");
+  });
 });
 
 describe("a lower third's band (the background behind its words)", () => {

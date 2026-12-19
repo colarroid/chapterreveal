@@ -420,52 +420,47 @@ body {
 }
 
 /* The Neon lyrics style (Design → Song Lyrics → Text; components/slide-view.tsx):
-   a tall display face, white to electric blue, glowing, the slide's block
-   reflected below as on a wet floor, each line arriving with a short glitch. */
-/* The glow on each line, not on the letters themselves: a filter on text cut
-   out of its gradient paints a dark box around it in Chrome. */
-.neon-glow {
-  filter: drop-shadow(0 0 0.04em rgb(89 214 255 / 0.85)) drop-shadow(0 0 0.28em rgb(29 123 255 / 0.5));
+   a tall display face lit like a neon tube, a white-hot core going to
+   electric cyan, glowing, each line arriving with a short glitch. */
+/* Room around the words for the glow: the words' box hides what runs out of it. */
+.neon-lyrics {
+  padding: 2.2cqw 3cqw;
 }
-/* The last word mirrored underneath, fading out. */
-.neon-reflect {
-  position: absolute;
-  left: 0;
-  right: 0;
-  /* Up against the word: the mirrored capitals sit low in their line. */
-  top: calc(100% - 0.17em);
-  pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.45), transparent 48%);
-  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.45), transparent 48%);
-}
-/* Plain blue, not the cut-out gradient: Chrome won't draw that under a mask. */
-.neon-mirror {
-  display: block;
-  /* The theme's font (Text → Font), set on .neon-lyrics; Bebas Neue unless changed. */
-  font-family: var(--neon-font, var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif);
-  font-weight: var(--neon-weight, 400);
-  text-transform: uppercase;
-  line-height: 0.92;
-  letter-spacing: 0.01em;
-  color: #3aa8ff;
-  transform: scaleY(-1);
-}
+/* The words in cyan with the tube's glow (text shadows, cheap to draw, in em
+   of each word's own size), and over them the same words (data-text) cut out
+   of the white-to-cyan gradient. A filter glow on gradient text painted a dark
+   box around each line in Chrome. --neon-split: the glitch's colour split as
+   the big word comes in (neon-slam). */
 .neon-text {
+  position: relative;
   /* The theme's font (Text → Font), set on .neon-lyrics; Bebas Neue unless changed. */
   font-family: var(--neon-font, var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif);
   font-weight: var(--neon-weight, 400);
   text-transform: uppercase;
   line-height: 0.92;
   letter-spacing: 0.01em;
-  background: linear-gradient(180deg, #ffffff 0%, #e9fbff 34%, #59d6ff 68%, #1d7bff 100%);
+  color: #7fdcff;
+  text-shadow:
+    var(--neon-split, 0 0 transparent),
+    0 0 0.012em rgb(220 250 255 / 0.9),
+    0 0 0.05em rgb(64 200 255 / 0.9),
+    0 0 0.12em rgb(30 140 255 / 0.7),
+    0 0 0.22em rgb(20 100 255 / 0.45);
+  --neon-fill: linear-gradient(180deg, #ffffff 0%, #f2fdff 38%, #9be9ff 72%, #45bdff 100%);
+}
+.neon-text::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  /* Bright to the foot of the letters: a darker blue there sank into dark backgrounds. */
+  background: var(--neon-fill);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  text-shadow: none;
 }
 .neon-lead {
-  background: linear-gradient(180deg, #ffffff 0%, #d8f4ff 60%, #8fdcff 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+  --neon-fill: linear-gradient(180deg, #ffffff 0%, #eafaff 60%, #b6ecff 100%);
   letter-spacing: 0.04em;
 }
 /* A translation (words in brackets): small, softer, on a line of its own. */
@@ -477,25 +472,26 @@ body {
   text-transform: uppercase;
   line-height: 1;
   letter-spacing: 0.06em;
-  color: #9fdcff;
-  opacity: 0.85;
+  color: #b3e6ff;
+  opacity: 0.9;
+  text-shadow: 0 0 0.05em rgb(64 200 255 / 0.8), 0 0 0.18em rgb(30 140 255 / 0.5);
 }
 
 /* The big word slams in: large, split into red and cyan like a broken
    signal, jumping through a few sliced frames, then overshooting and
-   settling. No filter on the text (it would paint a dark box: see .neon-glow). */
+   settling. No filter on the text (it would paint a dark box: see .neon-text). */
 @keyframes neon-slam {
   0% {
     opacity: 0;
     transform: scale(1.7) translateY(-6%);
     clip-path: inset(0 0 100% 0);
-    text-shadow: none;
+    --neon-split: 0 0 transparent;
   }
   8% {
     opacity: 1;
     transform: scale(1.4) translateX(-7%);
     clip-path: inset(28% 0 48% 0);
-    text-shadow: -0.07em 0 rgb(255 30 90 / 0.85), 0.07em 0 rgb(0 235 255 / 0.85);
+    --neon-split: -0.07em 0 rgb(255 30 90 / 0.85), 0.07em 0 rgb(0 235 255 / 0.85);
   }
   16% {
     transform: scale(1.26) translateX(8%);
@@ -510,11 +506,11 @@ body {
     opacity: 1;
     transform: scale(1.08) translateX(2.5%);
     clip-path: inset(0 0 0 0);
-    text-shadow: -0.035em 0 rgb(255 30 90 / 0.7), 0.035em 0 rgb(0 235 255 / 0.7);
+    --neon-split: -0.035em 0 rgb(255 30 90 / 0.7), 0.035em 0 rgb(0 235 255 / 0.7);
   }
   42% {
     transform: scale(0.96);
-    text-shadow: none;
+    --neon-split: 0 0 transparent;
   }
   56% {
     transform: scale(1.025);
@@ -522,12 +518,11 @@ body {
   72% {
     transform: scale(0.995);
   }
-  /* No clip once it's in: it would cut off the reflection under the word. */
   100% {
     opacity: 1;
     transform: none;
     clip-path: none;
-    text-shadow: none;
+    --neon-split: 0 0 transparent;
   }
 }
 .neon-slam {
@@ -585,268 +580,6 @@ body {
   .neon-slam,
   .neon-flicker,
   .neon-note-in {
-    animation: none;
-  }
-}
-
-/* The Ember lyrics style (Design → Song Lyrics → Theme; components/slide-view.tsx),
-   after a lyric video (2026-12-11): Neon's layout in white with a glow in the background's colour (lib/display/ember.ts),
-   each word coming in out of a blur, over smoke in that colour, laid over any background. */
-.ember-text {
-  /* The theme's font (Text → Font), set on .ember-lyrics; Bebas Neue unless changed. */
-  font-family: var(--neon-font, var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif);
-  font-weight: var(--neon-weight, 400);
-  text-transform: uppercase;
-  line-height: 0.92;
-  letter-spacing: 0.01em;
-  color: #eef5ff;
-  /* Kept within the room .ember-lyrics leaves: a wider glow was cut off by the words' box. */
-  text-shadow:
-    0 0 0.03em rgb(255 255 255 / 0.85),
-    0 0 0.1em rgb(var(--ember-glow, 32 80 232) / 0.85),
-    0 0 0.24em rgb(var(--ember-glow, 32 80 232) / 0.55);
-}
-.ember-lead {
-  letter-spacing: 0.03em;
-}
-/* Room for the glow inside the words' box, which clips (it's how the words are fitted):
-   cut at its edge, the glow showed as a dark box around the words. */
-.ember-lyrics {
-  padding: 1.6cqw 3cqw;
-}
-.ember-note {
-  margin-top: 0.35em;
-  font-family: var(--neon-font, var(--font-neon-face), "Bebas Neue", Impact, "Arial Narrow", sans-serif);
-  font-weight: var(--neon-weight, 400);
-  text-transform: uppercase;
-  line-height: 1;
-  letter-spacing: 0.06em;
-  color: rgb(var(--ember-tint, 150 180 255));
-  opacity: 0.85;
-}
-/* A word blows in on the wind: from the left, out of a blur, leaning, settling. */
-@keyframes ember-in {
-  0% {
-    opacity: 0;
-    filter: blur(0.16em);
-    transform: translateX(-0.45em) skewX(-10deg) scale(1.14);
-  }
-  50% {
-    opacity: 1;
-    filter: blur(0.03em);
-    transform: translateX(0.04em) skewX(2deg) scale(1.01);
-  }
-  100% {
-    opacity: 1;
-    filter: none;
-    transform: none;
-  }
-}
-.ember-in {
-  animation: ember-in 760ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-/* The slide before blows away as the next comes in: off to the right, blurring, fading. */
-@keyframes ember-out {
-  0% {
-    opacity: 1;
-    filter: none;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    filter: blur(12px);
-    transform: translateX(9cqw) skewX(14deg) scaleX(1.15);
-  }
-}
-.ember-gone {
-  animation: ember-out 820ms cubic-bezier(0.4, 0, 0.7, 0.4) both;
-}
-.ember-gone .ember-in,
-.ember-gone .ember-breeze {
-  animation: none;
-}
-/* Every few seconds a word catches the wind, as in the video: it smears off
-   sideways, blurring and thinning, and settles back. Each word at its own
-   moment (its delay, set by the slide view); after it has come in. */
-@keyframes ember-breeze {
-  0%,
-  82%,
-  100% {
-    transform: none;
-    filter: none;
-    opacity: 1;
-  }
-  86% {
-    transform: translateX(0.06em) skewX(-8deg);
-    filter: blur(0.05em);
-    opacity: 0.9;
-  }
-  90% {
-    transform: translateX(0.2em) skewX(-16deg) scaleX(1.1);
-    filter: blur(0.15em);
-    opacity: 0.5;
-  }
-  95% {
-    transform: translateX(0.05em) skewX(-4deg);
-    filter: blur(0.04em);
-    opacity: 0.92;
-  }
-}
-.ember-breeze {
-  animation: ember-breeze 8s ease-in-out infinite;
-}
-.ember-in.ember-breeze {
-  animation:
-    ember-in 760ms cubic-bezier(0.2, 0.7, 0.2, 1) both,
-    ember-breeze 8s ease-in-out infinite;
-}
-/* A gust of wind across the words every few seconds: a soft band that blurs
-   what's behind it (the letters), feathered at its edges, crossing left to right. */
-.ember-gust {
-  left: 0;
-  width: 22%;
-  -webkit-backdrop-filter: blur(1.3cqw);
-  backdrop-filter: blur(1.3cqw);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 35%, #000 65%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 35%, #000 65%, transparent);
-  transform: translateX(-120%);
-  animation: ember-gust 5s cubic-bezier(0.45, 0, 0.55, 1) 2s infinite;
-  will-change: transform;
-}
-@keyframes ember-gust {
-  0% {
-    transform: translateX(-120%) skewX(-12deg);
-  }
-  28% {
-    transform: translateX(560%) skewX(-12deg);
-  }
-  100% {
-    transform: translateX(560%) skewX(-12deg);
-  }
-}
-/* The smoke: soft gradients moved by transforms only, drawn by the graphics card. */
-/* The glowing haze, brightest low and in the middle, as the projector's smoke has it. */
-.ember-glow-low {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(60% 65% at 50% 82%, rgb(var(--ember-glow, 32 80 232) / 0.5), transparent 72%),
-    radial-gradient(120% 60% at 50% 105%, rgb(var(--ember-glow, 32 80 232) / 0.32), transparent 70%),
-    radial-gradient(70% 45% at 18% 42%, rgb(var(--ember-glow, 32 80 232) / 0.18), transparent 70%);
-}
-.ember-cloud {
-  position: absolute;
-  width: 120%;
-  height: 75%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(var(--ember-tint, 150 180 255) / 0.2), rgb(var(--ember-glow, 32 80 232) / 0.1) 55%, transparent);
-  animation: ember-drift 26s ease-in-out infinite alternate;
-  will-change: transform;
-}
-.ember-cloud-a {
-  left: -25%;
-  top: 38%;
-}
-.ember-cloud-b {
-  right: -35%;
-  top: -12%;
-  animation-duration: 34s;
-  animation-direction: alternate-reverse;
-}
-.ember-sweep {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 35%, #000 65%, transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 35%, #000 65%, transparent);
-  position: absolute;
-  left: -50%;
-  top: 22%;
-  width: 200%;
-  height: 58%;
-  background: linear-gradient(100deg, transparent 30%, rgb(var(--ember-tint, 150 180 255) / 0.14) 44%, rgb(var(--ember-tint, 150 180 255) / 0.24) 50%, rgb(var(--ember-tint, 150 180 255) / 0.14) 56%, transparent 70%);
-  animation: ember-sweep 14s ease-in-out infinite alternate;
-  will-change: transform;
-}
-.ember-ring {
-  position: absolute;
-  bottom: -20%;
-  width: 14cqw;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  /* A smoke ring: two soft, slightly offset ovals, not a drawn circle. */
-  background:
-    radial-gradient(50% 45% at 48% 53%, transparent 38%, rgb(var(--ember-tint, 150 180 255) / 0.12) 50%, rgb(var(--ember-tint, 150 180 255) / 0.2) 57%, rgb(var(--ember-tint, 150 180 255) / 0.08) 66%, transparent 76%),
-    radial-gradient(42% 46% at 55% 46%, transparent 34%, rgb(var(--ember-tint, 150 180 255) / 0.1) 50%, transparent 68%);
-  opacity: 0;
-  animation: ember-rise 18s linear infinite;
-  will-change: transform, opacity;
-}
-.ember-ring-a {
-  left: 10%;
-}
-.ember-ring-b {
-  left: 62%;
-  width: 18cqw;
-  animation-delay: -7s;
-}
-.ember-ring-c {
-  left: 36%;
-  width: 11cqw;
-  animation-duration: 22s;
-  animation-delay: -13s;
-}
-.ember-vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 52%, rgb(0 0 0 / 0.55) 100%);
-}
-@keyframes ember-drift {
-  from {
-    transform: translate3d(-6%, 3%, 0) scale(1);
-  }
-  to {
-    transform: translate3d(8%, -5%, 0) scale(1.12);
-  }
-}
-@keyframes ember-sweep {
-  from {
-    transform: rotate(-12deg) translateX(-35%);
-  }
-  to {
-    transform: rotate(-7deg) translateX(25%);
-  }
-}
-@keyframes ember-rise {
-  0% {
-    transform: translateY(0) scale(0.7) rotate(0deg);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.8;
-  }
-  70% {
-    opacity: 0.45;
-  }
-  100% {
-    transform: translateY(-520%) scale(1.6) rotate(70deg);
-    opacity: 0;
-  }
-}
-/* The theme's card in Design. */
-.ember-card {
-  background:
-    radial-gradient(120% 70% at 50% 110%, rgb(32 80 232 / 0.7), transparent 70%),
-    #020a24;
-}
-@media (prefers-reduced-motion: reduce) {
-  .ember-gone,
-  .ember-gust {
-    display: none;
-  }
-  .ember-breeze,
-  .ember-in.ember-breeze,
-  .ember-in,
-  .ember-cloud,
-  .ember-sweep,
-  .ember-ring {
     animation: none;
   }
 }
