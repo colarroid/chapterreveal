@@ -128,3 +128,6 @@ window during the service (`minW`), touch or mouse, device and browser.
 - `services.console.build` (2026-12-18): the version of ReedArk the console
   ran (commit, short). A console tab left open from before an update runs
   the old version; compare with the commit that deployed the change.
+- `services.console.sentEnd` (2026-12-20): the end time a console sent
+  when it was before the service's start (a computer with a wrong clock).
+  The service's `ended_at` is then its last line heard (migration 0128).
