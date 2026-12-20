@@ -7,6 +7,10 @@ import { SOLUTION_PAGES } from "@/lib/solution-pages";
 // date that changes on every visit, as "now" did, teaches search engines to
 // ignore the dates altogether. Sign up and log in are left out: account
 // pages carry noindex.
+// Read again every five minutes, as llms.txt is: a post published on the admin site is in it
+// without a new deploy (it was built once, and the six posts of 2026-12-20 stayed out of it).
+export const revalidate = 300;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const legal = new Date(LEGAL.updated);
   // The blog and its posts, once there's a post to read.
