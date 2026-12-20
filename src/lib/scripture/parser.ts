@@ -82,6 +82,8 @@ export interface ParseContext {
   /** Book and chapter of the last reference, for follow-ups like "verse 17". */
   book?: number;
   chapter?: number;
+  /** The first verse of the last reference, when it named one: what "sorry, seven" corrects. */
+  verse?: number;
   /** A book named at the very end of the last text, waiting for its numbers. */
   pendingBook?: number;
   /**
@@ -855,13 +857,23 @@ export function detect(
       // chapter and the verse follows (it read as verse 3 too, a stray card beside 3:16).
       const chapterThenVerse = !two && !!next && VERSE_KW.has(next.text) && num(tokens[i + 2]) !== undefined;
       if (after || before) {
-        const p = two || chapterThenVerse
+        const n = num(tokens[i])!;
+        // The verse being corrected: the last one heard in this chapter.
+        const last = [...out].reverse().find((d) => d.ref.book === book && d.ref.chapter === chapter);
+        const verse = last ? last.ref.verseStart : ctx.book === book && ctx.chapter === chapter ? ctx.verse : undefined;
+        // "Give me Isaiah eight verse two… Sorry, seven" (Hope Nation, 2026-12-20): a number
+        // next to the chapter and far from the verse corrects the chapter (Isaiah 7:2), not the
+        // verse (8:7, which went up, then "verse ten" as 8:10). Not sure enough to go up alone.
+        const chapterFix = !two && !chapterThenVerse && verse !== undefined && Math.abs(n - chapter) === 1 && Math.abs(n - verse) > 1 && n <= bible.chapters(book) && verse <= bible.verses(book, n);
+        const p = chapterFix
+          ? finishVerses(tokens, { chapter: n, verses: [[verse!, verse!]], end: i + 1, colon: false, verseKw: true, chapterKw: true, adjacent: false, clamped: false }, mode, bible, book)
+          : two || chapterThenVerse
           ? parseNumbers(tokens, i, book, mode, bible)
-          : num(tokens[i])! <= bible.verses(book, chapter)
-            ? finishVerses(tokens, { chapter, verses: [[num(tokens[i])!, num(tokens[i])!]], end: i + 1, colon: false, verseKw: true, chapterKw: false, adjacent: false, clamped: false }, mode, bible, book)
+          : n <= bible.verses(book, chapter)
+            ? finishVerses(tokens, { chapter, verses: [[n, n]], end: i + 1, colon: false, verseKw: true, chapterKw: false, adjacent: false, clamped: false }, mode, bible, book)
             : null;
         if (p && p.verses.length > 0) {
-          out.push(...toDetections(p, book, tokens, i, CORRECTION_CONFIDENCE - 0.05, "followup").map((d) => ({ ...d, correction: true })));
+          out.push(...toDetections(p, book, tokens, i, chapterFix ? CHAPTER_FIX_CONFIDENCE : CORRECTION_CONFIDENCE - 0.05, "followup").map((d) => ({ ...d, correction: true })));
           chapter = p.chapter;
           i = p.end;
           continue;
@@ -896,7 +908,9 @@ export function detect(
   // Harvesting Faith, 2026-11-22, then "Chapter twenty verse twenty two" in the next line): still waiting.
   const echo = bare && tokens.slice(bare.end).every((t) => t.punct || ECHO_WORDS.has(t.text) || bookWords(bare!.book).has(t.text));
   const pendingBook = bare && (bare.end >= tokens.length - 1 || echo) ? bare.book : undefined;
-  return { detections: out, context: { book, chapter, pendingBook, recent: remember(ctx.recent, book, chapter) }, missing };
+  const lastHere = [...out].reverse().find((d) => d.ref.book === book && d.ref.chapter === chapter);
+  const verse = lastHere ? lastHere.ref.verseStart : out.length === 0 && book === ctx.book && chapter === ctx.chapter ? ctx.verse : undefined;
+  return { detections: out, context: { book, chapter, ...(verse !== undefined && { verse }), pendingBook, recent: remember(ctx.recent, book, chapter) }, missing };
 }
 
 /** Said after a book's name while the chapter is coming: not the chapter, nor another book. */
@@ -956,6 +970,8 @@ const CORRECTING_WORDS = new Set(["sorry", "no", "mean", "pardon", "correction"]
 const CORRECTIONS: string[][] = [["beg", "your", "pardon"], ["pardon", "me"], ["i", "mean"], ["sorry"], ["correction"], ["rather"]];
 /** As sure as a reference said in full: it goes up in Auto. */
 const CORRECTION_CONFIDENCE = 0.9;
+/** "Sorry, seven" read as the chapter (see 4c): a card, the operator's call. */
+const CHAPTER_FIX_CONFIDENCE = 0.75;
 
 /**
  * A correction ("I beg your pardon", "sorry", "I mean") with a different

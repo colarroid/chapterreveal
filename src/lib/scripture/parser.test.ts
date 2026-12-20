@@ -310,6 +310,28 @@ describe("references not in the Bible", () => {
   });
 });
 
+describe("a correction near the chapter", () => {
+  const across = (lines: string[]) => {
+    let ctx: ParseContext = {};
+    let carry: string | null = null;
+    return lines.map((text) => {
+      const res = detectWithCarry(text, bible, ctx, carry);
+      ctx = res.context;
+      carry = unfinishedTail(carry ? `${carry} ${text}` : text);
+      return res.detections.map((d) => formatRef(d.ref));
+    });
+  };
+  it("reads 'sorry, seven' after Isaiah 8:2 as chapter 7 (Hope Nation, 2026-12-20)", () => {
+    const got = across(["Give me Isaiah eight verse two.", "Let me see whether we can find that.", "Sorry, seven.", "Verse ten"]);
+    expect(got[2]).toEqual(["Isaiah 7:2"]);
+    expect(got[3]).toEqual(["Isaiah 7:10"]);
+  });
+  it("still reads a far number as the verse", () => {
+    expect(across(["John three sixteen.", "Sorry, seventeen."])[1]).toEqual(["John 3:17"]);
+    expect(across(["Revelation chapter three verse two?", "Oh, eighteen rather."])[1]).toEqual(["Revelation 3:18"]);
+  });
+});
+
 describe("pauses", () => {
   it("doesn't read 'one minute' as a verse (City of Christ, 2026-11-19)", () => {
     const got = detect("Luke one, one minute, I think verse thirty four.", bible, {}).detections.map((d) => formatRef(d.ref));
