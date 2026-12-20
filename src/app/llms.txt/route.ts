@@ -14,6 +14,12 @@ const PAGES: [string, string, string][] = [
   ["Questions and answers", "/faq", "Common questions about setup, sound, translations, livestreaming and plans."],
   ["About", "/about", `Who makes ${APP_NAME} and why.`],
   ["Contact", "/contact", "How to reach the team."],
+  ["Church presentation software", "/church-presentation-software", `What church presentation software does, and how ${APP_NAME} differs: it listens and follows the service.`],
+  ["Bible verse projection", "/bible-verse-projection", "Bible verses projected automatically as they're preached, including follow-ups and verses quoted from memory."],
+  ["Worship lyrics software", "/worship-lyrics-software", "Worship lyrics that follow the singing, with a shared song library, playlists and livestream lower thirds."],
+  ["Church projection software in Nigeria", "/church-projection-software-nigeria", "For Nigerian churches: priced in naira, nothing to install, Bibles that work offline."],
+  ["EasyWorship alternative", "/easyworship-alternative", `How ${APP_NAME} compares with EasyWorship.`],
+  ["ProPresenter alternative", "/propresenter-alternative", `How ${APP_NAME} compares with ProPresenter.`],
 ];
 
 export async function GET() {

@@ -6,6 +6,7 @@ import { PromoBar } from "./promo-bar";
 import { PublicHeader } from "./public-header";
 import { WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
 import { APP_NAME, LEGAL, SOCIAL, WHATSAPP, whatsappLink } from "@/lib/brand";
+import { SOLUTION_PAGES } from "@/lib/solution-pages";
 
 /** The public pages' header (components/landing/public-header.tsx). */
 export function SiteHeader({ signedIn = false, light = false }: { home?: boolean; signedIn?: boolean; light?: boolean }) {
@@ -24,6 +25,10 @@ const COLUMNS = [
       { href: "/blog", label: "Blog" },
       { href: "/videos", label: "Demo videos" },
     ],
+  },
+  {
+    title: "Solutions",
+    links: SOLUTION_PAGES,
   },
   {
     title: "Legal",
