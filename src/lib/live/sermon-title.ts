@@ -92,6 +92,14 @@ const WEAK: RegExp[] = [
   /\btheme\s+of\s+(?:(?:this\s+morning's|today's|tonight's|my|this|the)\s+(?:word|message|sermon|seminar|teaching)|the\s+day|today(?!'))\b/i,
   // "The title is all authority", "and that's the title, it is the heart".
   /\btitle\s+(?:is|was)\b|\bthat's\s+the\s+title\b/i,
+  // Asked, and answered next: "Remember, what do I call the topic? Your star and your destiny" (City of Christ, 2026-12-20).
+  /\bwhat\s+(?:do|did)\s+(?:i|we)\s+call\s+(?:the|my|our|today's)\s+(?:topic|title|message|sermon)\b|\bwhat(?:'s|\s+is|\s+was)\s+(?:the|our|my|today's)\s+(?:topic|title)\b/i,
+  // "I just wanted to encourage us with a topic that looks like a sentence. It is God is always for us"
+  // (City of Christ, 2026-12-20): the title in the words after.
+  /\b(?:encourage|speak\s+to|minister\s+to|share\s+with)\s+(?:us|you)\s+(?:with|on)\s+(?:a|this)\s+(?:topic|title|subject|message)\b(?:\s+that\s+(?:looks|sounds|reads)\s+like\s+a\s+\w+[.,]?)?/i,
+  // "The theme of the carol service is the redeemer has come" (New Heritage, 2026-12-20): a carol, Christmas or
+  // Easter service's theme is its message.
+  /\btheme\s+of\s+(?:the|this|our|today's|tonight's)\s+(?:carols?|choral|christmas|easter|nine\s+lessons)\s+(?:and\s+\w+\s+)?service\s+is\b/i,
 ];
 /**
  * The wide net: "titled" or "entitled" in a sentence no cue above fits

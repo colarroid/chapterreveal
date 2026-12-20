@@ -111,6 +111,11 @@ const BARE = new RegExp(`\\bthe\\s+${ORD}\\s+(?:one${FILL}\\s+)?is\\b`, "gi");
  */
 const ORDINAL_ONE = new RegExp(`\\bthe\\s+${ORD}\\s+one\\s*(?:[,:]|(?=\\s+(?:which|that|shall\\s+be|will\\s+be|is\\s+called)\\b))`, "gi");
 /**
+ * "Our first lesson says… Our second question says, how does Jesus' birth… Our third lesson says"
+ * (New Heritage, 2026-12-20): the next of a series read out, whatever it's called this time.
+ */
+const OUR_SAYS = new RegExp(`\\bour\\s+${ORD}\\s+[a-z]+\\s+says\\b`, "gi");
+/**
  * "Let's go to the second one because I'm short of time" (Hope Nation, 2026-12-20), once a
  * series has started: moving on to the next point.
  */
@@ -449,6 +454,7 @@ export function findCue(said: string, series: string | null, lastNumber = 0): Cu
   if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(GO_TO)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
+  if (series && lastNumber) for (const m of text.matchAll(OUR_SAYS)) if (toNumber(m[1]) === lastNumber + 1) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false, true);
   if (series && lastNumber) for (const m of text.matchAll(NEXT_ONE)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
   // "Number one, faith. Number two, hope. Number three, love.": counting up
@@ -861,6 +867,8 @@ export class PointTracker {
     if (said.length >= 2 && said.filter((w) => COUNTING.test(w)).length / said.length >= 0.6) return "counting";
     // Nothing but the numbers, all told: "What is the number one? Number one. Number one."
     if ((o.words.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? []).every((w) => COUNTING.test(w))) return "counting";
+    // "Say it again three times. Number one. That's number two." (City of Christ, 2026-12-20): counting the times said.
+    if (/^\W*(?:that'?s|that\s+is)\s+number\s+\w+\b/i.test(o.said.join(" "))) return "counting";
     if (o.at < this.noticesUntil) return "notice";
     // Said in a testimony, the offering, the altar call or the announcements: not the sermon's.
     if (o.part === "notices") return "notice";
