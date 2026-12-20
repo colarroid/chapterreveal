@@ -109,7 +109,12 @@ const BARE = new RegExp(`\\bthe\\s+${ORD}\\s+(?:one${FILL}\\s+)?is\\b`, "gi");
  * once a series has started: with the pause after it, as a signpost. Not
  * "the second one jumped inside", in a story (Harvesting Faith, same day).
  */
-const ORDINAL_ONE = new RegExp(`\\bthe\\s+${ORD}\\s+one\\s*(?:[,:]|(?=\\s+(?:which|that)\\b))`, "gi");
+const ORDINAL_ONE = new RegExp(`\\bthe\\s+${ORD}\\s+one\\s*(?:[,:]|(?=\\s+(?:which|that|shall\\s+be|will\\s+be|is\\s+called)\\b))`, "gi");
+/**
+ * "Let's go to the second one because I'm short of time" (Hope Nation, 2026-12-20), once a
+ * series has started: moving on to the next point.
+ */
+const GO_TO = new RegExp(`\\b(?:let'?s|let\\s+us|we\\s+(?:now\\s+)?(?:go|move))\\s+(?:go\\s+|move\\s+|look\\s+|come\\s+)?(?:on\\s+)?(?:to|at)\\s+the\\s+${ORD}\\s+(?:one|${NOUN_ONE})\\b`, "gi");
 /**
  * "The first one is putting Jesus first." (Habitat, 2026-11-01), starting
  * a sentence: a list beginning, before any series. Never during talk of
@@ -227,6 +232,12 @@ const GIVING_MS = 60_000;
  * open?" (E.A. Adeboye), "Are you ready for number two?" (Joshua Selman).
  * The point is the answer, said next with its own signpost.
  */
+/**
+ * A blank for the church to fill: "So the first thing they said, you shall be called was what?" …
+ * "Wonderful counselor." (Hope Nation, 2026-12-20). The point is the answer, said next: not a
+ * question asked about it ("What is the first thing…?").
+ */
+const FILL_IN = /^(?!\W*(?:(?:so|and|but|now)\s+)?(?:what|why|how|which|who|whom|where|when|is|are|do|does|did|can|could|would|will|shall)\b).*\b(?:what|who)\s*\?\s*["'”’)]*\s*$/i;
 const QUESTION = /\?\s*["'”’)]*\s*$|^\W*(?:(?:so|and|but|now)\s+)?(?:what|why|how|which|who|whom|where|when|is|are|do|does|did|can|could|would|will|shall)\b(?!\s+(?:is|are)\s+(?:that|this)\b)/i;
 /** Words that pray, in an item said during prayer: then it's a prayer point. */
 const PRAYING_WORDS = /\b(?:father|we want to|you want to|let us|let'?s pray|intercede|pray(?:ing)? (?:for|that|against)|thank you|we thank|i thank|(?:thank|glorify|worship|magnify|exalt)\s+(?:him|god|the lord|jesus)|give\s+(?:\w+\s+)?thanks|in jesus'? name|in the (?:mighty )?name of jesus|lord,|(?:let|make|give|help|open|grant|keep|don'?t let)\s+(?:me|us|my|our)|(?:your|my) (?:own )?(?:particular )?requests?)\b/i;
@@ -437,6 +448,7 @@ export function findCue(said: string, series: string | null, lastNumber = 0): Cu
   for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
   if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
+  if (series && lastNumber) for (const m of text.matchAll(GO_TO)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false, true);
   if (series && lastNumber) for (const m of text.matchAll(NEXT_ONE)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
   // "Number one, faith. Number two, hope. Number three, love.": counting up
@@ -757,7 +769,7 @@ export class PointTracker {
     const sentence = text.slice(from, stop < 0 ? text.length : cue.start + stop + 1).trim();
     // Asked before the number ("What is the first thing…", "Are you ready for number two?"), not a point
     // put as a question ("Number two, why must we stand in the gap?").
-    const asked = /\w/.test(text.slice(from, cue.start)) && QUESTION.test(sentence);
+    const asked = /\w/.test(text.slice(from, cue.start)) && QUESTION.test(sentence) && !FILL_IN.test(sentence);
     if (RECAP.test(sentence) && !asked) {
       this.onSide("recap", cue.number, text);
       return null;
@@ -853,7 +865,8 @@ export class PointTracker {
     // Said in a testimony, the offering, the altar call or the announcements: not the sermon's.
     if (o.part === "notices") return "notice";
     if (o.part && o.part !== "sermon") return "other";
-    if (!o.cue.strong && IN_A_STORY.test(o.said.join(" "))) return "other";
+    // ("The first thing they said, you shall be called was what?" is a blank to fill, not a story.)
+    if (!o.cue.strong && IN_A_STORY.test(o.said.join(" ")) && !FILL_IN.test(o.said.join(" ").match(/^[^.!?]*[.!?]/)?.[0] ?? "")) return "other";
     const words = o.said.join(" ").slice(0, 250);
     for (const [re, kind] of NOT_A_POINT) if (re.test(words)) return kind === "notice" ? "notice" : "other";
     // Said in prayer, and praying ("Father…", "we want to intercede", "you want to thank…"): a prayer point.
