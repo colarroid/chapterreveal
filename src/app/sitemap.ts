@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { listPosts } from "@/lib/blog-posts";
 import { LEGAL, SITE_URL } from "@/lib/brand";
+import { SOLUTION_PAGES } from "@/lib/solution-pages";
 
 // The public pages. Only the legal pages carry a date (LEGAL.updated): a
 // date that changes on every visit, as "now" did, teaches search engines to
@@ -14,6 +15,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/`, changeFrequency: "weekly", priority: 1 },
     { url: `${SITE_URL}/features`, changeFrequency: "monthly", priority: 0.9 },
     { url: `${SITE_URL}/your-companion`, changeFrequency: "monthly", priority: 0.8 },
+    // Written for what churches search for (components/landing/solution-page.tsx).
+    ...SOLUTION_PAGES.map((p) => ({ url: `${SITE_URL}${p.href}`, changeFrequency: "monthly" as const, priority: 0.8 })),
     { url: `${SITE_URL}/pricing`, changeFrequency: "monthly", priority: 0.9 },
     { url: `${SITE_URL}/faq`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${SITE_URL}/videos`, changeFrequency: "weekly", priority: 0.7 },
