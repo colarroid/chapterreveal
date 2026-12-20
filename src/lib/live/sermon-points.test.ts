@@ -954,3 +954,38 @@ describe("a signpost said over two lines (The Habitat Church, 2026-12-16)", () =
     expect(heard[0].count).toBe(2);
   });
 });
+
+describe("points asked as a blank to fill (Hope Nation, 2026-12-20)", () => {
+  it("hears 'the first thing … was what?' and 'let's go to the second one'", () => {
+    const found: HeardPoint[] = [];
+    const tracker = new PointTracker((p) => found.push(p));
+    const lines = [
+      "So the first thing they said, you shall be called was what?",
+      "Wonderful counselor.",
+      "Now, when I did my research, I found out that I think King Eaz and somebody helped me fact check",
+      "So we see.",
+      "The work of a wonderful counselor.",
+      "Let's go to the second one because I'm short of time.",
+      "What's the second one?",
+      "Alright, now the Bible says the second one shall be called what?",
+      "The mighty God. Now the wisdom here is that",
+    ];
+    let clock = 0;
+    lines.forEach((text, i) => {
+      for (; clock < i * 4000; clock += 1000) tracker.tick(clock);
+      tracker.heard(text, i * 4000);
+    });
+    for (let k = 0; k < 120; k++) tracker.tick(clock + k * 1000);
+    expect(found.map((p) => p.label)).toEqual(["Point 1", "Point 2"]);
+    expect(found[0].text).toContain("Wonderful counselor");
+  });
+
+  it("still leaves a question asked about a point alone", () => {
+    const found: HeardPoint[] = [];
+    const tracker = new PointTracker((p) => found.push(p));
+    tracker.heard("What is the first thing that will happen when the heaven open?", 0);
+    for (let k = 1; k < 90; k++) tracker.tick(k * 1000);
+    expect(found).toEqual([]);
+  });
+});
+
