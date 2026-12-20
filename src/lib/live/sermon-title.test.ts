@@ -212,3 +212,29 @@ describe("ten new sermons (2026-12-15)", () => {
     expect(titles).toHaveLength(0);
   });
 });
+
+describe("titles said another way (2026-12-20)", () => {
+  const titled = (lines: string[]) => {
+    const got: string[] = [];
+    const t = new TitleTracker((h) => got.push(h.text));
+    lines.forEach((l, i) => t.heard(l, i * 3000));
+    for (let k = 0; k < 60; k++) t.tick(lines.length * 3000 + k * 1000);
+    return got;
+  };
+  it("a topic that looks like a sentence (City of Christ)", () => {
+    const got = titled(["And ehm, in the line of Christmas, I just wanted to encourage us", "with a topic that looks like a sentence.", "It is God always sorry, God is always for us.", "Not against us."]);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toContain("God is always for us");
+  });
+  it("what do I call the topic? (City of Christ)", () => {
+    const got = titled(["I'm linking star and glory now.", "Remember, what do I call the topic?", "Your star and your destiny. Your star and your destiny. So"]);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toContain("Your star and your destiny");
+  });
+  it("the theme of the carol service (New Heritage)", () => {
+    const got = titled(["Please take your seat in God's presence", "The theme of the carol service is", "the redeemer has come.", "And the redeemer came to ransom us from sin."]);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toContain("the redeemer has come");
+  });
+});
+

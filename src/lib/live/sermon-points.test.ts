@@ -989,3 +989,25 @@ describe("points asked as a blank to fill (Hope Nation, 2026-12-20)", () => {
   });
 });
 
+describe("more of 2026-12-20", () => {
+  const run = (lines: string[], gap = 3000) => {
+    const found: HeardPoint[] = [];
+    const tracker = new PointTracker((p) => found.push(p));
+    let clock = 0;
+    lines.forEach((text, i) => {
+      for (; clock < i * gap; clock += 1000) tracker.tick(clock);
+      tracker.heard(text, i * gap);
+    });
+    for (let k = 0; k < 120; k++) tracker.tick(clock + k * 1000);
+    return found.map((p) => p.label);
+  };
+  it("counts 'our second question says' as the series' next (New Heritage)", () => {
+    expect(
+      run(["So our first lesson says, the promise of Emmanuel.", "God promised a sign to Ahaz and it was fulfilled in Jesus Christ the son of God.", "Thank you, sir. Our second question says, how does Jesus birth", "fulfil the prophecies? Open to Micah chapter five verse two.", "Our third lesson says, question,", "how can believers draw comfort from God's plan?"], 20000),
+    ).toEqual(["Lesson 1", "Lesson 2", "Lesson 3"]);
+  });
+  it("'Number one. That's number two.' is counting (City of Christ)", () => {
+    expect(run(["Say it again three time.", "Number one.", "That's number two.", "If you believe it, shout yes.", "Raise up your hand wherever you are."])).toEqual([]);
+  });
+});
+
