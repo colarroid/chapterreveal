@@ -188,7 +188,7 @@ export function AnswerCard({ bible, a, onShow, onDismiss }: { bible: Translation
         <MessageCircleQuestion size={17} className="mt-0.5 shrink-0 text-accent" />
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 text-sm text-muted">{a.asked}</p>
-          <h3 className="mt-1 text-lg leading-tight font-bold">{a.answer}</h3>
+          <h3 className="mt-1 text-lg leading-tight font-bold first-letter:uppercase">{a.answer}</h3>
           <p className="mt-2 line-clamp-2 font-serif text-[15px] leading-snug text-muted">
             <span className="font-sans text-sm font-bold text-ink">{formatRef(a.ref)}</span> {text}
           </p>
