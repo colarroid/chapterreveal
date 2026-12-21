@@ -71,6 +71,8 @@ describe("the ways a reference is said", () => {
 describe("a chapter mumbled in the book in hand", () => {
   it("stays where the passage is (2026-11-18)", () => {
     expect(heard("You know where Isaiah chapter ah, four?", { book: 22, chapter: 6, verse: 1 })).toEqual([]);
+    // The half line before it has already let go of the chapter.
+    expect(heard("You know where Isaiah chapter ah, four?", { book: 22, recent: [[22, 6]] })).toEqual([]);
     expect(heard("Isaiah chapter ah, four?").map((d) => formatRef(d.ref))).toEqual(["Isaiah 4"]);
   });
 });
