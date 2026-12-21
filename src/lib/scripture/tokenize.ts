@@ -122,7 +122,7 @@ const ORDINAL_WORDS: Record<string, number> = {
 const ORDINAL_TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const PLACE_KW = new Set(["chapter", "chapters", "verse", "verses"]);
 /** An ordinal at i ("third", "twenty seventh", "27th"): its value and how many tokens it takes. */
-function readOrdinal(raw: Token[], i: number): { value: number; used: number } | null {
+export function readOrdinal(raw: Token[], i: number): { value: number; used: number } | null {
   const t = raw[i]?.text ?? "";
   const digits = t.match(/^(\d+)(?:st|nd|rd|th)$/);
   if (digits) return { value: Number(digits[1]), used: 1 };
