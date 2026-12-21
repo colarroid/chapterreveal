@@ -12,11 +12,15 @@ import { Faq } from "@/components/landing/faq";
 import { Haze } from "@/components/landing/haze";
 import { PricingPlans } from "./plans";
 
-export const metadata = pageMetadata({
-  title: "Pricing: free church presentation software",
-  description: `Every feature on every plan. Start free with ${FREE_SERVICE_HOURS} hours of service time; Pro is unlimited, for ${formatPrice(DEFAULT_PRICE.monthly, "USD")} a month or ${formatPrice(DEFAULT_PRICE.yearly, "USD")} a year.`,
-  path: "/pricing",
-});
+export const metadata = {
+  ...pageMetadata({
+    title: "Church presentation software pricing: free to start",
+    description: `${APP_NAME}'s church presentation software pricing: every feature on every plan. Start free with ${FREE_SERVICE_HOURS} hours of service time; Pro is unlimited, for ${formatPrice(DEFAULT_PRICE.monthly, "USD")} a month or ${formatPrice(DEFAULT_PRICE.yearly, "USD")} a year.`,
+    path: "/pricing",
+  }),
+  // Search engines go by the title, the description and the words on the page; kept for the ones that still read it.
+  keywords: ["church presentation software pricing", "church presentation software", "free church presentation software", "church projection software price", "worship software pricing"],
+};
 
 const FAQ: [string, string][] = [
   [
@@ -101,8 +105,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
             </h1>
             <div className="reveal-fade mt-10 lg:col-span-4 lg:col-start-9 lg:mt-0" style={{ "--delay": "0.6s" } as CSSProperties}>
               <p className="type-body text-white/80">
-                Start free with everything {APP_NAME} does, and {FREE_SERVICE_HOURS} hours of service time. When your church is ready for every Sunday, Pro
-                makes service time unlimited.
+                Church presentation software pricing made simple: start free with everything {APP_NAME} does, and {FREE_SERVICE_HOURS} hours of service time. When your
+                church is ready for every Sunday, Pro makes service time unlimited.
               </p>
               <div className="mt-8 flex flex-wrap gap-2.5">
                 <Link href={onApp(signedIn ? "/scriptures" : "/signup")} className={`${button} bg-[#1ed760] text-black hover:brightness-105`}>
