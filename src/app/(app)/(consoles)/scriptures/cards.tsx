@@ -2,14 +2,14 @@
 
 // The Scriptures console's cards: heard suggestions, not-found notes, the empty state, the take-down badge.
 
-import { BookOpen, CircleOff, Pin, Timer, X } from "lucide-react";
+import { BookOpen, CircleOff, MessageCircleQuestion, Pin, Timer, X } from "lucide-react";
 import { memo } from "react";
 import { ListeningOrb } from "@/components/listening-orb";
 import { Button, Chip, IconButton, PixelLoader, SignalBars } from "@/components/ui";
 import { versesFor, type Translation } from "@/lib/scripture/bible";
 import { formatRef } from "@/lib/scripture/parser";
 import { Tooltip } from "@/components/motion";
-import { type NotFound, type Suggestion } from "./use-live-service";
+import { type Answer, type NotFound, type Suggestion } from "./use-live-service";
 
 // ---------------------------------------------------------------------------
 
@@ -130,7 +130,7 @@ export const SuggestionCard = memo(
               <SignalBars level={conf.level} label={conf.label} />
               {s.kind === "followup" && <Chip>Follow-up</Chip>}
               {s.kind === "quote" && <Chip>From its words</Chip>}
-              {s.kind === "paraphrase" && <Chip>In their own words</Chip>}
+              {s.kind === "paraphrase" && <Chip>{s.story ?? "In their own words"}</Chip>}
               {s.translation && quotedIn && <Chip>{quotedIn.short ?? quotedIn.id.toUpperCase()}</Chip>}
             </>
           )}
@@ -150,6 +150,7 @@ export const SuggestionCard = memo(
     a.s.confidence === b.s.confidence &&
     a.s.kind === b.s.kind &&
     a.s.translation === b.s.translation &&
+    a.s.story === b.s.story &&
     a.hearing === b.hearing &&
     a.hotkey === b.hotkey &&
     a.onAir === b.onAir &&
@@ -171,6 +172,37 @@ export function NotFoundCard({ n, onDismiss }: { n: NotFound; onDismiss: (key: s
       <IconButton label="Dismiss" onClick={() => onDismiss(n.key)} className="-mt-1 -mr-1 h-8 w-8">
         <X size={16} />
       </IconButton>
+    </article>
+  );
+}
+
+/**
+ * A question the preacher put to the church, and the Bible's answer. On this
+ * console only: the verse goes up when the operator presses Show verse.
+ */
+export function AnswerCard({ bible, a, onShow, onDismiss }: { bible: Translation | null; a: Answer; onShow: (a: Answer) => void; onDismiss: (key: string) => void }) {
+  const text = bible ? versesFor(bible, a.ref).map((v) => v.text).join(" ") : "";
+  return (
+    <article className="rounded-lg bg-accent-fill/10 p-4">
+      <div className="flex items-start gap-3">
+        <MessageCircleQuestion size={17} className="mt-0.5 shrink-0 text-accent" />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-sm text-muted">{a.asked}</p>
+          <h3 className="mt-1 text-lg leading-tight font-bold">{a.answer}</h3>
+          <p className="mt-2 line-clamp-2 font-serif text-[15px] leading-snug text-muted">
+            <span className="font-sans text-sm font-bold text-ink">{formatRef(a.ref)}</span> {text}
+          </p>
+        </div>
+        <IconButton label="Dismiss" onClick={() => onDismiss(a.key)} className="-mt-1 -mr-1 h-8 w-8">
+          <X size={16} />
+        </IconButton>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <span className="text-xs text-faint">Only you see this</span>
+        <Button size="sm" onClick={() => onShow(a)} className="ml-auto">
+          Show verse
+        </Button>
+      </div>
     </article>
   );
 }

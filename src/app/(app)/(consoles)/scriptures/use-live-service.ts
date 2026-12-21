@@ -20,6 +20,10 @@ import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
 import { matchVerse, PARAPHRASE_CANDIDATES, paraphraseCards, startVerseMatch } from "@/lib/scripture/verse-match";
 import { WordOverlap } from "@/lib/scripture/word-overlap";
+import { answerBlank, BlankFinder } from "@/lib/scripture/blank";
+import { storyIn } from "@/lib/scripture/stories";
+import { backedBy } from "@/lib/live/answer-check";
+import { bibleQuestion, QUESTION_EVERY_MS, QUESTIONS_MOST } from "@/lib/live/bible-question";
 import { bookLookedIn, chapterAsked, clearOne, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
@@ -50,6 +54,8 @@ export interface Suggestion {
   kind: Detection["kind"];
   /** Recognised in this translation's wording (its id), not the one on screen's: shown in it. */
   translation?: string;
+  /** The story it was asked for by ("The prodigal son", lib/scripture/stories.ts). */
+  story?: string;
   /** When it was last heard. */
   at: number;
   /** Where it was spoken, for marking the saved transcript. */
@@ -67,6 +73,15 @@ export interface NotFound {
   note: string;
 }
 
+/** A question put to the church, with the Bible's answer: for the operator, never the screen by itself. */
+export interface Answer {
+  key: string;
+  asked: string;
+  answer: string;
+  ref: VerseRef;
+  at: number;
+}
+
 export type Phase = "idle" | "starting" | "live" | "ending";
 
 /** The consoles that listen. */
@@ -74,6 +89,11 @@ export type ListeningConsole = "/scriptures" | "/songs";
 
 const MAX_SUGGESTIONS = 40;
 const MAX_NOT_FOUND = 3;
+const MAX_ANSWERS = 2;
+/** An answer is taken away once the preacher is this far past the question. */
+const ANSWER_FOR_MS = 3 * 60_000;
+/** A story named again within this long doesn't bring its card back. */
+const STORY_AGAIN_MS = 10 * 60_000;
 const MAX_SEGMENTS_SHOWN = 60;
 const SILENT_RMS = 0.003;
 /**
@@ -357,6 +377,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   );
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [notFound, setNotFound] = useState<NotFound[]>([]);
+  const [answers, setAnswers] = useState<Answer[]>([]);
   const [silent, setSilent] = useState(false);
   const [clipping, setClipping] = useState(false);
   const [poorSound, setPoorSound] = useState(false);
@@ -400,6 +421,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [quoteBibles, setQuoteBibles] = useState<Translation[]>([]);
   /** The words of the first two translations listened in, for checking a paraphrase's verse (lib/scripture/word-overlap.ts). */
   const wordOverlap = useRef<WordOverlap | null>(null);
+  /** Finds the words a blank leaves out ("gave his only what?", lib/scripture/blank.ts), in the same translations. */
+  const blankFinders = useRef<BlankFinder[]>([]);
   const lastFinal = useRef("");
   const lastQuote = useRef({ key: "", at: 0 });
   /** A verse just named that doesn't exist, for a quote of the one meant (QuotePlaces.misspoke). */
@@ -518,7 +541,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }
       // Two translations, as measured: more would match more lines that aren't scripture.
       const words = await WordOverlap.build(verseIndexes.current.slice(0, WORD_TRANSLATIONS).map((x) => x.bible));
-      if (live) wordOverlap.current = words;
+      if (!live) return;
+      wordOverlap.current = words;
+      const finders: BlankFinder[] = [];
+      for (const { bible: t } of verseIndexes.current.slice(0, WORD_TRANSLATIONS)) {
+        finders.push(await BlankFinder.build(t));
+        if (!live) return;
+        blankFinders.current = [...finders];
+      }
     };
     void build();
     return () => {
@@ -642,6 +672,54 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         onHeardRef.current?.([d], heard, true, 0);
       })
       .catch(() => {});
+  }, []);
+
+  // ---- Questions and stories ------------------------------------------------
+  // For the operator only: neither ever reaches onHeard, so Auto never shows them.
+
+  const linesBefore = useRef<string[]>([]);
+  const questions = useRef({ at: 0, asked: 0 });
+  const storiesNamed = useRef(new Map<string, number>());
+  const addAnswer = useCallback((a: Omit<Answer, "key" | "at">) => {
+    const key = `${refKey(a.ref)}|${a.answer.toLowerCase()}`;
+    setAnswers((prev) => [{ ...a, key, at: Date.now() }, ...prev.filter((x) => x.key !== key)].slice(0, MAX_ANSWERS));
+  }, []);
+  const dismissAnswer = useCallback((key: string) => setAnswers((p) => p.filter((a) => a.key !== key)), []);
+
+  /** A question put to the church: a blank is answered here from the verse's own words; another, online, by the AI. */
+  const answerFor = useCallback((text: string, ctx: ParseContext) => {
+    const now = Date.now();
+    setAnswers((p) => (p.some((a) => now - a.at > ANSWER_FOR_MS) ? p.filter((a) => now - a.at <= ANSWER_FOR_MS) : p));
+    const before = linesBefore.current;
+    linesBefore.current = [...before.slice(-15), text];
+    if (!text.includes("?") || prayingRef.current?.()) return;
+    const up = currentVerseRef.current?.() ?? null;
+    const near = [...(up ? [up] : []), ...(ctx.book !== undefined && ctx.chapter !== undefined ? [{ book: ctx.book, chapter: ctx.chapter, verse: ctx.verse }] : []), ...(recentPassagesRef.current?.() ?? [])];
+    const blank = answerBlank(blankFinders.current, text, before[before.length - 1] ?? "", near);
+    if (blank) {
+      addAnswer({ asked: blank.asked, answer: blank.answer, ref: { book: blank.book, chapter: blank.chapter, verseStart: blank.verse } });
+      return;
+    }
+    const question = bibleQuestion(text);
+    if (!question || !navigator.onLine || now - questions.current.at < QUESTION_EVERY_MS || questions.current.asked >= QUESTIONS_MOST) return;
+    questions.current = { at: now, asked: questions.current.asked + 1 };
+    void fetch("/api/sermons/question", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ heard: text, before: before.join(" ") }) })
+      .then((r) => (r.ok ? (r.json() as Promise<{ found?: { answer: string; ref: VerseRef } | null }>) : null))
+      .then((res) => {
+        if (res?.found && backedBy(res.found.answer, res.found.ref, verseIndexes.current.map((x) => x.bible))) addAnswer({ asked: question, ...res.found });
+      })
+      .catch(() => {});
+  }, [addAnswer]);
+
+  /** "The story of the prodigal son": where it is, as a card; not one being read already. */
+  const storyCard = useCallback((text: string, ctx: ParseContext, seq: number) => {
+    const hit = storyIn(text);
+    if (!hit || prayingRef.current?.()) return;
+    const now = Date.now();
+    const same = (p: { book?: number; chapter?: number } | null | undefined) => p?.book === hit.ref.book && p.chapter === hit.ref.chapter;
+    if (now - (storiesNamed.current.get(hit.name) ?? 0) < STORY_AGAIN_MS || same(ctx) || same(currentVerseRef.current?.()) || recentPassagesRef.current?.().some(same)) return;
+    storiesNamed.current.set(hit.name, now);
+    addSuggestionsRef.current([inPlannedTranslation({ ref: hit.ref, start: 0, end: text.length, confidence: LOCAL_PARAPHRASE_CONFIDENCE, kind: "paraphrase", story: hit.name }, plannedTranslationsRef.current?.() ?? [])], seq);
   }, []);
 
   // Voice commands are acted on from the live (partial) text, the moment
@@ -827,7 +905,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         if (d.ref.verseStart === undefined && [...dets, ...next].some((x) => x.ref.verseStart !== undefined && sameChapter(x.ref, d.ref))) continue;
         if (d.ref.verseStart !== undefined) next = next.filter((x) => !(x.ref.verseStart === undefined && sameChapter(x.ref, d.ref)));
         const key = refKey(d.ref);
-        const s: Suggestion = { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: now, seq, start: d.start, end: d.end, ...(d.translation && { translation: d.translation }) };
+        const s: Suggestion = { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: now, seq, start: d.start, end: d.end, ...(d.translation && { translation: d.translation }), ...(d.story && { story: d.story }) };
         next = [s, ...next.filter((x) => x.key !== key)];
       }
       return next.slice(0, MAX_SUGGESTIONS);
@@ -1009,6 +1087,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           }
         });
       }
+      if (b && lagMs <= LATE_MS) {
+        answerFor(text, res.context);
+        if (!res.detections.length) storyCard(text, res.context, seq);
+      }
       // Nothing named or quoted word for word: maybe a verse in the preacher's own words.
       if (b && !res.detections.length) askParaphrase(text, seq);
       else cueLine.current = null;
@@ -1034,7 +1116,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }
       segStart.current = 0;
     },
-    [addSuggestions, addNotFound, churchId, quoteDetection, askParaphrase, parseCtx],
+    [addSuggestions, addNotFound, churchId, quoteDetection, askParaphrase, answerFor, storyCard, parseCtx],
   );
 
   // ---- Service time ---------------------------------------------------------
@@ -1299,6 +1381,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setSegments([]);
     setSuggestions([]);
     setNotFound([]);
+    setAnswers([]);
+    linesBefore.current = [];
+    questions.current = { at: 0, asked: 0 };
+    storiesNamed.current.clear();
     setPartial({ text: "", detections: [] });
 
     downAt.current = null;
@@ -1526,6 +1612,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         setSegments([]);
         setSuggestions([]);
         setNotFound([]);
+        setAnswers([]);
         setPartial({ text: "", detections: [] });
         setDeviceIdState(l.deviceId);
         setStatus("live");
@@ -1796,6 +1883,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     quoteBibles,
     notFound,
     dismissNotFound,
+    answers,
+    dismissAnswer,
     levelRef: following ? following.levelRef : levelRef,
     /** `notHearingSince`: the connection to the transcriber is down, since then (NotHearingNotice). */
     warnings: { silent, clipping, offline, poorSound, musicNoWords, notHearingSince: downSince },

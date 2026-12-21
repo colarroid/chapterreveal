@@ -84,6 +84,11 @@ const PRONOUNS = new Set([
 ]);
 const OLD_FORMS: Record<string, string> = { hath: "has", hast: "has", doth: "does", dost: "does", shalt: "shall", wilt: "will", art: "are", saith: "says" };
 
+/** A word read the same way in a verse and in speech (pronouns alike, "hath" as "has"). */
+export function normWord(w: string): string {
+  return norm(w);
+}
+
 function norm(w: string): string {
   if (PRONOUNS.has(w)) return "~";
   const old = OLD_FORMS[w];
