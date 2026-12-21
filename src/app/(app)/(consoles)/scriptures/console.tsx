@@ -25,6 +25,7 @@ import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, screenHeldByOther, TAKEN_E
 import { planKeyterms, readPlanned, type Planned } from "@/lib/scripture/plan";
 import type { SessionRequest } from "@/lib/live/transcriber";
 import { useScripturePlan } from "./use-scripture-plan";
+import { markIn } from "@/lib/scripture/answer-mark";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, slideForVerse, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { SearchField, focusSearch } from "@/components/search-field";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
@@ -58,7 +59,7 @@ import { TranscriptStrip } from "./transcript";
 import { isPlanned, TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { PanelTitle, SuggestionCard, NotFoundCard, AnswerCard, EmptyState, TakeDownBadge } from "./cards";
-import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
+import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
 
 interface Props {
   churchId: string;
@@ -711,10 +712,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         const cur = selectionRef.current;
         const inRange =
           !!cur?.oneByOne && cur.ref.book === r.book && cur.ref.chapter === r.chapter && (cur.ref.verseStart ?? 0) <= r.verseStart! && r.verseStart! <= (cur.ref.verseEnd ?? 0);
-        const slides = inRange ? slidesFor(quoted, cur!.ref, true) : slidesFor(quoted, r, false);
+        const slides = withMark(inRange ? slidesFor(quoted, cur!.ref, true) : slidesFor(quoted, r, false), s?.mark);
         if (!slides.length) return false;
-        const at = inRange ? Math.max(0, slideForVerse(slides, r.verseStart!)) : 0;
-        putUp(inRange ? { ref: cur!.ref, slides, index: at, oneByOne: true } : { ref: r, slides, index: 0 }, source, s);
+        const at = inRange ? Math.max(0, slideForVerse(slides, r.verseStart!)) : markedSlide(slides);
+        putUp(inRange ? { ref: cur!.ref, slides, index: at, oneByOne: true } : { ref: r, slides, index: at }, source, s);
         setTranslation(quoted.id);
         return true;
       }
@@ -732,18 +733,18 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           // Recognised from its words, a verse only moves the range on: the
           // end of the line just read can still be matching the one before.
           if (s?.kind === "quote" && at < cur.index) return false;
-          if (at !== cur.index) putUp({ ...cur, index: at }, source, s);
+          if (at !== cur.index || s?.mark) putUp({ ...cur, slides: withMark(cur.slides, s?.mark), index: at }, source, s);
           return true;
         }
       }
       // A range named always goes up a verse at a time, followed as it's read.
       const oneByOne = r.verseEnd !== undefined && r.verseStart !== undefined && r.verseEnd > r.verseStart;
-      const slides = slidesFor(bible, r, oneByOne);
+      const slides = withMark(slidesFor(bible, r, oneByOne), s?.mark);
       // Widened ("13 to 15", then "to 17") while being read: it stays on the verse up now.
       const upNow = cur?.slides[cur.index];
       const verseUp = upNow ? (upNow.at ?? upNow.lines[0]?.verse) : undefined;
       const widened = oneByOne && sameChapter && cur!.ref.verseStart === r.verseStart && verseUp !== undefined;
-      const from = widened ? Math.max(0, slideForVerse(slides, verseUp)) : 0;
+      const from = widened ? Math.max(0, slideForVerse(slides, verseUp)) : markedSlide(slides);
       if (!slides.length) return false;
       putUp({ ref: r, slides, index: from, oneByOne }, source, s);
       return true;
@@ -2446,7 +2447,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   bible={bible}
                   a={a}
                   onShow={(x) => {
-                    showCard({ key: refKey(x.ref), ref: x.ref, confidence: 1, kind: "explicit", at: x.at });
+                    // In the translation up, when it has the answer's words; else the one they're from.
+                    const here = !!bible && versesFor(bible, x.ref).some((v) => markIn(v.text, x.answer));
+                    showCard({ key: refKey(x.ref), ref: x.ref, confidence: 1, kind: "explicit", at: x.at, mark: x.answer, ...(!here && x.translation && { translation: x.translation }) });
                     live.dismissAnswer(x.key);
                   }}
                   onDismiss={live.dismissAnswer}

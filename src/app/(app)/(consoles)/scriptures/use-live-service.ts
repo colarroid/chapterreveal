@@ -56,6 +56,8 @@ export interface Suggestion {
   translation?: string;
   /** The story it was asked for by ("The prodigal son", lib/scripture/stories.ts). */
   story?: string;
+  /** Shown as the answer to a question: the answer, lit up in the verse (Slide.mark). */
+  mark?: string;
   /** When it was last heard. */
   at: number;
   /** Where it was spoken, for marking the saved transcript. */
@@ -79,6 +81,8 @@ export interface Answer {
   asked: string;
   answer: string;
   ref: VerseRef;
+  /** The translation whose words the answer is in (a blank's). */
+  translation?: string;
   at: number;
 }
 
@@ -697,7 +701,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const near = [...(up ? [up] : []), ...(ctx.book !== undefined && ctx.chapter !== undefined ? [{ book: ctx.book, chapter: ctx.chapter, verse: ctx.verse }] : []), ...(recentPassagesRef.current?.() ?? [])];
     const blank = answerBlank(blankFinders.current, text, before[before.length - 1] ?? "", near);
     if (blank) {
-      addAnswer({ asked: blank.asked, answer: blank.answer, ref: { book: blank.book, chapter: blank.chapter, verseStart: blank.verse } });
+      addAnswer({ asked: blank.asked, answer: blank.answer, ref: { book: blank.book, chapter: blank.chapter, verseStart: blank.verse }, translation: blank.translation });
       return;
     }
     const question = bibleQuestion(text);
