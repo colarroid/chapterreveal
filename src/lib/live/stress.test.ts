@@ -25,6 +25,11 @@ const FAMILIES: Record<string, [(x: string) => string, (x: string) => string, (x
   "the first thing": [(x) => `The first thing is that ${x}.`, (x) => `The second thing is that ${x}.`, (x) => `The third thing is that ${x}.`],
   "the first one is": [(x) => `The first one is that ${x}.`, (x) => `The second one is that ${x}.`, (x) => `The third one is that ${x}.`],
   "and lastly": [(x) => `Number one, ${x}.`, (x) => `Number two, ${x}.`, (x) => `And lastly, ${x}.`],
+  // Written down ahead of being heard (2026-12-21).
+  "write this down": [(x) => `Write this down, number one, ${x}.`, (x) => `Write this down, number two, ${x}.`, (x) => `Write this down, number three, ${x}.`],
+  "let's move to": [(x) => `Let's start with number one, ${x}.`, (x) => `Let's move on to number two, ${x}.`, (x) => `That brings me to number three, ${x}.`],
+  "my next point": [(x) => `My first point is that ${x}.`, (x) => `My next point is that ${x}.`, (x) => `Another point is that ${x}.`],
+  "the first ingredient": [(x) => `The first ingredient is that ${x}.`, (x) => `The second ingredient is that ${x}.`, (x) => `The third ingredient is that ${x}.`],
   "the next thing": [(x) => `Number one, ${x}.`, (x) => `And the next thing is that ${x}.`, (x) => `And then the final thing is that ${x}.`],
 };
 
@@ -107,6 +112,16 @@ const CUES = [
   (x: string) => `I want to preach a sermon entitled ${x}.`,
   (x: string) => `So today's seminar is titled ${x}.`,
   (x: string) => `The topic before us is ${x}. ${x}.`,
+  // Written down ahead of being heard (2026-12-21).
+  (x: string) => `I've been asked to speak on ${x}.`,
+  (x: string) => `The Lord laid it on my heart to speak on ${x}.`,
+  (x: string) => `The topic given to me is ${x}.`,
+  (x: string) => `Let me title this message ${x}.`,
+  (x: string) => `I call this message ${x}.`,
+  (x: string) => `Write this down as your title, ${x}.`,
+  (x: string) => `We are starting a new series on ${x}.`,
+  (x: string) => `This is part two of our series, ${x}.`,
+  (x: string) => `Our discussion today is ${x}.`,
 ];
 const tFail: string[] = [];
 let tCases = 0;

@@ -34,8 +34,12 @@ const NOUNS = [
   "aspect",
   // "The second weapon is worship and praise" (Phaneroo, 2026-12-13).
   "weapon",
+  // Written down ahead of being heard (2026-12-21). Not "category", "type" or "purpose": inside a point far more
+  // often than a point, and over 153 services they hid seven real ones.
+  "ingredient", "enemy", "attribute", "requirement", "condition", "element", "component",
+  "hindrance", "responsibility",
 ];
-const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact", "season", "aspect", "weapon"]);
+const AS_POINT = new Set(["thing", "factor", "way", "area", "pointer", "dimension", "level", "stage", "phase", "quality", "benefit", "sign", "fact", "season", "aspect", "weapon", "ingredient", "enemy", "attribute", "requirement", "condition", "element", "component", "hindrance", "responsibility"]);
 const NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
@@ -96,6 +100,16 @@ const NAMED_MISHEARD = new RegExp(`\\b${NOUN_ONE}\\s+number\\s+(${Object.keys(MI
  * 2026-11-08): after a word that leads in, only as the next point.
  */
 const NUMBER_LEAD = new RegExp(`(?:^|[.!?:;,]\\s+)(?:and|then|so|now|okay|alright)\\s+number\\s+${NUM}\\b`, "gi");
+/**
+ * "Write this down, number one, …", "Let's move on to number two, …", "That brings me to number three":
+ * a word that leads the church to the next point. A two or more only as the next of a set.
+ */
+const LEADIN = String.raw`\b(?:(?:write|note|take|mark)\s+(?:this|that|it|these)\s+down|(?:please\s+)?note\s+(?:this|that)|take\s+note|(?:start|begin)\s+(?:with|from)|(?:move|go|moving|going)\s+(?:on\s+|over\s+|straight\s+)?to|brings\s+(?:me|us)\s+to)\s*[,.:]?\s+(?:the\s+)?number\s+`;
+const NUMBER_LEADIN = new RegExp(String.raw`${LEADIN}${NUM}\b(?!\s+(?:is\s+taken|on\s+(?:the|your)))`, "gi");
+/** …its number misheard, as NUMBER_MISHEARD: "Write this down, number to, …". */
+const LEADIN_MISHEARD = new RegExp(String.raw`${LEADIN}(${Object.keys(MISHEARD_NUMBERS).join("|")})\b(?=\s*[,.:;]|\s+(?:we|you|is|the)\b)`, "gi");
+/** "No. 1, …", "No. 2: …", as some speech recognisers write it. */
+const NO_DOT = new RegExp(String.raw`${START}(?:(?:and|so|now)\s+)?no\.\s?([1-9]|1[0-2])\b(?=\s*[,.:;]|\s+[a-z])`, "gi");
 /** "Firstly…", "Secondly…", starting a sentence. */
 // ("And secondly…", "So firstly…": with the word that leads in. Not "then": "…is unlimited. Then secondly, our time
 // here is irreversible" was a point's own list at Habitat, 2026-12-09.)
@@ -145,7 +159,12 @@ const LAST = new RegExp(
  * one. Not "the next thing you will see is a hamper", in a story: only a
  * thing that "is", or that he wants to say.
  */
-const NEXT_ONE = new RegExp(`${START}(?:(?:and|so|now|then)[,\\s]+)*the\\s+next\\s+(?:one|${NOUN_ONE})\\s+(?:is|i\\s+want\\s+to)\\b`, "gi");
+// ("Okay. Another point is the place of…", 2026-12-16; "let's move on to the next point, posture of the heart",
+// 2026-11-18; "My next point is…". Not "another thing is", as often inside a point as a new one.)
+const NEXT_ONE = new RegExp(
+  `${START}(?:(?:and|so|now|then|okay)[,\\s]+)*(?:(?:the|my|our)\\s+next\\s+(?:one|${NOUN_ONE})\\s+(?:is|i\\s+want\\s+to)|another\\s+(?:point|key|principle|lesson)\\s+is)\\b|\\b(?:move|go|moving|going)\\s+(?:on\\s+)?to\\s+(?:the|my|our)\\s+next\\s+(?:point|key|principle|lesson|step)\\b`,
+  "gi",
+);
 /**
  * The next point named straight after the first: "Second one is…",
  * "secondly…", "number two…", "the second thing…".
@@ -444,6 +463,9 @@ export function findCue(said: string, series: string | null, lastNumber = 0): Cu
   for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length, m.index, !AS_POINT.has(m[1].toLowerCase()));
   for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index, !AS_POINT.has(m[2].toLowerCase()));
   for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(NO_DOT)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index, toNumber(m[1]) === 1);
+  for (const m of text.matchAll(NUMBER_LEADIN)) if (toNumber(m[1]) === 1 || lastNumber > 0) at(plain, toNumber(m[1]), m.index + m[0].length, m.index, false);
+  for (const m of text.matchAll(LEADIN_MISHEARD)) if (lastNumber > 0) at(plain, MISHEARD_NUMBERS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
   for (const m of text.matchAll(NUMBER_ONE_LEAD)) at(plain, 1, m.index + m[0].length, m.index);
   for (const m of text.matchAll(NUMBER_LEAD)) if (lastNumber > 0) at(plain, toNumber(m[1]), m.index + m[0].length, m.index, false);
   for (const m of text.matchAll(NUMBER_MISHEARD)) if (lastNumber > 0) at(plain, MISHEARD_NUMBERS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);

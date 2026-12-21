@@ -100,6 +100,18 @@ const WEAK: RegExp[] = [
   // "The theme of the carol service is the redeemer has come" (New Heritage, 2026-12-20): a carol, Christmas or
   // Easter service's theme is its message.
   /\btheme\s+of\s+(?:the|this|our|today's|tonight's)\s+(?:carols?|choral|christmas|easter|nine\s+lessons)\s+(?:and\s+\w+\s+)?service\s+is\b/i,
+  // Written down ahead of being heard (2026-12-21). "I've been asked to speak on the fertility of the soil"
+  // (2026-11-29), "the Lord laid it on my heart to speak on…", "the topic given to me is…".
+  /\b(?:asked|heart|led|burden(?:ed)?)\s+to\s+(?:speak|talk|teach|preach|share)\s+(?:to\s+you\s+|with\s+you\s+)?(?:on|about)\b/i,
+  /\b(?:topic|title|subject)\s+(?:that\s+)?(?:(?:was\s+)?(?:given|assigned)\s+(?:to\s+)?(?:me|us)|(?:i|we)\s+(?:was|were|have\s+been|'ve\s+been)\s+(?:given|assigned))(?:\s+(?:today|this\s+morning|tonight))?\s+(?:is|was)\b/i,
+  // "Let me title this message…", "I call this message…", "write this down as your title, …".
+  /\b(?:let\s+me|i\s+(?:want\s+to|will|would\s+like\s+to)|i'?ll)\s+title\s+(?:this|it|my|the|today's)(?:\s+(?:message|sermon|teaching|word))?\b|\b(?:i\s+(?:call|called)|i'?m\s+calling|i've\s+called)\s+(?:this|my|today's)\s+(?:message|sermon|teaching)\b|\bas\s+(?:your|the|our)\s+(?:title|topic)\b(?!\s+(?:suggests?|says|implies|goes|of|is)\b)/i,
+  // "Title of the message, …", "Message title: …", "gave me this title, …".
+  /(?:^|[.!?]\s+)(?:(?:the\s+)?title\s+of\s+(?:the|this|my|today's)\s+(?:message|sermon)|(?:message|sermon)\s+(?:title|topic))\s*[,:]|\bgave\s+me\s+(?:this|the|a)\s+(?:title|topic)\b/i,
+  // "We're going to be continuing our series on…" (2026-11-15), "this is part two of our series, …".
+  /\b(?:continu(?:e|ing)|start(?:ing)?|conclud(?:e|ing)|begin(?:ning)?)\s+(?:with\s+)?(?:our|this|the|a|my)\s+(?:new\s+)?(?:teaching\s+|sermon\s+)?series(?:\s+(?:on|about|of))?\b|\bpart\s+(?:one|two|three|four|five|[1-9])\s+of\s+(?:our|this|the|my)\s+(?:teaching\s+|sermon\s+)?(?:series|message|teaching)\b/i,
+  // "Our theme for today is…", "our discussion today is…". Not the month's or the year's theme.
+  /\b(?:theme|discussion|teaching|message)\s+(?:for\s+)?(?:today|tonight|this\s+morning|this\s+evening)\s+is\b|\bfor\s+today's\s+(?:teaching|message|sermon|bible\s+study)\s*,?\s+(?:we|i)(?:'re|\s+are|'ll|\s+will|'m|\s+am)?\s+(?:be\s+)?(?:considering|looking\s+at|talking\s+about|teaching\s+on)\b/i,
 ];
 /**
  * The wide net: "titled" or "entitled" in a sentence no cue above fits
