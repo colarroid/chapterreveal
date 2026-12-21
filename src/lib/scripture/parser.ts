@@ -7,6 +7,7 @@
 // and follow-ups that lean on the last reference: "verse 17",
 // "go down to verse 20", "the same chapter, verse 20", "chapter 4 verse 2".
 
+import { inOrder } from "./said-ways";
 import { BOOKS, ORDINAL_WORDS } from "./books";
 import { tokenize, type Token } from "./tokenize";
 
@@ -568,7 +569,9 @@ export function detect(
   ctx: ParseContext = {},
   mode: Mode = "speech",
 ): { detections: Detection[]; context: ParseContext; missing: Missing[] } {
-  const tokens = possessiveBooks(tokenize(text));
+  let tokens = possessiveBooks(tokenize(text));
+  // "Verse sixteen of the third chapter of John", "the twenty third Psalm": put in the order read here.
+  if (mode === "speech") tokens = inOrder(tokens, ctx, bible, (t, i) => matchBook(t, i, mode, bible));
   // "Exodus chapter two base five" (Grace Assembly, 2026-11-08): "verse"
   // misheard, right after "chapter" and its number.
   if (mode === "speech") {
