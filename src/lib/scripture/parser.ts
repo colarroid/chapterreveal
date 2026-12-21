@@ -34,6 +34,8 @@ export interface Detection {
   kind: "explicit" | "followup" | "quote" | "paraphrase";
   /** A quote recognised in another translation's wording (its id) than the one on screen: shown in it. */
   translation?: string;
+  /** The story it was asked for by, not its reference (lib/scripture/stories.ts). */
+  story?: string;
   /** One of the day's scriptures (lib/scripture/plan.ts): made Clear for it. */
   planned?: boolean;
   /** A Likely one the AI looked at and confirmed (lib/live/verify.ts). */

@@ -57,7 +57,7 @@ import { ConsoleGuide } from "../guide";
 import { TranscriptStrip } from "./transcript";
 import { isPlanned, TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
-import { PanelTitle, SuggestionCard, NotFoundCard, EmptyState, TakeDownBadge } from "./cards";
+import { PanelTitle, SuggestionCard, NotFoundCard, AnswerCard, EmptyState, TakeDownBadge } from "./cards";
 import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
 
 interface Props {
@@ -2440,6 +2440,18 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   <span className="console-action text-accent">Show</span>
                 </button>
               )}
+              {live.answers.map((a) => (
+                <AnswerCard
+                  key={a.key}
+                  bible={bible}
+                  a={a}
+                  onShow={(x) => {
+                    showCard({ key: refKey(x.ref), ref: x.ref, confidence: 1, kind: "explicit", at: x.at });
+                    live.dismissAnswer(x.key);
+                  }}
+                  onDismiss={live.dismissAnswer}
+                />
+              ))}
               {live.notFound.map((n) => (
                 <NotFoundCard key={n.key} n={n} onDismiss={live.dismissNotFound} />
               ))}
@@ -2465,7 +2477,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   quoteBible={live.quoteBible}
                 />
               ))}
-              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && points.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
+              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && live.answers.length === 0 && points.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
             </div>
           </section>
   
