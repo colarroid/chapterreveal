@@ -223,6 +223,8 @@ export interface Slide {
   /** Local videos: the video's own sound off, and what happens when it ends. */
   muted?: boolean;
   end?: "hold" | "black" | "next";
+  /** Scripture shown as the answer to a question: the answer, lit up in the verse where it's there (answer-mark.ts). */
+  mark?: string;
   /** How the output draws it; added by the console as it sends the slide. */
   theme?: DisplayTheme;
 }

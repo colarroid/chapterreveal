@@ -1,6 +1,7 @@
 // The Scriptures console's settings and shapes: what's selected, a
 // reference's slides, sermon points, and the timings Auto works by.
 
+import { markIn } from "@/lib/scripture/answer-mark";
 import { buildSlides, type Slide, type Translation } from "@/lib/scripture/bible";
 import { refKey, type VerseRef } from "@/lib/scripture/parser";
 
@@ -60,6 +61,11 @@ export function slidesFor(bible: Translation, r: VerseRef, oneByOne: boolean): S
   }
   return out;
 }
+
+/** The slides of a verse shown as an answer: the answer lit up in it (Slide.mark). */
+export const withMark = (slides: Slide[], mark?: string): Slide[] => (mark ? slides.map((x) => ({ ...x, mark })) : slides);
+/** The slide the answer is on, for a verse too long for one; the first otherwise. */
+export const markedSlide = (slides: Slide[]): number => Math.max(0, slides.findIndex((x) => x.mark && x.lines.some((l) => markIn(l.text, x.mark!))));
 
 export type ShowSource = "detected" | "search" | "step";
 

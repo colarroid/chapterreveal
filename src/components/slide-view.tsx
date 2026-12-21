@@ -2,6 +2,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSP
 import { formatClock, formatRemaining } from "@/lib/slides/timer";
 import { backgroundCss, DEFAULT_DISPLAY, DEFAULT_LOWER, DEFAULT_REFERENCE, FONTS, NEON_FONT, type Background, type DisplayTheme } from "@/lib/display/theme";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
+import { markIn } from "@/lib/scripture/answer-mark";
 import { QrCode } from "./qr-code";
 import { wordKey } from "@/lib/scripture/words";
 import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
@@ -727,13 +728,17 @@ export const SlideView = memo(function SlideView({
                     {l.verse}
                   </sup>
                 )}
-                {study ? (
-                  <StudyWords text={l.text} verse={l.verse} study={study} />
-                ) : moving && perWord ? (
-                  <DroppingWords text={l.text} from={slide.lines.slice(0, i).reduce((n, x) => n + x.text.split(" ").length, 0)} sharp={!!chroma} rise={transition === "rise"} />
-                ) : (
-                  l.text
-                )}{" "}
+                <Marked text={l.text} mark={slide.mark} color={accent} underline={accent.toLowerCase() === textColor.toLowerCase()}>
+                  {(part, before) =>
+                    study ? (
+                      <StudyWords text={part} verse={l.verse} study={study} />
+                    ) : moving && perWord ? (
+                      <DroppingWords text={part} from={slide.lines.slice(0, i).reduce((n, x) => n + x.text.split(" ").length, 0) + before} sharp={!!chroma} rise={transition === "rise"} />
+                    ) : (
+                      part
+                    )
+                  }
+                </Marked>{" "}
               </span>
             ))}
           </p>
@@ -943,6 +948,26 @@ function DroppingWords({ text, from, sharp, rise = false }: { text: string; from
       {" "}
     </span>
   ));
+}
+
+/**
+ * A verse with the answer to a question lit up in it (Slide.mark), in the
+ * look's accent colour; underlined where that's the words' own colour (the
+ * green screen, an all-white look). `children` draws each stretch, given how
+ * many words come before it.
+ */
+function Marked({ text, mark, color, underline, children }: { text: string; mark?: string; color: string; underline: boolean; children: (part: string, before: number) => React.ReactNode }) {
+  const at = mark ? markIn(text, mark) : null;
+  if (!at) return children(text, 0);
+  const [before, hit, after] = [text.slice(0, at[0]), text.slice(...at), text.slice(at[1])];
+  const count = (t: string) => t.split(" ").filter(Boolean).length;
+  return (
+    <>
+      {before && children(before, 0)}
+      <span style={{ color, ...(underline && { textDecorationLine: "underline", textDecorationThickness: "0.07em", textUnderlineOffset: "0.16em" }) }}>{children(hit, count(before))}</span>
+      {after && children(after, count(before) + count(hit))}
+    </>
+  );
 }
 
 /** Word study in the console's preview: the words of each verse that can be looked up, and what a click does. */
