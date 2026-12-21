@@ -14,6 +14,7 @@ type BookAt = (tokens: Token[], i: number) => { book: number; end: number } | nu
 interface InHand {
   book?: number;
   chapter?: number;
+  recent?: [book: number, chapter: number][];
 }
 
 const CHAPTER = new Set(["chapter", "chapters"]);
@@ -105,7 +106,8 @@ export function inOrder(input: Token[], hand: InHand, bible: BibleShape, bookAt:
       // Not a chapter mumbled with no verse, in the book already in hand: "Isaiah chapter six verse one to
       // four. You know where, Isaiah chapter, ah, four?" stays in Isaiah 6 (2026-11-18).
       const verseNext = VERSE.has(word(tokens[word(tokens[j + 1]) === "," ? j + 2 : j + 1])) || n(tokens[j + 1]) !== undefined;
-      const inHand = hand.book !== undefined && hand.chapter !== undefined && [i - 3, i - 2, i - 1].some((k) => k >= 0 && bookAt(tokens, k)?.book === hand.book);
+      const reading = hand.chapter !== undefined ? hand.book : hand.recent?.[0]?.[0];
+      const inHand = reading !== undefined && [i - 3, i - 2, i - 1].some((k) => k >= 0 && bookAt(tokens, k)?.book === reading);
       if (filled && n(tokens[j]) !== undefined && (VERSE.has(w) || verseNext || !inHand)) tokens.splice(i + 1, j - i - 1);
     }
 
