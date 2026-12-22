@@ -147,22 +147,38 @@ const soundTriple = (a: string, b: string, c: string) => mix(mix(mix(3, wordHash
  * thousands of songs holds over a million postings; as strings and arrays
  * that was hundreds of megabytes, which a media-desk PC can't spare.
  */
-interface Packed {
+export interface PackedSongs {
   keys: Uint32Array;
   starts: Uint32Array;
   posts: Uint32Array;
-  /** Per song, per slide: the slides with the same words (a chorus sung again). */
-  twins: number[][][];
-  /** Each song's distinct phrases, to tell when two songs are copies of each other. */
-  phrases: Set<number>[];
+  /** Slides whose words come again in their song (a chorus sung again): posting -> all of them. */
+  twins: Map<Posting, number[]>;
+  /** Each song's distinct phrases in order, one song after another, to tell when two songs are copies of each other. */
+  phrases: Uint32Array;
+  /** Where each song's phrases start, and the end of the last. */
+  phraseStarts: Uint32Array;
 }
+
+/** What the index reads of a song. */
+export type SongWords = Pick<IndexedSong, "slides" | "heard">;
+
+/** Indexes songs in one go (off the page: lib/workers/build-index.worker.ts). */
+export function packSongs(songs: SongWords[]): PackedSongs {
+  const b = new Builder();
+  for (const song of songs) b.add(song);
+  return b.finish();
+}
+
+/** The index's memory, to hand over from the worker without copying it. */
+export const packedBuffers = (p: PackedSongs) => [p.keys, p.starts, p.posts, p.phrases, p.phraseStarts].map((a) => a.buffer as ArrayBuffer);
 
 /** Reads songs in one at a time, so a build can pause between songs and let the browser breathe. */
 class Builder {
   private hashes: number[] = [];
   private posts: number[] = [];
-  private twins: number[][][] = [];
-  private phrases: Set<number>[] = [];
+  private count = 0;
+  private twins = new Map<Posting, number[]>();
+  private phrases: Uint32Array[] = [];
   // The same word sounds the same every time: work it out once.
   private sounds = new Map<string, string>();
 
@@ -172,20 +188,21 @@ class Builder {
     return k;
   }
 
-  add(song: IndexedSong) {
-    const si = this.twins.length;
+  add(song: SongWords) {
+    const si = this.count++;
     const slideWords = song.slides.slice(0, 4096).map((sl) => words(sl.text));
     const all = slideWords.flat();
     const set = new Set<number>();
     for (let i = 0; i + 2 < all.length; i++) set.add(triple(all[i], all[i + 1], all[i + 2]));
-    this.phrases.push(set);
+    this.phrases.push(Uint32Array.from(set).sort());
     const byText = new Map<string, number[]>();
-    const keys = slideWords.map((w, i) => {
+    slideWords.forEach((w, i) => {
       const key = w.join(" ");
-      byText.set(key, [...(byText.get(key) ?? []), i]);
-      return key;
+      const same = byText.get(key);
+      if (same) same.push(i);
+      else byText.set(key, [i]);
     });
-    this.twins.push(keys.map((k) => byText.get(k)!));
+    for (const same of byText.values()) if (same.length > 1) for (const i of same) this.twins.set(pack(si, i), same);
     let carry: string[] = [];
     slideWords.forEach((w, li) => {
       // The last words of the slide before join this one's first, so a
@@ -224,7 +241,7 @@ class Builder {
     }
   }
 
-  finish(): Packed {
+  finish(): PackedSongs {
     // Group the postings by phrase: sort them by hash (two counting-sort
     // passes over the hash's halves, linear time), then read off each
     // distinct hash and where its postings start.
@@ -255,7 +272,11 @@ class Builder {
       }
     }
     starts.push(n);
-    return { keys: Uint32Array.from(keys), starts: Uint32Array.from(starts), posts: sortedPosts, twins: this.twins, phrases: this.phrases };
+    const phraseStarts = new Uint32Array(this.phrases.length + 1);
+    this.phrases.forEach((p, i) => (phraseStarts[i + 1] = phraseStarts[i] + p.length));
+    const phrases = new Uint32Array(phraseStarts[this.phrases.length]);
+    this.phrases.forEach((p, i) => phrases.set(p, phraseStarts[i]));
+    return { keys: Uint32Array.from(keys), starts: Uint32Array.from(starts), posts: sortedPosts, twins: this.twins, phrases, phraseStarts };
   }
 }
 
@@ -264,28 +285,26 @@ export class SongIndex {
   private keys: Uint32Array;
   private starts: Uint32Array;
   private posts: Uint32Array;
-  private twins: number[][][];
-  private phrases: Set<number>[];
+  private twins: Map<Posting, number[]>;
+  private phrases: Uint32Array;
+  private phraseStarts: Uint32Array;
 
   /** Indexes the songs now, in one go (fine for a playlist or a test; thousands of songs take a couple of seconds: see build). */
-  constructor(songs: IndexedSong[], packed?: Packed) {
+  constructor(songs: IndexedSong[], packed?: PackedSongs) {
     this.songs = songs;
-    if (!packed) {
-      const b = new Builder();
-      for (const song of songs) b.add(song);
-      packed = b.finish();
-    }
+    packed ??= packSongs(songs);
     this.keys = packed.keys;
     this.starts = packed.starts;
     this.posts = packed.posts;
     this.twins = packed.twins;
     this.phrases = packed.phrases;
+    this.phraseStarts = packed.phraseStarts;
   }
 
   /**
-   * Indexes a whole library without freezing the console: it pauses every
-   * so many songs to let the browser draw and answer clicks. The console
-   * keeps its old index until this one is ready.
+   * Indexes a whole library on the page without freezing it (where there's no
+   * other thread to do it: lib/workers/away.ts): it pauses every so many
+   * songs to let the browser draw and answer clicks.
    */
   static async build(songs: IndexedSong[], yieldEvery = 100): Promise<SongIndex> {
     const b = new Builder();
@@ -401,32 +420,39 @@ export class SongIndex {
    */
   private within(a: number, b: number): boolean {
     if (a === b) return true;
-    const [x, y] = [this.phrases[a], this.phrases[b]];
-    if (!x?.size || !y?.size) return false;
-    const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+    const { small, both } = this.shared(a, b);
     // A line or two in common is a shared chorus, not a song inside another.
-    if (small.size < 6) return false;
-    let both = 0;
-    for (const w of small) if (big.has(w)) both++;
-    return both / small.size >= 0.8;
+    return small >= 6 && both / small >= 0.8;
   }
 
   private copies(a: number, b: number): boolean {
     if (a === b) return true;
-    const [x, y] = [this.phrases[a], this.phrases[b]];
-    if (!x?.size || !y?.size) return false;
-    const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+    const { small, big, both } = this.shared(a, b);
     // Very different sizes: one is a medley or a fragment, not a copy.
-    if (small.size < big.size * 0.5) return false;
+    return small > 0 && small >= big * 0.5 && both / small >= 0.7;
+  }
+
+  /** How many different phrases two songs have, and how many of them in both (each song's are in order). */
+  private shared(a: number, b: number) {
+    let i = this.phraseStarts[a];
+    let j = this.phraseStarts[b];
+    const iEnd = this.phraseStarts[a + 1];
+    const jEnd = this.phraseStarts[b + 1];
+    const [x, y] = [iEnd - i, jEnd - j];
     let both = 0;
-    for (const w of small) if (big.has(w)) both++;
-    return both / small.size >= 0.7;
+    while (i < iEnd && j < jEnd) {
+      const d = this.phrases[i] - this.phrases[j];
+      if (d === 0) both++;
+      if (d <= 0) i++;
+      if (d >= 0) j++;
+    }
+    return { small: Math.min(x, y), big: Math.max(x, y), both };
   }
 
   /** Of a slide and its twins (the same words again), the one nearest ahead of `from`. */
   private nearest(song: number, slide: number, from: number): number {
-    const twins = this.twins[song]?.[slide] ?? [slide];
-    if (twins.length < 2) return slide;
+    const twins = this.twins.get(pack(song, slide));
+    if (!twins) return slide;
     return twins.find((t) => t >= from) ?? twins[twins.length - 1];
   }
 

@@ -23,9 +23,24 @@ const norm = (s: string) =>
 type Plain = { book: number; chapter: number; verse: number; plain: string };
 // Each translation's verses, normalised once.
 const cache = new WeakMap<Translation, Plain[]>();
-function addBook(t: Translation, b: number, into: Plain[]) {
-  t.books[b]?.forEach((verses, c) => verses?.forEach((v, i) => v && into.push({ book: b, chapter: c + 1, verse: i + 1, plain: ` ${norm(v)} ` })));
+const plainOf = (v: string) => ` ${norm(v)} `;
+function addBook(t: Translation, b: number, into: Plain[], plain: (v: string) => string = plainOf) {
+  t.books[b]?.forEach((verses, c) => verses?.forEach((v, i) => v && into.push({ book: b, chapter: c + 1, verse: i + 1, plain: plain(v) })));
 }
+/** Whether a translation can already be searched by its words. */
+export const wordsReady = (t: Translation) => cache.has(t);
+/** Keeps a translation's verses as normalised on another thread (plainVerses, one a line). False when they aren't all there. */
+export function keepPlain(t: Translation, lines: string): boolean {
+  const plain = lines.split("\n");
+  const all: Plain[] = [];
+  let n = 0;
+  for (let b = 0; b < t.books.length; b++) addBook(t, b, all, () => plain[n++]);
+  if (n !== plain.length) return false;
+  cache.set(t, all);
+  return true;
+}
+/** Every verse there is, normalised, in order (worked out off the page: lib/workers/build-index.worker.ts). */
+export const plainVerses = (books: Translation["books"]): string[] => books.flatMap((chapters) => (chapters ?? []).flatMap((verses) => (verses ?? []).filter(Boolean).map(plainOf)));
 function versesOf(t: Translation) {
   let all = cache.get(t);
   if (all) return all;

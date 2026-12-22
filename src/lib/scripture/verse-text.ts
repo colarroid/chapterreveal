@@ -138,7 +138,7 @@ export class VerseTextIndex {
    * milliseconds; the sort goes in pieces too (2026-11-19: a slice of 2,000
    * took 38 ms, the sort another 100 or more, on a fast computer).
    */
-  static async build(t: Translation, yieldEvery = 300): Promise<VerseTextIndex> {
+  static async build(t: Pick<Translation, "books">, yieldEvery = 300): Promise<VerseTextIndex> {
     const refs: number[] = [];
     const parts: number[] = [];
     let since = 0;

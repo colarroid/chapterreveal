@@ -10,6 +10,7 @@ import { thumbUrl, videoPosterUrl } from "@/lib/media-urls";
 import { type DisplaySettings } from "@/lib/display/theme";
 import { CanvasView } from "@/components/canvas-view";
 import { SlideDeck, isQuick, SavedSlide, isTimer, toSlide } from "./saved-slides";
+import { useDrawSoon } from "./draw-soon";
 import { ToolbarButton } from "./toolbar-button";
 
 /** A presentation's name, new or changed. Enter saves, Esc cancels. */
@@ -123,6 +124,8 @@ export function MoveMenu({ label, options, onPick, copy = false }: { label: stri
  * a service runs.
  */
 export const Cover = memo(function Cover({ slide, theme }: { slide?: SavedSlide; theme: DisplaySettings["slides"] }) {
+  // A designed page waits its turn (draw-soon.ts): a list of them all at once froze the console.
+  const { ref, draw } = useDrawSoon<HTMLSpanElement>(slide?.kind === "canvas");
   const shown = useMemo(() => (slide && (slide.kind === "canvas" || slide.kind === "text" || isTimer(slide)) ? toSlide(slide) : null), [slide]);
   if (!slide) return <span className="grid h-full w-full place-items-center text-xs font-semibold text-white/50">No slides yet</span>;
   if (slide.kind === "local_video")
@@ -137,7 +140,8 @@ export const Cover = memo(function Cover({ slide, theme }: { slide?: SavedSlide;
   if (slide.kind === "video" && slide.image_url && videoPosterUrl(slide.image_url))
     // eslint-disable-next-line @next/next/no-img-element -- the video's first frame, small
     return <img src={videoPosterUrl(slide.image_url)!} alt="" loading="lazy" className="h-full w-full object-cover" />;
-  if (shown?.kind === "canvas" && shown.canvas) return <CanvasView doc={shown.canvas} still />;
+  if (shown?.kind === "canvas" && shown.canvas)
+    return draw ? <CanvasView doc={shown.canvas} still /> : <span ref={ref} className="absolute inset-0" style={{ background: shown.canvas.background.color }} />;
   // Words, countdowns and clocks, in the church's slides look.
   return (
     <span className="pointer-events-none absolute inset-0">

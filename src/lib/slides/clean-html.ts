@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import { doing } from "@/lib/live/stalls";
 import { isOwnMedia } from "@/lib/display/theme";
 
 // An imported element's drawing (canvas.ts HtmlLayer), made safe to show:
@@ -9,7 +10,8 @@ import { isOwnMedia } from "@/lib/display/theme";
 // browser only, where it's shown; the result is kept per drawing.
 
 const done = new Map<string, string>();
-const MAX_KEPT = 500;
+/** Enough for several long presentations: past it, the oldest go (all at once, a long one was cleaned again on every slide). */
+const MAX_KEPT = 3000;
 
 /** Keeps an address only if it's this app's own picture, or a reference within the drawing (#id). */
 const ownOrLocal = (v: string) => v.startsWith("#") || isOwnMedia(v);
@@ -75,13 +77,16 @@ export function cleanHtml(html: string): string {
   const kept = done.get(html);
   if (kept !== undefined) return kept;
   hook();
+  // Named, should it ever freeze the console (lib/live/stalls.ts).
+  const cleaned = doing("slide drawing");
   const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, svg: true, svgFilters: true },
     FORBID_TAGS: ["style", "script", "iframe", "frame", "object", "embed", "form", "input", "button", "textarea", "select", "link", "meta", "base", "foreignObject", "audio", "video", "source"],
     FORBID_ATTR: ["tabindex", "role", "action", "formaction", "srcset", "ping", "target", "contenteditable"],
     ALLOW_DATA_ATTR: true,
   });
-  if (done.size > MAX_KEPT) done.clear();
+  cleaned();
+  if (done.size >= MAX_KEPT) done.delete(done.keys().next().value!);
   done.set(html, clean);
   return clean;
 }
