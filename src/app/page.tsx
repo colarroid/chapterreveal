@@ -351,13 +351,13 @@ export default async function Home() {
       </Reveal>
 
       {/* Sermon titles and points, on the real screens (landing/live-screens.tsx). */}
-      <Reveal as="section" id="points" className="relative isolate overflow-hidden bg-[#030d07] py-20 text-white sm:py-28">
+      <Reveal as="section" id="points" className="bg-bg py-20 sm:py-28">
         <div className="mx-auto max-w-[80rem] px-5 sm:px-12">
           <div className="grid gap-5 lg:grid-cols-12 lg:items-end">
             <div className="lg:col-span-7">
               <h2 className="type-display"><Words text="Every point on screen, as it's preached." /></h2>
             </div>
-            <p className="type-body text-white/70 lg:col-span-4 lg:col-start-9">No outline to type before the service. {APP_NAME} hears the title and each point, and your team stays in control.</p>
+            <p className="type-body text-muted lg:col-span-4 lg:col-start-9">No outline to type before the service. {APP_NAME} hears the title and each point, and your team stays in control.</p>
           </div>
           <PointScreens />
         </div>
