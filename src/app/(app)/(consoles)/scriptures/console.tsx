@@ -2,7 +2,7 @@
 
 import { BibleArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { AudioLines, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Eye, EyeOff, Languages, ListOrdered, Maximize, Pencil, Plus, Presentation, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
+import { AudioLines, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Eye, EyeOff, Languages, ListOrdered, Maximize, MonitorPlay, Pencil, Plus, Presentation, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { DisplayQuick } from "@/components/display-quick";
@@ -21,7 +21,7 @@ import { findTranslation, starredFirst, type TranslationInfo } from "@/lib/scrip
 import { useLoaded } from "../load-steps";
 import { useFreshTranslations } from "@/lib/scripture/use-fresh-translations";
 import { closeProjector, fillProjectorScreen, presentOnProjector, useProjectorOpen } from "@/lib/live/present";
-import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, screenHeldByOther, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
+import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, screenHeldByOther, screenHeldHere, TAKEN_ELSEWHERE, type ConsoleMessage } from "@/lib/live/screen";
 import { planKeyterms, readPlanned, type Planned } from "@/lib/scripture/plan";
 import type { SessionRequest } from "@/lib/live/transcriber";
 import { useScripturePlan } from "./use-scripture-plan";
@@ -57,6 +57,7 @@ import { TranscriptStrip } from "./transcript";
 import { TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { VerseSearch } from "./verse-search";
+import { usePointsLink } from "./points-link";
 import { PanelTitle, SuggestionCard, NotFoundCard, AnswerCard, EmptyState, TakeDownBadge } from "./cards";
 import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart, sameVerse } from "./console-parts";
 
@@ -64,6 +65,8 @@ interface Props {
   churchId: string;
   userId: string;
   screenToken: string;
+  /** Sermon points go on the main screen too, not only the points link. */
+  pointsOnMain: boolean;
   translationId: string;
   /** Built-in translations plus the ones added on the admin site. */
   translations: TranslationInfo[];
@@ -78,7 +81,7 @@ interface Props {
   takeDown: TakeDown;
 }
 
-export function Console({ churchId, userId, screenToken, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown: initialTakeDown }: Props) {
+export function Console({ churchId, userId, screenToken, pointsOnMain, translationId, translations: loadedTranslations, starred: initialStars, silenceEndMinutes, display: initialDisplay, canEditDisplay, takeDown: initialTakeDown }: Props) {
   // A Bible uploaded again on the admin site (a new NLT) reaches an open
   // console without a reload: its new version's address replaces the old.
   const translations = useFreshTranslations(loadedTranslations);
@@ -460,6 +463,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const [token, setToken] = useState(screenToken);
   const [display, setDisplay] = useState(initialDisplay);
   const [takeDown, setTakeDown] = useState(initialTakeDown);
+  // Sermon points kept off the main screen, on the points link alone (points-link.ts).
+  const pointsLink = usePointsLink({ churchId, serviceId: live.serviceId, onMainAtFirst: pointsOnMain, takeDown });
+  const { onMainRef: pointsOnMainRef, take: takeOnMain, up: asideUp, upRef: asideUpRef, show: showAside, off: asideOff, heard: asideHeard, askedBack: asideAskedBack } = pointsLink;
   // Saved in Settings, here or on another computer: used straight away.
   const onMessage = useCallback(
     (m: ConsoleMessage) => {
@@ -468,9 +474,9 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       else if (m?.type === "settings") {
         setTakeDown(cleanTakeDown(m));
         if (m.translation) chooseTranslation(m.translation);
-      }
+      } else if (m?.type === "points-on-main") takeOnMain(m.on === true);
     },
-    [chooseTranslation],
+    [chooseTranslation, takeOnMain],
   );
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -483,9 +489,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     if (!token) return;
     const s = new ScreenSender(supabaseBrowser(), churchId, token);
     s.onMessage = onMessage;
+    s.onPointsTaken = asideOff;
     screen.current = s;
     return () => s.close();
-  }, [churchId, token, onMessage]);
+  }, [churchId, token, onMessage, asideOff]);
 
   // Live went off because another computer took the screen.
   const [elsewhere, setElsewhere] = useState(false);
@@ -916,7 +923,10 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           // Live to put it up.
           const auto = autoRef.current;
           const goes = auto && !!data.sure && (p.strong || !p.restart);
-          const reading = Date.now() - onScreen.current.readAt <= POINT_AFTER_READING_MS;
+          // On the points link alone nothing is cut off: up at once, a verse being read or not, and while
+          // Song Lyrics or Slides has the main screen.
+          const aside = !pointsOnMainRef.current;
+          const reading = !aside && Date.now() - onScreen.current.readAt <= POINT_AFTER_READING_MS;
           const waiting = !auto
             ? undefined
             : !data.sure
@@ -937,7 +947,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           outlineChanged();
           change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? { ...point, heardAt: x.heardAt ?? heardAt } : x)) : [...list, point]));
           if (!goes) return;
-          if (!liveRef.current) setPointNext(point);
+          if (!liveRef.current && !(aside && screenHeldHere(screen.current))) setPointNext(point);
           else if (!reading) showPointRef.current(point, "auto");
         })();
     };
@@ -1081,14 +1091,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       // The point just put up, said again with its wording put right ("Distraction. Not detraction."):
       // with Auto on, the AI gives the corrected title and it replaces the one up.
       const fx = fixFor.current;
-      const up = fx && autoRef.current && pointUpRef.current === fx.label && now - fx.at <= FIX_WITHIN_MS && fx.tries < FIX_TRIES ? pointsRef.current.find((x) => x.label === fx.label && !x.points && !x.byHand) : null;
+      const up = fx && autoRef.current && (pointUpRef.current === fx.label || asideUpRef.current === fx.label) && now - fx.at <= FIX_WITHIN_MS && fx.tries < FIX_TRIES ? pointsRef.current.find((x) => x.label === fx.label && !x.points && !x.byHand) : null;
       if (!fx || !up || !mayCorrect(up.title, text)) return;
       fx.tries += 1;
       const before = recentWords.current.join(" ").slice(-500);
       void fetch("/api/sermons/point-fix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: up.title, line: text, before }) })
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { title?: string | null } | null) => {
-          if (!d?.title || fixFor.current !== fx || pointUpRef.current !== fx.label) return;
+          if (!d?.title || fixFor.current !== fx || (pointUpRef.current !== fx.label && asideUpRef.current !== fx.label)) return;
           const fixed: SermonPoint = { ...up, title: d.title };
           change((list) => list.map((x) => (x.label === fx.label && !x.byHand ? fixed : x)));
           titled.current = titled.current.map((x) => (x.startsWith(`${fx.label}: `) ? `${fx.label}: ${d.title}` : x));
@@ -1107,7 +1117,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       clearInterval(tick);
       pointRef.current = null;
     };
-  }, [setPointNext, outlineChanged]);
+  }, [setPointNext, outlineChanged, pointsOnMainRef, asideUpRef]);
   // A new service starts with no points.
   useEffect(() => {
     tracker.current?.reset();
@@ -1122,7 +1132,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     titled.current = [];
     setPoints([]);
     setPointUp(null);
-  }, [live.serviceId]);
+    asideOff();
+  }, [live.serviceId, asideOff]);
   // The outline kept with the service (services.outline), for the summary, History and the Companion:
   // every minute while it changes, and once more as the service ends. Through the outbox, so offline is fine.
   const savedOutline = useRef("");
@@ -1145,8 +1156,11 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     };
   }, [live.serviceId]);
   const showPoint = (p: SermonPoint, how: PointShownHow = "operator") => {
-    if (!liveRef.current) return;
+    // The points link alone, Live or not. The title is a full screen of its own: always the main screen's too.
+    const aside = !p.sermonTitle && !pointsOnMainRef.current;
+    if (!aside && !liveRef.current) return;
     logPoint("shown", p.label, { title: p.title, how });
+    if (pointNextRef.current?.label === p.label) setPointNext(null);
     // Shown: no longer waiting.
     if (pointsRef.current.some((x) => x.label === p.label && x.waiting)) {
       pointsRef.current = pointsRef.current.map((x) => {
@@ -1158,12 +1172,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       setPoints(pointsRef.current);
     }
     const slide = pointSlideOf(p);
-    void screen.current?.show(slide);
+    if (!aside) void screen.current?.show(slide);
     if (p.sermonTitle) {
       titleShown.current = Date.now();
       titleHeld.current = false;
     }
     fixFor.current = p.points?.length || p.sermonTitle ? null : fixFor.current?.label === p.label ? { ...fixFor.current, at: Date.now() } : { label: p.label, at: Date.now(), tries: 0 };
+    if (aside) return showAside(p.label, slide);
+    asideOff();
     markCleared(false);
     // Nothing from the Bible is up now, so the next verse heard goes up.
     shownRef.current = null;
@@ -1193,9 +1209,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const withScriptures = (list: SermonPoint[], o: SermonState | null) => list.map((p) => ({ ...p, scripture: scripturesOf(o, list, p.label)[0] ?? p.scripture }));
   // Every point so far, up together as one list (Show all).
   const showAllPoints = () => {
-    if (!liveRef.current || !onlyPoints(pointsRef.current).length) return;
+    const aside = !pointsOnMainRef.current;
+    if ((!aside && !liveRef.current) || !onlyPoints(pointsRef.current).length) return;
     logPoint("shown", "All points", { how: "operator" });
     const slide = allPointsSlide(withScriptures(shownPoints(pointsRef.current), sermon.current.state()));
+    if (aside) return showAside(ALL_POINTS, slide, true);
+    asideOff();
     void screen.current?.show(slide);
     markCleared(false);
     shownRef.current = null;
@@ -1204,6 +1223,20 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // The list stays until the operator moves on: not taken down when the preacher talks of something else.
     setKept(true);
   };
+  /** The "Show on main screen" switch. A point that's up moves with it. */
+  const choosePointsOnMain = (on: boolean) => {
+    const was = on ? asideUpRef.current : pointUpRef.current;
+    const p = pointsRef.current.find((x) => x.label === was);
+    pointsLink.choose(on);
+    // (The sermon's title stays on the main screen either way.)
+    if (!was || p?.sermonTitle || (!p && was !== ALL_POINTS)) return;
+    if (on && !liveRef.current) return;
+    if (!on) clear();
+    if (p) showPoint(p, "edited");
+    else showAllPoints();
+  };
+  /** A point off the screen it's on: the points link alone, or the main screen. */
+  const takeOffPoint = (label: string) => (asideUpRef.current === label ? asideOff() : clear());
   // Adding a point by hand, or editing one on its card: its label ("Point 4",
   // renamed from "Step 4") and its words. One on screen changes there too.
   // `key`: the point's label before the edit; null while adding a new one.
@@ -1269,7 +1302,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       sermon.current.titled(label, edited.title);
     }
     outlineChanged();
-    if (old && pointUp === old) showPoint(edited, "edited");
+    if (old && asideUp === old) showPoint(edited, "edited");
+    else if (old && pointUp === old) showPoint(edited, "edited");
     else if (pointUp === ALL_POINTS) showAllPoints();
     if (old && pointNextRef.current?.label === old) setPointNext(edited);
   };
@@ -1403,6 +1437,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       setPointUp(null);
       leaveQr();
       if (!on) {
+        // Off takes everything down, the points link too.
+        asideOff();
         void screen.current?.show(null);
         shownRef.current = null;
         return;
@@ -1413,11 +1449,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         setPointNext(null);
         logPoint("shown", next.label, { title: next.title, how: "live_on" });
         const slide = pointSlideOf(next);
-        void screen.current?.show(slide);
-        shownRef.current = null;
-        setPointUp(next.label);
-        wentUp(slide);
-        return;
+        if (next.sermonTitle || pointsOnMainRef.current) {
+          void screen.current?.show(slide);
+          shownRef.current = null;
+          setPointUp(next.label);
+          wentUp(slide);
+          return;
+        }
+        // On the points link, and the verse picked on the main screen (below).
+        showAside(next.label, slide);
       }
       // Going live sends whatever is selected (the preview) to the screen.
       const sel = selectionRef.current;
@@ -1430,7 +1470,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         logShown(slide, sel.ref, "step");
       }
     },
-    [logShown, logPoint, markCleared, wentUp, leaveQr, setPointNext],
+    [logShown, logPoint, markCleared, wentUp, leaveQr, setPointNext, asideOff, showAside, pointsOnMainRef],
   );
   useEffect(() => {
     goLiveRef.current = goLive;
@@ -1814,11 +1854,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // preview; Keep up (K) pins the verse until the next one.
   useEffect(() => {
     readRef.current = (text) => {
+      asideHeard(text);
       const o = onScreen.current;
       if (isReading(o.phrases, text)) o.readAt = Date.now();
       else if (isTalkedAbout(o.keywords, text)) o.talkedAt = Date.now();
     };
-  }, []);
+  }, [asideHeard]);
   // ---- Reading along a range --------------------------------------------------
   // "Matthew 3:13-15" goes up a verse at a time (slidesFor, above). With Auto
   // on, it follows the reading (lib/live/read-along.ts):
@@ -1856,6 +1897,13 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     // what came off by itself goes back up, and stays (Keep up) until the next thing.
     backRef.current = (text) => {
       const t = takenDown.current;
+      // The point that came off the points link alone.
+      const back = autoRef.current ? asideAskedBack(text, t?.at ?? 0) : null;
+      const again = back && pointsRef.current.find((x) => x.label === back);
+      if (again) {
+        logPointRef.current("shown", again.label, { title: again.title, how: "auto" });
+        return showAside(again.label, pointSlideOf(again), true);
+      }
       if (!t || !autoRef.current || !actsAlone() || !clearedRef.current || Date.now() - t.at > BRING_BACK_MS) return;
       // Only what came off, if nothing went up since.
       if (onScreen.current.since > t.at) return;
@@ -1876,7 +1924,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       putUp(t.sel, "detected");
       setKept(true);
     };
-  }, [putUp]);
+  }, [putUp, asideAskedBack, showAside]);
   const armed = takeDown.mode !== "manual" && auto && (!!onAir || (isLive && !!pointUp)) && !kept;
   const [takeDownLeftNow, setTakeDownLeft] = useState<number | null>(null);
   const [readingNow, setReading] = useState(false);
@@ -1921,6 +1969,17 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const isOnAir = (r: VerseRef) => !!selection && !!onAir && sameVerse(selection.ref, r);
   const cards = heardCards.filter((s) => s.look !== "no" || isOnAir(s.ref));
   const unsure = heardCards.filter((s) => !cards.includes(s));
+  /**
+   * Esc or B: the main screen's words first, then (pressed again) a point on
+   * the points link alone. Not live here: everything, whichever console put it up.
+   */
+  const hide = useCallback(() => {
+    if (!liveRef.current) {
+      asideOff();
+      clearScreen();
+    } else if (clearedRef.current && asideUpRef.current) asideOff();
+    else clear();
+  }, [clear, asideOff, asideUpRef]);
   useEffect(() => {
     // Only the console on screen answers the keyboard (see ../active.ts).
     if (!active) return;
@@ -1931,8 +1990,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       if (e.key === "Escape") {
         if (typing) (e.target as HTMLElement).blur();
         // Not live here: whatever another console put up comes off (../shortcuts.tsx).
-        if (liveRef.current) clear();
-        else clearScreen();
+        hide();
         return;
       }
       // Alt + 1 to 9 shows the matching suggestion card.
@@ -1965,15 +2023,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         e.preventDefault();
         step(-1);
       } else if (isClearKey(e.key)) {
-        if (liveRef.current) clear();
-        else clearScreen();
+        hide();
       } else if ((e.key === "k" || e.key === "K") && (armed || kept)) {
         setKept((v) => !v);
       } else focusSearch(e, searchBox.current);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, clear, step, showRef, cards, typeDigit, putUp, armed, kept, toggleLive]);
+  }, [active, hide, step, showRef, cards, typeDigit, putUp, armed, kept, toggleLive]);
   // Esc or B in another console: the words come off here if they're up.
   useEffect(() => {
     const off = () => liveRef.current && clear();
@@ -1991,7 +2048,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
   const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(withScriptures(shownPoints(points), outline)) : pointShown ? pointSlideOf(pointShown) : null;
-  const pointWaiting = !isLive && pointNext ? pointSlideOf(pointNext) : null;
+  const pointWaiting = !isLive && pointNext && (pointsLink.onMain || pointNext.sermonTitle) ? pointSlideOf(pointNext) : null;
+  // The points link: the point on it alone, else the one on the main screen. Sent as it changes, its words and look included.
+  const asidePoint = points.find((p) => p.label === asideUp);
+  const linkSlide = asideUp === ALL_POINTS && points.length ? allPointsSlide(withScriptures(shownPoints(points), outline)) : asidePoint ? pointSlideOf(asidePoint) : pointOnAir;
+  const linkKey = linkSlide ? JSON.stringify({ ...linkSlide, theme: linkSlide.theme ?? display.scripture }) : "";
+  useEffect(() => {
+    screen.current?.points(linkKey ? (JSON.parse(linkKey) as Slide) : null);
+  }, [linkKey, token]);
   const previewSlide = qr ?? pointOnAir ?? pointWaiting ?? selectedSlide;
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
 
@@ -2079,20 +2143,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
               right={
                 <span className="flex items-center gap-3">
                   <span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>
-                  {/* No points yet, so no list: a point the console didn't hear can still be added. */}
-                  {live.phase === "live" && points.length === 0 && editingPoint?.key !== null && (
-                    <button type="button" onClick={addPoint} title="Add a sermon point the console didn't hear" className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
-                      <Plus size={13} /> Point
-                    </button>
-                  )}
                 </span>
               }
             />
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
               {/* The sermon's points, in the order heard (or as the operator moves them): any can go up,
                   edited or renamed first if need be, or all of them at once; and the operator can add one
-                  the console missed. Only once there's a point (or one being added). */}
-              {(points.length > 0 || editingPoint?.key === null) && (
+                  the console missed. There from the start of a service, for the switch to be set before the first point. */}
+              {(live.phase === "live" || points.length > 0 || editingPoint?.key === null) && (
                 <div className="overflow-hidden rounded-lg bg-accent-fill/10">
                   <div className="flex items-center gap-1 pt-1.5 pr-1 pb-0.5 pl-3">
                     <p className="console-action flex min-w-0 flex-1 items-center gap-2 text-accent">
@@ -2100,15 +2158,15 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       {onlyPoints(points).length > 0 && <span className="console-label text-faint tabular-nums">{onlyPoints(points).length}</span>}
                     </p>
                     {onlyPoints(points).length > 1 &&
-                      (pointUp === ALL_POINTS ? (
-                        <button type="button" onClick={clear} title="Take the list off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
+                      (pointUp === ALL_POINTS || asideUp === ALL_POINTS ? (
+                        <button type="button" onClick={() => takeOffPoint(ALL_POINTS)} title="Take the list off the screen" className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
                           Take off all
                         </button>
                       ) : (
                         <button
                           type="button"
-                          disabled={!isLive}
-                          title={isLive ? "Every point so far on the screen, as a list" : "Turn on Live to show them"}
+                          disabled={!isLive && pointsLink.onMain}
+                          title={!pointsLink.onMain ? "Every point so far on the points link, as a list" : isLive ? "Every point so far on the screen, as a list" : "Turn on Live to show them"}
                           onClick={showAllPoints}
                           className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
                         >
@@ -2125,10 +2183,26 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                       <Plus size={13} /> Add
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={pointsLink.onMain}
+                    onClick={() => choosePointsOnMain(!pointsLink.onMain)}
+                    title={pointsLink.onMain ? "Turn off to keep points off the main screen: they go to the points link only (Settings, Output page)" : "Turn on to put points on the main screen too"}
+                    className="mx-2 my-1 flex w-[calc(100%-1rem)] items-center gap-2.5 rounded-md bg-bg/50 px-2.5 py-2 text-left transition hover:bg-bg/80"
+                  >
+                    <MonitorPlay size={15} aria-hidden className={`shrink-0 ${pointsLink.onMain ? "text-accent" : "text-muted"}`} />
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block text-[13px] font-bold">Show on main screen</span>
+                      <span className="block text-xs text-muted">{pointsLink.onMain ? "Main screen and points link" : "Points link only"}</span>
+                    </span>
+                    <SwitchTrack on={pointsLink.onMain} />
+                  </button>
+                  {points.length === 0 && editingPoint?.key !== null && <p className="px-3 pt-0.5 pb-2 text-xs text-muted">Points show here as the preacher gives them.</p>}
                   <ol className="divide-y divide-accent-fill/15 pb-1">
                     {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p, i) => {
                       const editing = editingPoint && (p ? editingPoint.key === p.label : editingPoint.key === null) ? editingPoint : null;
-                      const isUp = !!p && pointUp === p.label;
+                      const isUp = !!p && (pointUp === p.label || asideUp === p.label);
                       if (p && isFaint(p) && !showFaint && !isUp && !editing) return null;
                       // The title stays first: only the points move.
                       const movable = !!p && !p.sermonTitle && !editing && onlyPoints(points).length > 1;
@@ -2254,14 +2328,14 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                                 <Pencil size={13} />
                               </IconButton>
                               {isUp ? (
-                                <button type="button" onClick={clear} title="Take it off the screen (Esc)" className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
+                                <button type="button" onClick={() => takeOffPoint(p.label)} title="Take it off the screen" className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
                                   Take off
                                 </button>
                               ) : (
                                 <button
                                   type="button"
-                                  disabled={!isLive}
-                                  title={isLive ? undefined : "Turn on Live to show it"}
+                                  disabled={!isLive && (pointsLink.onMain || !!p.sermonTitle)}
+                                  title={isLive || (!pointsLink.onMain && !p.sermonTitle) ? undefined : "Turn on Live to show it"}
                                   onClick={() => showPoint(p)}
                                   className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15 disabled:opacity-40 disabled:hover:bg-transparent"
                                 >
@@ -2355,7 +2429,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                 </button>
               )}
               {showUnsure && unsure.map((s) => <SuggestionCard key={s.key} bible={bible} s={s} onShow={showCard} onDismiss={live.dismiss} quoteBible={live.quoteBible} />)}
-              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && live.answers.length === 0 && points.length === 0 && unsure.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
+              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && live.answers.length === 0 && points.length === 0 && editingPoint === null && unsure.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
             </div>
           </section>
   

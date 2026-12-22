@@ -19,6 +19,8 @@ export interface ConsoleBase {
   churchName: string;
   userId: string;
   screenToken: string;
+  /** Sermon points go on the main screen too, not only the points link. */
+  pointsOnMain: boolean;
   silenceEndMinutes: number;
   display: DisplaySettings;
   canEditDisplay: boolean;
@@ -33,6 +35,7 @@ export const baseFor = (m: Membership): ConsoleBase => ({
   churchName: m.churchName,
   userId: m.userId,
   screenToken: m.screenToken,
+  pointsOnMain: m.pointsOnMain,
   // Set by platform admins (migration 0036); 10 minutes unless they change it.
   silenceEndMinutes: m.settings.silence_end_minutes ?? 10,
   display: cleanDisplay(m.settings.display),

@@ -533,6 +533,15 @@ export function Settings(p: Props) {
                 <CopyRow label="Lower third, green background" value={`${out}/lyrics/lower`} />
               </div>
               <div className="space-y-3 border-t border-line pt-5">
+                <h3 className="text-sm font-bold">Sermon points only</h3>
+                <CopyRow label="Full screen" value={`${out}/points`} />
+                <CopyRow label="Subtitle, green background" value={`${out}/points/lower`} />
+                <p className="text-xs text-muted">
+                  Shows the points whatever is on the main screen. To keep points off the main screen, turn off &quot;Show on main screen&quot; under Sermon points in the
+                  Scriptures console.
+                </p>
+              </div>
+              <div className="space-y-3 border-t border-line pt-5">
                 <h3 className="text-sm font-bold">Announcements only</h3>
                 <CopyRow label="Along the bottom, green background" value={`${out}/announcements`} />
                 <CopyRow label="Along the top, green background" value={`${out}/announcements?at=top`} />
