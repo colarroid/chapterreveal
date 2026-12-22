@@ -99,7 +99,7 @@ export const verseWords = (text: string) => words(text).map(norm);
 // Everyday English, as norm() leaves it. A phrase of only these words says
 // little that a sermon about anything wouldn't ("come to an end", "write it
 // down"), however rare it is in the Bible.
-const EVERYDAY = new Set(
+export const EVERYDAY = new Set(
   ("~ a an the and or but if so as at by for from in into of on onto to up down out off over with without about after before " +
     "is are was were be been being am do doe did done have ha had will would shall should can could may might must " +
     "not no yes all any some every each one two thing way time day year month week end come go going get got make made take " +

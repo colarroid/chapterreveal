@@ -3,8 +3,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, refKey, type Detection } from "@/lib/scripture/parser";
+import { saysVerse } from "./read-along";
 import { scriptureIntent } from "./scripture-intent";
-import { AUTO_REPEAT_MS, AutoShow, QUICK_TAKEDOWN_MS, TakeDowns, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
+import { AUTO_REPEAT_MS, AutoShow, QUICK_TAKEDOWN_MS, TakeDowns, HAND_HOLD_MS, HOLD_MS, HOLD_NUMBER_MS, HOLD_TEEN_MS, holdMs, LATE_MS, LIST_MS, LISTED_SAID_MS, readiness, SAME_CHAPTER_CARE_MS, SETTLE_MS, STABLE_MS, repeatsTail, type OnScreen } from "./auto-show";
 
 const kjv: Translation = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../data/bibles/kjv.json"), "utf8"));
 const bible = shapeOf(kjv);
@@ -248,6 +249,55 @@ describe("AutoShow", () => {
     vi.setSystemTime(Date.now() + 9 * 60_000);
     partial(auto, "Matthew six verse twenty four. It says no one can serve two masters", true);
     expect(shown).toEqual(["Romans 12:1-2", "Matthew 6:24"]);
+  });
+
+  describe("one of a list, then said", () => {
+    const text = (r: OnScreen["ref"]) => kjv.books[r.book][r.chapter - 1][(r.verseStart ?? 1) - 1];
+    const listener = () =>
+      new AutoShow(bible, {
+        current: () => current,
+        says: (ref, heard) => saysVerse(heard, text(ref), current ? text(current.ref) : ""),
+        show: (d) => {
+          shown.push(formatRef(d.ref));
+          current = { key: refKey(d.ref), ref: d.ref };
+        },
+      });
+    const quote = (book: number, chapter: number, verseStart: number): Detection => ({ ref: { book, chapter, verseStart }, confidence: 0.95, kind: "quote", start: 0, end: 4 });
+
+    // City of Christ, 17 December 2026: named after another verse, quoted, and it never went up.
+    it("puts it up as its words are said", () => {
+      const a = listener();
+      partial(a, "Second Corinthians chapter six verse eighteen.", true);
+      partial(a, "John one twelve", true);
+      a.listen("John one twelve said,", 0, 0);
+      expect(shown).toEqual(["2 Corinthians 6:18"]);
+      a.listen("John one twelve said, as many as received, to them he gave power to become", 0, 0);
+      a.listen("John one twelve said, as many as received, to them he gave power to become sons of God", 0, 0);
+      expect(shown).toEqual(["2 Corinthians 6:18", "John 1:12"]);
+    });
+
+    it("not when it's only named, nor long after", () => {
+      const a = listener();
+      partial(a, "Romans chapter twelve verse two, ", true);
+      partial(a, "Philippians chapter four verse eight.", true);
+      a.listen("be ye transformed by the renewing of your mind", 0, 0);
+      expect(shown).toEqual(["Romans 12:2"]);
+      vi.setSystemTime(Date.now() + LISTED_SAID_MS);
+      a.listen("whatsoever things are true, whatsoever things are honest", 0, 0);
+      expect(shown).toEqual(["Romans 12:2"]);
+    });
+
+    it("the verse just read doesn't come back from its last words, but does when it's named", () => {
+      const a = listener();
+      partial(a, "Psalm ninety one verse one", true);
+      vi.setSystemTime(Date.now() + 9000);
+      current = { key: refKey({ book: 18, chapter: 91, verseStart: 2 }), ref: { book: 18, chapter: 91, verseStart: 2 } };
+      a.wentOn(refKey({ book: 18, chapter: 91, verseStart: 1 }), current.key);
+      a.heard([quote(18, 91, 1)], "abide under the shadow of the almighty", true, 0, 0);
+      expect(shown).toEqual(["Psalm 91:1"]);
+      partial(a, "go back to Psalm ninety one verse one", true);
+      expect(shown).toEqual(["Psalm 91:1", "Psalm 91:1"]);
+    });
   });
 
   it("takes a new passage straight away once the one up is being read", () => {

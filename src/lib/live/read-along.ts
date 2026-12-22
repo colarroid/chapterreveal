@@ -9,7 +9,7 @@
 // time, so a phrase that comes twice in a verse, or the reference itself
 // being said, can't make it jump to the end.
 
-import { verseWords } from "@/lib/scripture/verse-text";
+import { EVERYDAY, verseWords } from "@/lib/scripture/verse-text";
 import { soundKey } from "@/lib/songs/matcher";
 
 /** How far ahead (in words) one update may move the reading: a reader doesn't skip half a verse. */
@@ -214,3 +214,123 @@ export class FollowReading {
   }
 }
 
+
+/** Words lined up from a point in a verse: how many, how many aren't everyday words, how many the verse on screen doesn't have. */
+interface LineUp {
+  hits: number;
+  strong: number;
+  own: number;
+  off: number;
+}
+
+/**
+ * The words heard from `h[i]` against the verse's from `v[k]`, in order, one
+ * of them off at most (misheard, dropped or added). `enough` ends it.
+ */
+function lineUp(h: string[], i: number, v: string[], k: number, notOwn: Set<string>, enough: (l: LineUp) => boolean): boolean {
+  const l: LineUp = { hits: 0, strong: 0, own: 0, off: 0 };
+  const hit = (w: string) => {
+    l.hits++;
+    if (!PLAIN.has(w)) l.strong++;
+    if (!notOwn.has(w) && !notOwn.has(soundKey(w))) l.own++;
+  };
+  for (let j = i; j < h.length && k < v.length; j++) {
+    if (same(h[j], v[k])) hit(v[k++]);
+    else {
+      if (++l.off > 1) return false;
+      // A word of the verse dropped; else one added; else one misheard.
+      if (k + 1 < v.length && same(h[j], v[k + 1])) {
+        hit(v[k + 1]);
+        k += 2;
+      } else if (!(j + 1 < h.length && same(h[j + 1], v[k]))) k++;
+    }
+    if (enough(l)) return true;
+  }
+  return false;
+}
+
+/** Words that say nothing about which verse it is. */
+const PLAIN = new Set([...EVERYDAY, ..."it its unto upon such as these those say".split(" ").flatMap((w) => verseWords(w))]);
+
+const sounds = (text: string) => new Set(verseWords(text).flatMap((w) => [w, soundKey(w)]));
+
+/** The verse up counts as read with this much of it heard. */
+const READ_SHARE = 0.55;
+/** Its words are looked for in this many of the latest heard. */
+const READ_WITHIN = 60;
+/** The next verse's opening is looked for in the latest words only. */
+const NOW_WORDS = 16;
+/** Of the words heard before the verse went up, this many may already be the next verse's (put up late). */
+const BEFORE_UP = 12;
+
+/**
+ * Reading on past the verse named: "Psalm 91" or "John 3:16" read, and the
+ * reader carries on. A range is followed to its end (FollowReading); here
+ * nobody said there was more, so the screen only moves once the verse up has
+ * been read and the next one has clearly been started, never as this one ends
+ * (over the 60 days to 2026-12-20 that went a verse too far one time in three).
+ *
+ * Over the same services, operators moved to the next verse by hand 117 times;
+ * City of Christ clicked through most of Psalm 91 (2026-12-20).
+ */
+export class ReadOn {
+  private readonly ends: ReadAlong[];
+  private readonly words: Set<string>;
+  private readonly all: Set<string>;
+  private readonly opening: string[];
+  private base: number | null = null;
+  private ended = false;
+
+  /** `again`: gone back to, or put up again: only what's said from now on counts. */
+  constructor(
+    now: string,
+    next: string,
+    private readonly again = false,
+  ) {
+    this.ends = [new ReadAlong(now), new ReadAlong(withoutRefrain(now, next))];
+    this.words = new Set(verseWords(now));
+    this.all = sounds(now);
+    let o = verseWords(next);
+    while (o.length > OPENING && FILLER.has(o[0])) o = o.slice(1);
+    this.opening = o.slice(0, 8);
+  }
+
+  /** `recent`: the latest words heard, the line so far included. `total`: how many there have been in all. */
+  heard(recent: string[], total: number): boolean {
+    this.base ??= total;
+    const since = Math.max(0, total - this.base) + (this.again ? 0 : BEFORE_UP);
+    const latest = (n: number) => verseWords(recent.slice(Math.max(0, recent.length - n)).join(" "));
+    const h = latest(Math.min(NOW_WORDS, since));
+    if (since > 0 && this.ends.map((e) => e.heard(h.join(" "))).some(Boolean)) this.ended = true;
+    if (!this.started(h)) return false;
+    if (this.ended) return true;
+    const said = new Set(latest(this.again ? Math.min(READ_WITHIN, since) : READ_WITHIN).flatMap((w) => [w, soundKey(w)]));
+    let n = 0;
+    for (const w of this.words) if (said.has(w) || said.has(soundKey(w))) n++;
+    return this.words.size > 0 && n / this.words.size >= READ_SHARE;
+  }
+
+  /** The next verse's opening among `h`, with a word the verse up doesn't have. */
+  private started(h: string[]): boolean {
+    const o = this.opening;
+    const enough = (l: LineUp) => l.own >= 1 && ((l.off === 0 && l.hits >= 4 && l.strong >= 1) || (l.hits >= 5 && l.strong >= 2) || (l.off === 0 && l.hits >= 3 && l.hits === o.length));
+    for (let i = 0; i < h.length; i++) if (same(h[i], o[0]) && lineUp(h, i, o, 0, this.all, enough)) return true;
+    // Its first word lost.
+    for (let i = 0; i < h.length; i++) if (o.length > 4 && same(h[i], o[1]) && lineUp(h, i, o, 1, this.all, (l) => l.off === 0 && l.own >= 1 && l.hits >= 4 && l.strong >= 2)) return true;
+    return false;
+  }
+}
+
+/**
+ * Whether the latest words say the verse, from anywhere in it: a verse named
+ * in a list and then quoted ("John one twelve said, as many as received him…",
+ * City of Christ, 2026-12-17). `up`: the verse on screen, whose words don't count.
+ */
+export function saysVerse(heard: string, verse: string, up = ""): boolean {
+  const h = verseWords(heard).slice(-NOW_WORDS);
+  const v = verseWords(verse);
+  const not = sounds(up);
+  const enough = (l: LineUp) => l.own >= 2 && l.strong >= 2 && l.hits >= (l.off ? 5 : 4);
+  for (let i = 0; i + 3 < h.length; i++) for (let k = 0; k + 3 < v.length; k++) if (same(h[i], v[k]) && lineUp(h, i, v, k, not, enough)) return true;
+  return false;
+}
