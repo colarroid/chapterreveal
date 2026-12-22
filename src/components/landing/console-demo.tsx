@@ -243,7 +243,7 @@ function SermonPoints({ count, up }: { count: number; up: number | null }) {
 /** A heard reference's card, as the console draws it (scriptures/cards.tsx). */
 function Card({ label, text }: { label: string; text: string }) {
   return (
-    <div className="animate-[card-in_420ms_cubic-bezier(0.2,0,0,1)_both] rounded-lg bg-surface-2 p-4 shadow-[inset_0_0_0_2px_var(--accent-fill)]">
+    <div className="animate-[card-in_420ms_cubic-bezier(0.2,0,0,1)_both] rounded-lg bg-surface-2 p-4 shadow-[inset_0_0_0_1px_var(--accent-fill)]">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 text-lg leading-tight font-bold">
@@ -437,7 +437,7 @@ export function ConsoleDemo() {
                       </div>
                       <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
                         <div className="flex min-h-0 flex-1 flex-col justify-center">
-                          <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop transition-shadow ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
+                          <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop transition-shadow ring-1 ${onAir ? "ring-negative" : "ring-line"}`}>
                             <SlideView slide={slide} visible={onAir} theme={LOOK} />
                             {!onAir && <span className="absolute inset-0 grid place-items-center bg-black text-xs font-semibold text-white/35">Screen is clear</span>}
                             {onAir && (

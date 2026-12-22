@@ -179,7 +179,7 @@ export function ConsoleGuide({ guide, userId, ready, active, started }: { guide:
       {/* The control, lit; the page around it dimmed a little, and still usable. */}
       <div
         aria-hidden
-        className="pointer-events-none fixed z-[60] rounded-xl ring-2 ring-accent-fill transition-all duration-200"
+        className="pointer-events-none fixed z-[60] rounded-xl ring-1 ring-accent-fill transition-all duration-200"
         style={{ left: box.left - pad, top: box.top - pad, width: box.width + pad * 2, height: box.height + pad * 2, boxShadow: "0 0 0 9999px rgba(0,0,0,0.45)" }}
       />
       <div

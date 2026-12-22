@@ -159,7 +159,7 @@ export const SlideGrid = memo(function SlideGrid({
         const tone =
           pos === active
             ? onAir
-              ? "bg-negative/10 shadow-[inset_0_0_0_2px_var(--color-negative)]"
+              ? "bg-negative/10 shadow-[inset_0_0_0_1px_var(--color-negative)]"
               : "bg-accent-fill/15 shadow-[inset_0_0_0_1px_var(--accent-fill)]"
             : "bg-surface-2 hover:bg-surface-3";
         if (editing?.i === i && editing.pos === pos) {
