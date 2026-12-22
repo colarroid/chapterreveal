@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, Radio } from "lucide-react";
+import { AudioLines } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SlideView } from "@/components/slide-view";
@@ -108,7 +108,7 @@ function ScreenCard({ title, note, tiles, children }: { title: string; note: str
       </figcaption>
       <div className="[container-type:inline-size]">
         <div className="relative pt-[5.2cqw] pb-[2cqw] sm:px-[2.6cqw]">
-          <div className="rounded-[7cqw] bg-surface-3/70 p-[2.2cqw]">
+          <div className="rounded-[7cqw] bg-surface-3/30 p-[2.2cqw]">
             <div className="relative aspect-video overflow-hidden rounded-[4.8cqw] bg-black">{children}</div>
           </div>
           {tiles?.map((tile, i) => (
@@ -151,8 +151,8 @@ export function PointScreens() {
         title="As a subtitle on your livestream"
         note="Points get a link of their own for vMix or OBS, so the scripture can stay up in the hall."
         tiles={[
-          <Image key="reedark" src="/brand/logo-icon.svg" alt="" width={64} height={64} unoptimized className="h-auto w-[6.8cqw]" />,
-          <Radio key="live" strokeWidth={1.75} className="size-[6.8cqw] text-accent" />,
+          <Image key="obs" src="/landing/obs.svg" alt="" width={64} height={64} unoptimized className="h-auto w-[8cqw]" />,
+          <Image key="vmix" src="/landing/vmix.svg" alt="" width={64} height={64} unoptimized className="h-auto w-[6.4cqw]" />,
         ]}
       >
         <Image src="/landing/preacher-livestream.webp" alt="" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" />
