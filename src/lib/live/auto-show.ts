@@ -32,6 +32,11 @@ export const SAME_CHAPTER_CARE_MS = 30_000;
  * book or chapter waits as a card; the first, which they read first, stays.
  */
 export const LIST_MS = 15_000;
+/**
+ * One of a list goes up after all when the preacher goes straight on to say
+ * its words, this soon after naming it (lib/live/read-along.ts, saysVerse).
+ */
+export const LISTED_SAID_MS = 20_000;
 
 /** How long to wait for the next word when a reference might still grow. */
 export const HOLD_MS = 250;
@@ -290,6 +295,8 @@ export interface AutoShowOptions {
   current: () => OnScreen | null;
   /** When the operator last put a verse up by hand (Date.now()), if ever. */
   handAt?: () => number;
+  /** Whether the words heard say this verse (one of a list, then quoted). */
+  says?: (ref: VerseRef, heard: string) => boolean;
   /** Whether the verse up is being read aloud now: then a new passage is a new turn, not a list. */
   reading?: () => boolean;
   /** The verse on screen is being read right now (its words heard in the last few seconds). */
@@ -347,6 +354,10 @@ export class AutoShow {
   private mine: { key: string; at: number } | null = null;
   /** When the passage auto mode put up was last named, for telling a list from a turn to the next passage. */
   private named = 0;
+  /** Named as one of a list, so left as cards, latest first. */
+  private listed: { d: Detection; at: number }[] = [];
+  /** Verses the reader has gone on from, and when: their last words are still being heard. */
+  private readPast = new Map<string, number>();
   private now: () => number;
 
   constructor(
@@ -432,6 +443,25 @@ export class AutoShow {
     }
   }
 
+  /** What's being said now (the last line and the line so far): one of a list goes up once its own words are said. */
+  listen(text: string, lagMs: number, heardAt: number): void {
+    if (!this.listed.length || lagMs > LATE_MS) return;
+    this.listed = this.listed.filter((x) => this.now() - x.at < LISTED_SAID_MS);
+    const said = this.listed.find((x) => this.opts.says?.(x.d.ref, text));
+    if (!said) return;
+    this.listed = [];
+    // Not the next of the list any more.
+    this.named = -Infinity;
+    this.fire(said.d, lagMs, heardAt);
+  }
+
+  /** The reader went on from one verse to the next, and the console followed (ReadOn): the same as putting it up. */
+  wentOn(from: string, to: string): void {
+    this.readPast.set(from, this.now());
+    this.mine = { key: to, at: this.now() };
+    this.named = -Infinity;
+  }
+
   /** Forgets a reference waiting on its next word (Auto switched off, the service ended). */
   cancel(): void {
     if (this.hold) clearTimeout(this.hold);
@@ -468,6 +498,9 @@ export class AutoShow {
     const key = refKey(d.ref);
     const cur = this.opts.current();
     if (cur?.key === key) return;
+    // The end of the verse just read, still being heard as the next goes up. (Named, "verse four again", it goes back.)
+    const past = this.readPast.get(key);
+    if ((d.kind === "quote" || d.kind === "paraphrase") && past !== undefined && this.now() - past < AUTO_REPEAT_MS) return held("just read");
     // The verse described, found in the chapter asked for: only while that chapter is up, as auto mode put it.
     if (d.inChapterUp && !(cur && cur.key === this.mine?.key && cur.ref.book === d.ref.book && cur.ref.chapter === d.ref.chapter)) return held("the chapter isn't up");
     // A chapter asked for while a verse of it is up: already there.
@@ -486,14 +519,17 @@ export class AutoShow {
     // Matthew eighteen", Habitat, 2026-11-15): then it replaces it at once.
     // (A verse said with no reference isn't a list being announced.)
     const unnamed = d.kind === "quote" || d.kind === "paraphrase";
-    if (!d.correction && !unnamed && ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.())
+    if (!d.correction && !unnamed && ownPick && this.now() - this.named < LIST_MS && (cur.ref.book !== d.ref.book || cur.ref.chapter !== d.ref.chapter) && !this.opts.reading?.()) {
+      if (d.ref.verseStart !== undefined) this.listed = [{ d, at: this.now() }, ...this.listed.filter((x) => refKey(x.d.ref) !== key)].slice(0, 4);
       return held("a list being announced");
+    }
     const last = this.recent.get(key);
     if (!d.correction && !widens(cur, d) && !ownPick && last !== undefined && this.now() - last < AUTO_REPEAT_MS) return held("shown moments ago");
     // Remembered only if it went up: one the console let pass mustn't stop
     // "go back to verse three" a few seconds later.
     if (this.opts.show(d, lagMs, heardAt) !== false) {
       this.recent.set(key, this.now());
+      this.listed = this.listed.filter((x) => refKey(x.d.ref) !== key);
       this.mine = { key, at: this.now() };
       // A chapter put up while the preacher finds the verse isn't the first of a list.
       this.named = d.ref.verseStart === undefined ? -Infinity : this.now();

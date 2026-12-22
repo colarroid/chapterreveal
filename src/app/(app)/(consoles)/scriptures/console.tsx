@@ -32,7 +32,7 @@ import { keepPlace, placeKept } from "@/lib/live/place";
 import { warmWords } from "@/lib/workers/away";
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
-import { FollowReading } from "@/lib/live/read-along";
+import { FollowReading, ReadOn, saysVerse } from "@/lib/live/read-along";
 import { readTo } from "@/lib/live/read-to";
 import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
@@ -186,11 +186,15 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   // …and for "what does this word mean in the Hebrew?".
   const wordRef = useRef<((text: string) => void) | null>(null);
   // …and to move a range read along on to its next verse.
-  const alongRef = useRef<((text: string) => void) | null>(null);
+  const alongRef = useRef<((text: string, recent: { words: string[]; total: number }) => void) | null>(null);
+  // …and to put up one of a list of verses once its own words are said.
+  const listenRef = useRef<((text: string, lagMs: number) => void) | null>(null);
   // …and for points the preacher numbers out loud ("Pillar number one…").
   const pointRef = useRef<((text: string) => void) | null>(null);
   /** The last couple of minutes' words, for the AI to read a point in context. */
   const recentWords = useRef<string[]>([]);
+  /** How many words have been heard in finished lines, for telling what was said since a verse went up. */
+  const wordsHeard = useRef(0);
   /** The last finished line, for following a reading across lines ("…in the sight" | "of God."). */
   const lastLine = useRef("");
   /** The finished line before the last, for what a passage named in the last one is for. */
@@ -217,7 +221,12 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
     // reading has moved on, so they don't move the screen through it.
     const late = lagMs > LATE_MS;
     // The reading goes on across the transcriber's lines: a line can start on the verse's second-to-last word.
-    if (!late) alongRef.current?.(`${lastLine.current} ${text}`);
+    if (!late) {
+      const words = text.split(/\s+/).filter(Boolean);
+      alongRef.current?.(`${lastLine.current} ${text}`, { words: [...recentWords.current.slice(-60), ...words], total: wordsHeard.current + words.length });
+      listenRef.current?.(`${lastLine.current} ${text}`, lagMs);
+      if (final) wordsHeard.current += words.length;
+    }
     if (final) {
       lineBefore.current = lastLine.current;
       lastLine.current = text;
@@ -1670,6 +1679,11 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
     if (!bible) return;
     const a = new AutoShow(shapeOf(bible), {
       handAt: () => handAt.current,
+      // One of a list, now being quoted (not the words of the verse up, which may share them).
+      says: (ref, heard) => {
+        const words = (r: VerseRef) => versesFor(bible, r).map((l) => l.text).join(" ");
+        return saysVerse(heard, words(ref), selectionRef.current ? words(selectionRef.current.ref) : "");
+      },
       quotesAsCards: () => takeDowns.current.cardsOnly(serviceIdRef.current),
       inPrayer: () => prayerWatch.current.praying(Date.now()),
       current: () => shownRef.current,
@@ -1715,6 +1729,9 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       },
     });
     autoShow.current = a;
+    listenRef.current = (text, lagMs) => {
+      if (autoRef.current && actsAlone()) a.listen(text, lagMs, performance.now());
+    };
     // The AI's second look at a Likely verse (lib/live/verify.ts): one at a
     // time, each verse once in a while, the last minute's words beside the
     // verse's. Yes, in time: back through Auto, its checks and all. No, or no
@@ -1725,6 +1742,9 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       const key = refKey(d.ref);
       const now = Date.now();
       if (!autoRef.current || looking || now - (lookedAt.get(key) ?? 0) < DECIDED_AGAIN_MS || !navigator.onLine) return;
+      // Already on the screen (the reader went on to it, or it was put up by hand): nothing to ask, or pay for.
+      const up = liveRef.current && !clearedRef.current ? currentVerse() : null;
+      if (up && up.book === d.ref.book && up.chapter === d.ref.chapter && up.verse === d.ref.verseStart) return;
       const text = versesFor(bible, d.ref)
         .map((v) => v.text)
         .join(" ")
@@ -1800,7 +1820,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       a.cancel();
       if (autoShow.current === a) autoShow.current = null;
     };
-  }, [bible, logDecision, looked]);
+  }, [bible, logDecision, looked, currentVerse]);
 
   // ---- Translations named aloud ---------------------------------------------
   // "Mark 13:4 in the KJV": with Auto on, the console switches to it (just for
@@ -1867,17 +1887,50 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   //   of the one on screen, so it's there as they start it;
   // - one the reader stopped part way through (to explain it) stays up, and
   //   the next goes up when they start reading it.
-  // The last stays. In whichever translation is up: a switch redraws the
+  // The last stays, until the reader goes on past it. In whichever translation is up: a switch redraws the
   // range in it and the reading is followed in its words.
   const along = useRef<{ key: string; follow: FollowReading } | null>(null);
+  // A verse named on its own, or the last of the range: when the reader has
+  // read it and clearly started the next, that goes up (ReadOn).
+  const readOn = useRef<{ sel: Selection; next: VerseRef; from: VerseRef; on: ReadOn } | null>(null);
+  const lastRead = useRef<VerseRef | null>(null);
   useEffect(() => {
-    alongRef.current = (text) => {
+    alongRef.current = (text, recent) => {
       const sel = selectionRef.current;
-      if (!autoRef.current || !actsAlone() || !sel?.oneByOne || clearedRef.current) return;
+      if (!bible || !autoRef.current || !actsAlone() || !sel || clearedRef.current) return;
+      const slide = sel.slides[sel.index];
+      if (!slide || slide.kind === "word") return;
+      if (!sel.oneByOne || sel.index >= sel.slides.length - 1) {
+        // (The operator having just clicked doesn't stop it: they clicked to
+        // this verse, and it only moves once the one after it is being read.)
+        if (readOn.current?.sel !== sel) {
+          readOn.current = null;
+          const { book, chapter } = sel.ref;
+          const verses = versesFor(bible, sel.ref);
+          const last = verses[verses.length - 1];
+          const next = last && stepVerse(bible, book, chapter, last.through ?? last.verse, 1);
+          if (!next || next.chapter !== chapter || next.book !== book) return;
+          const from: VerseRef = { book, chapter, verseStart: last.verse, verseEnd: last.verse };
+          const before = lastRead.current;
+          const again = !!before && before.book === book && before.chapter === chapter && last.verse <= (before.verseStart ?? 0);
+          lastRead.current = from;
+          const words = (r: VerseRef) => versesFor(bible, r).map((l) => l.text).join(" ");
+          readOn.current = { sel, next, from, on: new ReadOn(last.text, words(next), again) };
+        }
+        const r = readOn.current;
+        if (!r?.on.heard(recent.words, recent.total)) return;
+        readOn.current = null;
+        const slides = slidesFor(bible, r.next, false);
+        if (!slides.length) return;
+        putUp({ ref: r.next, slides, index: 0 }, "detected");
+        autoShow.current?.wentOn(refKey(r.from), refKey(r.next));
+        const label = formatRef(r.next);
+        logDecision(label, liveRef.current ? "shown" : "preview", { kind: "followup", reason: "read on" });
+        if (liveRef.current) lastAuto.current = { key: refKey(r.next), label, at: Date.now() };
+        return;
+      }
       // The operator is driving: leave it to them for a moment.
       if (Date.now() - handAt.current < HAND_HOLD_MS) return;
-      const slide = sel.slides[sel.index];
-      if (!slide || slide.kind === "word" || sel.index >= sel.slides.length - 1) return;
       const key = `${slide.label}|${slide.translation}`;
       const words = (i: number) => (sel.slides[i]?.lines ?? []).map((l) => l.text).join(" ");
       if (along.current?.key !== key) {
@@ -1890,7 +1943,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
         putUp({ ...sel, index: sel.index + on }, "detected");
       }
     };
-  }, [putUp]);
+  }, [bible, putUp, logDecision]);
 
   useEffect(() => {
     // "Put that back up", "bring the point back", "can we see the scripture again":
