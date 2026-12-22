@@ -24,7 +24,8 @@ export const LibraryRow = memo(function LibraryRow({
   inSetlist: boolean;
   /** Present while a setlist is chosen. */
   onAdd?: (id: string) => void;
-  onOpen: () => void;
+  /** Kept the same between draws, like the rest (or every row is drawn again each time the console is). */
+  onOpen: (id: string) => void;
   /** Present once the songs' words have loaded. */
   onEdit?: (id: string) => void;
   onRemove?: (id: string) => void;
@@ -33,7 +34,7 @@ export const LibraryRow = memo(function LibraryRow({
 }) {
   return (
     <li className={`group flex items-center rounded-md transition ${active ? "bg-surface-3" : "hover:bg-surface-2"}`}>
-      <button type="button" onClick={onOpen} className="block min-w-0 flex-1 px-3 py-2 text-left">
+      <button type="button" onClick={() => onOpen(song.id)} className="block min-w-0 flex-1 px-3 py-2 text-left">
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{song.title}</span>
           {song.edited && <span className="shrink-0 font-mono text-[10px] tracking-[0.06em] text-faint uppercase">Edited</span>}
@@ -126,9 +127,9 @@ export const SlideGrid = memo(function SlideGrid({
   /** The position in `order` that's selected. */
   active: number;
   onAir: boolean;
-  onPick: (slide: number, pos: number) => void;
+  onPick: (songId: string, slide: number, pos: number) => void;
   /** New words for a slide, or null to put the original back. */
-  onEdit: (i: number, text: string | null) => void;
+  onEdit: (songId: string, i: number, text: string | null) => void;
   /** Open the whole song in the editor (the right-hand panel). */
   /** Absent during worship: the lyrics editor waits until End. */
   /** The song's lyrics in the editor on the right, at slide `index`. */
@@ -143,7 +144,7 @@ export const SlideGrid = memo(function SlideGrid({
   const finish = () => {
     if (!editing) return;
     const text = editing.text.replace(/\n{3,}/g, "\n\n").trim();
-    if (text) onEdit(editing.i, text);
+    if (text) onEdit(song.id, editing.i, text);
     setEditing(null);
   };
 
@@ -198,7 +199,7 @@ export const SlideGrid = memo(function SlideGrid({
             <button
               type="button"
               data-slide={pos}
-              onClick={() => onPick(i, pos)}
+              onClick={() => onPick(song.id, i, pos)}
               // Double-click: change this slide's words for today only.
               onDoubleClick={() => setEditing({ i, pos, text: s.text })}
               title="Double-click to edit for today"
@@ -220,7 +221,7 @@ export const SlideGrid = memo(function SlideGrid({
             {/* Edit this slide's lines in the song's lyrics (always there); and today's change undone (the library keeps its words). */}
             <span className="absolute top-1.5 right-1.5 flex gap-0.5">
               {changed && (
-                <IconButton label="Put the original words back" onClick={() => onEdit(i, null)} className="h-7 w-7 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-ink/10!">
+                <IconButton label="Put the original words back" onClick={() => onEdit(song.id, i, null)} className="h-7 w-7 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-ink/10!">
                   <Undo2 size={14} />
                 </IconButton>
               )}

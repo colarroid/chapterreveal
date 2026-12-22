@@ -64,23 +64,20 @@ const BUILD_STEP = 3000;
 
 /** How rare each word is across the Bible (in the translations given), for weighing what's shared. */
 export class WordOverlap {
-  private constructor(
+  constructor(
     private readonly bibles: Translation[],
     private readonly df: Map<string, number>,
     private readonly verses: number,
   ) {}
 
-  /** Built a few thousand verses at a time, giving way in between. */
+  /** Counted here a few thousand verses at a time, giving way in between (on another thread: lib/workers/away.ts). */
   static async build(bibles: Translation[], pause: () => Promise<void> = () => new Promise((r) => setTimeout(r, 0))): Promise<WordOverlap> {
-    const done = doing("word overlap");
-    try {
-      return await WordOverlap.building(bibles, pause);
-    } finally {
-      done();
-    }
+    const counted = await WordOverlap.count(bibles, pause).finally(doing("word overlap"));
+    return new WordOverlap(bibles, counted.df, counted.verses);
   }
 
-  private static async building(bibles: Translation[], pause: () => Promise<void>): Promise<WordOverlap> {
+  /** In how many verses each word is, and how many verses there are. */
+  static async count(bibles: Pick<Translation, "books">[], pause: () => Promise<void>): Promise<{ df: Map<string, number>; verses: number }> {
     const df = new Map<string, number>();
     const first = bibles[0];
     let verses = 0;
@@ -100,7 +97,7 @@ export class WordOverlap {
         }
       }
     }
-    return new WordOverlap(bibles, df, verses);
+    return { df, verses };
   }
 
   private idf(w: string) {

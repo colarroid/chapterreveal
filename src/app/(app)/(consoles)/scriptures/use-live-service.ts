@@ -19,7 +19,8 @@ import { recogniseQuote, VerseTextIndex, withLineBefore, type QuotePlaces } from
 import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
 import { matchVerse, PARAPHRASE_CANDIDATES, paraphraseCards, startVerseMatch } from "@/lib/scripture/verse-match";
-import { WordOverlap } from "@/lib/scripture/word-overlap";
+import type { WordOverlap } from "@/lib/scripture/word-overlap";
+import { wordOverlapFor } from "@/lib/workers/away";
 import { storyIn } from "@/lib/scripture/stories";
 import { backedBy } from "@/lib/live/answer-check";
 import { HOLD_MS, QuestionWatch, type Heard } from "@/lib/live/question-watch";
@@ -542,7 +543,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         setQuoteBibles(verseIndexes.current.map((x) => x.bible));
       }
       // Two translations, as measured: more would match more lines that aren't scripture.
-      const words = await WordOverlap.build(verseIndexes.current.slice(0, WORD_TRANSLATIONS).map((x) => x.bible));
+      const words = await wordOverlapFor(verseIndexes.current.slice(0, WORD_TRANSLATIONS).map((x) => x.bible));
       if (!live) return;
       wordOverlap.current = words;
     };

@@ -20,17 +20,14 @@ import { PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useMemberQr } from "../member-card";
-import { CanvasEditor } from "./canvas-editor";
-import { Announcements } from "./announcements";
+import { Announcements, CanvasEditor, fetchLater, ImportPresentation, MakeTemplate } from "./later";
 import { CardMenu } from "./card-menu";
 import { SpeakerNotes } from "./speaker-notes";
 import { useSlideLearning } from "./slide-cues";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
-import { ImportPresentation } from "./import";
 import { TemplatesNewTip, TemplatesTab, useNewTemplates } from "./templates-tab";
-import { MakeTemplate } from "./make-template";
 import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
@@ -173,6 +170,8 @@ export function Slides({
   if (addingTo && addingTo.deck !== deckId) setAddingTo(null);
   const adding = addingTo && addingTo.deck === deckId ? addingTo.kind : null;
   const setAdding = (kind: Adding | null, deck = deckId) => setAddingTo(kind ? { deck, kind } : null);
+  // The page editor and importing, ready before they're asked for (later.tsx).
+  useEffect(() => fetchLater(), []);
   // Free plan pictures and videos leave the list the moment they expire
   // (the files go when the page is next opened).
   useEffect(() => {

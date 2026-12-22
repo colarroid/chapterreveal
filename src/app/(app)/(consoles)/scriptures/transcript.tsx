@@ -5,6 +5,7 @@
 import { memo, useEffect, useRef } from "react";
 import { type Detection } from "@/lib/scripture/parser";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
+import { useConsoleActive } from "../active";
 import { PanelTitle } from "./cards";
 
 // Memoised, and the words being heard drawn by PartialLine alone: they change
@@ -22,14 +23,27 @@ export const TranscriptStrip = memo(function TranscriptStrip({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const hearing = useLiveValue(partialText) !== "";
+  const active = useConsoleActive();
   useEffect(() => {
+    // Behind another console: nothing to follow until it's shown again.
+    if (!active) return;
+    // Once a frame however fast the words come, after they're drawn: finding
+    // the end makes the page work out its layout.
+    let frame = 0;
     const scroll = () => {
-      const el = box.current;
-      if (el) el.scrollTop = el.scrollHeight;
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        const el = box.current;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
     };
     scroll();
-    return partialText.subscribe(scroll);
-  }, [segments, partialText]);
+    const stop = partialText.subscribe(scroll);
+    return () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
+  }, [segments, partialText, active]);
 
   return (
     // Not in a narrow window (split screen): the controls keep the room.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { drawWhileSeen } from "@/lib/while-seen";
 
 // While the console listens and nothing has been heard yet: a round field of
 // dots, fuller and brighter towards the middle, rippling outwards. The ripple
@@ -32,14 +33,13 @@ export function ListeningOrb({ levelRef, size = 112, label = "Listening" }: { le
     const middle = (GRID - 1) / 2;
     const maxDot = step * 0.42;
     let level = 0;
-    let raf = 0;
     const start = performance.now();
 
     const draw = (now: number) => {
       const t = (now - start) / 1000;
       // Eased towards the sound heard, so the orb breathes rather than flickers.
       const heard = loudness(levelRef?.current?.rms ?? 0);
-      level += (heard - level) * 0.12;
+      level += (heard - level) * 0.23;
       const swell = 0.18 + level * 0.9;
 
       ctx.clearRect(0, 0, size, size);
@@ -59,9 +59,9 @@ export function ListeningOrb({ levelRef, size = 112, label = "Listening" }: { le
         }
       }
       ctx.globalAlpha = 1;
-      if (!still) raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    if (!still) return drawWhileSeen(el, draw);
+    const raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, [levelRef, size]);
 

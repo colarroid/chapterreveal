@@ -10,6 +10,7 @@
 
 import { doing } from "@/lib/live/stalls";
 import { LOADED_BUILD } from "@/lib/release";
+import { buildAway } from "@/lib/workers/build-away";
 import type { Translation } from "./bible";
 import { VerseTextIndex } from "./verse-text";
 
@@ -39,13 +40,20 @@ export async function verseIndexFor(t: Translation): Promise<VerseTextIndex> {
       if (index) return index;
     } catch {}
   }
-  const done = doing("verse index");
-  const index = await VerseTextIndex.build(t).finally(done);
-  if (keep) {
+  // On another thread; or, with none to be had, here in small pieces.
+  let bytes = await buildAway({ kind: "verses", books: t.books });
+  let index = bytes && VerseTextIndex.fromBytes(bytes);
+  if (!index) {
+    bytes = null;
+    const done = doing("verse index");
+    index = await VerseTextIndex.build(t).finally(done);
+  }
+  const kept = bytes ?? (keep ? index.toBytes() : null);
+  if (kept && keep) {
     void caches
       .open(STORE)
       .then(async (c) => {
-        await c.put(key, new Response(index.toBytes(), { headers: { "Content-Type": "application/octet-stream" } }));
+        await c.put(key, new Response(kept, { headers: { "Content-Type": "application/octet-stream" } }));
         // Those from earlier releases aren't read again.
         for (const req of await c.keys()) if (!new URL(req.url).pathname.startsWith(`/__verse-index/${LOADED_BUILD}/`)) void c.delete(req);
       })

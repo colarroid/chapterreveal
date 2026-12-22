@@ -21,6 +21,7 @@ import { songKeyterms } from "@/lib/songs/keyterms";
 import { outbox } from "@/lib/live/outbox";
 import { FollowEngine, usageLift, type Suggested } from "@/lib/songs/engine";
 import { SongIndex } from "@/lib/songs/matcher";
+import { songIndexFor } from "@/lib/workers/away";
 import { titleTaken } from "@/lib/songs/same-title";
 import { cleanOrder, learnOrder, nextPosition, partStarts, positionOf, sameWords, writtenOrder, type Order, type OrderSource } from "@/lib/songs/order";
 import { MIN_SHOWN_MS, pickSounds, soundsBySong, type HeardLine } from "@/lib/songs/sounds";
@@ -175,7 +176,10 @@ export function Worship({
       .select("song_id, slide, line")
       .order("services", { ascending: false })
       .limit(5000)
-      .then(({ data }) => setSounds(soundsBySong((data ?? []) as { song_id: string; slide: number; line: string }[])));
+      .then(({ data }) => {
+        // None learned yet: the songs aren't indexed a second time for nothing.
+        if (data?.length) setSounds(soundsBySong(data as { song_id: string; slide: number; line: string }[]));
+      });
   }, [churchId]);
   const indexed = useRef<{ songs: FullSong[]; sounds: typeof sounds } | null>(null);
   const building = useRef(0);
@@ -185,7 +189,7 @@ export function Worship({
     if (last && last.sounds === sounds && last.songs.length === songs.length && last.songs.every((s, i) => s.id === songs[i].id && s.title === songs[i].title && s.slides === songs[i].slides)) return;
     indexed.current = { songs, sounds };
     const token = ++building.current;
-    void SongIndex.build(songs.map((s) => (sounds.has(s.id) ? { ...s, heard: sounds.get(s.id) } : s))).then((idx) => {
+    void songIndexFor(songs.map((s) => (sounds.has(s.id) ? { ...s, heard: sounds.get(s.id) } : s))).then((idx) => {
       // A newer build is on its way: this one is out of date.
       if (building.current === token) setLibraryIndex(idx);
     });
@@ -204,7 +208,7 @@ export function Worship({
     ownBuilt.current = { key: ownKey, sounds, songs };
     const mine = songs.filter((s) => s.inLibrary);
     let live = true;
-    void SongIndex.build(mine.map((s) => (sounds.has(s.id) ? { ...s, heard: sounds.get(s.id) } : s))).then((idx) => live && setOwnIndex(idx));
+    void songIndexFor(mine.map((s) => (sounds.has(s.id) ? { ...s, heard: sounds.get(s.id) } : s))).then((idx) => live && setOwnIndex(idx));
     return () => {
       live = false;
     };
@@ -412,7 +416,7 @@ export function Worship({
     const order = orderOfRef.current(songById(cur.id)).order;
     return order[(cur.pos ?? positionOf(order, cur.slide)) + 1];
   }, [songById]);
-  const currentOrder = orderOf(currentSong);
+  const currentOrder = useMemo(() => orderOf(currentSong), [orderOf, currentSong]);
 
   /** Keeps this church's order for a song (null: back to the written order). */
   const saveOrder = useCallback(
@@ -835,20 +839,21 @@ export function Worship({
       on = false;
     };
   }, [churchId]);
-  /** When the card up now went up, and a clock to see it age. */
-  const [cardSince, setCardSince] = useState(() => Date.now());
-  const [clock, setClock] = useState(() => Date.now());
+  /** When the card up now went up, and whether it's been up its usual time: looked at every 2 s, the console drawn again only when that changes. */
+  const cardSince = useRef(0);
+  const [overdue, setOverdue] = useState(false);
+  const cardId = current?.id;
+  const cardSlide = current?.slide;
   useEffect(() => {
-    const now = Date.now();
+    cardSince.current = Date.now();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the card changed: its time starts now
-    setCardSince(now);
-    setClock(now);
-  }, [current?.id, current?.slide, current?.pos]);
+    setOverdue(false);
+  }, [cardId, cardSlide, current?.pos]);
   useEffect(() => {
-    if (!dwell || !current) return;
-    const t = setInterval(() => setClock(Date.now()), 2000);
+    if (!dwell || cardId === undefined || cardSlide === undefined) return;
+    const t = setInterval(() => setOverdue(nextDue(dwell, cardId, cardSlide, Date.now() - cardSince.current)), 2000);
     return () => clearInterval(t);
-  }, [dwell, current]);
+  }, [dwell, cardId, cardSlide]);
   // Not started yet: the Design button sits on the mic row (below the preview once started).
   const notStarted = live.phase === "idle" || live.phase === "starting";
   // During worship, a calmer console: what changes the library at a click (delete, putting a
@@ -1199,9 +1204,19 @@ export function Worship({
   }
 
   // For the rows of the song list: kept stable, reading the latest state.
-  const rowActions = useRef<{ edit: (id: string) => void; remove: (id: string) => void; reset: (id: string) => void }>({ edit: () => {}, remove: () => {}, reset: () => {} });
+  const rowActions = useRef<{ open: (id: string) => void; edit: (id: string) => void; editAt: (i: number) => void; remove: (id: string) => void; reset: (id: string) => void }>({ open: () => {}, edit: () => {}, editAt: () => {}, remove: () => {}, reset: () => {} });
   useEffect(() => {
     rowActions.current = {
+      open: (id) => {
+        setEditing(null);
+        open(id);
+      },
+      // The song's own words, not today's changes, open in the editor on the right.
+      editAt: (i) => {
+        if (!original) return;
+        setEditAt(i);
+        setEditing(original);
+      },
       edit: (id) => {
         const song = songs?.[byId.get(id) ?? -1];
         if (song) setEditing(song);
@@ -1216,6 +1231,9 @@ export function Worship({
       },
     };
   });
+  const openRow = useCallback((id: string) => rowActions.current.open(id), []);
+  const editCard = useCallback((i: number) => rowActions.current.editAt(i), []);
+  const pickCard = useCallback((id: string, i: number, pos: number) => putUp(id, i, "operator", pos), [putUp]);
   const editRow = useCallback((id: string) => rowActions.current.edit(id), []);
   const removeRow = useCallback((id: string) => rowActions.current.remove(id), []);
   const resetRow = useCallback((id: string) => rowActions.current.reset(id), []);
@@ -1232,7 +1250,7 @@ export function Worship({
   });
   // "Next": the card after the one up, once that one has been up its usual time (lib/songs/dwell.ts).
   const duePos =
-    onAir && current && dwell && nextDue(dwell, current.id, current.slide, clock - cardSince) ? (current.pos ?? positionOf(currentOrder.order, current.slide)) + 1 : undefined;
+    onAir && current && dwell && overdue ? (current.pos ?? positionOf(currentOrder.order, current.slide)) + 1 : undefined;
   const dueSlide = duePos === undefined ? undefined : currentOrder.order[duePos];
   // Each guess kept once per card (song_detections 'guess', migration 0111): how often and how
   // early "Next" was right, against the operator's moves, is part of deciding when lyrics move
@@ -1478,14 +1496,9 @@ export function Worship({
                     // Up its usual time: the next one. The only tag on the cards (2026-12-07): what's
                     // heard of singing is too little to say which card is being sung.
                     due={duePos}
-                    onPick={(i, pos) => putUp(currentSong.id, i, "operator", pos)}
-                    onEdit={(i, text) => editSlide(currentSong.id, i, text)}
-                    // The song's own words, not today's changes, open in the editor on the right.
-                    onEditSong={(i) => {
-                      if (!original) return;
-                      setEditAt(i);
-                      setEditing(original);
-                    }}
+                    onPick={pickCard}
+                    onEdit={editSlide}
+                    onEditSong={editCard}
                   />
                 ) : (
                   <div className="grid flex-1 place-items-center px-6 text-center">
@@ -1684,10 +1697,7 @@ export function Worship({
                 onEdit={songs ? editRow : undefined}
                 onRemove={songs && !inService ? removeRow : undefined}
                 onReset={songs && !inService ? resetRow : undefined}
-                onOpen={() => {
-                  setEditing(null);
-                  open(s.id);
-                }}
+                onOpen={openRow}
               />
             ))}
             {matches.length > SHOWN && <li className="px-3 py-3 text-center text-xs text-muted">{(matches.length - SHOWN).toLocaleString()} more. Search to narrow the list.</li>}

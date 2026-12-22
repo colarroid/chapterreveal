@@ -2,6 +2,7 @@
 
 // The live controls shared by Scriptures and Song Lyrics: the mic bar, the start cover and its checks, End service, the level meter.
 
+import { drawWhileSeen } from "@/lib/while-seen";
 import { screensFollowing } from "@/components/screen-receipts";
 import { Circle, CircleCheck, Laptop, Link2, LoaderCircle, Maximize, Mic, Play, Presentation, Square, Timer, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -320,16 +321,27 @@ export function LevelFill({
       if (tick.current) tick.current.style.opacity = "0";
       return;
     }
-    let raf = 0;
+    const box = bar.current?.parentElement;
+    if (!box) return;
+    // Told when the picker changes width, not measured on every frame (a measurement makes the page work out its layout then and there).
+    let width = 0;
+    const sized = new ResizeObserver(([e]) => {
+      width = e.contentRect.width;
+      drawn = "";
+    });
+    sized.observe(box);
     let wasHot = false;
+    let drawn = "";
     const draw = () => {
       const { rms, peak } = levelRef.current;
+      // The level changes a few times a second: nothing to draw in between.
+      if (drawn === `${rms}|${peak}`) return;
+      drawn = `${rms}|${peak}`;
       const hot = peak >= 0.98;
       if (bar.current) bar.current.style.transform = `scaleX(${part(rms)})`;
       if (tick.current) {
         tick.current.style.opacity = peak > 0 ? "1" : "0";
         // Kept inside the rounded end.
-        const width = tick.current.parentElement?.clientWidth ?? 0;
         tick.current.style.transform = `translateX(${Math.min(part(peak) * width, width - 14).toFixed(1)}px)`;
       }
       if (hot !== wasHot) {
@@ -339,10 +351,12 @@ export function LevelFill({
         tick.current?.classList.toggle("bg-negative", hot);
         tick.current?.classList.toggle("bg-accent-fill", !hot);
       }
-      raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    const stop = drawWhileSeen(box, draw);
+    return () => {
+      stop();
+      sized.disconnect();
+    };
   }, [active, levelRef]);
 
   return (

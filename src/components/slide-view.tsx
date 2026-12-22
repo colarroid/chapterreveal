@@ -29,6 +29,9 @@ export type SlideLayout = "full" | "lower" | "frame";
  */
 const LOWER_MAX = 3.6; // cqw at Size 100%
 const MIN_FIT = 0.2;
+/** Sizes already found: what's on the slide, how it looks and the screen's size -> the words' size (--fit). */
+const FITTED = new Map<string, number>();
+const FITTED_MAX = 400;
 
 function textSize(chars: number, layout: SlideLayout): number {
   if (layout !== "full") return LOWER_MAX;
@@ -324,6 +327,8 @@ export const SlideView = memo(function SlideView({
   const full = layout === "full";
   const box = useRef<HTMLDivElement>(null);
   const fitKey = (lower || full) && slide ? `${slide.label}|${slide.heading ?? ""}|${slide.lines.map((l) => l.text).join("|")}|${slide.points ? JSON.stringify(slide.points) : ""}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}|${t.style ?? ""}` : "";
+  // What else changes the words' size, for the sizes kept (FITTED).
+  const ownFit = `${JSON.stringify(t.reference ?? null)}|${t.align}|${!!slide?.point}|${!!study}|${slide?.translation ?? ""}|${slide?.copyright ?? ""}|${slide?.caption ?? ""}`;
   useLayoutEffect(() => {
     const el = box.current;
     if (!(lower || full) || !el) return;
@@ -359,8 +364,24 @@ export const SlideView = memo(function SlideView({
       return { fits, tall, wide };
     };
     const set = (v: number) => el.style.setProperty("--fit", String(v));
+    const root = el.closest("[data-slide-root]");
+    // Fitted before at this size (a slide gone back to, the same verse again):
+    // its size is known, and one look says it still fits.
+    const known = () => `${root?.clientWidth}x${root?.clientHeight}|${layout}|${styled}|${ownFit}|${fitKey}`;
+    const ready = () => !document.fonts || document.fonts.status === "loaded";
     const fitText = () => {
       const { fits, tall, wide } = measure();
+      const before = ready() && root?.clientWidth ? FITTED.get(known()) : undefined;
+      if (before !== undefined) {
+        set(before);
+        if (fits()) return;
+      }
+      search(fits, tall, wide);
+      if (!ready() || !root?.clientWidth) return;
+      if (FITTED.size >= FITTED_MAX) FITTED.delete(FITTED.keys().next().value!);
+      FITTED.set(known(), Number(el.style.getPropertyValue("--fit")) || 1);
+    };
+    const search = (fits: () => boolean, tall: () => number, wide: () => number) => {
       set(1);
       if (fits()) return;
       // A first guess from how far over it is at full size: the height grows
@@ -398,11 +419,11 @@ export const SlideView = memo(function SlideView({
     // layouts) only when the size no longer fits or could now be larger.
     // Each search is a forced layout per step, so repeating it on every
     // change made the Design panel's previews slow to answer a click.
-    const check = () => {
+    const check = (moved = true) => {
       const { fits } = measure();
       const now = Number(el.style.getPropertyValue("--fit")) || 1;
       if (fits()) {
-        if (now >= 1) return;
+        if (now >= 1 || !moved) return;
         set(Math.min(1, now + 0.01));
         const larger = fits();
         set(now);
@@ -419,18 +440,19 @@ export const SlideView = memo(function SlideView({
     // Measured again when a font finishes loading (its widths differ from the
     // stand-in), and once more on the next frame in case anything shifted.
     const fonts = document.fonts;
-    fonts?.addEventListener("loadingdone", check);
+    const fontIn = () => check();
+    fonts?.addEventListener("loadingdone", fontIn);
     // (Fitted after paint: that's already the later look.)
     let frame = fitAfterPaint
       ? 0
       : requestAnimationFrame(() => {
           frame = 0;
-          check();
+          // Just fitted: only whether it still does.
+          check(false);
         });
-    if (fonts && fonts.status !== "loaded") void fonts.ready.then(check);
+    if (fonts && fonts.status !== "loaded") void fonts.ready.then(() => check());
     // And when the screen or frame changes size (a resized OBS source). Its
     // size never depends on the words, so fitting can't set this off again.
-    const root = el.closest("[data-slide-root]");
     let last = "";
     const resized = new ResizeObserver(([e]) => {
       const size = `${Math.round(e.contentRect.width)}x${Math.round(e.contentRect.height)}`;
@@ -440,11 +462,13 @@ export const SlideView = memo(function SlideView({
     if (root) resized.observe(root);
     return () => {
       resized.disconnect();
-      fonts?.removeEventListener("loadingdone", check);
+      fonts?.removeEventListener("loadingdone", fontIn);
       if (frame) cancelAnimationFrame(frame);
       if (first) cancelAnimationFrame(first);
       clearTimeout(afterPaint);
     };
+    // What else is in the key is read when it's fitted, not a reason to fit again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lower, full, fitKey, fitAfterPaint]);
   const scale = lower && !styled ? lt.scale : t.scale;
   // Every size follows --fit. A frame can be any shape (long and thin, or
