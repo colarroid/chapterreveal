@@ -34,14 +34,13 @@ const clear = (q: string) => CLEAR.test(q) && !POINTS_BACK.test(q) && new Set((q
 const NUM = "(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine|hundred|thousand))*";
 /** Asks for a check, whatever it's about. */
 const CHECK = /\b(?:(?:let me|let's|please|help me|helped? me|can (?:someone|somebody|anybody)|(?:someone|somebody|anybody|media)(?: please)?(?: can| should| could)?)(?: (?:just|quickly|please|help me|helped me))* (?:fact[- ]?check|google|confirm (?:that|this|it|if|whether)|verify|find out (?!if you|whether you)|look (?:that|this|it) up)|(?:i'll|i will|we'll|need to|have to) fact[- ]?check)\b/i;
-/** Not sure of a fact, when a name in the Bible is about. */
+/** Not sure of a fact, when a name in the Bible is about. ("What's that scripture?" isn't here: its words find it, and the AI gave a wrong one.) */
 const UNSURE = new RegExp(
   [
     `\\b(?:either|is it|was it|were they|i think) (?:\\w+ ){0,3}?(?!one or two|two or three)${NUM}(?: years| days| times)? or ${NUM}\\b`,
     `\\b(?:is|was) it (?:the )?(?:butler|baker|cupbearer|${NAMES}) or (?:the )?(?:butler|baker|cupbearer|${NAMES})\\b`,
     "\\b(?:what's|what is|what was) (?:(?:the|that) name of (?:the|that) |the |that |his |her )(?:guy|man|woman|king|prophet|disciple|name)(?: again)?(?=\\s*[?.,]| that| who| of|$)",
     "\\b(?:trying to (?:find|remember|recall)|(?:can't|cannot|can not|don't|do not) (?:quite |even )?(?:remember|recall)|(?:i've|i have|i) (?:forgot|forgotten)) (?:the |his |her |their |that |what |who |which |how )(?:\\w+ ){0,3}?(?:name|names|king|prophet|man|guy|woman|years|old|many|long|number|theory|book)\\b",
-    "\\b(?:what's|what is|where's|where is|what was|where was|which is) (?:that|the) (?:scripture|verse|passage)\\b.{0,12}\\b(?:says?|said|talks?|talked|where)\\b",
     "\\b(?:can't|cannot|can not|don't|do not) (?:quite |even )?(?:remember|recall) (?:the|that|which|what|where) (?:the )?(?:scripture|verse|passage|chapter)\\b",
     "\\b(?:correct me if i'm wrong|if i'm not mistaken|i stand to be corrected)\\b",
   ].join("|"),
@@ -51,7 +50,7 @@ const UNSURE = new RegExp(
 const WHOSE_IDEA = /\b(?:theor(?:y|ies)|economics|economist|science|scientist|philosopher|inventor|invented|discovered)\b/i;
 const FORGOTTEN = /\b(?:i've forgotten|i have forgotten|i forgot|(?:can't|cannot|don't) remember|i don't know (?:whether|if) it's|i should know|who (?:said|wrote|invented|discovered)(?! (?:this|that|it)\b))\b/i;
 /** Someone of today's church or the preacher's own life: nothing to look up. */
-const OF_TODAY = /\b(?:pastor|reverend|deacon\w*|bro|mummy|daddy|my (?:wife|husband|boss|friend|son|daughter)|password|song|sang|sing|laptop|car|flyer|birthday|class|lesson)\b/i;
+const OF_TODAY = /\b(?:pastor|reverend|deacon\w*|bro|mummy|daddy|my (?:wife|husband|boss|friend|son|daughter)|password|song|sang|sing|laptop|car|flyer|birthday|(?<!first )class|lesson)\b/i;
 
 const YEAR = /\b(?:twenty|two thousand(?: and)?) (?:ten|eleven|twelve|\w+teen|twenty)\b/gi;
 /** Worship leading: "what's his name?" is for the church to shout. */

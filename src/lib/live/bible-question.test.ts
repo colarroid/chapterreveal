@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backedBy } from "./answer-check";
+import { backedBy, saysNothing } from "./answer-check";
 import { askedIn, bibleQuestion, saysEnough } from "./bible-question";
 import type { Translation } from "@/lib/scripture/bible";
 import fs from "node:fs";
@@ -49,6 +49,8 @@ describe("an answer is backed by its passage", () => {
     ["He fled and left his garment", { book: 0, chapter: 39, verseStart: 12 }, true],
     ["One, a Samaritan", { book: 41, chapter: 17, verseStart: 16 }, true],
     ["Nathan the prophet", { book: 42, chapter: 3, verseStart: 16 }, false],
+    ["Darius", { book: 26, chapter: 6, verseStart: 16 }, true],
+    ["Nebuchadnezzar", { book: 26, chapter: 6, verseStart: 16 }, false],
     ["Zerubbabel", { book: 9, chapter: 12, verseStart: 7 }, false],
     ["Nathan", { book: 9, chapter: 12, verseStart: 99 }, false],
   ])("%s", (answer, ref, want) => expect(backedBy(answer, ref, [kjv])).toBe(want));
@@ -62,7 +64,7 @@ describe("a fact the preacher stops over", () => {
     ["And is it the butler or the baker?", "he made reference to Joseph."],
     ["And and what's the guy? That says silver or gold none I have.", "that is what will make a Peter."],
     ["I'm trying to find the name now but two kings were opposing him.", "there was a king called Ahaz. One was from Israel"],
-    ["I've forgotten the, I don't know whether it's cow marks, but whoever did economics", "But after science said that, another,"],
+    ["I've forgotten the, I don't know whether it's cow marks, but whoever did economics are you, you came out with first class", "But after science said that, another,"],
   ])("%s", (line, before) => expect(askedIn(line, before)?.unsure).toBe(true));
 
   it.each([
@@ -99,4 +101,9 @@ describe("enough said for the AI", () => {
     ["the other man called... What's his name again? Yeah.", true],
     ["Let me fact check that too.", true],
   ])("%s", (heard, want) => expect(saysEnough(heard)).toBe(want));
+});
+
+it("no answer, said as if it were one", () => {
+  for (const a of ["No one specific; multiple economists developed opposing theories", "No single person; technology disproved it", "Unknown"]) expect(saysNothing(a)).toBe(true);
+  for (const a of ["Moravians", "Thomas Malthus", "Noah", "Nottingham"]) expect(saysNothing(a)).toBe(false);
 });
