@@ -1,5 +1,6 @@
 import "server-only";
 import { askKimi, OUT_OF_CREDIT } from "@/lib/summary/sermon";
+import { saysNothing } from "./answer-check";
 import { KJV_SHAPE } from "@/lib/scripture/kjv-shape";
 import { parseSearch, type VerseRef } from "@/lib/scripture/parser";
 
@@ -11,11 +12,13 @@ import { parseSearch, type VerseRef } from "@/lib/scripture/parser";
 const SYSTEM = `You help a church's media team during a live service. Speech recognition is transcribing the preacher, and it mishears words, names above all ("King Eaz" is King Ahaz, "cow marks" is Karl Marx).
 "before" is what the preacher has just been saying. "now" is a line where they ask a question of fact, or stop because they aren't sure of one.
 
+A name or number they guess at is a doubt, not a clue: go by what they describe, and don't give their guess back unless you know it's right.
+
 Work out the one fact they want, from "before" and "now", and answer it:
 {"asked": "How long did King Ahaz reign?", "answer": "16 years", "verse": "2 Kings 16:2"}
-"asked": that question, in at most 12 words. "answer": at most 12 words, no explanation. "verse": the one verse that states the answer, or null when the fact isn't in the Bible (history, science, who said a saying). When what they want is where a scripture is, "answer" is a few of its own words.
+"asked": that question, in at most 12 words. "answer": at most 12 words, no explanation. "verse": the one verse that states the answer, or null when the fact isn't in the Bible (history, science, who said a saying).
 
-Answer {"answer": null} when: the question is rhetorical or asks for an opinion; it's about today's people, this church or the preacher's own life; you can't tell what it refers to; or you aren't certain of the answer. A wrong answer is far worse than none.
+Answer {"answer": null} when: the question is rhetorical or asks for an opinion; it's about today's people, this church or the preacher's own life; you can't tell what it refers to; more than one answer would fit; or you aren't certain of the answer. A wrong answer is far worse than none.
 
 Answer in JSON only.`;
 
@@ -51,6 +54,7 @@ export async function answerQuestion(now: string, before: string): Promise<{ ok:
   const { asked, answer, verse } = (got.json ?? {}) as { asked?: unknown; answer?: unknown; verse?: unknown };
   if (typeof answer !== "string" || !answer.trim() || typeof asked !== "string" || !asked.trim()) return { ok: true, found: null };
   const found = { asked: asked.trim().slice(0, 140), answer: answer.trim().slice(0, 120) };
+  if ((typeof verse !== "string" || !verse.trim()) && saysNothing(found.answer)) return { ok: true, found: null };
   if (typeof verse !== "string" || !verse.trim()) return { ok: true, found: { ...found, ref: null } };
   const ref = parseSearch(verse.trim().slice(0, 40), KJV_SHAPE);
   // A verse given but not one there is: not to be trusted.
