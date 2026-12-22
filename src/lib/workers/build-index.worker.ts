@@ -1,9 +1,11 @@
-// Builds the console's indexes (the Bibles' words, the song library's) beside
-// the page, on another thread: see build-away.ts, which sends the jobs.
+// Builds the console's indexes (the Bibles' words, the song library's), and
+// opens PowerPoint files, beside the page, on another thread: see build-away.ts, which sends the jobs.
 
 import { VerseTextIndex } from "@/lib/scripture/verse-text";
 import { WordOverlap } from "@/lib/scripture/word-overlap";
 import { plainVerses } from "@/lib/scripture/word-search";
+import { plainFont } from "@/lib/slides/font-file";
+import { unzipPptx } from "@/lib/slides/pptx-zip";
 import { packSongs, packedBuffers } from "@/lib/songs/matcher";
 import type { BuildAnswer, BuildJob } from "./build-away";
 
@@ -24,6 +26,12 @@ async function run(job: BuildJob): Promise<[unknown, Transferable[]]> {
     case "songs": {
       const packed = packSongs(job.songs);
       return [packed, packedBuffers(packed)];
+    }
+    case "font":
+      return [await plainFont(job.bytes), []];
+    case "unzip": {
+      const zip = unzipPptx(job.bytes);
+      return [zip, [...new Set(Object.values(zip).map((d) => d.buffer as ArrayBuffer))]];
     }
   }
 }

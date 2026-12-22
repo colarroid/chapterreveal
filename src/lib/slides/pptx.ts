@@ -357,7 +357,7 @@ export function slidesInOrder(zip: Unzipped): { part: string; xml: string; hidde
     if (!rel || !zip[rel.target]) return [];
     const xml = strFromU8(zip[rel.target]);
     const sld = element(xml, "p:sld");
-    return [{ part: rel.target, xml, hidden: !!sld && attr(sld.open, "show") === "0" }];
+    return [{ part: rel.target, xml, hidden: !!sld && /^(0|false)$/.test(attr(sld.open, "show") ?? "") }];
   });
 }
 

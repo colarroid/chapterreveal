@@ -2,8 +2,8 @@
 
 import { BibleArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ArrowUp, AudioLines, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CornerDownLeft, ExternalLink, Eye, EyeOff, Languages, ListOrdered, Maximize, Pencil, Plus, Presentation, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AudioLines, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Eye, EyeOff, Languages, ListOrdered, Maximize, Pencil, Plus, Presentation, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { DisplayQuick } from "@/components/display-quick";
 import { Dropdown } from "@/components/dropdown";
@@ -26,11 +26,9 @@ import { planKeyterms, readPlanned, type Planned } from "@/lib/scripture/plan";
 import type { SessionRequest } from "@/lib/live/transcriber";
 import { useScripturePlan } from "./use-scripture-plan";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, slideForVerse, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
-import { SearchField, focusSearch } from "@/components/search-field";
-import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
+import { focusSearch } from "@/components/search-field";
+import { formatRef, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
 import { keepPlace, placeKept } from "@/lib/live/place";
-import { bookLabel, completeOnSpace, suggestBooks, typingBook } from "@/lib/scripture/search-complete";
-import { findTyped, scopeOf } from "@/lib/scripture/word-search";
 import { warmWords } from "@/lib/workers/away";
 import { lexiconSlide, loadWordStudy, warmWordStudy, wordSlide, type WordStudy } from "@/lib/scripture/words";
 import { findLexiconRequest, findWordRequest } from "@/lib/live/word-request";
@@ -56,8 +54,9 @@ import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, typ
 import { ControlBar, StartOverlay, PreServiceChecks } from "./live-controls";
 import { ConsoleGuide } from "../guide";
 import { TranscriptStrip } from "./transcript";
-import { isPlanned, TodayScriptures, withPlanned } from "./today-scriptures";
+import { TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
+import { VerseSearch } from "./verse-search";
 import { PanelTitle, SuggestionCard, NotFoundCard, AnswerCard, EmptyState, TakeDownBadge } from "./cards";
 import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
 
@@ -132,7 +131,6 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const [moved, setMoved] = useState<{ book: number; chapter: number; from: Selection | null } | null>(null);
   const selectedSlide = selection ? (selection.slides[selection.index] ?? null) : null;
   const onAir = isLive && !cleared ? selectedSlide : null;
-  const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
   const screen = useRef<ScreenSender | null>(null);
   // Both consoles hear the service; only the one on the screen acts by
@@ -1796,148 +1794,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     return () => clearTimeout(t);
   }, [asked, switching]);
 
-  // ---- Manual search ------------------------------------------------------
-
-  const searchRef = useMemo(() => (bible && query.trim() ? parseSearch(query, shapeOf(bible), context()) : null), [bible, query, context]);
-
-  // Type-ahead (lib/scripture/search-complete.ts): "ps" then Space becomes
-  // "Psalm ", "23" then Space "Psalm 23:". While a book is being typed, the
-  // books it could be are listed; ↑ ↓ choose, Space or Tab takes one.
-  // Backspace straight after a completion puts back what was typed.
-  const [pick, setPick] = useState(0);
-  const [undo, setUndo] = useState<{ before: string; after: string } | null>(null);
-  const [searchNote, setSearchNote] = useState<string | null>(null);
-  // Not once the book is done ("Psalm " waits for the chapter).
-  const bookChoices = useMemo(() => (bible && typingBook(query) && !/\s$/.test(query) ? suggestBooks(query, shapeOf(bible)) : []), [bible, query]);
-
-  // Words, not a verse: "the lord is my shepherd", or "John 3 so loved the
-  // world" (in that chapter), "Romans where it says more than conquerors"
-  // (in that book). A whole reference ("John 3 16") stays a reference.
-  const searching = useDeferredValue(query);
+  // ---- Manual search (verse-search.tsx) -------------------------------------
   useEffect(() => {
     if (bible) void warmWords(bible);
   }, [bible]);
-  const wordHits = useMemo(() => {
-    if (!bible || !searching.trim() || (bible && typingBook(searching) && !/\s$/.test(searching))) return [];
-    const ref = parseSearch(searching, shapeOf(bible), {});
-    if (ref?.verseStart) return [];
-    const scoped = scopeOf(searching, bible);
-    if (!/[a-z]{2,}/i.test(scoped ? scoped.words : searching)) return [];
-    const here = findTyped(searching, bible, 6);
-    if (here.length) return here;
-    // Not in this translation's words: the verse in another the church uses ("close to the
-    // brokenhearted" is the NIV; the NKJV says "near to those who have a broken heart"),
-    // shown in this one.
-    for (const other of live.quoteBibles) {
-      if (other.id === bible.id) continue;
-      const there = findTyped(searching, other, 6)
-        .map((h) => ({ ref: h.ref, text: bible.books[h.ref.book]?.[h.ref.chapter - 1]?.[(h.ref.verseStart ?? 1) - 1] ?? "" }))
-        .filter((h) => h.text);
-      if (there.length) return there;
-    }
-    return [];
-  }, [bible, searching, live.quoteBibles]);
-  const wordPick = Math.min(pick, Math.max(0, wordHits.length - 1));
-
-  // Searches by words during a service, kept (verse_searches, migration
-  // 0112): the one picked, or one that found nothing and was given up on,
-  // so the after-service check sees what the box couldn't find.
-  const searchesLogged = useRef(new Set<string>());
-  function logSearch(q: string, found: number, picked?: VerseRef) {
-    const serviceId = serviceIdRef.current;
-    const text = q.replace(/\s+/g, " ").trim().slice(0, 200);
-    if (!serviceId || !text || !bible) return;
-    if (!found && parseSearch(text, shapeOf(bible), {})?.verseStart) return;
-    const scoped = scopeOf(text, bible);
-    if (!(scoped ? /[a-z]{2,}/i.test(scoped.words) : /[a-z]{2,}\s+[a-z]{2,}/i.test(text))) return;
-    const label = picked ? formatRef(picked).slice(0, 60) : null;
-    const key = `${text.toLowerCase()}|${label ?? ""}`;
-    if (searchesLogged.current.has(key)) return;
-    searchesLogged.current.add(key);
-    const row = { client_id: crypto.randomUUID(), at: new Date().toISOString(), service_id: serviceId, church_id: churchId, query: text, found, picked: label };
-    setTimeout(() => outbox(supabaseBrowser()).add("verse_searches", row), 0);
-  }
-  /** Leaving the box with words that found nothing. */
-  const gaveUp = () => {
-    if (query.trim() && searching === query && !wordHits.length && !searchRef?.verseStart) logSearch(query, 0);
-  };
-
-  function typeQuery(text: string, completedFrom?: string) {
-    if (!text) gaveUp();
-    setQuery(text);
-    setPick(0);
-    setSearchNote(null);
-    setUndo(completedFrom === undefined ? null : { before: completedFrom, after: text });
-  }
-
-  function complete(choice = pick): boolean {
-    if (!bible) return false;
-    const done = completeOnSpace(query, shapeOf(bible), choice);
-    if (done.text === null) {
-      setSearchNote(done.note ?? null);
-      return false;
-    }
-    typeQuery(done.text, query);
-    return true;
-  }
-
-  function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === " " || (e.key === "Tab" && bookChoices.length > 0)) {
-      // Space after a finished step completes it; Space elsewhere types a space.
-      if (complete()) e.preventDefault();
-      else if (e.key === "Tab") e.preventDefault();
-    } else if (e.key === "Backspace" && undo && query === undo.after) {
-      e.preventDefault();
-      typeQuery(undo.before);
-    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && bookChoices.length > 1) {
-      e.preventDefault();
-      setPick((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + bookChoices.length) % bookChoices.length);
-    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && wordHits.length > 1) {
-      e.preventDefault();
-      setPick((i) => (Math.min(i, wordHits.length - 1) + (e.key === "ArrowDown" ? 1 : -1) + wordHits.length) % wordHits.length);
-    } else if (e.key === "Escape") {
-      typeQuery("");
-      searchBox.current?.blur();
-    }
-  }
-
-  /**
-   * Adding to today's scriptures (the + in its header): Enter, or a click on a verse found, adds it to the list
-   * instead of putting it up, and the box stays open for the next. Until the box is left or Esc pressed.
-   */
+  /** The next verse found goes into today's scriptures, not up (the + in their header). */
   const [addingToPlan, setAddingToPlan] = useState(false);
-  function addToPlan(ref: NonNullable<typeof searchRef>) {
-    void plan.save(withPlanned(plan.refs, ref, translation));
-    typeQuery("");
-    searchBox.current?.focus();
-  }
-
-  function submitSearch(e: React.FormEvent) {
-    e.preventDefault();
-    // Enter on a book still being typed takes the highlighted one, rather
-    // than putting chapter 1 of it on screen.
-    if (bookChoices.length > 0) {
-      complete();
-      return;
-    }
-    const hit = wordHits[wordPick];
-    if (addingToPlan) {
-      if (hit) {
-        logSearch(query, wordHits.length, hit.ref);
-        addToPlan(hit.ref);
-      } else if (searchRef) addToPlan(searchRef);
-      else gaveUp();
-      return;
-    }
-    if (hit) {
-      logSearch(query, wordHits.length, hit.ref);
-      showRef(hit.ref, "search");
-    } else if (searchRef) showRef(searchRef, "search");
-    else return gaveUp();
-    typeQuery("");
-    searchBox.current?.blur();
-  }
 
   // ---- Keyboard -----------------------------------------------------------
 
@@ -2763,114 +2625,20 @@ export function Console({ churchId, userId, screenToken, translationId, translat
           // In the translation chosen for it, as a verse quoted in it would be.
           onShow={(ref, inTranslation) => showRef(ref, "search", inTranslation ? { key: refKey(ref), ref, confidence: 1, kind: "explicit", at: Date.now(), translation: inTranslation } : undefined)}
         />
-        {/* Search: the same box as every console's (components/search-field), with the button that shows the verse, and what it found under it. */}
-        <form data-tour="search" onSubmit={submitSearch} className="inset-field shrink-0 rounded-xl bg-surface-2">
-          <SearchField
-            flush
-            label="Find a verse"
-            inputRef={searchBox}
-            value={query}
-            onChange={(e) => typeQuery(e.target.value)}
-            onKeyDown={onSearchKey}
-            onBlur={() => {
-              gaveUp();
-              setAddingToPlan(false);
-            }}
-            aria-autocomplete="list"
-            aria-controls={bookChoices.length > 0 ? "search-books" : undefined}
-            placeholder={addingToPlan ? "Add to today's scriptures, e.g. John 3 16" : "Find a verse, e.g. John 3 16"}
-            enterKeyHint="go"
-            end={
-              <button
-                type="submit"
-                disabled={!searchRef && bookChoices.length === 0 && wordHits.length === 0}
-                aria-label={addingToPlan ? "Add to today's scriptures" : "Show this verse"}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-fill text-on-accent transition hover:brightness-110 disabled:bg-surface-3 disabled:text-faint"
-              >
-                <ArrowUp size={16} />
-              </button>
-            }
-          />
-          {query.trim() && (
-            <div className="border-t border-line p-1.5 text-sm">
-              {bookChoices.length > 0 && bible ? (
-                // The books it could be: the highlighted one is what Space, Tab or Enter takes.
-                <ul id="search-books" role="listbox" aria-label="Books">
-                  {bookChoices.map((b, i) => (
-                    <li key={b} role="option" aria-selected={i === pick}>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          complete(i);
-                          searchBox.current?.focus();
-                        }}
-                        onMouseEnter={() => setPick(i)}
-                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition ${i === pick ? "bg-ink/5" : ""}`}
-                      >
-                        <span className={`min-w-0 flex-1 font-semibold ${i === pick ? "text-accent" : ""}`}>{bookLabel(b) === "Psalm" ? "Psalms" : bookLabel(b)}</span>
-                        <span className="text-xs text-faint">
-                          {shapeOf(bible).chapters(b)} chapter{shapeOf(bible).chapters(b) === 1 ? "" : "s"}
-                        </span>
-                        {i === pick && <Kbd>Space</Kbd>}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : wordHits.length > 0 ? (
-                // The verses with those words: the highlighted one is what Enter shows.
-                <ul role="listbox" aria-label="Verses with those words">
-                  {wordHits.map((h, i) => (
-                    <li key={formatRef(h.ref)} role="option" aria-selected={i === wordPick} className={`group flex items-center rounded-lg transition ${i === wordPick ? "bg-ink/5" : ""}`} onMouseEnter={() => setPick(i)}>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          logSearch(query, wordHits.length, h.ref);
-                          if (addingToPlan) return addToPlan(h.ref);
-                          showRef(h.ref, "search");
-                          typeQuery("");
-                          searchBox.current?.blur();
-                        }}
-                        className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2 text-left"
-                      >
-                        <p className="line-clamp-2 min-w-0 flex-1">
-                          <span className="font-bold text-accent">{formatRef(h.ref)}</span> <span className="font-serif text-muted">{h.text}</span>
-                        </p>
-                      </button>
-                      <ResultButton
-                        adding={addingToPlan}
-                        planned={isPlanned(plan.refs, h.ref)}
-                        onClick={() => {
-                          logSearch(query, wordHits.length, h.ref);
-                          if (addingToPlan) return addToPlan(h.ref);
-                          showRef(h.ref, "search");
-                          typeQuery("");
-                          searchBox.current?.blur();
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              ) : searchRef && bible ? (
-                // Clicking the result, or its Enter icon, does the same as pressing Enter.
-                <div className="group flex items-center rounded-lg transition hover:bg-ink/5">
-                  <button type="submit" onMouseDown={(e) => addingToPlan && e.preventDefault()} className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-left active:scale-[0.99]">
-                    <p className="line-clamp-2 min-w-0 flex-1">
-                      <span className="font-bold text-accent">{formatRef(searchRef)}</span>{" "}
-                      <span className="font-serif text-muted">
-                        {versesFor(bible, searchRef.verseStart ? searchRef : { ...searchRef, verseStart: 1 })[0]?.text}
-                      </span>
-                    </p>
-                  </button>
-                  <ResultButton adding={addingToPlan} planned={isPlanned(plan.refs, searchRef)} submit />
-                </div>
-              ) : (
-                <p className="px-3 py-2.5 text-faint">{searchNote ?? (/[a-z]{2,}\s+[a-z]{2,}/i.test(query) ? "No verse found with those words." : "No reference recognised yet.")}</p>
-              )}
-            </div>
-          )}
-        </form>
+        {/* Search: the same box as every console's (components/search-field), with what it found under it. */}
+        <VerseSearch
+          churchId={churchId}
+          bible={bible}
+          quoteBibles={live.quoteBibles}
+          context={context}
+          serviceIdRef={serviceIdRef}
+          searchBox={searchBox}
+          adding={addingToPlan}
+          onAddingDone={() => setAddingToPlan(false)}
+          planned={plan.refs}
+          onAdd={(ref) => void plan.save(withPlanned(plan.refs, ref, translation))}
+          onShow={(ref) => showRef(ref, "search")}
+        />
         {browse && bible ? (
           <ChapterList
             bible={bible}
@@ -2911,22 +2679,3 @@ const AI_OUT_OF_CREDIT = "Kimi out of credit";
 /** A part of the service as the AI named it, for the operator's card. */
 const partName = (part: string) => ({ testimony: "testimonies", offering: "offering", prayer: "prayer", announcements: "announcements", altar_call: "altar call" })[part] ?? part.replace(/_/g, " ");
 
-/**
- * Beside a verse the search found: the Enter icon puts it on screen, as Enter does. While adding to
- * today's scriptures (the + in its header) it's a + that adds it, as Enter then does.
- */
-function ResultButton({ adding, planned, submit, onClick }: { adding: boolean; planned: boolean; submit?: boolean; onClick?: () => void }) {
-  if (adding && planned) return <span className="console-label mr-2 shrink-0 text-faint">Added</span>;
-  return (
-    <IconButton
-      type={submit ? "submit" : "button"}
-      label={adding ? "Add to today's scriptures" : "Show this verse"}
-      // Adding keeps the focus in the search box, so the next verse can be typed straight away.
-      onMouseDown={(e) => (adding || !submit) && e.preventDefault()}
-      onClick={onClick}
-      className="mr-1 h-8 w-8 opacity-60 group-hover:opacity-100"
-    >
-      {adding ? <Plus size={16} /> : <CornerDownLeft size={16} />}
-    </IconButton>
-  );
-}

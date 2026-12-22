@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BOOKS } from "./books";
 import { formatRef, parseSearch, type BibleShape } from "./parser";
 import { KJV_SHAPE } from "./kjv-shape";
-import { completeOnSpace, exactRef, suggestBooks, typingBook } from "./search-complete";
+import { completeOnSpace, exactRef, mayOpenPhrase, numbersInWords, suggestBooks, typingBook } from "./search-complete";
 
 // A 66-book Bible: Psalms has 150 chapters, Jude 1, everything else 10 with 20 verses.
 const shape: BibleShape = {
@@ -40,6 +40,18 @@ describe("verse search type-ahead", () => {
   it("says why when the chapter or verse doesn't exist", () => {
     expect(space("Genesis 51")).toEqual({ text: null, note: "Genesis has 10 chapters." });
     expect(space("Psalm 23:9")).toEqual({ text: null, note: "Psalm 23 has 6 verses." });
+  });
+
+  it("knows a word a phrase opens with from a book's short form", () => {
+    for (const w of ["the", "The", "he", "so", "it", "I", "a", "is", "O"]) expect(mayOpenPhrase(w), w).toBe(true);
+    for (const w of ["ps", "heb", "isa", "act", "1 co", "am", "ro", "the r"]) expect(mayOpenPhrase(w), w).toBe(false);
+    // Given its chapter, it's the book after all.
+    expect(space("he 9").text).toBe("Hebrews 9:");
+  });
+
+  it("knows a chapter and verse in words from words to look for", () => {
+    for (const w of ["three", "three sixteen", "twenty thr", "chapter three verse six"]) expect(numbersInWords(w), w).toBe(true);
+    for (const w of ["", "so loved", "three days", "the one", "in"]) expect(numbersInWords(w), w).toBe(false);
   });
 
   it("leaves Space alone when there's nothing to complete", () => {
