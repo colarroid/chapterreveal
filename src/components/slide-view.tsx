@@ -9,6 +9,7 @@ import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } f
 import { leadAndBig, neonLines } from "@/lib/display/neon";
 import { CanvasView } from "./canvas-view";
 import { SermonTitleView } from "./sermon-title-view";
+import { PointLower } from "./point-lower";
 import { DEFAULT_TRANSITION, SPEEDS, type CanvasDoc } from "@/lib/slides/canvas";
 import { forgetVideo, playWithSound } from "@/lib/live/sound-blocked";
 
@@ -50,7 +51,7 @@ function songSize(chars: number, lines: number, layout: SlideLayout): number {
   return 3.5;
 }
 
-/** The sermon's title in a lower third: its words, then its passages on a line under them, each kept whole ("1 Corinthians 9:25"). */
+/** The sermon's title in a frame: its words, then its passages on a line under them, each kept whole ("1 Corinthians 9:25"). */
 const titleRows = (title: string, passages: string[]) => [{ label: "", text: title }, ...(passages.length ? [{ label: "", text: passages.map((x) => x.replace(/ /g, "\u00a0")).join(" · ") }] : [])];
 
 /**
@@ -329,7 +330,7 @@ export const SlideView = memo(function SlideView({
   // off the bottom.
   const full = layout === "full";
   const box = useRef<HTMLDivElement>(null);
-  const fitKey = (lower || full) && slide ? `${slide.label}|${slide.heading ?? ""}|${slide.lines.map((l) => l.text).join("|")}|${slide.points ? JSON.stringify(slide.points) : ""}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}|${t.style ?? ""}` : "";
+  const fitKey = (lower || full) && slide ? `${slide.label}|${slide.heading ?? ""}|${slide.lines.map((l) => l.text).join("|")}|${slide.points ? JSON.stringify(slide.points) : ""}|${slide.sermonTitle ? JSON.stringify(slide.sermonTitle) : ""}|${JSON.stringify(lt)}|${t.font}|${t.scale}|${t.uppercase}|${t.style ?? ""}` : "";
   // What else changes the words' size, for the sizes kept (FITTED).
   const ownFit = `${JSON.stringify(t.reference ?? null)}|${t.align}|${!!slide?.point}|${!!study}|${slide?.translation ?? ""}|${slide?.copyright ?? ""}|${slide?.caption ?? ""}`;
   useLayoutEffect(() => {
@@ -538,12 +539,11 @@ export const SlideView = memo(function SlideView({
   // A sermon point's few words, full screen: big, not the whole screen
   // (4.8, as a text slide's, blew "Be confident in yourself" up across it).
   const pointSize = slide?.point ? 3.4 : 4.8;
-  // A point in the lower third or a frame: its words as a line of text, the
-  // size of a verse's in the lower third; in a frame (the scripture, lyrics
-  // and slides outputs) no bigger than that either, whatever the frame's
-  // size (a frame's words otherwise grow to fill it, and a point's few words
-  // filled the screen).
-  const pointLine = frame ? `calc(min(12cqh, ${(LOWER_MAX * 0.9).toFixed(2)}cqw) * ${scale.toFixed(3)} * var(--fit, 1))` : sized(LOWER_MAX * scale);
+  // A point in a frame (the scripture, lyrics and slides outputs): its words
+  // as a line of text, no bigger than a verse's in the lower third, whatever
+  // the frame's size (a frame's words otherwise grow to fill it, and a
+  // point's few words filled the screen).
+  const pointLine = `calc(min(12cqh, ${(LOWER_MAX * 0.9).toFixed(2)}cqw) * ${scale.toFixed(3)} * var(--fit, 1))`;
   // A song in the lower third: two rows at most (lowerRows).
   // Each row stays on one line, the words shrinking to fit across instead.
   const paired = slide?.kind === "song" && layout === "lower";
@@ -635,9 +635,11 @@ export const SlideView = memo(function SlideView({
       </div>
     ) : slide?.kind === "text" && slide.point && slide.list && slide.points?.length && full ? (
       <PointList slide={slide} words={words} accent={accent} sized={sized} scale={scale} chroma={chroma} chromaEdge={chromaEdge} />
+    ) : slide?.kind === "text" && slide.point && layout === "lower" ? (
+      // A sermon point, a list of them or the sermon's title in a lower third: in the homepage's look, for every church.
+      <PointLower slide={slide} look={lt} textShadow={words.textShadow} />
     ) : slide?.kind === "text" && slide.point && !full && slide.points?.length && !slide.sermonTitle ? (
-      // Sermon points as a list (Show all, or named together) on the livestream (the lower third or the
-      // frame): each point's number and words ("1: BE CONFIDENT IN YOURSELF"), in two columns once
+      // Sermon points as a list (Show all, or named together) in the frame: each point's number and words ("1: BE CONFIDENT IN YOURSELF"), in two columns once
       // there are four or more, read down the first and then the second, so the words stay large.
       <div
         className="mx-auto w-fit max-w-full text-left leading-[1.25]"
@@ -652,7 +654,7 @@ export const SlideView = memo(function SlideView({
         ))}
       </div>
     ) : slide?.kind === "text" && slide.point && !full ? (
-      // A sermon point in the lower third or a frame: just the words, a line
+      // A sermon point in a frame: just the words, a line
       // each ("POINT 1: BE CONFIDENT IN YOURSELF"), as plain as a verse there.
       <div className="leading-[1.25] text-balance" style={{ ...words, textTransform: "uppercase", fontSize: pointLine }}>
         {(slide.sermonTitle ? titleRows(slide.lines[0]?.text ?? "", slide.sermonTitle.passages ?? (slide.sermonTitle.passage ? [slide.sermonTitle.passage] : [])) : [{ label: slide.heading ?? slide.label, text: slide.lines[0]?.text ?? "" }]).map((p, i) => (
