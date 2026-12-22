@@ -52,6 +52,8 @@ export interface Membership {
   settings: { translation: string; silence_end_minutes: number; display?: unknown; take_down?: unknown; take_down_seconds?: unknown };
   /** The secret in the church's output page URL. */
   screenToken: string;
+  /** Whether sermon points go on the main screen too, not only the points link (migration 0129). */
+  pointsOnMain: boolean;
   /** The name in the church's sign-up link for members: /c/<slug>. */
   memberSlug: string;
   address: { country: string; region: string; street: string };
@@ -70,7 +72,7 @@ export const requireMembership = cache(async (): Promise<Membership> => {
   const [{ data }, { data: profile }] = await Promise.all([
     supabase
       .from("church_members")
-      .select("role, church_id, churches(name, settings, member_slug, country_code, region, street_address, screens(token))")
+      .select("role, church_id, churches(name, settings, member_slug, country_code, region, street_address, screens(token, points_on_main))")
       .eq("user_id", user.id)
       .maybeSingle(),
     supabase.from("profiles").select("first_name, last_name").eq("id", user.id).maybeSingle(),
@@ -88,7 +90,7 @@ export const requireMembership = cache(async (): Promise<Membership> => {
     country_code: string | null;
     region: string | null;
     street_address: string | null;
-    screens: { token: string } | { token: string }[] | null;
+    screens: { token: string; points_on_main: boolean } | { token: string; points_on_main: boolean }[] | null;
   };
   const screen = Array.isArray(church.screens) ? church.screens[0] : church.screens;
   return {
@@ -101,6 +103,7 @@ export const requireMembership = cache(async (): Promise<Membership> => {
     role: data.role,
     settings: church.settings,
     screenToken: screen?.token ?? "",
+    pointsOnMain: screen?.points_on_main ?? true,
     memberSlug: church.member_slug ?? "",
     address: { country: church.country_code ?? "", region: church.region ?? "", street: church.street_address ?? "" },
   };

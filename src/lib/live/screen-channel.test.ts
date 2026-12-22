@@ -44,3 +44,37 @@ describe("consoles sharing a screen's channel", () => {
     expect(ch.removed).toBe(true);
   });
 });
+
+describe("the points link", () => {
+  const slide = { kind: "text" as const, point: true, label: "Point 2", lines: [{ verse: 0, text: "Faith speaks before it sees" }], translation: "" };
+  const sent = (ch: { send: ReturnType<typeof vi.fn> }) => ch.send.mock.calls.map(([m]) => m as { event: string; payload: { slide: unknown } }).filter((m) => m.event === "points");
+
+  it("puts a point up and takes it off without touching the main screen", async () => {
+    const { supabase, open } = fakeSupabase();
+    const console1 = new ScreenSender(supabase, "church", "pts");
+    await Promise.resolve();
+    const ch = open.get("screen:pts")!;
+    console1.points(null);
+    expect(sent(ch)).toHaveLength(0);
+    console1.points(slide);
+    console1.points(null);
+    console1.points(null);
+    expect(sent(ch).map((m) => !!m.payload.slide)).toEqual([true, false]);
+    expect(ch.send.mock.calls.some(([m]) => (m as { event: string }).event === "show")).toBe(false);
+    console1.close();
+  });
+
+  it("leaves another computer's point alone", async () => {
+    const { supabase, open } = fakeSupabase();
+    const mine = new ScreenSender(supabase, "church", "pts2");
+    const taken = vi.fn();
+    mine.onPointsTaken = taken;
+    await Promise.resolve();
+    mine.points(slide);
+    mine.heardPoints({ type: "points", id: "x", at: Date.now(), slide, from: "another laptop" });
+    expect(taken).toHaveBeenCalledOnce();
+    mine.points(null);
+    expect(sent(open.get("screen:pts2")!)).toHaveLength(1);
+    mine.close();
+  });
+});

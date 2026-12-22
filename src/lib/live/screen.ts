@@ -53,6 +53,24 @@ export interface TickerMessage {
 }
 export const isTickerMessage = (m: unknown): m is TickerMessage => !!m && typeof m === "object" && (m as { type?: unknown }).type === "ticker";
 
+/** A sermon point going up on the points link (/screen/<address>/points), or coming down. */
+export const POINTS_EVENT = "points";
+/**
+ * The sermon point up on the points link (null: none). It has a channel of its
+ * own in this browser, not localScreenChannel: a projector page opened before
+ * points had their link would draw it as a slide.
+ */
+export interface PointsMessage {
+  type: "points";
+  id: string;
+  at: number;
+  slide: Slide | null;
+  from?: string;
+}
+export const localPointsChannel = (token: string) => `scripture-points:${token}`;
+/** This tab's point on the points link, by id: taken off if the page reloads, which forgets it was up. */
+const POINTS_UP_KEY = "scripture.points-up";
+
 /** Tells open consoles in this browser that something changed in Settings. */
 export const CONSOLE_CHANNEL = "scripture-console";
 export type ConsoleMessage =
@@ -60,6 +78,8 @@ export type ConsoleMessage =
   | { type: "display"; display: DisplaySettings }
   // `translation` only when the church's default changed.
   | { type: "settings"; take_down: TakeDownMode; take_down_seconds: number; translation?: string }
+  // Whether sermon points go on the main screen too (the console's switch).
+  | { type: "points-on-main"; on: boolean }
   // Someone is using Settings in another tab.
   | { type: "activity" };
 /** Settings saved, for consoles on other computers. */
@@ -93,6 +113,9 @@ export const SCREEN_TAKEN = "reedark:screen-taken";
 // (its sender), or another computer. With Scriptures and Song Lyrics both
 // listening to one service, only the one on the screen acts by itself.
 let holder: symbol | string | null = null;
+
+/** Whether another console in this tab (Song Lyrics, Slides) put the screen's words up last. */
+export const screenHeldHere = (me: { readonly key: symbol } | null) => typeof holder === "symbol" && holder !== me?.key;
 
 /** Fired on window to take everything off the screen, from whichever console put it up (Esc or B in a console that isn't live). */
 export const CLEAR_SCREEN = "reedark:clear-screen";
@@ -177,6 +200,7 @@ function joinChannel(supabase: SupabaseClient, token: string, user: ScreenSender
       .channel(screenTopic(token), { config: { private: true, broadcast: { ack: false, self: false } } })
       // What other laptops put up, so this one knows when the screen was taken.
       .on("broadcast", { event: SCREEN_EVENT }, ({ payload }) => entry.users.forEach((u) => u.heard(payload as ScreenPayload)))
+      .on("broadcast", { event: POINTS_EVENT }, ({ payload }) => entry.users.forEach((u) => u.heardPoints(payload as PointsMessage)))
       .on("broadcast", { event: SETTINGS_EVENT }, ({ payload }) => entry.users.forEach((u) => u.onMessage?.(payload as ConsoleMessage)));
     void supabase.realtime
       .setAuth()
@@ -226,6 +250,12 @@ export class ScreenSender {
   theme: DisplayTheme | null = null;
   /** Settings saved on another computer. */
   onMessage: ((m: ConsoleMessage) => void) | null = null;
+  /** Another computer put a point on the points link: this one's is gone from it. */
+  onPointsTaken: (() => void) | null = null;
+  private localPoints: BroadcastChannel | null;
+  /** The last thing this console sent to the points link, and whether it's still the one up. */
+  private lastPoints: PointsMessage | null = null;
+  private pointsMine = false;
 
   constructor(
     private supabase: SupabaseClient,
@@ -237,6 +267,8 @@ export class ScreenSender {
     this.local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localScreenChannel(token));
     // Slides from the other consoles in this browser (announcements travel the same way, for the screens only).
     if (this.local) this.local.onmessage = (e: MessageEvent<ScreenPayload | TickerMessage>) => !isTickerMessage(e.data) && this.observe(e.data, true);
+    this.localPoints = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localPointsChannel(token));
+    if (this.localPoints) this.localPoints.onmessage = (e: MessageEvent<PointsMessage>) => this.heardPoints(e.data);
     window.addEventListener("online", this.onOnline);
     this.ping = setInterval(() => {
       const p = this.last;
@@ -246,7 +278,29 @@ export class ScreenSender {
       void this.channel.send({ type: "broadcast", event: PING_EVENT, payload: { id: p.id } });
     }, PING_MS);
     // What is up right now, from whichever computer put it there.
-    void this.current().then((p) => this.observe(p, false));
+    void this.state().then((s) => {
+      this.observe(s?.payload ?? null, false);
+      this.dropLeftPoint(s?.points?.id);
+    });
+  }
+
+  /** A point this tab had on the points link before a reload: nothing here knows of it now, so it comes off. */
+  private dropLeftPoint(up: string | undefined) {
+    try {
+      const mine = sessionStorage.getItem(POINTS_UP_KEY);
+      if (!mine || this.lastPoints) return;
+      sessionStorage.removeItem(POINTS_UP_KEY);
+      if (mine !== up) return;
+      this.pointsMine = true;
+      this.points(null);
+    } catch {}
+  }
+
+  /** What went up on the points link from another computer or tab. */
+  heardPoints(m: PointsMessage) {
+    if (!m?.slide || m.from === DEVICE) return;
+    this.pointsMine = false;
+    this.onPointsTaken?.();
   }
 
   /** Another laptop's update, from the shared channel. */
@@ -260,13 +314,20 @@ export class ScreenSender {
    * current slide again.
    */
   linked(up: boolean) {
-    if (up && !this.connected) void this.catchUp();
+    if (up && !this.connected) {
+      void this.catchUp();
+      // The same id and time: a screen that has it, or something newer saved since, leaves it.
+      if (this.lastPoints && this.pointsMine) void this.channel.send({ type: "broadcast", event: POINTS_EVENT, payload: this.lastPoints });
+    }
     this.connected = up;
   }
 
-  private async current(): Promise<ScreenPayload | null> {
+  private async state(): Promise<{ payload: ScreenPayload | null; points?: { id?: string } | null } | null> {
     const { data } = await this.supabase.rpc("screen_state", { p_token: this.token });
-    return (data as { payload: ScreenPayload | null } | null)?.payload ?? null;
+    return data as { payload: ScreenPayload | null; points?: { id?: string } | null } | null;
+  }
+  private async current(): Promise<ScreenPayload | null> {
+    return (await this.state())?.payload ?? null;
   }
 
   /** Notes an update; `announce`: tell this tab when another computer took the screen. */
@@ -396,10 +457,44 @@ export class ScreenSender {
     return error?.message ?? null;
   }
 
+  /**
+   * Puts a sermon point on the points link, or (null) takes this console's
+   * off. The main screen isn't touched: a verse stays up beside it. Another
+   * computer's point is left alone.
+   */
+  points(slide: Slide | null) {
+    if (!slide && !this.pointsMine) return;
+    this.pointsMine = !!slide;
+    const m: PointsMessage = { type: "points", id: crypto.randomUUID(), at: Date.now(), slide: slide && !slide.theme && this.theme ? { ...slide, theme: this.theme } : slide, from: DEVICE };
+    this.lastPoints = m;
+    this.localPoints?.postMessage(m);
+    void this.channel.send({ type: "broadcast", event: POINTS_EVENT, payload: m });
+    try {
+      if (slide) sessionStorage.setItem(POINTS_UP_KEY, m.id);
+      else sessionStorage.removeItem(POINTS_UP_KEY);
+    } catch {}
+    this.savePoints(m);
+  }
+
+  /** Saved for a points page that missed it or opens later; tried again as persist() is, while it's the newest. */
+  private savePoints(m: PointsMessage, attempt = 0) {
+    const again = () => {
+      if (attempt >= SAVE_RETRIES.length) return;
+      setTimeout(() => this.lastPoints === m && this.savePoints(m, attempt + 1), SAVE_RETRIES[attempt]);
+    };
+    void Promise.resolve(
+      this.supabase
+        .from("screens")
+        .update({ points: m.slide ? m : { off: true, id: m.id, at: m.at } })
+        .eq("church_id", this.churchId),
+    ).then(({ error }) => error && again(), again);
+  }
+
   close() {
     if (this.ping) clearInterval(this.ping);
     window.removeEventListener("online", this.onOnline);
     this.local?.close();
+    this.localPoints?.close();
     leaveChannel(this.supabase, this.token, this);
   }
 }

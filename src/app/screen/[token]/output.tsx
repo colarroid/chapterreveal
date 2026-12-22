@@ -9,7 +9,7 @@ import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { projectorMayReload, watchForUpdate } from "@/lib/release";
-import { CATCH_UP_MS, isTickerMessage, localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, TICKER_EVENT, type ScreenPayload, type ScreenReceipt, type TickerMessage } from "@/lib/live/screen";
+import { CATCH_UP_MS, isTickerMessage, localPointsChannel, localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, POINTS_EVENT, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, TICKER_EVENT, type PointsMessage, type ScreenPayload, type ScreenReceipt, type TickerMessage } from "@/lib/live/screen";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { TickerBand } from "@/components/ticker-band";
 import { supabaseScreen } from "@/lib/supabase/client";
@@ -24,10 +24,10 @@ import { SOUND_BLOCKED, SOUND_OK } from "@/lib/live/sound-blocked";
 // most, not a verse. Each update it shows is acknowledged to the consoles.
 
 /** What this output is, for the console's list of screens. */
-function describe(layout: SlideLayout, online: boolean, only?: string, tickerOnly = false): string {
+function describe(layout: SlideLayout, online: boolean, only?: string, tickerOnly = false, pointsOnly = false): string {
   const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const app = /vMix/i.test(ua) ? "vMix" : /OBS/i.test(ua) ? "OBS" : "";
-  const kind = tickerOnly ? "announcements" : online ? "livestream" : only === "song" ? "lyrics" : only === "scripture" ? "scripture" : layout === "lower" ? "lower third" : layout === "frame" ? "frame" : "";
+  const kind = tickerOnly ? "announcements" : pointsOnly ? "sermon points" : online ? "livestream" : only === "song" ? "lyrics" : only === "scripture" ? "scripture" : layout === "lower" ? "lower third" : layout === "frame" ? "frame" : "";
   if (app) return kind ? `${app} ${kind}` : app;
   return kind ? `Screen (${kind})` : "Projector";
 }
@@ -35,6 +35,8 @@ function describe(layout: SlideLayout, online: boolean, only?: string, tickerOnl
 
 /** An empty screen this long may reload for a new version. */
 const QUIET_MS = 2 * 60_000;
+/** A point saved longer ago than this is from a service long over. */
+const POINT_STALE_MS = 4 * 60 * 60_000;
 
 export function OutputScreen({
   token,
@@ -47,6 +49,7 @@ export function OutputScreen({
   look = false,
   tickerOnly = false,
   tickerEdge = "bottom",
+  pointsOnly = false,
 }: {
   token: string;
   layout: SlideLayout;
@@ -69,6 +72,8 @@ export function OutputScreen({
   tickerOnly?: boolean;
   /** Where it crosses there. */
   tickerEdge?: "top" | "bottom";
+  /** Only the sermon points (/screen/<address>/points), whatever the main screen has up. */
+  pointsOnly?: boolean;
 }) {
   const [slide, setSlide] = useState<Slide | null>(null);
   const [visible, setVisible] = useState(false);
@@ -203,6 +208,8 @@ export function OutputScreen({
         if (preloaded.current.size > 100) preloaded.current.delete(preloaded.current.values().next().value!);
         new Image().src = url;
       }
+      // The points link draws what comes to it alone (hearPoints).
+      if (pointsOnly) return;
       // Scripture carries no kind (a word from a verse's Hebrew or Greek goes with it); a song is lyrics; everything else (text, pictures, video, a countdown) is a slide.
       // A sermon point goes wherever scripture goes.
       const kind = p.slide ? (p.slide.kind === "song" ? "song" : p.slide.kind && p.slide.kind !== "word" && !(p.slide.kind === "text" && p.slide.point === true) ? "slide" : "scripture") : null;
@@ -247,6 +254,25 @@ export function OutputScreen({
       setTicker(m.ticker ? cleanTicker(m.ticker, isOwnMedia) : null);
     };
 
+    /** A sermon point up or down on the points link: live ones as they arrive, the saved copy only when it's newer. */
+    let pointsAt = 0;
+    const pointsHeard = new Set<string>();
+    const hearPoints = (m: Partial<PointsMessage> | null | undefined, saved: boolean) => {
+      if (!pointsOnly || replacedRef.current || !m || typeof m.id !== "string" || pointsHeard.has(m.id)) return;
+      const at = Number(m.at) || 0;
+      if (saved && at <= pointsAt) return;
+      pointsHeard.add(m.id);
+      pointsAt = Math.max(pointsAt, at);
+      lastChange.current = Date.now();
+      const s = m.slide;
+      // Points and the sermon's title, words only: nothing else belongs on this page.
+      if (s?.kind === "text" && s.point === true && Array.isArray(s.lines) && !(saved && Date.now() - at > POINT_STALE_MS)) {
+        setSlide({ ...s, image: undefined, images: undefined, local: undefined, canvas: undefined, theme: cleanTheme(s.theme, DEFAULT_DISPLAY.scripture) });
+        setWords(true);
+        setVisible(true);
+      } else setVisible(false);
+    };
+
     const refresh = async () => {
       const { data, error } = await supabase.rpc("screen_state", { p_token: token });
       if (error) {
@@ -266,6 +292,7 @@ export function OutputScreen({
       replacedRef.current = false;
       setReplaced(false);
       apply((data as { payload: ScreenPayload | null }).payload, "saved");
+      hearPoints((data as { points?: Partial<PointsMessage> | null }).points, true);
       // The announcement as saved: up ({ text, at }) or down ({ off, at }).
       const saved = (data as { ticker?: unknown }).ticker;
       if (saved && typeof saved === "object") hearTicker({ type: "ticker", ticker: cleanTicker(saved, isOwnMedia), at: Number((saved as { at?: unknown }).at) || 0 });
@@ -318,6 +345,11 @@ export function OutputScreen({
         heardAt = Date.now();
         if (isTickerMessage(payload)) hearTicker({ ...payload, at: Number(payload.at) || 0 });
       });
+      if (pointsOnly)
+        ch.on("broadcast", { event: POINTS_EVENT }, ({ payload }) => {
+          heardAt = Date.now();
+          hearPoints(payload as PointsMessage, false);
+        });
       // The console's "still here": answer it (its warning clears once this
       // screen is back on the live link), and fetch an update it names that
       // never arrived here.
@@ -352,7 +384,7 @@ export function OutputScreen({
     // so they get through even when the socket can't), and straight across
     // to a console in this same browser.
     const screenId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random());
-    const label = describe(layout, online, only, tickerOnly);
+    const label = describe(layout, online, only, tickerOnly, pointsOnly);
     const receipts = supabase.channel(receiptTopic(token), { config: { private: true } });
     const localReceipts = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localReceiptChannel(token));
     /** How the update on screen came, for a receipt about its sound. */
@@ -382,6 +414,8 @@ export function OutputScreen({
     // second monitor), updates arrive here first, in about a millisecond.
     const local = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localScreenChannel(token));
     if (local) local.onmessage = (e: MessageEvent<ScreenPayload | TickerMessage>) => (isTickerMessage(e.data) ? hearTicker(e.data) : apply(e.data, "local"));
+    const localPoints = !pointsOnly || typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(localPointsChannel(token));
+    if (localPoints) localPoints.onmessage = (e: MessageEvent<PointsMessage>) => hearPoints(e.data, false);
     // Videos played from the computer come the same way, file and all.
     const stopVideos = listenLocalVideos(token);
 
@@ -403,6 +437,7 @@ export function OutputScreen({
       bye();
       stopVideos();
       local?.close();
+      localPoints?.close();
       localReceipts?.close();
       window.removeEventListener(SOUND_BLOCKED, soundBlocked);
       window.removeEventListener(SOUND_OK, soundOk);
@@ -411,7 +446,7 @@ export function OutputScreen({
       if (channel) void supabase.removeChannel(channel);
       void supabase.removeChannel(receipts);
     };
-  }, [token, only, noSlides, layout, online, tickerOnly]);
+  }, [token, only, noSlides, layout, online, tickerOnly, pointsOnly]);
 
   return (
     <div className="fixed inset-0">
@@ -421,7 +456,7 @@ export function OutputScreen({
         layout={online ? (slide?.kind === "song" ? "lower" : "full") : layout}
         // An announcement on the livestream takes the lower third's place: the
         // lyrics or verse drawn there make way while it crosses the bottom.
-        visible={visible && !(ticker?.lower && (layout === "lower" || (online && slide?.kind === "song")))}
+        visible={visible && !(!pointsOnly && ticker?.lower && (layout === "lower" || (online && slide?.kind === "song")))}
         showWords={words}
         chroma={online ? CHROMA_GREEN : chroma}
         look={look}
@@ -433,7 +468,7 @@ export function OutputScreen({
           never in the words-in-a-box frame. */}
       {/* The announcements-only output: always, wherever it was asked for. */}
       {ticker && tickerOnly && <TickerBand text={ticker.text} look={{ ...ticker, position: tickerEdge }} />}
-      {ticker && !tickerOnly && layout !== "frame" && (online || layout === "lower" ? ticker.lower && <TickerBand text={ticker.text} look={ticker} at="bottom" /> : <TickerBand text={ticker.text} look={ticker} />)}
+      {ticker && !tickerOnly && !pointsOnly && layout !== "frame" && (online || layout === "lower" ? ticker.lower && <TickerBand text={ticker.text} look={ticker} at="bottom" /> : <TickerBand text={ticker.text} look={ticker} />)}
       {/* A dot the operator can see on the projector; invisible to the room from a distance. */}
       {lost && !replaced && <div className="absolute right-3 bottom-3 h-2 w-2 rounded-full bg-warning" title="Reconnecting" />}
       {needsClick && (

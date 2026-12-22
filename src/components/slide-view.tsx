@@ -808,18 +808,22 @@ export const SlideView = memo(function SlideView({
     );
   }
 
-  if (slide?.kind === "text" && slide.point && full && !slide.sermonTitle && slide.points?.length) {
+  // The words hidden (Esc, or taken down by themselves) while a point or the title is up: the notes look goes with
+  // them, and the church's background is left, as after a verse. Until 2026-12-22 it stayed on the projector.
+  const notes = full && !(on && !showWords);
+
+  if (slide?.kind === "text" && slide.point && notes && !slide.sermonTitle && slide.points?.length) {
     // Sermon points as a list (Show all), or named together: in the notes look too, for every church.
     // One view kept while the list grows, so only a point added comes in; those up already stay still.
     return <SermonTitleView alive={projector} key="sermon-points" title="" list={{ heading: slide.list ? slide.heading : slide.label, items: slide.points }} visible={on} chroma={chroma} still={still} />;
   }
 
-  if (slide?.kind === "text" && slide.point && full && !slide.sermonTitle && !slide.list && !slide.points?.length && slide.lines[0]?.text) {
+  if (slide?.kind === "text" && slide.point && notes && !slide.sermonTitle && !slide.list && !slide.points?.length && slide.lines[0]?.text) {
     // One sermon point, full screen: in the notes look, for every church, its words typed in.
     return <SermonTitleView alive={projector} key={slide.lines[0].text} title={slide.lines[0].text} kicker={slide.heading ?? slide.label} visible={on} chroma={chroma} still={still} />;
   }
 
-  if (slide?.sermonTitle && full) {
+  if (slide?.sermonTitle && notes) {
     // The sermon's title, in its own look, for every church.
     return <SermonTitleView alive={projector} key={slide.lines[0]?.text ?? ""} title={slide.lines[0]?.text ?? ""} passages={slide.sermonTitle.passages ?? (slide.sermonTitle.passage ? [slide.sermonTitle.passage] : [])} visible={on} chroma={chroma} still={still} />;
   }
