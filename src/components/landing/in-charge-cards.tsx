@@ -64,7 +64,7 @@ export function InChargeCards() {
       >
         {CARDS.map(({ title, body, image, alt }) => (
           <li key={title} className="w-[82%] max-w-[22.5rem] shrink-0 snap-start scroll-ml-5 sm:scroll-ml-12 lg:w-auto lg:max-w-none">
-            <div className="relative aspect-[4/5] overflow-hidden rounded-[4px] bg-[#0a0f0b]">
+            <div className="relative aspect-[4/5] overflow-hidden rounded-sm bg-[#0a0f0b]">
               <Image src={image} alt={alt} fill sizes="(min-width: 1024px) 30vw, 82vw" className="object-cover" />
             </div>
             <h3 className="mt-4 text-[18px] leading-6 font-medium">{title}</h3>

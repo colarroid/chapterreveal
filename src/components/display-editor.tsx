@@ -356,7 +356,7 @@ export function DisplayEditor({
                 role="radio"
                 aria-checked={kind === k}
                 onClick={() => setKind(k)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-[5px] px-3 text-[13px] font-medium transition ${kind === k ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-5 px-3 text-[13px] font-medium transition ${kind === k ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
               >
                 <Icon size={15} />
                 {nameOf(k)}
@@ -1001,7 +1001,7 @@ function Segmented({ value, options, onChange }: { value: string; options: ([str
           aria-label={Icon ? label : undefined}
           title={Icon ? label : undefined}
           onClick={() => onChange(v)}
-          className={`h-8 rounded-[5px] text-xs font-medium transition ${Icon ? "grid w-9 place-items-center" : "px-3"} ${value === v ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+          className={`h-8 rounded-5 text-xs font-medium transition ${Icon ? "grid w-9 place-items-center" : "px-3"} ${value === v ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
         >
           {Icon ? <Icon size={15} /> : label}
         </button>
@@ -1026,7 +1026,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
       <span className="design-label text-muted">{label}</span>
       <span className="mt-1.5 flex h-9 items-center gap-2 rounded-md bg-surface-2 pr-3 pl-2 transition hover:bg-surface-3">
         {/* The browser's colour picker, cropped to a small square swatch. */}
-        <span className="relative h-5 w-5 shrink-0 overflow-hidden rounded-[4px] ring-1 ring-line-strong">
+        <span className="relative h-5 w-5 shrink-0 overflow-hidden rounded-sm ring-1 ring-line-strong">
           <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute -inset-2 h-9 w-9 cursor-pointer border-0 bg-transparent p-0" />
         </span>
         <span className="font-mono text-[13px] text-ink uppercase">{value.replace("#", "")}</span>
@@ -1149,7 +1149,7 @@ function Direction({ value, onChange }: { value: number; onChange: (v: number) =
             aria-label={label}
             title={label}
             onClick={() => onChange(angle)}
-            className={`grid h-8 w-9 place-items-center rounded-[5px] transition ${at === angle ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+            className={`grid h-8 w-9 place-items-center rounded-5 transition ${at === angle ? "bg-surface-3 text-ink shadow-sm" : "text-muted hover:text-ink"}`}
           >
             <Icon size={15} />
           </button>

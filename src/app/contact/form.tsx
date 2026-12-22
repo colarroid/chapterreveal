@@ -8,7 +8,7 @@ import { useRef, useState, type ReactNode } from "react";
 // light grey, 6 px corners, and the send button full width at the foot.
 
 const FIELD =
-  "mt-1.5 block w-full rounded-[6px] bg-surface px-3 text-[15px] text-ink outline-none transition-shadow duration-150 placeholder:text-faint focus:ring-2 focus:ring-ink/70";
+  "mt-1.5 block w-full rounded-md bg-surface px-3 text-[15px] text-ink outline-none transition-shadow duration-150 placeholder:text-faint focus:ring-2 focus:ring-ink/70";
 
 function Labelled({ label, optional, children }: { label: string; optional?: boolean; children: ReactNode }) {
   return (
@@ -85,14 +85,14 @@ export function ContactForm() {
       {/* For bots only: hidden from people and screen readers. */}
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-px w-px opacity-0" />
       {error && (
-        <p role="alert" className="rounded-[6px] bg-warning/12 px-3 py-2.5 text-sm font-semibold text-warning">
+        <p role="alert" className="rounded-md bg-warning/12 px-3 py-2.5 text-sm font-semibold text-warning">
           {error}
         </p>
       )}
       <button
         type="submit"
         disabled={state === "sending"}
-        className="type-button inline-flex h-11 w-full items-center justify-center gap-2 rounded-[6px] bg-[#1ed760] text-black transition-[filter,opacity] duration-[var(--speed-md)] hover:brightness-105 disabled:opacity-70"
+        className="type-button inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-[#1ed760] text-black transition-[filter,opacity] duration-[var(--speed-md)] hover:brightness-105 disabled:opacity-70"
       >
         {state === "sending" && <LoaderCircle size={15} className="animate-spin" />}
         {state === "sending" ? "Sending" : "Send message"}

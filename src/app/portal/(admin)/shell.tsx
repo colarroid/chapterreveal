@@ -80,7 +80,7 @@ export function PortalShell({ churchName, children }: { churchName: string; chil
                   >
                     <Icon size={17} strokeWidth={on ? 2.25 : 1.75} aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{label}</span>
-                    <kbd aria-hidden className={`grid h-5 w-5 place-items-center rounded-[4px] border border-line bg-bg font-sans text-xs font-medium ${on ? "text-ink" : "text-muted"}`}>
+                    <kbd aria-hidden className={`grid h-5 w-5 place-items-center rounded-sm border border-line bg-bg font-sans text-xs font-medium ${on ? "text-ink" : "text-muted"}`}>
                       {i + 1}
                     </kbd>
                   </Link>

@@ -102,7 +102,7 @@ export default function SermonSummariesPage() {
           </h2>
           <ol className="reveal-cascade mt-12 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4" style={{ "--delay": "0.3s" } as CSSProperties}>
             {STEPS.map(({ icon: Icon, title, body }) => (
-              <li key={title} className="rounded-[4px] bg-surface p-[18px]">
+              <li key={title} className="rounded-sm bg-surface p-[18px]">
                 <Icon size={19} />
                 <h3 className="mt-8 type-title">{title}</h3>
                 <p className="mt-3 type-small text-muted">{body}</p>

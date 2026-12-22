@@ -449,7 +449,7 @@ export function OutputScreen({
   }, [token, only, noSlides, layout, online, tickerOnly, pointsOnly]);
 
   return (
-    <div className="fixed inset-0">
+    <div className="corners-plain fixed inset-0">
       {!tickerOnly && (
       <SlideView
         slide={slide}

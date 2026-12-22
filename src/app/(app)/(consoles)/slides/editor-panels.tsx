@@ -274,7 +274,7 @@ export const SidePanel = memo(function SidePanel({
               </Group>
               <Group title="Colour overlay">
                 <div className={`${BOX} gap-2 pr-0`}>
-                  <label className="relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded-[5px] ring-1 ring-white/15" style={{ background: doc.background.overlay ?? "#000000" }}>
+                  <label className="relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded-5 ring-1 ring-white/15" style={{ background: doc.background.overlay ?? "#000000" }}>
                     <input
                       type="color"
                       aria-label="Overlay colour"

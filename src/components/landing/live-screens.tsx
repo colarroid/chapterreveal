@@ -71,7 +71,7 @@ export function HeroScreen() {
   const words = shown ? CUE.length : Math.max(0, Math.floor((at - START_MS) / WORD_MS));
   const known = words >= CUE.length;
   return (
-    <div role="img" aria-label="The preacher says “Open your Bibles to John chapter three verse sixteen”, and John 3:16 goes up on the screen" className="overflow-hidden rounded-[14px] bg-black shadow-[0_18px_44px_-20px_rgba(0,0,0,0.35)] ring-1 ring-line">
+    <div role="img" aria-label="The preacher says “Open your Bibles to John chapter three verse sixteen”, and John 3:16 goes up on the screen" className="overflow-hidden rounded-14 bg-black shadow-[0_18px_44px_-20px_rgba(0,0,0,0.35)] ring-1 ring-line">
       <div className="relative aspect-video">
         <SlideView slide={shown ? VERSE : null} visible={shown} theme={SCRIPTURE} />
       </div>
@@ -108,14 +108,14 @@ function ScreenCard({ title, note, tiles, children }: { title: string; note: str
       </figcaption>
       <div className="[container-type:inline-size]">
         <div className="relative pt-[5.2cqw] pb-[2cqw] sm:px-[2.6cqw]">
-          <div className="rounded-[7cqw] bg-surface-3/30 p-[2.2cqw]">
-            <div className="relative aspect-video overflow-hidden rounded-[4.8cqw] bg-black">{children}</div>
+          <div className="rounded-[calc(7cqw*var(--smooth))] bg-surface-3/30 p-[2.2cqw]">
+            <div className="relative aspect-video overflow-hidden rounded-[calc(4.8cqw*var(--smooth))] bg-black">{children}</div>
           </div>
           {tiles?.map((tile, i) => (
             <span
               key={i}
               aria-hidden
-              className={`absolute grid size-[12.5cqw] place-items-center rounded-[2.9cqw] bg-menu shadow-[0_0.5cqw_0.6cqw_rgb(0_0_0/0.09),0_2cqw_1.6cqw_rgb(0_0_0/0.05)] ${i ? "top-[12.5cqw] right-0" : "top-[1.6cqw] right-[14.5cqw]"}`}
+              className={`absolute grid size-[12.5cqw] place-items-center rounded-[calc(2.9cqw*var(--smooth))] bg-menu shadow-[0_0.5cqw_0.6cqw_rgb(0_0_0/0.09),0_2cqw_1.6cqw_rgb(0_0_0/0.05)] ${i ? "top-[12.5cqw] right-0" : "top-[1.6cqw] right-[14.5cqw]"}`}
             >
               {tile}
             </span>

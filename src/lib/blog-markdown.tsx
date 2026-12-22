@@ -95,7 +95,7 @@ export function Markdown({ text }: { text: string }) {
         blocks.push(
           <figure key={key()} className="my-10">
             {/* eslint-disable-next-line @next/next/no-img-element -- the post's own picture, sized by its storage */}
-            <img src={sized(image[2], 1400)} alt={image[1]} loading="lazy" className="w-full rounded-[10px]" />
+            <img src={sized(image[2], 1400)} alt={image[1]} loading="lazy" className="w-full rounded-10" />
             {image[1] && <figcaption className="mt-3 type-small text-muted">{image[1]}</figcaption>}
           </figure>,
         );

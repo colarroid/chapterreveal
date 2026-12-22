@@ -249,7 +249,7 @@ export default async function Home() {
       <Reveal as="section" className="bg-bg pb-24 sm:pb-32">
         <ul className="reveal-cascade mx-auto grid max-w-[80rem] gap-2.5 px-5 sm:px-12 lg:grid-cols-3" style={{ "--delay": "0.3s" } as CSSProperties}>
           {REASONS.map(({ title, body }, i) => (
-            <li key={title} className="flex flex-col overflow-hidden rounded-[4px] bg-surface">
+            <li key={title} className="flex flex-col overflow-hidden rounded-sm bg-surface">
               <div className="p-[18px]">
                 <h3 className="type-title">{title}</h3>
                 <p className="mt-4 type-body text-muted">{body}</p>
@@ -300,7 +300,7 @@ export default async function Home() {
             everything stacks. */}
         <div className="reveal-fade mx-auto mt-6 max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.3s" } as CSSProperties}>
           <div className="@container tracking-[-0.01em]">
-            <div className="flex flex-col items-stretch gap-5 rounded-[4px] bg-surface p-3 @[1120px]:flex-row">
+            <div className="flex flex-col items-stretch gap-5 rounded-sm bg-surface p-3 @[1120px]:flex-row">
               <div className="flex min-w-0 flex-1 flex-col items-stretch gap-2 @[620px]:flex-row @[620px]:gap-3">
                 <h2 className="flex shrink-0 items-center px-1 pt-1 @[620px]:w-[18px] @[620px]:justify-center @[620px]:p-0">
                   <span className="text-[12.3px] leading-[1.5] font-light whitespace-nowrap text-muted opacity-30 @[620px]:-rotate-90">Get started</span>
@@ -310,7 +310,7 @@ export default async function Home() {
                     <li key={title} className="flex min-w-0 flex-1">
                       <Link
                         href={href}
-                        className="flex min-h-[100px] w-full flex-col justify-between gap-3.5 rounded-[4px] bg-bg p-4 transition-shadow duration-[var(--speed-md)] hover:shadow-[0_0_0_1px_rgba(18,18,17,0.14),0_4px_14px_rgba(18,18,17,0.06)]"
+                        className="flex min-h-[100px] w-full flex-col justify-between gap-3.5 rounded-sm bg-bg p-4 transition-shadow duration-[var(--speed-md)] hover:shadow-[0_0_0_1px_rgba(18,18,17,0.14),0_4px_14px_rgba(18,18,17,0.06)]"
                       >
                         <h3 className="text-[13.18px] leading-[1.4] font-medium [text-box:trim-both_cap_alphabetic]">
                           <b className="font-medium text-accent">Step {i + 1}</b> {title}

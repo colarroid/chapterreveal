@@ -93,7 +93,7 @@ const KEY_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
  */
 function NotesFrame({ chroma, moving, alive, keyboard, topBar, children }: { chroma?: string; moving: boolean; alive: boolean; keyboard: boolean; topBar: boolean; children: ReactNode }) {
   return (
-    <div className="absolute inset-0 overflow-hidden" style={{ background: chroma ?? "#0b0b0c" }}>
+    <div className="corners-plain absolute inset-0 overflow-hidden" style={{ background: chroma ?? "#0b0b0c" }}>
       {/* The background, moving like a film loop on the projector and livestream (`alive`; still in the
           console's previews, so the operator's computer isn't drawing several): its light drifting, its dust
           and scratches flickering frame to frame, its grain dancing. Movement only, no redrawing. */}

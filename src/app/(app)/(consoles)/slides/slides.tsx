@@ -1671,7 +1671,7 @@ export function Slides({
                   {/* Lifts when pressed; while it's being dragged, its place waits sunken; dropped, it settles in. */}
                   <span
                     data-thumb
-                    className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-1 ${isLive ? "transition" : "slide-lift"} ${
+                    className={`corners-plain relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-1 ${isLive ? "transition" : "slide-lift"} ${
                       onAir === s.id ? "ring-negative" : s.id === selected ? "ring-accent" : "ring-transparent hover:ring-line-strong"
                     } ${dragging === s.id ? "slide-lifted-out" : ""} ${landed === s.id ? "slide-settle" : ""}`}
                   >
@@ -1762,7 +1762,7 @@ export function Slides({
             />
           ) : qr && !current ? (
             // The members' QR code is up and no slide is chosen: just what's on screen.
-            <div className="overflow-hidden rounded-lg ring-1 ring-negative">
+            <div className="corners-plain overflow-hidden rounded-lg ring-1 ring-negative">
               <div className="aspect-video">
                 <SlideView slide={qr} muted />
               </div>
@@ -1772,7 +1772,7 @@ export function Slides({
               {/* The whole slide, always: as wide as fits, and no taller than the space (smaller if it must). */}
               <div className="grid min-h-[200px] flex-1 place-items-center [container-type:size]">
               <div
-                className={`overflow-hidden rounded-lg ring-1 ${qr || onAir === current.id ? "ring-negative" : "ring-line"}`}
+                className={`corners-plain overflow-hidden rounded-lg ring-1 ${qr || onAir === current.id ? "ring-negative" : "ring-line"}`}
                 style={{ width: "min(100cqw, calc(100cqh * 16 / 9))" }}
               >
                 <div className="group relative aspect-video">

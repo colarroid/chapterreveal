@@ -60,7 +60,7 @@ export default async function BlogPage() {
             Read more at the foot; on the right a square cover with the
             post's cover words centred on brand green. */}
         <Reveal as="section" aria-label="Featured post">
-          <div className="reveal-fade grid gap-6 rounded-[10px] bg-surface p-4 md:grid-cols-2 md:items-center md:gap-x-[60px] lg:items-stretch lg:gap-x-[112px] lg:p-6" style={{ "--delay": "0.2s" } as CSSProperties}>
+          <div className="reveal-fade grid gap-6 rounded-10 bg-surface p-4 md:grid-cols-2 md:items-center md:gap-x-[60px] lg:items-stretch lg:gap-x-[112px] lg:p-6" style={{ "--delay": "0.2s" } as CSSProperties}>
             <div className="flex flex-col justify-between gap-8">
               <div>
                 <p className="type-eyebrow text-muted">{featured ? <time dateTime={featured.date}>{DATE.format(new Date(featured.date))}</time> : "Coming soon"}</p>
@@ -97,7 +97,7 @@ export default async function BlogPage() {
                 </div>
               </div>
             </div>
-            <PostCover words={featured ? featured.cover : "Coming soon"} slug={featured?.slug} tone={featured?.tone} image={featured?.image} className="rounded-[6px] max-md:order-first" />
+            <PostCover words={featured ? featured.cover : "Coming soon"} slug={featured?.slug} tone={featured?.tone} image={featured?.image} className="rounded-md max-md:order-first" />
           </div>
         </Reveal>
 
