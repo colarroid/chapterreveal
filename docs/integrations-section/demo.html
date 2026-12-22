@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Integrations section: working copy of the design</title>
+<!--
+  A stand-alone copy of the design in README.md, so it can be built from this
+  file alone. Open it in a browser. Our own code; the tiles and words are
+  placeholders. It isn't part of the website.
+-->
+<style>
+  :root {
+    /* The reference's own colours. README.md has ReedArk's in their place. */
+    --section: #1c130f;
+    --text: #fbfcf9;
+    --text-soft: #928b87;
+    --label: #d5d9cc;
+    --tile: #ffffff;
+    --glyph: #1c0f0f;
+    --badge: #322727;
+    --badge-ring: #1c0f0f;
+    --mark: #ceffcc;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: system-ui, sans-serif; background: #fff; }
+  .spacer { height: 110vh; }
+
+  .section { background: var(--section); color: var(--text); overflow: hidden; }
+  .container { width: 100%; max-width: 1408px; margin-inline: auto; padding: 32px 20px 64px; min-height: 480px; display: flex; align-items: center; }
+  .row { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; row-gap: 48px; }
+  .wheel-col { flex: 1; width: 100%; max-width: 644px; }
+  .text-col { flex: 1; max-width: 668px; }
+
+  .wheel { position: relative; width: 100%; max-width: 644px; aspect-ratio: 1; perspective: 800px; perspective-origin: 50% 50%; cursor: grab; touch-action: pan-y; user-select: none; }
+  .wheel:active { cursor: grabbing; }
+  .disc { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
+  .slot { position: absolute; aspect-ratio: 1; translate: -50% -50%; }
+  .turn { width: 100%; height: 100%; }
+  .tile { width: 100%; height: 100%; display: grid; place-items: center; background: var(--tile); border-radius: 10px; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); will-change: transform; transform: translateY(-180%); opacity: 0; }
+  .wheel.in .tile { transform: none; opacity: 1; transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: calc(var(--order) * 80ms); }
+  .tile svg { width: 100%; height: 100%; rotate: -90deg; }
+  .mark { position: absolute; inset: 0; display: grid; place-items: center; }
+  .mark svg { width: 24px; height: 24px; scale: 1.2; }
+
+  h2 { max-width: 571px; font-weight: 420; line-height: 1.2; font-size: clamp(28px, calc(0.5vw + 25.6px), 32px); }
+  h2 span { color: var(--text-soft); }
+  .line { display: flex; align-items: center; gap: 16px; margin-top: 32px; }
+  .label { color: var(--label); font-size: 16px; line-height: 1.45; letter-spacing: 0.02em; opacity: 0; translate: 0 -16px; transition: opacity 0.5s, translate 0.5s; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  .badges { display: flex; align-items: center; gap: 16px; }
+  .stack { display: flex; }
+  .badge { width: 44px; height: 44px; scale: 0; transition: scale 0.3s cubic-bezier(0.4, 0, 0.2, 1); transition-delay: calc(var(--i) * 100ms); }
+  .badge + .badge { margin-left: -16px; }
+  .badge svg { display: block; width: 100%; height: 100%; }
+  .more { font-size: 15px; line-height: 1; font-weight: 440; letter-spacing: 0.02em; opacity: 0; translate: 16px 0; transition: opacity 0.5s 0.4s, translate 0.5s 0.4s; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  .line.in .label, .line.in .more { opacity: 1; translate: 0 0; }
+  .line.in .badge { scale: 1; }
+
+  @media (min-width: 768px) {
+    .container { min-height: 800px; padding-block: 80px; }
+    .row { flex-direction: row; }
+    .wheel-col { width: auto; }
+    .wheel { translate: -25% -40px; }
+    .line { gap: 32px; }
+  }
+  @media (min-width: 1024px) { .container { padding-inline: 48px; } }
+  /* Ours: the reference has no still version of the wheel. */
+  @media (prefers-reduced-motion: reduce) { .tile, .label, .badge, .more { transition: none !important; } }
+</style>
+
+<div class="spacer"></div>
+<section class="section">
+  <div class="container">
+    <div class="row">
+      <div class="wheel-col"><div class="wheel"><div class="disc"></div></div></div>
+      <div class="text-col">
+        <h2>First sentence, in the bright colour, says what it connects to. <span>Then one or two softer sentences answer the worry that follows, or give the other way.</span></h2>
+        <div class="line">
+          <div class="label">Works with</div>
+          <div class="badges"><div class="stack"></div><div class="more">+more</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="spacer"></div>
+
+<script>
+  const NAMES = ["OBS", "vMix", "Zoom", "Meet"]; // Placeholders: real logos go here, one per tile.
+  const BADGES = ["OBS", "vMix", "Zoom", "Meet", "…"];
+
+  const SLOTS = Math.max(14, NAMES.length); // Fewer than 14 logos repeat round the wheel.
+  const RADIUS = 42; // % of the wheel's box, from its centre to a tile's centre
+  const GAP = 0.35; // share of each step left empty between tiles
+  const TILE = 2 * RADIUS * Math.sin(Math.PI / SLOTS) * (1 - GAP); // % of the box: 12.15 for 14
+  const FACE_Y = -10, TILT = 50, AXIS = -45; // degrees
+  const SCROLL_TILT = -20; // degrees added to both, from the section's first pixel in to its last out
+  const IDLE = 6; // degrees a second
+  const SCROLL_BOOST = 0.15; // degrees a second for each pixel a second scrolled
+  const FALLOFF = 1.6;
+
+  const wheel = document.querySelector(".wheel"), disc = document.querySelector(".disc"), line = document.querySelector(".line");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const word = (t, size, fill) => `<text x="50%" y="50%" dy=".35em" text-anchor="middle" font-family="system-ui" font-weight="700" font-size="${size}" fill="${fill}">${t}</text>`;
+
+  const slots = Array.from({ length: SLOTS }, (_, i) => {
+    const turn = (i / SLOTS) * 360, angle = turn - 90, rad = (angle * Math.PI) / 180;
+    const el = document.createElement("div");
+    el.className = "slot";
+    el.style.cssText = `left:${50 + RADIUS * Math.cos(rad)}%;top:${50 + RADIUS * Math.sin(rad)}%;width:${TILE}%`;
+    // The bottom tile comes in first, then round clockwise.
+    const order = (i - Math.floor(SLOTS / 2) + SLOTS) % SLOTS;
+    el.innerHTML = `<div class="turn" style="transform:rotate(${turn}deg)"><div class="tile" style="--order:${order}"><svg viewBox="0 0 90 90">${word(NAMES[i % NAMES.length], 14, "var(--glyph)")}</svg></div></div>`;
+    disc.append(el);
+    return { el, angle };
+  });
+  disc.insertAdjacentHTML("beforeend", `<div class="mark"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="var(--mark)"/></svg></div>`);
+  document.querySelector(".stack").innerHTML = BADGES.map((t, i) => `<div class="badge" style="--i:${i}"><svg viewBox="0 0 52 52"><rect x="2" y="2" width="48" height="48" rx="10" fill="var(--badge)" stroke="var(--badge-ring)" stroke-width="4"/>${word(t, 11, "#fff")}</svg></div>`).join("");
+
+  let spin = 0;
+  function draw(add) {
+    disc.style.transform = `rotateY(${FACE_Y + add}deg) rotate(${-AXIS}deg) rotateX(${TILT + add}deg) rotate(${AXIS}deg) rotateZ(${spin}deg)`;
+    // Brightest at 3 o'clock (0.8), gone by about 144 degrees away.
+    for (const s of slots) {
+      const a = (((s.angle + spin) % 360) + 360) % 360;
+      s.el.style.opacity = Math.max(0, 0.8 - Math.min(a, 360 - a) / 180) ** FALLOFF;
+    }
+  }
+  // 0 as the wheel's top reaches the window's foot, 1 as its foot leaves the top.
+  function scrollTilt() {
+    let top = 0;
+    const h = wheel.offsetHeight;
+    for (let el = wheel; el; el = el.offsetParent) top += el.offsetTop; // the layout box, so the wheel's own shift doesn't count
+    return SCROLL_TILT * Math.min(1, Math.max(0, (scrollY + innerHeight - top) / (innerHeight + h)));
+  }
+
+  // Dragging: a full width is half a turn, and letting go throws it.
+  let dragging = false, lastX = 0, lastMove = 0, speed = 0, fling = 0;
+  wheel.addEventListener("pointerdown", (e) => { dragging = true; fling = 0; speed = 0; lastX = e.clientX; lastMove = e.timeStamp; wheel.setPointerCapture(e.pointerId); });
+  wheel.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const moved = (e.clientX - lastX) / (wheel.getBoundingClientRect().width || 1);
+    speed = moved / Math.max(0.001, (e.timeStamp - lastMove) / 1000); // widths a second
+    lastX = e.clientX; lastMove = e.timeStamp;
+    spin -= 180 * moved;
+  });
+  const drop = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    const v = e.timeStamp - lastMove > 30 ? 0 : speed;
+    fling = Math.max(-600, Math.min(600, -180 * (v + Math.abs(v) * v * 0.12)));
+  };
+  wheel.addEventListener("pointerup", drop);
+  wheel.addEventListener("pointercancel", drop);
+
+  let visible = false;
+  new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(wheel);
+  const once = (el, amount) => {
+    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { el.classList.add("in"); o.disconnect(); } }, { threshold: amount });
+    o.observe(el);
+  };
+  once(wheel, 0.4);
+  once(line, 0.5);
+
+  // The scroll's speed, through a spring (stiffness 400, damping 50, mass 0.5), so the wheel eases with it.
+  let then = performance.now(), y = scrollY, eased = 0, pull = 0, held = false;
+  function frame(now) {
+    const dt = Math.min(40, now - then) / 1000;
+    then = now;
+    if (dt > 0 && !held) {
+      const v = (scrollY - y) / dt;
+      y = scrollY;
+      for (let t = 0; t < dt; t += 0.001) { pull += ((400 * (v - eased) - 50 * pull) / 0.5) * 0.001; eased += pull * 0.001; }
+      if (visible && !reduced && !dragging) {
+        if (Math.abs(fling) > 0.02) { spin += fling * dt; fling *= Math.exp(-2.2 * dt); }
+        spin += (IDLE + eased * SCROLL_BOOST) * dt;
+      }
+      if (visible) draw(reduced ? SCROLL_TILT / 2 : scrollTilt());
+    }
+    requestAnimationFrame(frame);
+  }
+  draw(0);
+  requestAnimationFrame(frame);
+  // For checking a pose: holds the wheel still at this turn and added tilt.
+  window.pose = (s, add) => { held = true; spin = s; draw(add); };
+  window.wheelState = () => ({ spin, tilt: scrollTilt() });
+</script>
+</html>
