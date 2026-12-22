@@ -136,8 +136,8 @@ export function PointScreens() {
           <div className="grid text-left [text-shadow:0_0.05em_0.35em_rgb(0_0_0/0.8)]">
             {POINTS.map((p, i) => (
               <div key={p.label} aria-hidden={i !== at} className={`[grid-area:1/1] transition-opacity duration-300 ${i === at ? "opacity-100" : "opacity-0"}`}>
-                <p className="text-[2.9cqw] leading-[1.2] font-bold text-[#f5b80b]">{p.label}</p>
-                <p className="text-[4.5cqw] leading-[1.15] font-extrabold tracking-[-0.02em] text-white">{p.lines[0].text}</p>
+                <p className="mb-[0.3em] text-[max(9px,1.9cqw)] leading-[1.2] font-bold text-[#f5b80b]">{p.label}</p>
+                <p className="text-[max(13px,3.6cqw)] leading-[1.15] font-extrabold tracking-[-0.02em] text-white">{p.lines[0].text}</p>
               </div>
             ))}
           </div>
