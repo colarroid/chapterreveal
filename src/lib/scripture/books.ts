@@ -131,9 +131,23 @@ export const ORDINAL_WORDS: Record<string, 1 | 2 | 3> = {
   third: 3, "3rd": 3, three: 3, iii: 3, "3": 3,
 };
 
+/**
+ * Translations named aloud ("…in the KJV"), for the transcriber to expect:
+ * spelled-out abbreviations are easily misheard ("NHEB" came back as "NEB").
+ * Spoken names of every translation the parser knows (spoken-translations.ts),
+ * the most used first: with a long list of songs, the last are left off (lib/live/hints.ts).
+ */
+export const TRANSLATION_KEYTERMS = [
+  "KJV", "NKJV", "NIV", "NLT", "ESV", "AMPC", "TPT", "King James", "New King James", "Amplified", "The Message", "New Living Translation",
+  "NASB", "NHEB", "BSB", "ASV", "BBE", "American King James", "Updated King James",
+  "Amplified Classic", "Passion Translation",
+  "Berean", "Young's Literal", "Darby", "Webster's Bible", "Good News Translation", "Good News Bible", "GNT", "GNB",
+  "NRSV", "NRSVUE", "RSV", "New Revised Standard", "Revised Standard Version",
+];
+
 // Terms sent to the transcriber as keyterm prompts, so book names come back
 // spelled the way the parser expects.
-export function transcriptionKeyterms(): string[] {
+export function bookKeyterms(): string[] {
   const terms = new Set<string>();
   // The 66 only: most churches never read the Deuterocanonical books, and
   // every extra prompt is one more word the transcriber might hear wrongly.
@@ -146,15 +160,5 @@ export function transcriptionKeyterms(): string[] {
     }
   }
   terms.add("Psalm");
-  // Translations named aloud ("…in the KJV"): spelled-out abbreviations are
-  // easily misheard ("NHEB" came back as "NEB").
-  // Spoken names of every translation the parser knows (spoken-translations.ts).
-  for (const t of [
-    "KJV", "NKJV", "NIV", "NLT", "ESV", "NASB", "NHEB", "BSB", "ASV", "BBE", "AMPC", "TPT",
-    "King James", "New King James", "American King James", "Updated King James",
-    "New Living Translation", "Amplified", "Amplified Classic", "The Message", "Passion Translation",
-    "Berean", "Young's Literal", "Darby", "Webster's Bible", "Good News Translation", "Good News Bible", "GNT", "GNB",
-    "NRSV", "NRSVUE", "RSV", "New Revised Standard", "Revised Standard Version",
-  ]) terms.add(t);
   return [...terms];
 }

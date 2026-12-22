@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACKLOG_MAX_BYTES, INLINE_TAIL_S, OPEN_TIMEOUT_MS, SILENT_SOCKET_MS, STALLED_MS, Transcriber } from "./transcriber";
+import { BACKLOG_MAX_BYTES, CATCH_UP_AFTER_MS, INLINE_TAIL_S, OPEN_TIMEOUT_MS, SILENT_SOCKET_MS, STALLED_MS, Transcriber } from "./transcriber";
 
 // A socket under the test's control: it opens, closes and receives when told.
 class FakeSocket {
@@ -109,18 +109,22 @@ describe("transcriber audio backlog", () => {
     const t = new Transcriber(events(), { mode: "sermon", keyterms: ["Chineke", "Olorun"] });
     await t.start();
     const asked = () => (fetch as unknown as { mock: { calls: [string, { body: string }][] } }).mock.calls.map((c) => JSON.parse(c[1].body).keyterms);
-    // Three sockets closed before they ever opened (Harvesting Faith: 1006, every try).
-    for (let i = 0; i < 3; i++) {
+    // Two sockets closed before they ever opened (Harvesting Faith: 1006, every try).
+    for (let i = 0; i < 2; i++) {
       FakeSocket.instances.at(-1)!.drop();
       await vi.advanceTimersByTimeAsync(6000);
     }
-    expect(asked().slice(0, 3)).toEqual([["Chineke", "Olorun"], ["Chineke", "Olorun"], ["Chineke", "Olorun"]]);
-    expect(asked()[3]).toEqual([]);
+    expect(asked().slice(0, 2)).toEqual([["Chineke", "Olorun"], ["Chineke", "Olorun"]]);
+    expect(asked()[2]).toEqual([]);
     expect(t.downBecause).toMatch(/extra hints left off/);
     // It opens without them; new hints are tried again.
     FakeSocket.instances.at(-1)!.open();
     await t.update({ mode: "sermon", keyterms: ["Jehovah"] });
     expect(asked().at(-1)).toEqual(["Jehovah"]);
+    // The same hints again: nothing to open again for.
+    const n = asked().length;
+    await t.update({ mode: "sermon", keyterms: ["Jehovah"] });
+    expect(asked()).toHaveLength(n);
   });
 
   it("a socket that opened and then dropped isn't a refusal: the hints stay", async () => {
@@ -162,28 +166,41 @@ describe("transcriber audio backlog", () => {
     const t = new Transcriber(events());
     await t.start();
     const ws = FakeSocket.instances[0];
-    for (let i = 0; i < 130; i++) t.send(chunk(32000)); // 130 s
-    expect(t.backlogSeconds).toBe(120);
+    for (let i = 0; i < 610; i++) t.send(chunk(32000)); // 610 s
+    expect(t.backlogSeconds).toBe(BACKLOG_MAX_BYTES / 32000);
     ws.open();
     // The live socket picks up from the last moments; the rest goes to a catch-up socket.
     expect(ws.audioBytes).toBe(INLINE_TAIL_S * 32000);
-    await vi.advanceTimersByTimeAsync(0);
-    const catchUp = FakeSocket.instances[1];
-    catchUp.open();
-    expect(catchUp.audioBytes).toBe(BACKLOG_MAX_BYTES - INLINE_TAIL_S * 32000);
+    t.stop();
   });
 
-  it("after a long outage, the words from it are late (for the record), never live", async () => {
-    const ev = { ...events(), onLate: vi.fn() };
+  it("after a long outage, the words from it are late (for the record), never live, and go up without crowding the live ones", async () => {
+    const ev = { ...events(), onLate: vi.fn(), onSettled: vi.fn() };
     const t = new Transcriber(ev);
     await t.start();
     const live = FakeSocket.instances[0];
     for (let i = 0; i < 30; i++) t.send(chunk(32000)); // 30 s while the internet was down
     live.open();
-    await vi.advanceTimersByTimeAsync(0);
+    let said = INLINE_TAIL_S;
+    const talk = async (ms: number) => {
+      for (let i = 0; i < ms; i += 1000) {
+        t.send(chunk(32000));
+        live.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: false, start: said++, duration: 1, channel: { alternatives: [{ transcript: "" }] } }) });
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+    };
+    await talk(CATCH_UP_AFTER_MS);
     const catchUp = FakeSocket.instances[1];
     catchUp.open();
+    await talk(5000);
+    // Twice as fast as it was said, not all at once.
+    expect(catchUp.audioBytes).toBeGreaterThan(8 * 32000);
+    expect(catchUp.audioBytes).toBeLessThan(13 * 32000);
+    await talk(12000);
+    expect(catchUp.audioBytes).toBe(28 * 32000);
+    expect(catchUp.sent.at(-1)).toBe(JSON.stringify({ type: "CloseStream" }));
     catchUp.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, start: 3, duration: 2, channel: { alternatives: [{ transcript: "turn to John three" }] } }) });
+    catchUp.onmessage?.({ data: JSON.stringify({ type: "Metadata" }) });
     expect(ev.onLate).toHaveBeenCalledWith("turn to John three", expect.any(Number));
     expect(ev.onFinal).not.toHaveBeenCalled();
     // The live socket's own words are live.
@@ -355,7 +372,7 @@ describe("transcriber hearing on this computer while the connection is down", ()
     return Object.assign(e, { hear: (pcm: ArrayBuffer) => void e.heard.push(pcm) });
   };
 
-  it("its words are live; when the connection is back it takes up from the moment being spoken, and nothing to catch up", async () => {
+  it("its words are live; when the connection is back it takes up from the moment being spoken", async () => {
     const ev = { ...events(), onLate: vi.fn() };
     const local = ears(true);
     const t = new Transcriber(ev, {}, local);
@@ -378,10 +395,112 @@ describe("transcriber hearing on this computer while the connection is down", ()
     local.onHeard?.("and verse seventeen", Date.now() - 5000, Date.now() - 2000);
     expect(ev.onFinal).toHaveBeenCalledWith("and verse seventeen", expect.any(Number), true);
     local.onHeard?.("said a while ago", Date.now() - 20000, Date.now() - 15000);
-    expect(ev.onLate).toHaveBeenCalledWith("said a while ago", expect.any(Number));
+    expect(ev.onLate).toHaveBeenCalledWith("said a while ago", expect.any(Number), true);
     expect(ev.onFinal).not.toHaveBeenCalledWith("said a while ago", expect.any(Number));
     t.stop();
     expect(local.stop).toHaveBeenCalled();
+  });
+
+  describe("hears the gap again once the connection is back", () => {
+    const heard = (ws: FakeSocket, start: number, transcript: string) => ws.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, start, duration: 2, channel: { alternatives: [{ transcript }] } }) });
+    /** 20 s offline, heard here, then the connection back and the catch-up socket asked for. */
+    const back = async () => {
+      const ev = { ...events(), onLate: vi.fn(), onSettled: vi.fn() };
+      const t = new Transcriber(ev, {}, ears(true));
+      await t.start();
+      const began = Date.now();
+      for (let i = 0; i < 20; i++) {
+        t.send(chunk(32000));
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      FakeSocket.instances[0].open();
+      await vi.advanceTimersByTimeAsync(CATCH_UP_AFTER_MS);
+      return { ev, t, began };
+    };
+    const live = () => FakeSocket.instances[0];
+
+    it("its words are given to keep in place of this computer's", async () => {
+      const { ev, t } = await back();
+      const again = FakeSocket.instances[1];
+      again.open();
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(again.audioBytes).toBe(18 * 32000);
+      heard(again, 1, "turn with me to Hosea ten twelve");
+      expect(ev.onSettled).not.toHaveBeenCalled(); // not until it's all heard
+      again.onmessage?.({ data: JSON.stringify({ type: "Metadata" }) });
+      expect(ev.onSettled).toHaveBeenCalledTimes(1);
+      const [from, to, lines] = ev.onSettled.mock.calls[0];
+      expect(to).toBeGreaterThan(from);
+      expect(lines).toEqual([{ text: "turn with me to Hosea ten twelve", at: expect.any(Number) }]);
+      expect(ev.onFinal).not.toHaveBeenCalled();
+      expect(ev.onLate).not.toHaveBeenCalled();
+      t.stop();
+    });
+
+    it("cut off, it's tried again; failing for good, this computer's words stand", async () => {
+      const { ev, t } = await back();
+      for (let i = 1; i <= 3; i++) {
+        const again = FakeSocket.instances[i];
+        expect(again).toBeDefined();
+        again.open();
+        await vi.advanceTimersByTimeAsync(2000);
+        heard(again, 0, "half of it");
+        again.drop();
+        await vi.advanceTimersByTimeAsync(CATCH_UP_AFTER_MS * 2);
+      }
+      expect(FakeSocket.instances).toHaveLength(4);
+      expect(ev.onSettled).toHaveBeenCalledTimes(1);
+      expect(ev.onSettled.mock.calls[0][2]).toBeNull();
+      t.stop();
+    });
+
+    it("a gap longer than what's kept: the oldest of its own lines are settled as they are, an earlier gap's left alone", async () => {
+      const { ev, t } = await back();
+      live().drop();
+      const began = Date.now();
+      for (let i = 0; i < 660; i++) {
+        t.send(chunk(32000));
+        vi.setSystemTime(Date.now() + 1000);
+      }
+      expect(ev.onSettled.mock.calls.length).toBeGreaterThan(0);
+      let from = began;
+      for (const [a, b, lines] of ev.onSettled.mock.calls) {
+        expect(a).toBeGreaterThanOrEqual(from - 1000);
+        expect(b).toBeGreaterThan(a);
+        expect(lines).toBeNull();
+        from = b;
+      }
+      expect(from).toBeLessThan(began + 70_000);
+      t.stop();
+    });
+
+    it("nothing heard in it: this computer's words stand", async () => {
+      const { ev, t } = await back();
+      FakeSocket.instances[1].open();
+      await vi.advanceTimersByTimeAsync(11_000);
+      FakeSocket.instances[1].onmessage?.({ data: JSON.stringify({ type: "Metadata" }) });
+      expect(ev.onSettled.mock.calls[0][2]).toBeNull();
+      t.stop();
+    });
+
+    it("waits while the live words trail, and stops when the connection goes again", async () => {
+      const { ev, t } = await back();
+      const again = FakeSocket.instances[1];
+      again.open();
+      await vi.advanceTimersByTimeAsync(1000);
+      for (let i = 0; i < 6; i++) t.send(chunk(32000));
+      live().onmessage?.({ data: JSON.stringify({ type: "Results", is_final: false, start: 0, duration: 1, channel: { alternatives: [{ transcript: "" }] } }) });
+      const so = again.audioBytes;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(again.audioBytes).toBe(so);
+      live().drop();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(again.readyState).toBe(3);
+      expect(ev.onSettled).not.toHaveBeenCalled(); // still to come, with the connection
+      t.stop();
+      // The service over: whatever wasn't heard again stands as it was.
+      expect(ev.onSettled).toHaveBeenLastCalledWith(0, Infinity, null);
+    });
   });
 
   it("ready only partway through a gap: it hears what was held so far too, so nothing is skipped", async () => {

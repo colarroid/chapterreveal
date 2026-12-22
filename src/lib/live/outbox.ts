@@ -22,6 +22,19 @@ interface Entry {
   create?: boolean;
   /** Failed sends while online. */
   tries?: number;
+  /**
+   * A line this computer heard itself while the connection was down, said
+   * then (ms since 1970): not sent yet, as the same moments are being heard
+   * again by the better transcriber (settle).
+   */
+  heldAt?: number;
+}
+
+/** A line heard again once the connection was back. */
+export interface Reheard {
+  text: string;
+  /** When it was said (ms since 1970). */
+  at: number;
 }
 
 const STORAGE_KEY = "scripture.outbox";
@@ -52,6 +65,8 @@ export class Outbox {
   constructor(private supabase: SupabaseClient) {
     try {
       this.entries = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+      // Held when the page went: the audio went with it, so these lines are the record.
+      for (const e of this.entries) delete e.heldAt;
     } catch {
       this.entries = [];
     }
@@ -62,13 +77,54 @@ export class Outbox {
   }
 
   get pending(): number {
-    return this.entries.length;
+    return this.entries.filter((e) => e.heldAt === undefined).length;
   }
 
   add(table: Table, row: Record<string, unknown>) {
     this.entries.push({ table, row });
     this.save();
     void this.flush();
+  }
+
+  /** A transcript line kept here, not sent, until the moments around it are settled. `at`: when it was said. */
+  hold(row: Record<string, unknown>, at: number) {
+    this.entries.push({ table: "transcript_segments", row, heldAt: at });
+    this.save();
+  }
+
+  /**
+   * The held lines of a service said between `from` and `to`: sent as they
+   * are (`lines` null: they weren't heard again), or with the words heard
+   * again in their place. Those go under the held lines' own numbers, which
+   * keep them where they were said: each by the held line nearest in time.
+   * Returns false with nothing held there to put them in place of.
+   */
+  settle(serviceId: string, from: number, to: number, lines: Reheard[] | null): boolean {
+    const held = this.entries.filter((e) => e.heldAt !== undefined && e.row.service_id === serviceId && e.heldAt >= from && e.heldAt <= to).sort((a, b) => Number(a.row.seq) - Number(b.row.seq));
+    if (!held.length) return false;
+    if (lines) {
+      const words = new Map<Entry, Reheard[]>();
+      let i = 0;
+      for (const l of [...lines].sort((a, b) => a.at - b.at)) {
+        while (i + 1 < held.length && Math.abs(held[i + 1].heldAt! - l.at) <= Math.abs(held[i].heldAt! - l.at)) i++;
+        words.set(held[i], [...(words.get(held[i]) ?? []), l]);
+      }
+      const gone = new Set<Entry>();
+      for (const e of held) {
+        const w = words.get(e);
+        if (!w) gone.add(e);
+        else {
+          const shift = w[0].at - e.heldAt!;
+          const text = w.map((l) => l.text).join(" ");
+          e.row = { ...e.row, text, start_ms: Math.max(0, Math.round(Number(e.row.start_ms) + shift)), end_ms: Math.max(0, Math.round(Number(e.row.start_ms) + shift + text.split(/\s+/).length * 350)) };
+        }
+      }
+      this.entries = this.entries.filter((e) => !gone.has(e));
+    }
+    for (const e of held) delete e.heldAt;
+    this.save();
+    void this.flush();
+    return true;
   }
 
   /** A service started with no internet: created once the connection allows, before its lines. */
@@ -87,11 +143,11 @@ export class Outbox {
 
   /** Sends everything waiting. Safe to call often; runs one batch at a time. */
   async flush(): Promise<void> {
-    if (this.sending || this.entries.length === 0) return;
+    if (this.sending || this.pending === 0) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
     this.sending = true;
     try {
-      const batch = this.entries.slice();
+      const batch = this.entries.filter((e) => e.heldAt === undefined);
       const failed: Entry[] = [];
       const fail = (e: Entry, code: string | undefined) => {
         // Only a refusal from the database itself (it carries a Postgres
@@ -153,7 +209,7 @@ export class Outbox {
     } catch {
       // Storage full or blocked: entries still live in memory for this tab.
     }
-    this.onPending?.(this.entries.length);
+    this.onPending?.(this.pending);
   }
 }
 

@@ -7,7 +7,8 @@ import { QuietGate, SentClock } from "./quiet-gate";
 // while the socket is down waits here. A short gap goes up first on the new
 // socket. A long one doesn't: the live socket starts from what's being said
 // now, and what was said meanwhile goes to a second, catch-up socket whose
-// words are only kept for the service's record (onLate), never acted on.
+// words are only kept for the service's record (onLate; onSettled, where this
+// computer had heard the same moments itself), never acted on.
 // Sending a long backlog first left the transcript minutes behind the
 // preacher for the rest of the service (Hope Nation and another church,
 // 2026-11-22: fine again only after a refresh). And a live socket that falls
@@ -32,7 +33,13 @@ export interface TranscriberEvents {
    * connection was down, or by a socket that fell behind): for the record
    * only. `spokenAt` is about when they were said (ms since 1970).
    */
-  onLate?(text: string, spokenAt: number): void;
+  onLate?(text: string, spokenAt: number, offline?: boolean): void;
+  /**
+   * What this computer heard between `from` and `to` is settled: `lines` are
+   * the same moments heard again by the online transcriber, to keep instead;
+   * null, they won't be, and its own words stand.
+   */
+  onSettled?(from: number, to: number, lines: { text: string; at: number }[] | null): void;
 }
 
 interface SessionInfo {
@@ -89,8 +96,11 @@ export const STALLED_MS = 30_000;
  * replaced, and audio from then on waits in the backlog for the new one.
  */
 export const SILENT_SOCKET_MS = 15_000;
-/** Sockets refused in a row before the extra hints are left off (Transcriber.plain). */
-export const REFUSED_BEFORE_PLAIN = 3;
+/**
+ * Sockets refused in a row before the extra hints are left off
+ * (Transcriber.plain). Three until December 2026: about 7 seconds unheard.
+ */
+export const REFUSED_BEFORE_PLAIN = 2;
 
 async function fetchSession(request: SessionRequest): Promise<SessionInfo> {
   const res = await fetch("/api/transcription/session", {
@@ -106,11 +116,26 @@ async function fetchSession(request: SessionRequest): Promise<SessionInfo> {
 
 /**
  * How much audio to hold while the socket is down: 16-bit mono at 16 kHz,
- * two minutes (about 4 MB). Church internet drops for longer than half a
- * minute (Hope Nation, 2026-11-15: 37 seconds), and what was said meanwhile
- * still gets transcribed once it's back.
+ * ten minutes (about 19 MB). What was said meanwhile is transcribed once the
+ * connection is back, in place of what this computer made of it (it does
+ * well with a clear preacher, but over singing it repeats itself and makes
+ * words up: Sons of God is Zion, 2026-12-13, 62 of its 174 lines).
  */
-export const BACKLOG_MAX_BYTES = 120 * 16000 * 2;
+export const BACKLOG_MAX_BYTES = 600 * 16000 * 2;
+/** Of what's held, this computer's own model starts from no further back than this, or it would never catch up. */
+export const HEAR_FROM_S = 120;
+/** The connection is given this long to settle before what it missed goes up. */
+export const CATCH_UP_AFTER_MS = 4_000;
+/** What was missed goes up this many times faster than it was said: the live words come first on a church's line. */
+export const CATCH_UP_SPEED = 2;
+/** The live transcript trailing by this much, or this many bytes still waiting to go: the catch-up waits. */
+const CATCH_UP_YIELD_MS = 3_000;
+const CATCH_UP_MAX_WAITING = 64_000;
+/** A stretch is tried this many times. */
+const CATCH_UP_TRIES = 3;
+const CATCH_UP_TICK_MS = 250;
+/** In a gap longer than what's held, how often the lines too old to be heard again are said to be so. */
+const LOST_TOLD_EVERY_MS = 30_000;
 /** A gap this short goes up first on the live socket (a few seconds behind, briefly). */
 export const INLINE_BACKLOG_S = 5;
 /** Of a longer gap, this much (the words being said right now) still goes first on the live socket. */
@@ -127,6 +152,14 @@ interface DeepgramResult {
   start?: number;
   duration?: number;
   channel?: { alternatives: { transcript: string }[] };
+}
+
+/** A stretch said while the connection was down, to be transcribed now it's back; `heardHere`: this computer has its own words for it. */
+interface Missed {
+  chunks: { pcm: ArrayBuffer; at: number }[];
+  bytes: number;
+  heardHere: boolean;
+  tries: number;
 }
 
 /** Sockets whose words are late: a catch-up, or a live one swapped out for falling behind. */
@@ -176,6 +209,12 @@ export class Transcriber {
   /** When this connection's audio started (ms since 1970): its timestamps count from here. */
   private connStart = 0;
   private backlogBytes = 0;
+  /** What was missed, oldest first, and the stretch being transcribed now. */
+  private missed: Missed[] = [];
+  private catching: { stop(): void } | null = null;
+  private catchTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Heard here in this gap, and said before this: too long ago to be heard again, and said so (onSettled). */
+  private lostTold = 0;
   sampleRate = 16000;
   /** Near-silent audio isn't sent (lib/live/quiet-gate.ts). */
   private gate = new QuietGate();
@@ -193,7 +232,7 @@ export class Transcriber {
         // With the connection back, the live transcript is what's being said
         // now: words heard here that are older than a moment (it was behind)
         // go to the record only.
-        if (!this.hearingHere && Date.now() - to > FRESH_AFTER_BACK_MS) this.ev.onLate?.(text, from);
+        if (!this.hearingHere && Date.now() - to > FRESH_AFTER_BACK_MS) this.ev.onLate?.(text, from, true);
         else {
           // The provisional words give way to the finished line.
           if (this.hearingHere) this.ev.onPartial("", 0, true);
@@ -307,18 +346,20 @@ export class Transcriber {
       if (this.hearingHere) {
         // Heard on this computer meanwhile: the connection takes up from the
         // moment being spoken (the last INLINE_TAIL_S), so its words are the
-        // ones said now; this computer finishes everything before that.
+        // ones said now; this computer finishes everything before that, and
+        // the online transcriber then hears it again, for the record.
         let tail = 0;
         let cut = held.length;
         while (cut > 0 && tail < INLINE_TAIL_S * bytesPerS) tail += held[--cut].pcm.byteLength;
         inline = held.slice(cut);
         this.local!.stopHearing(tail);
+        this.miss(held.slice(0, cut), true);
       } else if (total > INLINE_BACKLOG_S * bytesPerS) {
         let tail = 0;
         let cut = held.length;
         while (cut > 0 && tail < INLINE_TAIL_S * bytesPerS) tail += held[--cut].pcm.byteLength;
         inline = held.slice(cut);
-        void this.catchUp(held.slice(0, cut));
+        this.miss(held.slice(0, cut), false);
       }
       this.hearingHere = null;
       this.connStart = inline[0]?.at ?? Date.now();
@@ -342,6 +383,7 @@ export class Transcriber {
         }
       }, 4000);
       this.ev.onStatus("live");
+      this.catchUpSoon();
     };
     let clock = this.clock;
     ws.onmessage = (m) => {
@@ -405,6 +447,8 @@ export class Transcriber {
    * meanwhile waits in the backlog; nothing is lost.
    */
   async update(request: SessionRequest): Promise<void> {
+    // The same hints as now (a song opened that's in the playlist already): nothing to open again for.
+    if (JSON.stringify(request) === JSON.stringify(this.request)) return;
     this.request = request;
     this.plain = false;
     this.refused = 0;
@@ -439,39 +483,124 @@ export class Transcriber {
     void this.connect();
   }
 
+  /** A stretch to transcribe now the connection's back: ten minutes of them at most, the oldest let go first. */
+  private miss(chunks: { pcm: ArrayBuffer; at: number }[], heardHere: boolean) {
+    if (!chunks.length) return;
+    this.missed.push({ chunks, bytes: chunks.reduce((n, c) => n + c.pcm.byteLength, 0), heardHere, tries: 0 });
+    while (this.missed.length > 1 && this.missed.reduce((n, m) => n + m.bytes, 0) > BACKLOG_MAX_BYTES) this.letGo(this.missed[0], null);
+  }
+
+  /** Done with a stretch: heard again (`lines`), or not to be. */
+  private letGo(m: Missed, lines: { text: string; at: number }[] | null) {
+    this.missed = this.missed.filter((x) => x !== m);
+    if (m.heardHere) {
+      const last = m.chunks[m.chunks.length - 1];
+      this.ev.onSettled?.(m.chunks[0].at, last.at + (last.pcm.byteLength / 2 / this.sampleRate) * 1000, lines);
+    } else for (const l of lines ?? []) this.ev.onLate?.(l.text, l.at);
+  }
+
+  private catchUpSoon(after = CATCH_UP_AFTER_MS) {
+    if (this.catchTimer) clearTimeout(this.catchTimer);
+    this.catchTimer = setTimeout(() => void this.catchUp(), after);
+  }
+
   /**
    * What was said while the connection was down, beyond the last moments:
    * transcribed on a socket of its own, its words late (for the record),
-   * while the live socket carries on from now. A failure here loses only
-   * the record of those words, never the live transcript.
+   * while the live socket carries on from now and comes first: this one
+   * sends a little at a time, and waits whenever the line is busy or the
+   * live words trail. Cut off, the stretch is tried again; failing for good
+   * loses only the better record of it, never the live transcript.
    */
-  private async catchUp(chunks: { pcm: ArrayBuffer; at: number }[]) {
-    if (!chunks.length || this.closing) return;
+  private async catchUp() {
+    const m = this.missed[0];
+    if (!m || this.catching || this.closing || this.ws?.readyState !== WebSocket.OPEN) return;
+    let stopped = false;
+    let ws: WebSocket | null = null;
+    let tick: ReturnType<typeof setInterval> | null = null;
+    let lines: { text: string; at: number }[] = [];
+    let sent = false;
+    const over = (ok: boolean) => {
+      if (stopped) return;
+      stopped = true;
+      this.catching = null;
+      if (tick) clearInterval(tick);
+      try {
+        ws?.close();
+      } catch {}
+      if (this.closing || !this.missed.includes(m)) return;
+      // Nothing heard in it at all: this computer's own words, if any, stand.
+      if (ok) this.letGo(m, lines.length ? lines : null);
+      else if (m.tries >= CATCH_UP_TRIES) this.letGo(m, m.heardHere ? null : lines);
+      if (this.missed.length) this.catchUpSoon(ok ? 0 : CATCH_UP_AFTER_MS * 2);
+    };
+    this.catching = { stop: () => over(false) };
+    m.tries += 1;
     let info: SessionInfo;
     try {
-      info = await fetchSession(this.request);
+      info = await fetchSession(this.plain ? { ...this.request, keyterms: [] } : this.request);
     } catch {
-      return;
+      return over(false);
     }
-    const ws = new WebSocket(info.url, info.protocols);
+    if (stopped || this.closing) return over(false);
+    ws = new WebSocket(info.url, info.protocols);
     ws.binaryType = "arraybuffer";
     late.add(ws);
-    const from = chunks[0].at;
-    const give = setTimeout(() => ws.close(), 120_000);
-    ws.onopen = () => {
-      for (const c of chunks) ws.send(c.pcm);
-      ws.send(JSON.stringify({ type: "CloseStream" }));
+    const side = ws;
+    const bytesPerS = 2 * this.sampleRate;
+    const giveUpAt = Date.now() + 60_000 + (m.bytes / bytesPerS) * 2000;
+    const gate = new QuietGate(this.sampleRate);
+    const clock = new SentClock();
+    clock.start(m.chunks[0].at);
+    let next = 0;
+    let bytes = 0;
+    let room = 0;
+    let lastSend = 0;
+    side.onopen = () => {
+      lines = [];
+      lastSend = Date.now();
     };
-    ws.onmessage = (m) => {
-      if (typeof m.data !== "string") return;
+    tick = setInterval(() => {
+      if (Date.now() > giveUpAt || this.ws?.readyState !== WebSocket.OPEN) return over(false);
+      if (side.readyState !== WebSocket.OPEN || sent) return;
+      if (this.lag > CATCH_UP_YIELD_MS || (side.bufferedAmount ?? 0) > CATCH_UP_MAX_WAITING) {
+        if (Date.now() - lastSend > 4000) {
+          side.send(JSON.stringify({ type: "KeepAlive" }));
+          lastSend = Date.now();
+        }
+        return;
+      }
+      // What a long chunk took over its share comes off the next.
+      room = Math.min(0, room) + (CATCH_UP_TICK_MS / 1000) * CATCH_UP_SPEED * bytesPerS;
+      while (room > 0 && next < m.chunks.length) {
+        const c = m.chunks[next++];
+        // Silence isn't sent (paid by the minute), as live (lib/live/quiet-gate.ts).
+        for (const g of gate.take(c.pcm, c.at)) {
+          clock.resume(bytes / bytesPerS, g.at);
+          side.send(g.pcm);
+          bytes += g.pcm.byteLength;
+          room -= g.pcm.byteLength;
+          lastSend = Date.now();
+        }
+      }
+      if (next >= m.chunks.length) {
+        sent = true;
+        side.send(JSON.stringify({ type: "CloseStream" }));
+      }
+    }, CATCH_UP_TICK_MS);
+    side.onmessage = (e) => {
+      if (typeof e.data !== "string") return;
       try {
-        const msg = JSON.parse(m.data) as DeepgramResult;
+        const msg = JSON.parse(e.data) as DeepgramResult;
         const text = msg.channel?.alternatives?.[0]?.transcript?.trim() ?? "";
-        if (msg.type === "Results" && msg.is_final && text) this.ev.onLate?.(text, from + (msg.start ?? 0) * 1000);
+        if (msg.type === "Results" && msg.is_final && text) lines.push({ text, at: clock.at(msg.start ?? 0) });
+        // Its last message, once it has answered for everything sent.
+        else if (msg.type === "Metadata" && sent) over(true);
       } catch {}
     };
-    ws.onclose = () => clearTimeout(give);
-    ws.onerror = () => {};
+    // Closed before that: cut off, unless it says it ended well.
+    side.onclose = (e) => over(sent && e.code === 1000);
+    side.onerror = () => {};
   }
 
   /** Gives up on a socket that never opened or stopped answering, and connects again. */
@@ -521,13 +650,20 @@ export class Transcriber {
     while (this.backlogBytes > BACKLOG_MAX_BYTES && this.backlog.length) {
       this.backlogBytes -= this.backlog.shift()!.pcm.byteLength;
     }
+    // Gone before it could be heard again: this computer's own words for it stand.
+    // (From this gap's own start: an earlier one may still be waiting its turn.)
+    if (this.hearingHere && this.backlog[0].at - this.lostTold > LOST_TOLD_EVERY_MS) {
+      this.ev.onSettled?.(this.lostTold, this.backlog[0].at - 1, null);
+      this.lostTold = this.backlog[0].at;
+    }
     // And transcribe it here meanwhile, when this computer can. Ready only
     // partway through the gap (the model was still loading when the internet
     // went): it starts with what's been held so far, so nothing is skipped.
     if (this.hearingHere) this.local!.hear(pcm, at);
     else if (this.local?.ready) {
       this.hearingHere = true;
-      for (const c of this.backlog) this.local.hear(c.pcm, c.at);
+      this.lostTold = this.backlog[0].at;
+      for (const c of this.backlog) if (at - c.at < HEAR_FROM_S * 1000) this.local.hear(c.pcm, c.at);
     }
   }
 
@@ -563,6 +699,11 @@ export class Transcriber {
     this.hearingHere = null;
     this.backlog = [];
     this.backlogBytes = 0;
+    this.catching?.stop();
+    if (this.catchTimer) clearTimeout(this.catchTimer);
+    this.missed = [];
+    // Whatever hasn't been heard again by now won't be.
+    this.ev.onSettled?.(0, Infinity, null);
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.openTimer) clearTimeout(this.openTimer);
     if (this.keepAlive) clearInterval(this.keepAlive);

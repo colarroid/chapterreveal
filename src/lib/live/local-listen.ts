@@ -25,7 +25,7 @@
 // files (v2 about 166 MB, then base about 66 MB) are fetched behind the
 // console the first time (lib/offline-kit.ts) and kept in this browser.
 
-import { fixHeard } from "./offline-words";
+import { fixHeard, withoutNonsense } from "./offline-words";
 import type { LocalEars } from "./transcriber";
 
 /** Speech cut out for the model, with when it was said (ms since 1970). */
@@ -373,7 +373,8 @@ export class LocalListener implements LocalEars {
         const { stale } = this.partial;
         this.partial = null;
         this.busy = false;
-        if (!stale && msg.text) this.onPartial?.(fixHeard(msg.text));
+        const words = stale ? "" : withoutNonsense(msg.text);
+        if (words) this.onPartial?.(fixHeard(words));
         this.next();
       } else if (msg.type === "heard") {
         const piece = this.sent.get(msg.id);
@@ -386,7 +387,11 @@ export class LocalListener implements LocalEars {
           if (took > 0) this.rate = this.rate ? this.rate * 0.7 + (piece.secs / took) * 0.3 : piece.secs / took;
         }
         // Its usual slips over references put right first ("look 179": Luke 1:79).
-        if (piece && msg.text) this.onHeard?.(fixHeard(msg.text), piece.from, piece.to);
+        // And before that, what it made up over music taken out ("I'm a priest. I'm a priest. I'm a priest…").
+        const words = withoutNonsense(msg.text);
+        if (piece && words) this.onHeard?.(fixHeard(words), piece.from, piece.to);
+        // Nothing real in it: the provisional words shown for it go.
+        else if (piece && msg.text) this.onPartial?.("");
         this.next();
       }
     };

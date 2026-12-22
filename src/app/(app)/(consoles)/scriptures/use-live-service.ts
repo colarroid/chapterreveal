@@ -12,6 +12,7 @@ import { SoundCheck } from "@/lib/live/sound-check";
 import { soundsLikeScripture, withoutDeskAsk, wordsAfterCue } from "@/lib/live/paraphrase-cue";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { LocalListener } from "@/lib/live/local-listen";
+import { RoughLines } from "@/lib/live/rough-lines";
 import { loadTranslation, shapeOf, type Translation } from "@/lib/scripture/bible";
 import { contextAfterWords, followupByWords } from "@/lib/scripture/followup-words";
 import { contextAfterReading, CORRECT_WITHIN_MS, detectWithCarry, formatRef, refKey, unfinishedTail, type Detection, type Missing, type ParseContext, type VerseRef } from "@/lib/scripture/parser";
@@ -232,7 +233,7 @@ interface Lead {
 }
 interface Follower {
   join: (lead: Lead) => void;
-  heard: (text: string, final: boolean, lagMs: number, seq: number) => void;
+  heard: (text: string, final: boolean, lagMs: number, seq: number, offline?: boolean) => void;
   device: (id: string) => void;
   leave: () => void;
   /** Its hints for the transcriber, added to the listening console's. */
@@ -487,7 +488,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const followerImpl = useRef<Follower | null>(null);
   const me = useRef<Follower>({
     join: (l) => followerImpl.current?.join(l),
-    heard: (text, final, lagMs, seq) => followerImpl.current?.heard(text, final, lagMs, seq),
+    heard: (text, final, lagMs, seq, offline) => followerImpl.current?.heard(text, final, lagMs, seq, offline),
     device: (id) => followerImpl.current?.device(id),
     leave: () => followerImpl.current?.leave(),
     session: () => followerImpl.current?.session(),
@@ -894,7 +895,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   // ---- Suggestions ---------------------------------------------------------
 
-  const addSuggestions = useCallback((dets: Detection[], seq: number) => {
+  const addSuggestions = useCallback((dets: Detection[], seq?: number) => {
     if (dets.length === 0) return;
     const now = Date.now();
     setSuggestions((prev) => {
@@ -965,6 +966,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       return;
     }
     if (!text) {
+      // Something was heard here, though its words were dropped as made up (withoutNonsense): the room isn't silent.
+      if (offline) lastSpeech.current = Date.now();
       setPartial({ text: "", detections: [] });
       // The transcriber cleared what it had: a finished line follows, or
       // nothing does (it heard noise). Either way the next words start a
@@ -993,6 +996,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setPartial({ text, detections: dets });
   }, [quoteDetection, setPartial, parseCtx]);
 
+  /** The lines heard on this computer while the connection's down, until they're heard again (lib/live/rough-lines.ts). */
+  const rough = useRef<RoughLines | null>(null);
   const onFinal = useCallback(
     (text: string, lagMs: number, heardAs?: number, offline = false) => {
       const b = bibleRef.current;
@@ -1106,19 +1111,22 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       lastFinal.current = text;
       if (res.detections.length) onHeardRef.current?.(res.detections, text, true, lagMs);
       setSegments((p) => [...p.slice(-MAX_SEGMENTS_SHOWN + 1), { seq, text, detections: res.detections }]);
-      addSuggestions(res.detections, seq);
+      // A line heard here may be saved in better words (RoughLines): History doesn't mark the verse's place in it.
+      addSuggestions(res.detections, offline ? undefined : seq);
       addNotFound(res.missing);
       const begin = segStart.current || now;
       const service = serviceRef.current;
       if (service) {
-        outbox(supabaseBrowser()).add("transcript_segments", {
+        const row = {
           service_id: service,
           church_id: churchId,
           seq,
           start_ms: begin - startRef.current,
           end_ms: now - startRef.current,
           text,
-        });
+        };
+        if (offline && rough.current) rough.current.add(row, now - lagMs);
+        else outbox(supabaseBrowser()).add("transcript_segments", row);
       }
       segStart.current = 0;
     },
@@ -1397,6 +1405,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     downAt.current = null;
     // Ready for verses put in the preacher's words (fetched once, then kept in this browser).
     startVerseMatch();
+    rough.current = new RoughLines(outbox(supabaseBrowser()), svc.id);
+    const lateRow = (text: string, spokenAt: number) => {
+      const service = serviceRef.current;
+      if (!service) return null;
+      const start = Math.max(0, spokenAt - startRef.current);
+      return { service_id: service, church_id: churchId, seq: ++seqRef.current, start_ms: start, end_ms: start + text.split(/\s+/).length * 350, text };
+    };
     // Every word heard here goes to the consoles following too.
     const t = new Transcriber(
       {
@@ -1410,24 +1425,24 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
           // For the Slides console's cues (lib/slides/cues.ts).
           heardLine({ serviceId: svc.id, text, at: Date.now() });
           const seq = seqRef.current;
-          for (const f of followers) if (f !== me.current) f.heard(text, true, lagMs, seq);
+          for (const f of followers) if (f !== me.current) f.heard(text, true, lagMs, seq, offline);
         },
         onStatus: onStatusChange,
         // Said while the connection was down (or by a socket that fell
         // behind), transcribed afterwards: kept in the service's record for
         // its summary and history, never acted on (no verses, no commands).
-        onLate: (text, spokenAt) => {
-          const service = serviceRef.current;
-          if (!service) return;
-          const start = Math.max(0, spokenAt - startRef.current);
-          outbox(supabaseBrowser()).add("transcript_segments", {
-            service_id: service,
-            church_id: churchId,
-            seq: ++seqRef.current,
-            start_ms: start,
-            end_ms: start + text.split(/\s+/).length * 350,
-            text,
-          });
+        onLate: (text, spokenAt, offline) => {
+          const row = lateRow(text, spokenAt);
+          if (!row) return;
+          if (offline && rough.current) rough.current.add(row, spokenAt);
+          else outbox(supabaseBrowser()).add("transcript_segments", row);
+        },
+        // Heard here while the connection was down, and now heard again online: those words are kept instead.
+        onSettled: (from, to, lines) => {
+          for (const l of rough.current?.settle(from, to, lines) ?? []) {
+            const row = lateRow(l.text, l.at);
+            if (row) outbox(supabaseBrowser()).add("transcript_segments", row);
+          }
         },
       },
       sessionNow(),
@@ -1626,9 +1641,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         setError("");
         setPhase("live");
       },
-      heard: (text, final, lagMs, seq) => {
+      heard: (text, final, lagMs, seq, offline) => {
         if (!followingRef.current) return;
-        if (final) onFinal(text, lagMs, seq);
+        if (final) onFinal(text, lagMs, seq, offline);
         else onPartial(text, lagMs);
       },
       device: (id) => setDeviceIdState(id),
