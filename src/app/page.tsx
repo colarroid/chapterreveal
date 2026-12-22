@@ -2,6 +2,7 @@ import { ArrowRight, BookOpen, ClipboardPaste, Languages, MonitorPlay, Music, Pa
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { demoFont } from "@/components/landing/demo-font";
 import { ConsoleDemo } from "@/components/landing/console-demo";
 import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/landing/difference-cards";
 import { Reveal, Words } from "@/components/landing/reveal";
@@ -200,7 +201,7 @@ export default async function Home() {
   const START_FIGURES = [{ value: churches, label: ["Active churches", "across Nigeria"] }];
 
   return (
-    <div className="min-h-dvh bg-surface">
+    <div className={`${demoFont} min-h-dvh bg-surface`}>
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
       <JsonLd data={STRUCTURED_DATA} />
       <SiteHeader home />
@@ -218,17 +219,17 @@ export default async function Home() {
             <h1 className={HEADLINE}>
               <Words text="The smartest AI-powered projection tool for church media teams" />
             </h1>
-            <p className="reveal-fade mt-5 max-w-[30rem] text-[17px] leading-[1.45] font-light text-white/75 sm:text-[18px]" style={{ "--delay": "0.2s" } as CSSProperties}>
+            <p className="reveal-fade mt-5 max-w-[30rem] text-[17px] leading-[1.45] font-light text-white/75 sm:text-[18px]" style={{ "--delay": "0.05s", "--from": 0.4 } as CSSProperties}>
               It listens to the sermon and the singing, and puts the verse or the lyric on screen by itself.
             </p>
-            <div className="reveal-fade mt-7 flex flex-wrap gap-2.5" style={{ "--delay": "0.3s" } as CSSProperties}>
+            <div className="reveal-fade mt-7 flex flex-wrap gap-2.5" style={{ "--delay": "0.12s" } as CSSProperties}>
               <StartLink className="type-button inline-flex h-[42px] items-center rounded-md bg-[#1ed760] px-5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
               <a href="#platform" className="type-button inline-flex h-[42px] items-center gap-2 rounded-md bg-white/10 px-5 text-white ring-1 ring-white/15 backdrop-blur transition-colors duration-[var(--speed-md)] hover:bg-white/18">
                 See it work <ArrowRight size={14} />
               </a>
             </div>
           </div>
-          <div className="reveal-fade min-w-0" style={{ "--delay": "0.35s" } as CSSProperties}>
+          <div className="reveal-fade min-w-0" style={{ "--delay": "0.18s" } as CSSProperties}>
             <HeroScreen />
           </div>
         </Reveal>

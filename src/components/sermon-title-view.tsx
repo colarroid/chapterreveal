@@ -23,8 +23,10 @@ export function preloadSermonTitle(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   ready ??= (async () => {
     // next/font gives each face a name of its own, read from the page.
-    const face = (v: string) => getComputedStyle(document.body).getPropertyValue(v).trim();
-    const bold = face("--font-bold-face");
+    // The website's demos have a small Inter of their own, and no lower thirds in Montserrat (landing/demo-font.ts).
+    const demo = document.querySelector(".demo-font");
+    const face = (v: string) => getComputedStyle(demo ?? document.body).getPropertyValue(v).trim();
+    const bold = demo ? "" : face("--font-bold-face");
     const inter = face("--font-inter-face");
     if (document.fonts)
       await Promise.all([
