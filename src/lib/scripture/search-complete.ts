@@ -121,6 +121,19 @@ export function completeOnSpace(query: string, shape: BibleShape, pick = 0): Com
 
 const formatChapter = (book: number, chapter: number) => `${bookLabel(book)} ${chapter}`;
 
+// Words a verse opens with that are also a short form of a book: "the lord is
+// my shepherd" became "Revelation lord is my shepherd", "he" Hebrews, "i" Isaiah.
+const OPENERS = new Set(["the", "so", "he", "it", "i", "a", "is", "o", "son"]);
+/** A word a phrase may be starting with: Space only types a space after it (Tab or Enter still takes the book, and "he 11" is Hebrews 11). */
+export const mayOpenPhrase = (query: string) => OPENERS.has(clean(query));
+
+const NUMBER_WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred and chapter verse verses to through".split(" ");
+/** "three sixteen", "twenty thr": a chapter and verse in words (the last still being typed), not words to look for. */
+export const numbersInWords = (words: string) => {
+  const all = clean(words).split(" ").filter(Boolean);
+  return all.length > 0 && all.every((w, i) => (i < all.length - 1 ? NUMBER_WORDS.includes(w) : NUMBER_WORDS.some((n) => n.startsWith(w))));
+};
+
 /** Whether the box is still on the book (so the suggestions list applies). */
 export const typingBook = (query: string) => /^\s*([1-3]\s*)?[a-z][a-z .']*$/i.test(query) && query.trim().length > 0;
 

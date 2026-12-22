@@ -1,6 +1,6 @@
 "use client";
 
-import { SearchField, focusSearch } from "@/components/search-field";
+import { focusSearch } from "@/components/search-field";
 import { ScreenReceipts } from "@/components/screen-receipts";
 import { AudioLines, BookOpen, ChevronLeft, ChevronRight, EarOff, ExternalLink, Eye, EyeOff, Maximize, Mic, Plus, Presentation, WifiOff, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -45,15 +45,14 @@ import { useOrigin } from "@/lib/use-origin";
 import { useConsoleActive } from "../active";
 import { InfoTip, SwitchTrack } from "@/components/motion";
 import { ArrangeOrder } from "./arrange";
-import { PublicSongRow, usePublicSongSearch } from "./public-library";
 import { SetlistPanel, type Setlist } from "./setlist";
 import { SideColumn, useMemberQr } from "../member-card";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { SongEditor, type SongFields } from "./song-editor";
-import { SongWebSearch } from "./song-web-search";
+import { SongSearch } from "./song-search";
 import { Unsettled } from "@/lib/songs/unsettled";
 import { learnDwell, nextDue, type Dwell, type Shown } from "@/lib/songs/dwell";
-import { LibraryRow, OrderBar, SlideGrid } from "./song-parts";
+import { OrderBar, SlideGrid } from "./song-parts";
 import { ConsoleGuide } from "../guide";
 
 export interface LibrarySong {
@@ -82,14 +81,6 @@ type ShownHow = "auto" | "early" | "suggestion" | "operator";
 const BACKGROUND_ONLY: Slide = { label: "", lines: [], translation: "", kind: "song" };
 /** A song listening put up and the operator cleared within this long was the wrong one. */
 const WRONG_SONG_MS = 60_000;
-
-const SHOWN = 300;
-
-const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase();
 
 export function Worship({
   churchId,
@@ -1018,18 +1009,19 @@ export function Worship({
   }, [clear]);
 
   // ---- Library and editing --------------------------------------------------
-  const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
+  /** What's typed in it (song-search.tsx draws it). */
+  const [searchWords] = useState(() => new LiveValue(""));
   const [editing, setEditing] = useState<FullSong | "new" | null>(null);
   /** The slide to open the editor at (its lines selected), from a slide's pencil. */
   const [editAt, setEditAt] = useState<number | null>(null);
   /** A new song's starting words (heard during worship), for the song form. */
   const [draft, setDraft] = useState<SongFields | null>(null);
   /** The song form, empty (not with words heard). */
-  const addSong = () => {
+  const addSong = useCallback(() => {
     setDraft(null);
     setEditing("new");
-  };
+  }, []);
   // Library songs already in this church's library.
   const copied = useMemo(() => new Set([...library.map((x) => x.id), ...(songs ?? []).filter((x) => x.inLibrary).map((x) => x.id)]), [library, songs]);
   // A word after saving (a version kept for this church, sent for review).
@@ -1041,19 +1033,6 @@ export function Worship({
   }, [saved]);
   /** Songs added while another was being presented, waiting their turn. */
   const [queue, setQueue] = useState<string[]>([]);
-  const folded = useMemo(() => {
-    const words = new Map((songs ?? []).map((s) => [s.id, fold(songBody(s.slides))]));
-    return library.map((s) => ({ s, key: fold(`${s.title} ${s.author} ${s.firstLine}`), words: words.get(s.id) ?? "" }));
-  }, [library, songs]);
-  const matches = useMemo(() => {
-    const q = fold(query.trim());
-    if (!q) return library;
-    return folded.filter(({ key, words }) => key.includes(q) || (q.length >= 3 && words.includes(q))).map(({ s }) => s);
-  }, [folded, library, query]);
-  // One search for every song: the church's library first (above, at once),
-  // then ReedArk library songs it hasn't added yet, each with its Add button.
-  const publicSearch = usePublicSongSearch(query);
-  const publicMatches = useMemo(() => (publicSearch.results ?? []).filter((s) => !copied.has(s.id)), [publicSearch.results, copied]);
 
   /** Opens a song at the start of its order. */
   function open(id: string) {
@@ -1231,6 +1210,11 @@ export function Worship({
       },
     };
   });
+  /** A song found online: its words in the song form. */
+  const foundOnline = useCallback((song: SongFields) => {
+    setDraft(song);
+    setEditing("new");
+  }, []);
   const openRow = useCallback((id: string) => rowActions.current.open(id), []);
   const editCard = useCallback((i: number) => rowActions.current.editAt(i), []);
   const pickCard = useCallback((id: string, i: number, pos: number) => putUp(id, i, "operator", pos), [putUp]);
@@ -1683,81 +1667,23 @@ export function Worship({
             }}
           />
           </div>
-          <div data-tour="song-search">
-          <SearchField label="Find a song" inputRef={searchBox} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())} placeholder="Find a song" />
-          </div>
-          <ol className="min-h-0 flex-1 overflow-y-auto">
-            {matches.slice(0, SHOWN).map((s) => (
-              <LibraryRow
-                key={s.id}
-                song={s}
-                active={s.id === current?.id}
-                inSetlist={!!activeSetlist?.song_ids.includes(s.id)}
-                onAdd={activeSetlist ? addToSetlist : undefined}
-                onEdit={songs ? editRow : undefined}
-                onRemove={songs && !inService ? removeRow : undefined}
-                onReset={songs && !inService ? resetRow : undefined}
-                onOpen={openRow}
-              />
-            ))}
-            {matches.length > SHOWN && <li className="px-3 py-3 text-center text-xs text-muted">{(matches.length - SHOWN).toLocaleString()} more. Search to narrow the list.</li>}
-            {/* Songs from the ReedArk library, after the church's own. */}
-            {query.trim().length >= 2 && publicMatches.length > 0 && (
-              <>
-                <li className="console-label px-3 pt-4 pb-1 text-faint">From the ReedArk library</li>
-                {publicMatches.map((s) => (
-                  <PublicSongRow key={s.id} song={s} onCopy={copyFromPublic} />
-                ))}
-              </>
-            )}
-            {query.trim() && publicSearch.searching && (
-              <li className="flex items-center justify-center gap-2 px-3 py-3 text-xs text-muted">
-                <Dots /> Searching the library
-              </li>
-            )}
-            {query.trim() && matches.length === 0 && publicMatches.length === 0 && !publicSearch.searching && (
-              <li className="px-3 py-8 text-center text-sm text-muted">
-                {query.trim().length >= 2 ? (
-                  // The "no match" line goes once the web search starts.
-                  <SongWebSearch
-                    key={query.trim()}
-                    query={query.trim()}
-                    hint="No songs match, here or in the ReedArk library."
-                    onFound={(song) => {
-                      setDraft(song);
-                      setEditing("new");
-                    }}
-                  />
-                ) : (
-                  "No songs match, here or in the ReedArk library."
-                )}
-              </li>
-            )}
-            {/* Found some, but not the one: the same search online. */}
-            {query.trim().length >= 2 && (matches.length > 0 || publicMatches.length > 0) && !publicSearch.searching && (
-              <li className="mx-3 mt-4 mb-2 border-t border-line pt-4 text-center text-sm text-muted">
-                <SongWebSearch
-                  key={query.trim()}
-                  query={query.trim()}
-                  hint="Not this song?"
-                  onFound={(song) => {
-                    setDraft(song);
-                    setEditing("new");
-                  }}
-                />
-              </li>
-            )}
-            {library.length === 0 && !query.trim() && (
-              <li className="px-4 py-10 text-center">
-                <p className="text-sm text-muted">No songs yet. Search above, or add your own.</p>
-                <div className="mt-4 flex justify-center gap-2">
-                  <Button size="sm" variant="secondary" onClick={addSong}>
-                    <Plus size={13} /> Add song
-                  </Button>
-                </div>
-              </li>
-            )}
-          </ol>
+          <SongSearch
+            library={library}
+            songs={songs}
+            copied={copied}
+            currentId={current?.id ?? null}
+            playlist={activeSetlist?.song_ids ?? null}
+            words={searchWords}
+            searchBox={searchBox}
+            onOpen={openRow}
+            onAdd={addToSetlist}
+            onEdit={songs ? editRow : undefined}
+            onRemove={songs && !inService ? removeRow : undefined}
+            onReset={songs && !inService ? resetRow : undefined}
+            onCopy={copyFromPublic}
+            onFound={foundOnline}
+            onAddSong={addSong}
+          />
         </aside>
       )}
       </SideColumn>

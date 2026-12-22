@@ -1,9 +1,11 @@
 import { doing } from "@/lib/live/stalls";
-import { unzipSync } from "fflate";
+import { buildAway } from "@/lib/workers/build-away";
 import { storeVideo } from "./device-video";
 import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont, type HtmlLayer, type Layer, type VideoLayer } from "./canvas";
 import { notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
+import { plainFont } from "./font-file";
 import { fxOf, mediaOf, type Box } from "./pptx-fx";
+import { pptxFiles, unzipPptx } from "./pptx-zip";
 import { fontsNeedingPicture, wordsPicture } from "./words-picture";
 
 // A PowerPoint made into designed slides, in the browser, exactly as it was
@@ -107,18 +109,6 @@ export function saveGroups<T>(pages: T[]): T[][] {
 
 const hex = async (data: BufferSource) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-/** A font file as the screens can use it: a plain TrueType/OpenType font, unwrapped from Office's EOT when it's one. */
-async function plainFont(data: Uint8Array): Promise<Uint8Array | null> {
-  const sig = String.fromCharCode(...data.slice(0, 4));
-  if (sig === "\x00\x01\x00\x00" || sig === "OTTO" || sig === "true" || sig === "wOFF" || sig === "wOF2") return data;
-  try {
-    const { eotToTtf } = await import("mtx-decompressor");
-    return eotToTtf(data);
-  } catch {
-    return null;
-  }
-}
-
 /** Waits for the browser to have drawn what's been added (pictures loaded, fonts in). */
 const settle = async (el: HTMLElement) => {
   await Promise.all([...el.querySelectorAll("img")].map((img) => (img.complete ? null : new Promise((r) => ((img.onload = r), (img.onerror = r))))));
@@ -126,24 +116,47 @@ const settle = async (el: HTMLElement) => {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 };
 
+/** At most this long at once before a click or a key gets its turn. */
+const TURN_MS = 12;
+/** Between an import's steps: lets the console answer when the last turn has been long enough. */
+function turns(): () => Promise<void> {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < TURN_MS) return;
+    await new Promise((r) => setTimeout(r, 0));
+    since = performance.now();
+  };
+}
+
+/** The font, once the browser has it; null when it won't take it. */
+const loaded = (face: FontFace): Promise<FontFace | null> => face.load().catch(() => null);
+
 const PICTURE_TYPES = /^image\/(png|jpeg|webp)$/;
 
 /** Reads a PowerPoint into designed pages. Throws when it can't be read at all. */
 export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise<ImportedPage[]> {
   const done = doing("presentation import");
+  /** The deck's own fonts, in the page only while it's read. */
+  const faces: FontFace[] = [];
   try {
-    return await importing(bytes, tools);
+    return await importing(bytes, tools, faces);
   } finally {
+    for (const face of faces) document.fonts.delete(face);
     done();
   }
 }
 
-async function importing(bytes: Uint8Array, tools: ImportTools): Promise<ImportedPage[]> {
+async function importing(bytes: Uint8Array, tools: ImportTools, faces: FontFace[]): Promise<ImportedPage[]> {
   const R = await import("@aiden0z/pptx-renderer");
-  const files = await R.parseZip(bytes.slice().buffer, R.RECOMMENDED_ZIP_LIMITS);
-  const pres = R.buildPresentation(files);
-  const order = slidesInOrder(unzipSync(bytes));
-  const zip = unzipSync(bytes);
+  const rest = turns();
+  // Opened once, beside the page (or here, where there's no worker).
+  const zip = (await buildAway({ kind: "unzip", bytes })) ?? unzipPptx(bytes);
+  // Each slide is read when its turn comes (lazySlides): all of them at once froze the
+  // console for three seconds (The Hope Nation Church's 12 slides, measured 2026-12-22).
+  const pres = R.buildPresentation(pptxFiles(zip), { lazySlides: true });
+  await rest();
+  const order = slidesInOrder(zip);
+  await rest();
 
   // The slide on ReedArk's 16:9 page: filling it, or (another shape) fitted in the middle.
   const W = pres.width;
@@ -155,8 +168,17 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
   // Its fonts: each kept once, under a name of its own; the renderer's names for them, mapped to ours.
   const fonts: DeckFont[] = [];
   const familyFor = new Map<string, string>();
-  for (const f of (pres.embeddedFonts ?? []) as { family: string; renderFamily: string; data: Uint8Array; weight?: string; style?: string }[]) {
-    const plain = await plainFont(new Uint8Array(f.data));
+  const left: typeof pres.embeddedFonts = [];
+  for (const f of pres.embeddedFonts ?? []) {
+    const plain = (await buildAway({ kind: "font", bytes: f.data })) ?? (await plainFont(new Uint8Array(f.data)));
+    // Ready before any slide is drawn, and there till the last one is. Left to the renderer it was
+    // unwrapped again for every slide, on the page, and a text box could be measured before it was in.
+    const face = plain && (await loaded(new FontFace(f.renderFamily, plain.slice().buffer, { weight: f.weight, style: f.style })));
+    if (face) {
+      document.fonts.add(face);
+      faces.push(face);
+    } else left.push(f);
+    await rest();
     if (!plain) continue;
     const hash = await hex(plain.slice().buffer);
     const src = await tools.uploadFont(`${tools.churchId}/${hash.slice(0, 32)}.ttf`, plain);
@@ -165,6 +187,7 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
     familyFor.set(f.renderFamily, family);
     fonts.push({ family, src, weight: Number(f.weight) || 400, style: f.style === "italic" ? "italic" : "normal" });
   }
+  pres.embeddedFonts = left;
 
   // Where slides are drawn: out of sight, at their own size.
   const host = document.createElement("div");
@@ -174,11 +197,11 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
 
   // Pictures already uploaded (the same one is often on several slides).
   const uploaded = new Map<string, { url: string; public_id: string } | null>();
-  const upload = async (src: string): Promise<{ url: string; public_id: string } | null> => {
+  const upload = async (src: string, drawn?: Blob): Promise<{ url: string; public_id: string } | null> => {
     if (uploaded.has(src)) return uploaded.get(src)!;
     let result: { url: string; public_id: string } | null = null;
     try {
-      let blob = await (await fetch(src)).blob();
+      let blob = drawn ?? (await (await fetch(src)).blob());
       // Not a kind the church's storage keeps: drawn into a PNG first.
       if (!PICTURE_TYPES.test(blob.type)) blob = await asPng(src);
       const up = await tools.uploadPicture(new File([blob], "picture", { type: blob.type || "image/png" }));
@@ -208,7 +231,8 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
     // Charts (drawn on a canvas): into pictures.
     for (const canvas of [...el.querySelectorAll("canvas")]) {
       try {
-        const up = await upload(canvas.toDataURL("image/png"));
+        const png = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
+        const up = png && (await upload(`chart:${await hex(await png.arrayBuffer())}`, png));
         const img = document.createElement("img");
         img.style.cssText = canvas.style.cssText;
         img.style.width ||= `${canvas.clientWidth}px`;
@@ -261,13 +285,16 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
   };
 
   const pages: ImportedPage[] = [];
-  const shown = pres.slides.filter((s: { hidden?: boolean }) => !s.hidden);
+  // (Read from the file: a slide not read yet can't say.)
+  const shown = pres.slides.filter((_, i) => !order[i]?.hidden);
   try {
     for (const [n, slide] of shown.entries()) {
       tools.progress(n, shown.length);
       const index = pres.slides.indexOf(slide);
       const xml = order[index]?.xml ?? "";
       const part = order[index]?.part ?? "";
+      R.materializeSlideNodes(pres, slide);
+      await rest();
       const handle = R.renderSlide(pres, slide, { pdfjs: false });
       host.appendChild(handle.element);
       await handle.ready;
@@ -287,6 +314,7 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
       });
       const animations = fxOf(xml, (spid) => boxes.get(spid) ?? null);
       const plays = mediaOf(xml);
+      await rest();
       const layers: Layer[] = [];
 
       // The background and anything from the layout or master: one locked layer at the bottom.
@@ -337,6 +365,7 @@ async function importing(bytes: Uint8Array, tools: ImportTools): Promise<Importe
         if (fx?.some((e) => e.p)) markParagraphs(copy);
         const kept = await keep(copy);
         media += kept.media;
+        await rest();
         if (kept.html.length > MAX_HTML) continue;
         // Words in a font the screens may not have: a picture of them too (words-picture.ts).
         let picture: HtmlLayer["picture"];

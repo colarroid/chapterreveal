@@ -1,4 +1,4 @@
-// Heavy index building, off the page's own thread. On the page it took
+// Heavy work (the indexes, opening a PowerPoint), off the page's own thread. On the page it took
 // seconds of a church laptop's time in small pieces, and every click and key
 // waited between them (measured 2026-12-22: a console opened and left alone
 // was busy 90% of its first ten seconds, frozen for up to half a second at a
@@ -8,6 +8,7 @@
 // reachable offline): the caller builds on the page in small pieces, as
 // before.
 
+import type { Unzipped } from "fflate";
 import type { PackedSongs, SongWords } from "@/lib/songs/matcher";
 
 type Books = string[][][];
@@ -16,13 +17,18 @@ export type BuildJob =
   | { kind: "verses"; books: Books }
   | { kind: "overlap"; bibles: { books: Books }[] }
   | { kind: "plain"; books: Books }
-  | { kind: "songs"; songs: SongWords[] };
+  | { kind: "songs"; songs: SongWords[] }
+  | { kind: "unzip"; bytes: Uint8Array }
+  | { kind: "font"; bytes: Uint8Array };
 
 interface Results {
   verses: ArrayBuffer;
   overlap: { df: Map<string, number>; verses: number };
   plain: string;
   songs: PackedSongs;
+  unzip: Unzipped;
+  /** Null: not a font that can be read. */
+  font: Uint8Array | null;
 }
 
 export type BuildAnswer = { id: number; result?: unknown; failed?: boolean };

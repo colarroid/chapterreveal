@@ -2,7 +2,7 @@
 // is my shepherd" finds Psalm 23:1). Every word typed must be in the verse
 // (the last one may be unfinished); verses with the words together, in the
 // order typed, come first. A plain scan: the whole Bible in a few
-// milliseconds, so it runs as you type.
+// milliseconds, so it runs with each letter typed.
 
 import type { Translation } from "./bible";
 import { BOOKS } from "./books";
@@ -23,6 +23,20 @@ const norm = (s: string) =>
 type Plain = { book: number; chapter: number; verse: number; plain: string };
 // Each translation's verses, normalised once.
 const cache = new WeakMap<Translation, Plain[]>();
+/** The verses with each of the last words looked for: a phrase typed keeps its finished words, and only the last one changes. */
+const withWord = new WeakMap<Plain[], Map<string, Plain[]>>();
+const WORDS_KEPT = 24;
+function versesWith(word: string, all: Plain[]): Plain[] {
+  let kept = withWord.get(all);
+  if (!kept) withWord.set(all, (kept = new Map()));
+  let found = kept.get(word);
+  if (!found) {
+    found = all.filter((v) => v.plain.includes(` ${word} `));
+    if (kept.size >= WORDS_KEPT) kept.delete(kept.keys().next().value!);
+    kept.set(word, found);
+  }
+  return found;
+}
 const plainOf = (v: string) => ` ${norm(v)} `;
 function addBook(t: Translation, b: number, into: Plain[], plain: (v: string) => string = plainOf) {
   t.books[b]?.forEach((verses, c) => verses?.forEach((v, i) => v && into.push({ book: b, chapter: c + 1, verse: i + 1, plain: plain(v) })));
@@ -137,12 +151,12 @@ export function findByWords(typed: string, bible: Translation, limit = 5, scope?
   const whole = words.slice(0, -1).sort((a, b) => b.length - a.length);
   const phrase = ` ${words.join(" ")}`;
   const hits: { v: { book: number; chapter: number; verse: number; plain: string }; together: boolean }[] = [];
-  for (const v of versesOf(bible)) {
+  // Looked for among the verses with the longest finished word.
+  for (const v of whole[0] ? versesWith(whole[0], versesOf(bible)) : versesOf(bible)) {
     if (scope && (v.book !== scope.book || (scope.chapter && v.chapter !== scope.chapter))) continue;
     // The last word may still be being typed: its start is enough.
-    if (last.length >= 4 && !v.plain.includes(` ${last}`)) continue;
+    if (!v.plain.includes(` ${last}`)) continue;
     if (!whole.every((w) => v.plain.includes(` ${w} `))) continue;
-    if (last.length < 4 && !v.plain.includes(` ${last}`)) continue;
     hits.push({ v, together: v.plain.includes(phrase) });
     if (hits.length > 400) break;
   }
