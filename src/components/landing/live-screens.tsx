@@ -71,7 +71,7 @@ export function HeroScreen() {
   const words = shown ? CUE.length : Math.max(0, Math.floor((at - START_MS) / WORD_MS));
   const known = words >= CUE.length;
   return (
-    <div role="img" aria-label="The preacher says “Open your Bibles to John chapter three verse sixteen”, and John 3:16 goes up on the screen" className="overflow-hidden rounded-[14px] bg-black shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9)] ring-1 ring-white/15">
+    <div role="img" aria-label="The preacher says “Open your Bibles to John chapter three verse sixteen”, and John 3:16 goes up on the screen" className="overflow-hidden rounded-[14px] bg-black shadow-[0_18px_44px_-20px_rgba(0,0,0,0.35)] ring-1 ring-line">
       <div className="relative aspect-video">
         <SlideView slide={shown ? VERSE : null} visible={shown} theme={SCRIPTURE} />
       </div>
@@ -93,13 +93,13 @@ export function HeroScreen() {
   );
 }
 
-/** A card like the page's others (page.tsx, "The difference"): flat, 4 px corners, its title and line, then the screen. Light and dark with the site. */
+/** A card like the page's others (page.tsx, "The difference"): flat, 4 px corners, its title and line, then the screen. On the section's dark green, in both themes. */
 function ScreenCard({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
-    <figure className="flex min-w-0 flex-col justify-between overflow-hidden rounded-[4px] bg-surface">
+    <figure className="flex min-w-0 flex-col justify-between overflow-hidden rounded-[4px] bg-white/[0.06]">
       <figcaption className="p-[18px]">
         <h3 className="type-title">{title}</h3>
-        <p className="mt-4 max-w-[32rem] type-body text-muted">{note}</p>
+        <p className="mt-4 max-w-[32rem] type-body text-white/70">{note}</p>
       </figcaption>
       <div className="p-[18px] pt-2">
         <div className="relative aspect-video overflow-hidden rounded-[4px] bg-black">{children}</div>
