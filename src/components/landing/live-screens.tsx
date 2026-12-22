@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SlideView } from "@/components/slide-view";
 import { preloadSermonTitle } from "@/components/sermon-title-view";
-import { DEFAULT_LOWER_SONGS, PRESETS, type DisplayTheme } from "@/lib/display/theme";
+import { PRESETS, type DisplayTheme } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
 import { useReducedMotion } from "./use-playback";
 
@@ -18,34 +18,35 @@ import { useReducedMotion } from "./use-playback";
 const CLASSIC = PRESETS.find((p) => p.id === "classic")!.theme;
 /** The church's look for scripture: black, the words in Geist. */
 const SCRIPTURE: DisplayTheme = { ...CLASSIC, font: "sans", shadow: false };
-const SUBTITLE: DisplayTheme = { ...CLASSIC, lower: DEFAULT_LOWER_SONGS };
 
 const VERSE: Slide = {
   label: "John 3:16",
   lines: [{ verse: 16, text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life." }],
   translation: "KJV",
 };
-const POINT: Slide = { kind: "text", point: true, label: "Point 2", heading: "Point 2", lines: [{ verse: 0, text: "Faith speaks before it sees" }], translation: "" };
+/** A sermon's three points, and how long each stays up. */
+const POINTS: Slide[] = ["Faith hears before it speaks", "Faith speaks before it sees", "Faith stands until it sees"].map((text, i) => ({
+  kind: "text",
+  point: true,
+  label: `Point ${i + 1}`,
+  heading: `Point ${i + 1}`,
+  lines: [{ verse: 0, text }],
+  translation: "",
+}));
+const POINT_MS = 10_000;
 
-/** True from the first time the element is on screen. */
+/** Whether the element is on screen now, and whether it ever has been. */
 function useSeen<T extends HTMLElement>() {
   const ref = useRef<T>(null);
-  const [seen, setSeen] = useState(false);
+  const [state, setState] = useState({ seen: false, inView: false });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
-        setSeen(true);
-        io.disconnect();
-      },
-      { threshold: 0.35 },
-    );
+    const io = new IntersectionObserver(([e]) => setState((s) => ({ seen: s.seen || e.isIntersecting, inView: e.isIntersecting })), { threshold: 0.35 });
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  return { ref, seen };
+  return { ref, ...state };
 }
 
 const CUE = "John chapter three verse sixteen".split(" ");
@@ -104,9 +105,18 @@ function Frame({ label, note, children }: { label: string; note: string; childre
   );
 }
 
-/** The same sermon point on the main screen, typed in as the church sees it, and as a subtitle over the livestream's camera. */
+/** A sermon's points, one after another: on the main screen, typed in as the church sees them, and the same one as a subtitle over the livestream's camera. */
 export function PointScreens() {
-  const { ref, seen } = useSeen<HTMLDivElement>();
+  const { ref, seen, inView } = useSeen<HTMLDivElement>();
+  const reduced = useReducedMotion();
+  const [at, setAt] = useState(0);
+  const point = POINTS[at];
+  // The next point every ten seconds, round again after the last, only while they can be seen.
+  useEffect(() => {
+    if (!inView || reduced) return;
+    const t = setInterval(() => setAt((n) => (n + 1) % POINTS.length), POINT_MS);
+    return () => clearInterval(t);
+  }, [inView, reduced]);
   // The type first, so the subtitle never changes face as it's read.
   useEffect(() => {
     void preloadSermonTitle();
@@ -114,13 +124,23 @@ export function PointScreens() {
   return (
     <div ref={ref} className="mt-12 grid gap-8 sm:mt-14 md:grid-cols-2 md:gap-5">
       <Frame label="On the main screen" note="The sermon's title and each point go up in the preacher's own words. Edit one or take it off in a click.">
-        {seen && <SlideView slide={POINT} />}
+        {seen && <SlideView slide={point} />}
       </Frame>
       <Frame label="As a subtitle on your livestream" note="Points get a link of their own for vMix or OBS, so the scripture can stay up in the hall.">
-        <Image src="/landing/media-desk-live-event.jpg" alt="" fill sizes="(min-width: 768px) 600px, 100vw" className="object-cover" />
-        {/* Keyed over the camera: the output's own words, with nothing behind them. */}
-        <div className="absolute inset-0">
-          <SlideView slide={seen ? POINT : null} visible={seen} layout="lower" theme={SUBTITLE} chroma="transparent" />
+        <Image src="/landing/preacher-livestream.webp" alt="" fill sizes="(min-width: 768px) 600px, 100vw" className="object-cover" />
+        {/* Darker at the foot, where the words are. */}
+        <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/70 to-transparent" />
+        {/* The point's label, small and in the notes' yellow, over its words, both from the same left edge. */}
+        <div className={`absolute inset-x-0 bottom-[7.5%] flex justify-center [container-type:inline-size] transition-opacity duration-300 ${seen ? "opacity-100" : "opacity-0"}`} style={{ fontFamily: "var(--font-inter-face), system-ui, sans-serif" }}>
+          {/* All three in one place, so the left edge stays put as they change. */}
+          <div className="grid text-left [text-shadow:0_0.05em_0.35em_rgb(0_0_0/0.8)]">
+            {POINTS.map((p, i) => (
+              <div key={p.label} aria-hidden={i !== at} className={`[grid-area:1/1] transition-opacity duration-300 ${i === at ? "opacity-100" : "opacity-0"}`}>
+                <p className="text-[2.9cqw] leading-[1.2] font-bold text-[#f5b80b]">{p.label}</p>
+                <p className="text-[4.5cqw] leading-[1.15] font-extrabold tracking-[-0.02em] text-white">{p.lines[0].text}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </Frame>
     </div>
