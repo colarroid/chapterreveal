@@ -5,6 +5,7 @@ import { CANVAS_H, CANVAS_W, MAX_HTML, MAX_LAYERS, type CanvasDoc, type DeckFont
 import { notesOf, slidesInOrder, titleOf, transitionOf } from "./pptx";
 import { plainFont } from "./font-file";
 import { fxOf, mediaOf, type Box } from "./pptx-fx";
+import { slidePieces } from "./pptx-pieces";
 import { pptxFiles, unzipPptx } from "./pptx-zip";
 import { fontsNeedingPicture, wordsPicture } from "./words-picture";
 
@@ -128,10 +129,22 @@ function turns(): () => Promise<void> {
   };
 }
 
+/** A drawn slide's shapes, not its background. */
+const notBackground = (el: Element) => !el.hasAttribute("data-pptx-background-image") && !el.matches("svg[data-pptx-background-gradient]");
+
 /** The font, once the browser has it; null when it won't take it. */
 const loaded = (face: FontFace): Promise<FontFace | null> => face.load().catch(() => null);
 
 const PICTURE_TYPES = /^image\/(png|jpeg|webp)$/;
+
+const reader = () => import("@aiden0z/pptx-renderer");
+
+/**
+ * The PowerPoint reader made ready while the operator is still picking the file.
+ * The browser takes up to half a second over it on a church laptop, the first
+ * time in a visit: better while they look at their files than as slides come in.
+ */
+export const readyPptx = () => void reader().catch(() => {});
 
 /** Reads a PowerPoint into designed pages. Throws when it can't be read at all. */
 export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise<ImportedPage[]> {
@@ -147,7 +160,7 @@ export async function importPptx(bytes: Uint8Array, tools: ImportTools): Promise
 }
 
 async function importing(bytes: Uint8Array, tools: ImportTools, faces: FontFace[]): Promise<ImportedPage[]> {
-  const R = await import("@aiden0z/pptx-renderer");
+  const R = await reader();
   const rest = turns();
   // Opened once, beside the page (or here, where there's no worker).
   const zip = (await buildAway({ kind: "unzip", bytes })) ?? unzipPptx(bytes);
@@ -293,17 +306,27 @@ async function importing(bytes: Uint8Array, tools: ImportTools, faces: FontFace[
       const index = pres.slides.indexOf(slide);
       const xml = order[index]?.xml ?? "";
       const part = order[index]?.part ?? "";
-      R.materializeSlideNodes(pres, slide);
-      await rest();
-      const handle = R.renderSlide(pres, slide, { pdfjs: false });
-      host.appendChild(handle.element);
-      await handle.ready;
-      await settle(handle.element);
-      const root = handle.element;
+      // Read and drawn a few shapes at a time (pptx-pieces.ts), into the first piece's page: its background
+      // and its layout's shapes come with the first alone.
+      const pieces = slidePieces(slide.sourceXml ?? "").map((sourceXml) => ({ ...slide, nodes: [], ...(slide.sourceXml && { sourceXml }) }));
+      const options = { pdfjs: false as const, mediaUrlCache: new Map<string, string>(), chartInstances: new Set<never>() };
+      const handles: ReturnType<typeof R.renderSlide>[] = [];
+      for (const [i, piece] of pieces.entries()) {
+        R.materializeSlideNodes(pres, piece);
+        await rest();
+        const handle = R.renderSlide(pres, i ? { ...piece, showMasterSp: false } : piece, options);
+        handles.push(handle);
+        if (i) handles[0].element.append(...[...handle.element.children].filter(notBackground));
+        else host.appendChild(handle.element);
+        await rest();
+      }
+      const root = handles[0].element;
+      await Promise.all(handles.map((h) => h.ready));
+      await settle(root);
       root.style.transform = "none";
       const kids = [...root.children] as HTMLElement[];
-      const drawn = kids.filter((k) => !k.hasAttribute("data-pptx-background-image") && !k.matches("svg[data-pptx-background-gradient]"));
-      const nodes = (slide.nodes ?? []) as { id: string }[];
+      const drawn = kids.filter(notBackground);
+      const nodes: { id: string }[] = pieces.flatMap((p) => p.nodes);
       // Its own shapes are drawn last, one each, in order (after its layout's and master's).
       const own = drawn.length >= nodes.length ? drawn.slice(drawn.length - nodes.length) : [];
       // Its animations, every kind, by shape (lib/slides/pptx-fx.ts): read with each shape's place on the slide.
@@ -397,7 +420,8 @@ async function importing(bytes: Uint8Array, tools: ImportTools, faces: FontFace[
       }
       // Named while it's still drawn (sizes are read from the page).
       const title = titleOf(xml) || biggestWords(own) || `Slide ${n + 1}`;
-      handle.dispose();
+      for (const h of handles) h.dispose();
+      for (const url of options.mediaUrlCache.values()) URL.revokeObjectURL(url);
       root.remove();
 
       const doc: CanvasDoc = { v: 1, background: { color: "#000000", dim: 0 }, layers: layers.slice(0, MAX_LAYERS), transition: transitionOf(xml), ...(fonts.length && { fonts }) };

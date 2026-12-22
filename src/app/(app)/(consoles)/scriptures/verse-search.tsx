@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, CornerDownLeft, Plus } from "lucide-react";
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useDeferredValue, useMemo, useRef, useState, type RefObject } from "react";
 import { SearchField } from "@/components/search-field";
 import { IconButton, Kbd } from "@/components/ui";
 import { outbox } from "@/lib/live/outbox";
@@ -67,9 +67,9 @@ export function VerseSearch({
   // Words, not a verse: "the lord is my shepherd", or "John 3 so loved the
   // world" (in that chapter), "Romans where it says more than conquerors"
   // (in that book). A whole reference ("John 3 16") stays a reference.
-  const wordHits = useMemo(() => {
+  const find = useCallback((query: string) => {
     // While the books it could be are listed, those; and a phrase from then on, letter by letter.
-    if (!bible || !query.trim() || bookChoices.length > 0) return [];
+    if (!bible || !query.trim() || (typingBook(query) && !/\s$/.test(query) && suggestBooks(query, shapeOf(bible)).length > 0)) return [];
     const ref = parseSearch(query, shapeOf(bible), {});
     if (ref?.verseStart) return [];
     const scoped = scopeOf(query, bible);
@@ -89,7 +89,11 @@ export function VerseSearch({
       if (there.length) return there;
     }
     return [];
-  }, [bible, query, quoteBibles, bookChoices]);
+  }, [bible, quoteBibles]);
+  // The letter shows first, what it finds just after; Enter never waits on that (hitsNow).
+  const searching = useDeferredValue(query);
+  const wordHits = useMemo(() => find(searching), [find, searching]);
+  const hitsNow = () => (searching === query ? wordHits : find(query));
   const wordPick = Math.min(pick, Math.max(0, wordHits.length - 1));
 
   // Searches by words during a service, kept (verse_searches, migration
@@ -112,7 +116,7 @@ export function VerseSearch({
   }
   /** Leaving the box with words that found nothing. */
   const gaveUp = () => {
-    if (query.trim() && !wordHits.length && !searchRef?.verseStart) logSearch(query, 0);
+    if (query.trim() && !searchRef?.verseStart && !hitsNow().length) logSearch(query, 0);
   };
 
   /** The other translations, ready to be searched before one is needed (off the page: lib/workers/away.ts). */
@@ -164,7 +168,7 @@ export function VerseSearch({
 
   /** A verse found by its words, chosen: up on the screen, or into today's scriptures. */
   function takeHit(ref: VerseRef) {
-    logSearch(query, wordHits.length, ref);
+    logSearch(query, hitsNow().length, ref);
     if (adding) return addToPlan(ref);
     onShow(ref);
     typeQuery("");
@@ -185,7 +189,8 @@ export function VerseSearch({
       complete();
       return;
     }
-    const hit = wordHits[wordPick];
+    const hits = hitsNow();
+    const hit = hits[Math.min(pick, Math.max(0, hits.length - 1))];
     if (hit) return takeHit(hit.ref);
     if (!searchRef) return gaveUp();
     if (adding) return addToPlan(searchRef);
