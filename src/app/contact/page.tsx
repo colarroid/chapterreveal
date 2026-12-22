@@ -53,7 +53,7 @@ export default function ContactPage() {
               </div>
             </div>
             <div className="reveal-fade lg:col-span-6 lg:col-start-7" style={{ "--delay": "0.3s" } as CSSProperties}>
-              <div className="rounded-[10px] bg-bg p-6 text-ink shadow-pop sm:p-[42px]">
+              <div className="rounded-10 bg-bg p-6 text-ink shadow-pop sm:p-[42px]">
                 {/* The quick way: a chat on WhatsApp. The form below is for everything else. */}
                 {WHATSAPP && (
                   <>
@@ -61,7 +61,7 @@ export default function ContactPage() {
                       href={whatsappLink()}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group flex items-center gap-4 rounded-[10px] bg-surface p-4 transition-colors duration-[var(--speed-md)] hover:bg-surface-2"
+                      className="group flex items-center gap-4 rounded-10 bg-surface p-4 transition-colors duration-[var(--speed-md)] hover:bg-surface-2"
                     >
                       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#25d366] text-white">
                         <WhatsappLogo size={26} weight="fill" aria-hidden />

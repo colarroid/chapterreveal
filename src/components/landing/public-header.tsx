@@ -233,7 +233,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                   <Link
                     href={LATEST.href}
                     onClick={() => setMenu(null)}
-                    className="group relative isolate flex h-[271px] w-[312px] shrink-0 flex-col overflow-hidden rounded-[5px] p-5 text-white"
+                    className="group relative isolate flex h-[271px] w-[312px] shrink-0 flex-col overflow-hidden rounded-5 p-5 text-white"
                   >
                     <Image src={MENU_IMAGE} alt="" fill sizes="312px" className="-z-10 object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
                     <span aria-hidden className="absolute inset-0 -z-10 bg-[#0d4a26] mix-blend-color" />

@@ -33,9 +33,9 @@ function Card({ video }: { video: DemoVideo }) {
       href={video.url}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex flex-col gap-6 rounded-[10px] bg-surface p-3 transition-colors duration-[var(--speed-md)] hover:bg-surface-2 sm:flex-row sm:items-center sm:gap-8"
+      className="group flex flex-col gap-6 rounded-10 bg-surface p-3 transition-colors duration-[var(--speed-md)] hover:bg-surface-2 sm:flex-row sm:items-center sm:gap-8"
     >
-      <span className="relative block aspect-video w-full shrink-0 overflow-hidden rounded-[6px] bg-[#030d07] sm:w-[300px]">
+      <span className="relative block aspect-video w-full shrink-0 overflow-hidden rounded-md bg-[#030d07] sm:w-[300px]">
         <Image src={video.thumbnail} alt="" fill sizes="(min-width: 640px) 300px, 100vw" className="object-cover" />
         <span aria-hidden className="absolute inset-0 grid place-items-center">
           <span className="grid h-12 w-12 place-items-center rounded-full bg-black/70 text-white transition-transform duration-[var(--speed-md)] group-hover:scale-110">

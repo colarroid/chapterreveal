@@ -47,7 +47,7 @@ export function PostCard({ post }: { post: Post }) {
       href={`/blog/${post.slug}`}
       className="flex flex-col gap-6 text-ink [&>*]:transition-opacity [&>*]:duration-[480ms] [&>*]:ease-[cubic-bezier(0.14,0.875,0.33,0.915)] hover:[&>*]:opacity-70 focus-visible:[&>*]:opacity-70 motion-reduce:[&>*]:transition-none"
     >
-      <PostCover words={post.cover} slug={post.slug} tone={post.tone} image={post.image} className="rounded-[10px]">
+      <PostCover words={post.cover} slug={post.slug} tone={post.tone} image={post.image} className="rounded-10">
         <span className="absolute top-6 left-6 rounded-md bg-black/10 p-2.5 font-mono text-xs leading-[1.2] font-light tracking-[0.02em] text-white backdrop-blur-[10px]">{post.topic}</span>
       </PostCover>
       <h3 className="text-base leading-[1.4] font-medium">{post.title}</h3>

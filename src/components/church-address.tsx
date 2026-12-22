@@ -41,7 +41,7 @@ export function ChurchAddressFields({ value, onChange, signup = false }: { value
             // A new country means the old state no longer applies.
             onChange={(country) => onChange({ ...value, country, region: "" })}
             options={signup ? SIGNUP_OPTIONS : COUNTRY_OPTIONS}
-            className="h-12 text-[15px] [&>button]:px-5 in-[.auth-card]:[&>button]:rounded-[4px]"
+            className="h-12 text-[15px] [&>button]:px-5 in-[.auth-card]:[&>button]:rounded-sm"
           />
         </Labelled>
 
@@ -55,7 +55,7 @@ export function ChurchAddressFields({ value, onChange, signup = false }: { value
               value={value.region}
               onChange={(region) => onChange({ ...value, region })}
               options={regions.map((r) => ({ value: r, label: r }))}
-              className="h-12 text-[15px] [&>button]:px-5 in-[.auth-card]:[&>button]:rounded-[4px]"
+              className="h-12 text-[15px] [&>button]:px-5 in-[.auth-card]:[&>button]:rounded-sm"
             />
           </Labelled>
         ) : (

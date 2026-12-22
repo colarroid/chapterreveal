@@ -28,7 +28,7 @@ export function BlogArchive({ posts, featured }: { posts: Post[]; featured?: str
     setShown(PAGE);
   };
   const chip = (on: boolean) =>
-    `shrink-0 cursor-pointer rounded-[30px] px-3 py-2.5 text-sm leading-[1.4] font-light whitespace-nowrap transition-colors duration-200 ${on ? "bg-ink text-bg" : "text-ink hover:bg-ink/[0.08]"}`;
+    `shrink-0 cursor-pointer rounded-full px-3 py-2.5 text-sm leading-[1.4] font-light whitespace-nowrap transition-colors duration-200 ${on ? "bg-ink text-bg" : "text-ink hover:bg-ink/[0.08]"}`;
 
   return (
     <>

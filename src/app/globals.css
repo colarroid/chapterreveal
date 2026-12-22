@@ -146,7 +146,56 @@
   --shadow-pop: var(--shadow-pop);
   --font-sans: var(--font-ui), "Helvetica Neue", helvetica, arial, sans-serif;
   --font-serif: var(--font-serif-face), Georgia, serif;
+  /* Corners: sized by --smooth, below. */
+  --radius: calc(0.25rem * var(--smooth));
+  --radius-sm: calc(0.25rem * var(--smooth));
+  --radius-5: calc(5px * var(--smooth));
+  --radius-md: calc(0.375rem * var(--smooth));
+  --radius-lg: calc(0.5rem * var(--smooth));
+  --radius-10: calc(10px * var(--smooth));
+  --radius-xl: calc(0.75rem * var(--smooth));
+  --radius-14: calc(14px * var(--smooth));
+  --radius-2xl: calc(1rem * var(--smooth));
+  --radius-3xl: calc(1.5rem * var(--smooth));
   --font-mono: var(--font-mono-face), ui-monospace, Menlo, Consolas, monospace;
+}
+
+/*
+ * Smooth corners, as on Apple's devices: the straight edge eases into the
+ * curve instead of meeting a quarter circle. The curve starts 1.53 times
+ * further out and cuts the corner by the same amount, so a corner looks the
+ * size it did. A browser without corner-shape keeps the plain ones.
+ *
+ * Circles and pills stay round. `corners-plain` turns it off for an element
+ * and all inside it: every slide has it, so the church's screens never
+ * change, and so do the live previews, where a plain corner is cheaper to
+ * draw over moving pictures.
+ */
+:root {
+  --smooth: 1;
+  --corner: round;
+}
+@supports (corner-shape: superellipse(1.7)) {
+  :root {
+    --smooth: 1.53;
+    --corner: superellipse(1.7);
+  }
+  @layer base {
+    *,
+    ::before,
+    ::after {
+      corner-shape: var(--corner);
+    }
+  }
+  @layer utilities {
+    .rounded-full {
+      corner-shape: round;
+    }
+  }
+}
+@utility corners-plain {
+  --smooth: 1;
+  --corner: round;
 }
 
 body {
@@ -686,7 +735,8 @@ body {
    is a box-shadow, so panels keep their size; gaps between them leave room. */
 @utility card {
   background-color: var(--surface);
-  border-radius: 1rem;
+  border-radius: calc(1rem * var(--smooth));
+  corner-shape: var(--corner);
   box-shadow:
     0 0 0 5px var(--bg),
     0 4px 30px rgba(18, 18, 17, 0.06);
@@ -915,7 +965,8 @@ body {
 .auth-card .auth-field input {
   margin-top: 0;
   height: 52px;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--smooth));
+  corner-shape: var(--corner);
   border: 0.8px solid var(--line-strong);
   background: var(--bg);
   padding: 0 16px;
@@ -1174,7 +1225,8 @@ html {
 }
 .auth-card .gender-picker > div > button {
   height: 52px;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--smooth));
+  corner-shape: var(--corner);
   border: 0.8px solid var(--line-strong);
   background: var(--bg);
   padding: 0 22px;
@@ -1263,13 +1315,15 @@ html {
    taskwright.framer.website's dashboard: panel titles, buttons, chips and
    small labels in Geist Mono capitals spaced 0.06em; reading text stays Geist. */
 :is(.console, .console-dark) .card {
-  border-radius: 12px;
+  border-radius: calc(12px * var(--smooth));
+  corner-shape: var(--corner);
   box-shadow:
     0 0 0 1px var(--line),
     0 1px 2px rgba(18, 18, 17, 0.04);
 }
 :is(.console, .console-dark) .label-caps {
-  border-radius: 10px;
+  border-radius: calc(10px * var(--smooth));
+  corner-shape: var(--corner);
   font-family: var(--font-mono-face), ui-monospace, Menlo, monospace;
   font-size: 11.5px;
   font-weight: 500;
@@ -1277,7 +1331,8 @@ html {
   text-transform: uppercase;
 }
 :is(.console, .console-dark) .label-caps.h-8 {
-  border-radius: 8px;
+  border-radius: calc(8px * var(--smooth));
+  corner-shape: var(--corner);
   font-size: 11px;
 }
 /* A panel's title, and a small label (a date, a count's name). */
@@ -1341,12 +1396,14 @@ html {
 }
 .portal .card {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--smooth));
+  corner-shape: var(--corner);
   background: var(--bg);
   box-shadow: none;
 }
 .portal .label-caps {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--smooth));
+  corner-shape: var(--corner);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -1385,7 +1442,8 @@ html {
   }
 }
 .portal .portal-select > button {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--smooth));
+  corner-shape: var(--corner);
   background: var(--bg);
   box-shadow: var(--inset);
 }
@@ -1599,7 +1657,8 @@ html {
 
 /* Every dialog's surface: one hairline edge and a soft lift, over a dimmed, softened page. */
 .modal-surface {
-  border-radius: 16px;
+  border-radius: calc(16px * var(--smooth));
+  corner-shape: var(--corner);
   background: var(--menu);
   color: var(--ink);
   box-shadow: var(--shadow-overlay);
@@ -2243,7 +2302,8 @@ dialog.dialog-in[open]::backdrop {
 }
 .slide-drag-ghost > * {
   transform: rotate(-2deg) scale(1.06);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--smooth));
+  corner-shape: var(--corner);
   box-shadow:
     0 18px 36px -10px rgb(0 0 0 / 0.55),
     0 0 0 1px var(--color-accent, #2563eb);

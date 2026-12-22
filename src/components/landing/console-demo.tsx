@@ -345,7 +345,7 @@ export function ConsoleDemo() {
           style={{ width: WIDTH, transform: `scale(${scale || 0.0001})`, visibility: scale ? undefined : "hidden" } as CSSProperties}
         >
           <div
-            className="demo-console console overflow-hidden rounded-[14px] bg-[var(--page)] text-ink shadow-[0_2px_6px_rgba(0,0,0,0.12),0_30px_80px_-20px_rgba(0,0,0,0.45)] ring-1 ring-line-strong transition-transform duration-150 ease-out"
+            className="demo-console console overflow-hidden rounded-14 bg-[var(--page)] text-ink shadow-[0_2px_6px_rgba(0,0,0,0.12),0_30px_80px_-20px_rgba(0,0,0,0.45)] ring-1 ring-line-strong transition-transform duration-150 ease-out"
             ref={win}
             style={{ transformOrigin: "50% 0%" }}
           >
@@ -437,7 +437,7 @@ export function ConsoleDemo() {
                       </div>
                       <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
                         <div className="flex min-h-0 flex-1 flex-col justify-center">
-                          <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop transition-shadow ring-1 ${onAir ? "ring-negative" : "ring-line"}`}>
+                          <div className={`corners-plain relative aspect-video w-full overflow-hidden rounded-lg shadow-pop transition-shadow ring-1 ${onAir ? "ring-negative" : "ring-line"}`}>
                             <SlideView slide={slide} visible={onAir} theme={LOOK} />
                             {!onAir && <span className="absolute inset-0 grid place-items-center bg-black text-xs font-semibold text-white/35">Screen is clear</span>}
                             {onAir && (

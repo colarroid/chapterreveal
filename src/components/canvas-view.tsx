@@ -759,7 +759,7 @@ export function CanvasView({
     <Steps.Provider value={{ step, entering }}>
     <Still.Provider value={still}>
     <Silent.Provider value={silent}>
-    <div className="absolute inset-0 grid place-items-center [container-type:size]" style={letterbox ? { background: doc.background.color, overflow: "hidden" } : undefined}>
+    <div className="corners-plain absolute inset-0 grid place-items-center [container-type:size]" style={letterbox ? { background: doc.background.color, overflow: "hidden" } : undefined}>
       <div
         ref={pageRef}
         className={`relative [container-type:inline-size] ${pageClassName}`}

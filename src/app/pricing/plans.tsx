@@ -51,7 +51,7 @@ export function PricingPlans({ price, upgrade = false, startYearly = false }: { 
               role="radio"
               aria-checked={yearly === value}
               onClick={() => setYearly(value)}
-              className={`type-button flex h-9 items-center gap-2 rounded-[4px] px-4 transition-colors duration-[var(--speed-md)] ${
+              className={`type-button flex h-9 items-center gap-2 rounded-sm px-4 transition-colors duration-[var(--speed-md)] ${
                 yearly === value ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"
               }`}
             >
@@ -65,7 +65,7 @@ export function PricingPlans({ price, upgrade = false, startYearly = false }: { 
       <div className={`mt-8 grid gap-5 ${upgrade ? "" : "md:grid-cols-2"}`}>
         {/* Free */}
         {!upgrade && (
-          <div className="rounded-[10px] bg-surface p-7 sm:p-10">
+          <div className="rounded-10 bg-surface p-7 sm:p-10">
             <div className="flex h-full flex-col">
               <h2 className="type-eyebrow text-muted">Free</h2>
               <p className="mt-6 type-body text-muted">Every feature, to try on real services.</p>
@@ -82,7 +82,7 @@ export function PricingPlans({ price, upgrade = false, startYearly = false }: { 
         )}
 
         {/* Pro */}
-        <div className="rounded-[10px] bg-surface p-7 ring-2 ring-accent-fill sm:p-10">
+        <div className="rounded-10 bg-surface p-7 ring-2 ring-accent-fill sm:p-10">
           <div className="flex h-full flex-col">
             <div className="flex items-center gap-2">
               <h2 className="type-eyebrow text-muted">Pro</h2>
