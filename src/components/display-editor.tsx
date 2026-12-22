@@ -295,7 +295,7 @@ export function DisplayEditor({
   const thumb = (u: Upload) => {
     const active = (theme.background.type === "image" || theme.background.type === "video") && theme.background.url === u.url;
     return (
-      <div key={u.id} className={`group relative overflow-hidden rounded-lg ${active ? "ring-2 ring-accent" : "ring-1 ring-line"}`}>
+      <div key={u.id} className={`group relative overflow-hidden rounded-lg ring-1 ${active ? "ring-accent" : "ring-line"}`}>
         <button
           type="button"
           title={u.name || undefined}
@@ -470,7 +470,7 @@ export function DisplayEditor({
                           set({ style: x.key });
                           setReplay((n) => n + 1);
                         }}
-                        className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ${active ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-line-strong"}`}
+                        className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ring-1 ${active ? "ring-accent" : "ring-line hover:ring-line-strong"}`}
                       >
                         <span className="grid aspect-video place-items-center bg-black">
                           {x.key === "neon" ? (
@@ -503,7 +503,7 @@ export function DisplayEditor({
                         type="button"
                         onClick={() => set({ ...p.theme, uppercase: kind === "scripture" ? false : theme.uppercase, transition: theme.transition, lower })}
                         title={p.name}
-                        className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ${active ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-line-strong"}`}
+                        className={`overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-surface transition ring-1 ${active ? "ring-accent" : "ring-line hover:ring-line-strong"}`}
                       >
                         <span className="grid aspect-video place-items-center" style={{ background: backgroundCss(p.theme.background) }}>
                           <span style={{ fontFamily: f.family, fontWeight: f.weight, color: p.theme.textColor, fontSize: 16 }}>Aa</span>
@@ -710,7 +710,7 @@ export function DisplayEditor({
                           set(kind === "scripture" ? { verseTransition: x.key } : { transition: x.key });
                           setReplay((n) => n + 1);
                         }}
-                        className={`rounded-lg px-3 py-2.5 text-left transition ${active ? "bg-accent-fill/10 ring-2 ring-accent" : "bg-surface-2 ring-1 ring-line hover:ring-line-strong"}`}
+                        className={`rounded-lg px-3 py-2.5 text-left transition ${active ? "bg-accent-fill/10 ring-1 ring-accent" : "bg-surface-2 ring-1 ring-line hover:ring-line-strong"}`}
                       >
                         <span className="flex items-center gap-1.5 text-sm font-medium">
                           {x.label}
@@ -785,7 +785,7 @@ export function DisplayEditor({
                     {bandPictures.map((u) => {
                       const active = lower.band?.url === u.url;
                       return (
-                        <div key={u.id} className={`group relative overflow-hidden rounded-lg ${active ? "ring-2 ring-accent" : "ring-1 ring-line"}`}>
+                        <div key={u.id} className={`group relative overflow-hidden rounded-lg ring-1 ${active ? "ring-accent" : "ring-line"}`}>
                           <button type="button" onClick={() => setLower({ band: { type: "image", url: u.url } })} className="block aspect-[4/1] w-full bg-black">
                             {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of an uploaded picture */}
                             <img src={u.url} alt="" className="h-full w-full object-cover" />
@@ -905,7 +905,7 @@ function GradientControls({
         title={g.name}
         aria-label={g.name}
         onClick={() => set({ from: g.from, to: g.to, angle: g.angle })}
-        className={`block aspect-video w-full rounded-md ${same(g) ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : "ring-1 ring-line hover:ring-line-strong"}`}
+        className={`block aspect-video w-full rounded-md ring-1 ${same(g) ? "ring-accent ring-offset-2 ring-offset-surface" : "ring-line hover:ring-line-strong"}`}
         style={{ background: `linear-gradient(${g.angle}deg, ${g.from}, ${g.to})` }}
       />
       {!g.shared && (

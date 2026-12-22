@@ -2540,9 +2540,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                   {/* Like a broadcast monitor: red outline and LIVE when it is on
                       the screen, PREVIEW when it is not. */}
                   <div
-                    className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${
-                      previewLive ? "ring-2 ring-negative" : "ring-1 ring-line"
-                    }`}
+                    className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ring-1 ${previewLive ? "ring-negative" : "ring-line"}`}
                   >
                     <SlideView slide={previewSlide} theme={qr ? undefined : display.scripture} study={pointOnAir || qr ? undefined : wordLinks} />
                     {!previewSlide && (

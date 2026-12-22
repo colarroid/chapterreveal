@@ -1556,7 +1556,7 @@ export function Slides({
             </div>
           )}
           <ol
-            className={`-mx-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto rounded-lg px-1 transition ${droppingFiles ? "ring-2 ring-accent" : ""}`}
+            className={`-mx-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto rounded-lg px-1 transition ${droppingFiles ? "ring-1 ring-accent" : ""}`}
             // On a slide in the list: Alt ↑ / Alt ↓ move it, Delete removes it (Undo brings it back), Ctrl D copies it.
             onKeyDown={(e) => {
               if (isLive) return;
@@ -1671,7 +1671,7 @@ export function Slides({
                   {/* Lifts when pressed; while it's being dragged, its place waits sunken; dropped, it settles in. */}
                   <span
                     data-thumb
-                    className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-2 ${isLive ? "transition" : "slide-lift"} ${
+                    className={`relative block aspect-video min-w-0 flex-1 overflow-hidden rounded-md bg-black ring-1 ${isLive ? "transition" : "slide-lift"} ${
                       onAir === s.id ? "ring-negative" : s.id === selected ? "ring-accent" : "ring-transparent hover:ring-line-strong"
                     } ${dragging === s.id ? "slide-lifted-out" : ""} ${landed === s.id ? "slide-settle" : ""}`}
                   >
@@ -1684,7 +1684,7 @@ export function Slides({
             {drafting && (
               <li className="flex items-start gap-1.5 p-1">
                 <span className="w-4 shrink-0 pt-0.5 text-right text-xs font-bold text-ink tabular-nums">{slides.length + 1}</span>
-                <span className="grid aspect-video min-w-0 flex-1 place-items-center rounded-md bg-black text-[10px] font-semibold text-white/60 ring-2 ring-accent">New</span>
+                <span className="grid aspect-video min-w-0 flex-1 place-items-center rounded-md bg-black text-[10px] font-semibold text-white/60 ring-1 ring-accent">New</span>
               </li>
             )}
             {dragging && (
@@ -1762,7 +1762,7 @@ export function Slides({
             />
           ) : qr && !current ? (
             // The members' QR code is up and no slide is chosen: just what's on screen.
-            <div className="overflow-hidden rounded-lg ring-2 ring-negative">
+            <div className="overflow-hidden rounded-lg ring-1 ring-negative">
               <div className="aspect-video">
                 <SlideView slide={qr} muted />
               </div>
@@ -1772,7 +1772,7 @@ export function Slides({
               {/* The whole slide, always: as wide as fits, and no taller than the space (smaller if it must). */}
               <div className="grid min-h-[200px] flex-1 place-items-center [container-type:size]">
               <div
-                className={`overflow-hidden rounded-lg ${qr || onAir === current.id ? "ring-2 ring-negative" : "ring-1 ring-line"}`}
+                className={`overflow-hidden rounded-lg ring-1 ${qr || onAir === current.id ? "ring-negative" : "ring-line"}`}
                 style={{ width: "min(100cqw, calc(100cqh * 16 / 9))" }}
               >
                 <div className="group relative aspect-video">

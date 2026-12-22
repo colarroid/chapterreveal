@@ -104,7 +104,7 @@ export const SuggestionCard = memo(
     return (
       <article
         className={`rounded-lg p-4 transition ${
-          onAir ? "bg-surface-2 shadow-[inset_0_0_0_2px_var(--accent-fill)]" : hearing ? "bg-surface-2/60" : "bg-surface-2 hover:bg-surface-3"
+          onAir ? "bg-surface-2 shadow-[inset_0_0_0_1px_var(--accent-fill)]" : hearing ? "bg-surface-2/60" : "bg-surface-2 hover:bg-surface-3"
         }`}
       >
         <div className="flex items-start gap-3">
