@@ -101,10 +101,10 @@ export function HeroScreen() {
  */
 function ScreenCard({ title, note, tiles, children }: { title: string; note: string; tiles?: ReactNode[]; children: ReactNode }) {
   return (
-    <figure className="flex min-w-0 flex-col justify-between gap-5 overflow-clip bg-surface p-5 text-ink sm:p-6">
+    <figure className="flex min-w-0 flex-col justify-between gap-5 overflow-clip bg-(--point-card) p-5 text-ink sm:p-6">
       <figcaption>
         <h3 className="text-[22px] leading-[1.21] font-medium text-balance sm:text-2xl">{title}</h3>
-        <p className="mt-1.5 max-w-[30rem] text-[14.5px] leading-[1.55] text-muted">{note}</p>
+        <p className="mt-1.5 max-w-[30rem] text-[14.5px] leading-[1.55] text-ink/75">{note}</p>
       </figcaption>
       <div className="[container-type:inline-size]">
         <div className="relative pt-[5.2cqw] pb-[2cqw] sm:px-[2.6cqw]">

@@ -15,6 +15,8 @@
   --surface-3: #e3e3e3;
   /* Raised menus (dropdowns): white with a shadow in light, Spotify's #282828 in dark. */
   --menu: #ffffff;
+  /* The home page's sermon points cards: see-through, on a section that's always dark green. */
+  --point-card: rgb(246 246 246 / 0.8);
   --line: #e4e4e4;
   --line-strong: #cdcdcd;
   --ink: #121212;
@@ -71,6 +73,7 @@
   --surface-2: #1f1f1f;
   --surface-3: #2a2a2a;
   --menu: #282828;
+  --point-card: rgb(24 24 24 / 0.5);
   --line: #272727;
   --line-strong: #3e3e3e;
   --ink: #ffffff;
@@ -99,6 +102,7 @@
     --surface-2: #1f1f1f;
     --surface-3: #2a2a2a;
   --menu: #282828;
+    --point-card: rgb(24 24 24 / 0.5);
     --line: #272727;
     --line-strong: #3e3e3e;
     --ink: #ffffff;
