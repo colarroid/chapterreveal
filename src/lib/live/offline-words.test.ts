@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fixHeard } from "./offline-words";
+import { fixHeard, withoutNonsense } from "./offline-words";
 
 describe("fixHeard", () => {
   // As the offline model wrote them at Pastor Poju Oyemade's service (2026-11-22).
@@ -45,5 +45,32 @@ describe("fixHeard", () => {
       "from verse 4, to the end",
     ])
       expect(fixHeard(t)).toBe(t);
+  });
+});
+
+describe("withoutNonsense: what the model makes up over singing and music", () => {
+  const w = withoutNonsense;
+  it("stuck on a phrase: the line goes", () => {
+    expect(w("I'm a priest. I'm a priest. I'm a priest. I'm a priest. I'm a priest. I")).toBe("");
+    expect(w("They said, hey, hey, hey, hey, hey, hey, hey, hey,")).toBe("");
+    expect(w("Oh, oh, oh, oh, oh, oh, oh, oh")).toBe("");
+  });
+  it("stuck within real words: they stay, the loop once", () => {
+    expect(w("If God points out the things we have done, would we be, be, be, be, be, be,")).toBe("If God points out the things we have done, would we be,");
+    expect(w("and the rest of the S.S.S.S.S.S.S.S")).toBe("and the rest of the");
+    expect(w("I'm going to make a lot of money. I'm going to make a lot of money. I'm going to make a lot of money.")).toBe("I'm going to make a lot of money.");
+  });
+  it("praise repeated is praise, kept once; a verse in a loop stays", () => {
+    expect(w("I'm here to praise you. Praise you. Praise you. Praise you. Praise you. Praise you. Pra")).toMatch(/praise you/i);
+    expect(w("Proverbs 11:11 Proverbs 11:11 Proverbs 11:11 Proverbs 11:11 Proverbs 11:11 Pro")).toBe("Proverbs 11:11");
+  });
+  it("rude words and video endings never reach the screen", () => {
+    expect(w("It's about how they make all the shit.")).toBe("");
+    expect(w("I don't need to worry about it. I'll see you in the next video.")).toBe("I don't need to worry about it.");
+    expect(w("♪ hallelujah ♪ ♪ we join the elders ♪")).toBe("hallelujah we join the elders");
+    expect(w("♪ ♪ ♪")).toBe("");
+  });
+  it("a preacher's own words are left alone", () => {
+    for (const t of ["Holy, holy, holy is the Lord of hosts.", "Praise the Lord. Praise the Lord. Hallelujah.", "Thou shalt not covet thy neighbour's ass.", "I beseech ye therefore brethren by the mercies of God, that ye present your bodies a living sacrifice.", "Verse 23, 24 says, whatever we do,", "Turn to 2 Peter 4:7, 4:8 and 4:9."]) expect(w(t)).toBe(t);
   });
 });

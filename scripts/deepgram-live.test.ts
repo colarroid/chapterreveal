@@ -12,7 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readiness } from "@/lib/live/auto-show";
-import { transcriptionKeyterms } from "@/lib/scripture/books";
+import { fitHints } from "@/lib/live/hints";
+import { bookKeyterms, TRANSLATION_KEYTERMS } from "@/lib/scripture/books";
 import { shapeOf, type Translation } from "@/lib/scripture/bible";
 import { detect, formatRef, type ParseContext } from "@/lib/scripture/parser";
 
@@ -53,7 +54,7 @@ function listenUrl(): string {
     utterance_end_ms: "1500",
     vad_events: "true",
   });
-  for (const t of transcriptionKeyterms()) params.append("keyterm", t);
+  for (const t of fitHints(bookKeyterms(), [], TRANSLATION_KEYTERMS)) params.append("keyterm", t);
   return `wss://api.deepgram.com/v1/listen?${params}`;
 }
 
