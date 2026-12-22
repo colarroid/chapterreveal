@@ -6,7 +6,6 @@ import { demoFont } from "@/components/landing/demo-font";
 import { ConsoleDemo } from "@/components/landing/console-demo";
 import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/landing/difference-cards";
 import { Reveal, Words } from "@/components/landing/reveal";
-import { HeroTornado } from "@/components/landing/hero-tornado";
 import { HeroScreen, PointScreens } from "@/components/landing/live-screens";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
@@ -204,27 +203,24 @@ export default async function Home() {
     <div className={`${demoFont} min-h-dvh bg-surface`}>
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
       <JsonLd data={STRUCTURED_DATA} />
-      <SiteHeader home />
+      <SiteHeader home light />
 
       <main>
 
-      {/* Hero: always dark, whatever the theme. */}
-      <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
-        <HeroTornado />
-        {/* Calmer, so the words and the screen in front of it lead. */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[#030d07]/45" />
+      {/* Hero: on the page itself, light or dark with the site. */}
+      <section className="relative isolate overflow-hidden bg-bg">
         {/* is-in from the start: the words are there with the page, not once its code has loaded (seconds, on a slow phone). */}
-        <Reveal className="is-in relative mx-auto grid min-h-[100svh] max-w-[80rem] content-end items-center gap-9 px-5 pt-24 pb-9 sm:px-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] lg:content-center lg:gap-12 lg:pt-28 lg:pb-28">
+        <Reveal className="is-in relative mx-auto grid max-w-[80rem] items-center gap-9 px-5 pt-28 pb-12 sm:px-12 lg:min-h-[100svh] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] lg:content-center lg:gap-12 lg:pt-28 lg:pb-28">
           <div>
             <h1 className={HEADLINE}>
               <Words text="The smartest AI-powered projection tool for church media teams" />
             </h1>
-            <p className="reveal-fade mt-5 max-w-[30rem] text-[17px] leading-[1.45] font-light text-white/75 sm:text-[18px]" style={{ "--delay": "0.05s", "--from": 0.4 } as CSSProperties}>
+            <p className="reveal-fade mt-5 max-w-[30rem] text-[17px] leading-[1.45] font-light text-muted sm:text-[18px]" style={{ "--delay": "0.05s", "--from": 0.4 } as CSSProperties}>
               It listens to the sermon and the singing, and puts the verse or the lyric on screen by itself.
             </p>
             <div className="reveal-fade mt-7 flex flex-wrap gap-2.5" style={{ "--delay": "0.12s" } as CSSProperties}>
               <StartLink className="type-button inline-flex h-[42px] items-center rounded-md bg-[#1ed760] px-5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
-              <a href="#platform" className="type-button inline-flex h-[42px] items-center gap-2 rounded-md bg-white/10 px-5 text-white ring-1 ring-white/15 backdrop-blur transition-colors duration-[var(--speed-md)] hover:bg-white/18">
+              <a href="#platform" className="type-button inline-flex h-[42px] items-center gap-2 rounded-md bg-surface-2 px-5 text-ink transition-colors duration-[var(--speed-md)] hover:bg-surface-3">
                 See it work <ArrowRight size={14} />
               </a>
             </div>
@@ -350,14 +346,14 @@ export default async function Home() {
         </div>
       </Reveal>
 
-      {/* Sermon titles and points, on the real screens (landing/live-screens.tsx). */}
-      <Reveal as="section" id="points" className="bg-bg py-20 sm:py-28">
+      {/* Sermon titles and points, on the real screens (landing/live-screens.tsx): always dark, whatever the theme. */}
+      <Reveal as="section" id="points" className="bg-[#030d07] py-20 text-white sm:py-28">
         <div className="mx-auto max-w-[80rem] px-5 sm:px-12">
           <div className="grid gap-5 lg:grid-cols-12 lg:items-end">
             <div className="lg:col-span-7">
               <h2 className="type-display"><Words text="Every point on screen, as it's preached." /></h2>
             </div>
-            <p className="type-body text-muted lg:col-span-4 lg:col-start-9">No outline to type before the service. {APP_NAME} hears the title and each point, and your team stays in control.</p>
+            <p className="type-body text-white/70 lg:col-span-4 lg:col-start-9">No outline to type before the service. {APP_NAME} hears the title and each point, and your team stays in control.</p>
           </div>
           <PointScreens />
         </div>
