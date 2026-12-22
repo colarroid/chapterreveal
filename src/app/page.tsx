@@ -354,8 +354,7 @@ export default async function Home() {
         <div className="mx-auto max-w-[80rem] px-5 sm:px-12">
           <div className="grid gap-5 lg:grid-cols-12 lg:items-end">
             <div className="lg:col-span-7">
-              <span className="inline-flex rounded bg-[#1ed760] px-2 py-1 font-mono text-[11px] font-semibold tracking-wide text-black">NEW</span>
-              <h2 className="type-display mt-5"><Words text="Every point on screen, as it's preached." /></h2>
+              <h2 className="type-display"><Words text="Every point on screen, as it's preached." /></h2>
             </div>
             <p className="type-body text-white/70 lg:col-span-4 lg:col-start-9">No outline to type before the service. {APP_NAME} hears the title and each point, and your team stays in control.</p>
           </div>
