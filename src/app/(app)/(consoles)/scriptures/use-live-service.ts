@@ -20,10 +20,9 @@ import { verseIndexFor } from "@/lib/scripture/index-store";
 import { inPlannedTranslation, withPlan, type Planned } from "@/lib/scripture/plan";
 import { matchVerse, PARAPHRASE_CANDIDATES, paraphraseCards, startVerseMatch } from "@/lib/scripture/verse-match";
 import { WordOverlap } from "@/lib/scripture/word-overlap";
-import { answerBlank, BlankFinder } from "@/lib/scripture/blank";
 import { storyIn } from "@/lib/scripture/stories";
 import { backedBy } from "@/lib/live/answer-check";
-import { bibleQuestion, QUESTION_EVERY_MS, QUESTIONS_MOST } from "@/lib/live/bible-question";
+import { HOLD_MS, QuestionWatch, type Heard } from "@/lib/live/question-watch";
 import { bookLookedIn, chapterAsked, clearOne, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
 import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
@@ -75,14 +74,15 @@ export interface NotFound {
   note: string;
 }
 
-/** A question put to the church, with the Bible's answer: for the operator, never the screen by itself. */
+/** A question of fact the preacher asked or stopped over, with its answer: for the operator, never the screen by itself. */
 export interface Answer {
   key: string;
   asked: string;
   answer: string;
-  ref: VerseRef;
-  /** The translation whose words the answer is in (a blank's). */
-  translation?: string;
+  /** Where the Bible says it. None: from outside the Bible. */
+  ref: VerseRef | null;
+  /** What to light up in the verse, when that isn't the answer as written. */
+  mark?: string;
   at: number;
 }
 
@@ -425,8 +425,6 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [quoteBibles, setQuoteBibles] = useState<Translation[]>([]);
   /** The words of the first two translations listened in, for checking a paraphrase's verse (lib/scripture/word-overlap.ts). */
   const wordOverlap = useRef<WordOverlap | null>(null);
-  /** Finds the words a blank leaves out ("gave his only what?", lib/scripture/blank.ts), in the same translations. */
-  const blankFinders = useRef<BlankFinder[]>([]);
   const lastFinal = useRef("");
   const lastQuote = useRef({ key: "", at: 0 });
   /** A verse just named that doesn't exist, for a quote of the one meant (QuotePlaces.misspoke). */
@@ -547,12 +545,6 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const words = await WordOverlap.build(verseIndexes.current.slice(0, WORD_TRANSLATIONS).map((x) => x.bible));
       if (!live) return;
       wordOverlap.current = words;
-      const finders: BlankFinder[] = [];
-      for (const { bible: t } of verseIndexes.current.slice(0, WORD_TRANSLATIONS)) {
-        finders.push(await BlankFinder.build(t));
-        if (!live) return;
-        blankFinders.current = [...finders];
-      }
     };
     void build();
     return () => {
@@ -681,38 +673,41 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   // ---- Questions and stories ------------------------------------------------
   // For the operator only: neither ever reaches onHeard, so Auto never shows them.
 
-  const linesBefore = useRef<string[]>([]);
-  const questions = useRef({ at: 0, asked: 0 });
+  const questions = useRef(new QuestionWatch());
+  const questionWait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** When each answer was last given: one the operator has closed doesn't come back on the preacher's next line. */
+  const answersGiven = useRef(new Map<string, number>());
   const storiesNamed = useRef(new Map<string, number>());
   const addAnswer = useCallback((a: Omit<Answer, "key" | "at">) => {
-    const key = `${refKey(a.ref)}|${a.answer.toLowerCase()}`;
-    setAnswers((prev) => [{ ...a, key, at: Date.now() }, ...prev.filter((x) => x.key !== key)].slice(0, MAX_ANSWERS));
+    const key = `${a.ref ? refKey(a.ref) : ""}|${a.answer.toLowerCase()}`;
+    const now = Date.now();
+    if (now - (answersGiven.current.get(key) ?? -Infinity) < ANSWER_FOR_MS) return;
+    answersGiven.current.set(key, now);
+    setAnswers((prev) => [{ ...a, key, at: now }, ...prev.filter((x) => x.key !== key)].slice(0, MAX_ANSWERS));
   }, []);
   const dismissAnswer = useCallback((key: string) => setAnswers((p) => p.filter((a) => a.key !== key)), []);
 
-  /** A question put to the church: a blank is answered here from the verse's own words; another, online, by the AI. */
-  const answerFor = useCallback((text: string, ctx: ParseContext) => {
+  /** A fact the preacher asks for or isn't sure of: from the facts here at once, else, online, from the AI. */
+  const answerFor = useCallback((text: string) => {
     const now = Date.now();
     setAnswers((p) => (p.some((a) => now - a.at > ANSWER_FOR_MS) ? p.filter((a) => now - a.at <= ANSWER_FOR_MS) : p));
-    const before = linesBefore.current;
-    linesBefore.current = [...before.slice(-15), text];
-    if (!text.includes("?") || prayingRef.current?.()) return;
-    const up = currentVerseRef.current?.() ?? null;
-    const near = [...(up ? [up] : []), ...(ctx.book !== undefined && ctx.chapter !== undefined ? [{ book: ctx.book, chapter: ctx.chapter, verse: ctx.verse }] : []), ...(recentPassagesRef.current?.() ?? [])];
-    const blank = answerBlank(blankFinders.current, text, before[before.length - 1] ?? "", near);
-    if (blank) {
-      addAnswer({ asked: blank.asked, answer: blank.answer, ref: { book: blank.book, chapter: blank.chapter, verseStart: blank.verse }, translation: blank.translation });
-      return;
-    }
-    const question = bibleQuestion(text);
-    if (!question || !navigator.onLine || now - questions.current.at < QUESTION_EVERY_MS || questions.current.asked >= QUESTIONS_MOST) return;
-    questions.current = { at: now, asked: questions.current.asked + 1 };
-    void fetch("/api/sermons/question", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ heard: text, before: before.join(" ") }) })
-      .then((r) => (r.ok ? (r.json() as Promise<{ found?: { answer: string; ref: VerseRef } | null }>) : null))
-      .then((res) => {
-        if (res?.found && backedBy(res.found.answer, res.found.ref, verseIndexes.current.map((x) => x.bible))) addAnswer({ asked: question, ...res.found });
-      })
-      .catch(() => {});
+    clearTimeout(questionWait.current);
+    const act = (h: Heard | null) => {
+      if (h?.do === "show") return addAnswer({ asked: h.asked, answer: h.answer, ref: h.ref, mark: h.mark });
+      if (h?.do === "wait") {
+        questionWait.current = setTimeout(() => act(questions.current.due(Date.now())), HOLD_MS);
+        return;
+      }
+      if (!h || !navigator.onLine) return;
+      void fetch("/api/sermons/question", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ heard: h.heard, before: h.before }) })
+        .then((r) => (r.ok ? (r.json() as Promise<{ found?: { asked: string; answer: string; ref: VerseRef | null } | null }>) : null))
+        .then((res) => {
+          const found = res?.found;
+          if (found && (!found.ref || backedBy(found.answer, found.ref, verseIndexes.current.map((x) => x.bible)))) addAnswer(found);
+        })
+        .catch(() => {});
+    };
+    act(questions.current.hear(text, now, prayingRef.current?.()));
   }, [addAnswer]);
 
   /** "The story of the prodigal son": where it is, as a card; not one being read already. */
@@ -1092,7 +1087,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         });
       }
       if (b && lagMs <= LATE_MS) {
-        answerFor(text, res.context);
+        answerFor(text);
         if (!res.detections.length) storyCard(text, res.context, seq);
       }
       // Nothing named or quoted word for word: maybe a verse in the preacher's own words.
@@ -1386,8 +1381,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setSuggestions([]);
     setNotFound([]);
     setAnswers([]);
-    linesBefore.current = [];
-    questions.current = { at: 0, asked: 0 };
+    clearTimeout(questionWait.current);
+    questions.current = new QuestionWatch();
+    answersGiven.current.clear();
     storiesNamed.current.clear();
     setPartial({ text: "", detections: [] });
 
