@@ -2199,7 +2199,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                 </span>
               }
             />
-            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3 *:shrink-0">
               {/* The sermon's points, in the order heard (or as the operator moves them): any can go up,
                   edited or renamed first if need be, or all of them at once; and the operator can add one
                   the console missed. There from the start of a service, for the switch to be set before the first point. */}
@@ -2251,7 +2251,6 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                     </span>
                     <SwitchTrack on={pointsLink.onMain} />
                   </button>
-                  {points.length === 0 && editingPoint?.key !== null && <p className="px-3 pt-0.5 pb-2 text-xs text-muted">Title and points are detected automatically</p>}
                   <ol className="divide-y divide-line">
                     {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p, i) => {
                       const editing = editingPoint && (p ? editingPoint.key === p.label : editingPoint.key === null) ? editingPoint : null;

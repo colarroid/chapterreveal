@@ -216,13 +216,17 @@ export function AnswerCard({ bible, a, onShow, onDismiss }: { bible: Translation
 
 export function EmptyState({ phase, levelRef }: { phase: string; levelRef: React.RefObject<{ rms: number; peak: number }> }) {
   return (
-    <div className="flex h-full min-h-48 flex-col items-center justify-center px-6 text-center">
+    // Only the room left under the sermon points, never more: with nothing heard
+    // yet there's nothing to scroll to. Too short for the orb, just the words.
+    <div className="min-h-0 flex-1 overflow-hidden [container-type:size]">
       {phase === "live" ? (
-        <>
+        <div className="flex h-full flex-col items-center justify-center px-6 text-center">
           {/* Ripples with the sound coming in (components/listening-orb.tsx). */}
-          <ListeningOrb levelRef={levelRef} />
-          <p className="mt-3 max-w-xs text-sm text-muted">Verses appear here as they&apos;re spoken.</p>
-        </>
+          <div className="mb-3 [@container(max-height:12rem)]:hidden">
+            <ListeningOrb levelRef={levelRef} />
+          </div>
+          <p className="max-w-xs text-sm text-muted">Verses appear here as they&apos;re spoken.</p>
+        </div>
       ) : null}
     </div>
   );
