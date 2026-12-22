@@ -1557,7 +1557,7 @@ export function Worship({
                   <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
                     <div className={`relative aspect-video w-full overflow-hidden rounded-lg shadow-pop ${onAir ? "ring-2 ring-negative" : "ring-1 ring-line"}`}>
                       {/* After Clear song: the background on its own, as the screen shows it. Before any song: clear, as it was. */}
-                      <SlideView slide={qr ?? selectedSlide ?? (songCleared ? BACKGROUND_ONLY : null)} theme={qr ? undefined : display.songs} />
+                      <SlideView slide={qr ?? selectedSlide ?? (songCleared ? BACKGROUND_ONLY : null)} theme={qr ? undefined : display.songs} light />
                       {!selectedSlide &&
                         !qr &&
                         (songCleared ? (

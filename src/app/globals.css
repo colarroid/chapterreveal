@@ -576,10 +576,36 @@ body {
 .neon-note-in {
   animation: neon-note-in 420ms ease-out both;
 }
+/* The console's preview (SlideView's `light`): the same glow, the words faded in
+   together. The glitch redraws the glowing words at every frame, and was most of
+   the work of stepping through a song on a church laptop (measured 2026-12-22);
+   a fade and a scale only move what's drawn. The screens keep the glitch. */
+@keyframes neon-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes neon-settle {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+.neon-light :is(.neon-flicker, .neon-note-in) {
+  animation: neon-fade 200ms ease-out both;
+  animation-delay: 0ms !important;
+  will-change: opacity;
+}
+.neon-light .neon-slam {
+  animation: neon-settle 260ms ease-out both;
+  animation-delay: 0ms !important;
+  will-change: transform, opacity;
+}
 @media (prefers-reduced-motion: reduce) {
   .neon-slam,
   .neon-flicker,
-  .neon-note-in {
+  .neon-note-in,
+  .neon-light :is(.neon-slam, .neon-flicker, .neon-note-in) {
     animation: none;
   }
 }

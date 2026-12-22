@@ -206,6 +206,7 @@ export const SlideView = memo(function SlideView({
   study,
   still = false,
   projector = false,
+  light = false,
   fitAfterPaint = false,
 }: {
   slide: Slide | null;
@@ -241,6 +242,8 @@ export const SlideView = memo(function SlideView({
    * site drags with several up.
    */
   projector?: boolean;
+  /** The console's own preview: a song's Neon words fade in, without the glitch the screens have (globals.css .neon-light). */
+  light?: boolean;
   /**
    * A preview beside controls (the Design panel): the click that changed it
    * shows first, and its words are fitted on the next frame. Never on an
@@ -603,7 +606,7 @@ export const SlideView = memo(function SlideView({
       </>
     ) : neonOn && slide ? (
       // Replayed (keyed by the words) when the slide changes, unless Transition is None.
-      <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className="neon-lyrics flex flex-col items-center text-center"
+      <div key={moving ? slide.lines.map((l) => l.text).join("|") : undefined} className={`neon-lyrics flex flex-col items-center text-center ${light ? "neon-light" : ""}`}
         style={{ "--neon-font": neonFace.family, "--neon-weight": neonFace.weight } as React.CSSProperties}
       >
         {neon.map((l, i) => {

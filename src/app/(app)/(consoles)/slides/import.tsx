@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ErrorToast } from "@/components/error-toast";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { preparePptx, type PptxPage } from "@/lib/slides/pptx";
-import { importPptx, saveGroups } from "@/lib/slides/pptx-import";
+import { importPptx, readyPptx, saveGroups } from "@/lib/slides/pptx-import";
 import { readPdfPages } from "@/lib/slides/pdf-pages";
 import { CANVAS_H, CANVAS_W, type CanvasDoc } from "@/lib/slides/canvas";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -406,7 +406,10 @@ export function ImportPresentation<S>({
           <>
             <button
               type="button"
-              onClick={() => input.current?.click()}
+              onClick={() => {
+                input.current?.click();
+                readyPptx();
+              }}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragging(true);
