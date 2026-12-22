@@ -2,7 +2,7 @@
 
 import { BibleArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { AudioLines, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Eye, EyeOff, Languages, ListOrdered, Maximize, MonitorPlay, Pencil, Plus, Presentation, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
+import { AudioLines, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Eye, EyeOff, Languages, ListOrdered, Maximize, Pencil, Plus, Presentation, Timer, TriangleAlert, Undo2, WifiOff, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { askToGoLive, mayProjectHere } from "@/lib/live/present-check";
 import { DisplayQuick } from "@/components/display-quick";
@@ -2204,7 +2204,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                   edited or renamed first if need be, or all of them at once; and the operator can add one
                   the console missed. There from the start of a service, for the switch to be set before the first point. */}
               {(live.phase === "live" || points.length > 0 || editingPoint?.key === null) && (
-                <div className="overflow-hidden rounded-lg bg-accent-fill/10">
+                <div className="border-y border-line py-1">
                   <div className="flex items-center gap-1 pt-1.5 pr-1 pb-0.5 pl-3">
                     <p className="console-action flex min-w-0 flex-1 items-center gap-2 text-accent">
                       <ListOrdered size={14} aria-hidden /> Sermon points
@@ -2242,17 +2242,17 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                     aria-checked={pointsLink.onMain}
                     onClick={() => choosePointsOnMain(!pointsLink.onMain)}
                     title={pointsLink.onMain ? "Turn off to keep points off the main screen: they go to the points link only (Settings, Output page)" : "Turn on to put points on the main screen too"}
-                    className="mx-2 my-1 flex w-[calc(100%-1rem)] items-center gap-2.5 rounded-md bg-bg/50 px-2.5 py-2 text-left transition hover:bg-bg/80"
+                    className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition hover:bg-ink/5"
                   >
-                    <MonitorPlay size={15} aria-hidden className={`shrink-0 ${pointsLink.onMain ? "text-accent" : "text-muted"}`} />
+                    <Presentation size={16} aria-hidden className={`shrink-0 ${pointsLink.onMain ? "text-accent" : "text-muted"}`} />
                     <span className="min-w-0 flex-1 leading-tight">
                       <span className="block text-[13px] font-bold">Show on main screen</span>
-                      <span className="block text-xs text-muted">{pointsLink.onMain ? "Main screen and points link" : "Points link only"}</span>
+                      <span className="block text-xs text-muted">{pointsLink.onMain ? "Points appear in place of the scripture" : "Scripture stays up. Points go to the points link"}</span>
                     </span>
                     <SwitchTrack on={pointsLink.onMain} />
                   </button>
-                  {points.length === 0 && editingPoint?.key !== null && <p className="px-3 pt-0.5 pb-2 text-xs text-muted">Points show here as the preacher gives them.</p>}
-                  <ol className="divide-y divide-accent-fill/15 pb-1">
+                  {points.length === 0 && editingPoint?.key !== null && <p className="px-3 pt-0.5 pb-2 text-xs text-muted">Title and points are detected automatically</p>}
+                  <ol className="divide-y divide-line">
                     {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p, i) => {
                       const editing = editingPoint && (p ? editingPoint.key === p.label : editingPoint.key === null) ? editingPoint : null;
                       const isUp = !!p && (pointUp === p.label || asideUp === p.label);
