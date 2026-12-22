@@ -58,7 +58,7 @@ import { TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { VerseSearch } from "./verse-search";
 import { PanelTitle, SuggestionCard, NotFoundCard, AnswerCard, EmptyState, TakeDownBadge } from "./cards";
-import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart } from "./console-parts";
+import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart, sameVerse } from "./console-parts";
 
 interface Props {
   churchId: string;
@@ -284,6 +284,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     [plannedIds, kjvInfo, initialStars, translations, translationId],
   );
   const live = useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, currentVerse, recentPassages, praying: isPraying, planned, plannedTranslations, session, quoteIn, name: "/scriptures", ready: !!bible });
+  const looked = live.looked;
   // Not started yet: the Design button sits on the mic row (below the preview once started).
   const notStarted = live.phase === "idle" || live.phase === "starting";
   const backLive = useLiveAfterReload("/scriptures", isLive, live.reconnected);
@@ -799,6 +800,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   const findFirstRef = useRef<(p: HeardPoint) => void>(() => {});
   /** The rows folded away (isFaint) shown too. */
   const [showFaint, setShowFaint] = useState(false);
+  /** The verses the AI said no to, unfolded. */
+  const [showUnsure, setShowUnsure] = useState(false);
   /** The sets already looked back in, by series and when their point two was heard. */
   const firstAsked = useRef(new Set<string>());
   // Put up by the point tracker's callback (set below, once showPoint exists).
@@ -1698,6 +1701,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
         }).catch(() => null);
         const body = (res ? await res.json().catch(() => null) : null) as { yes?: boolean; error?: string } | null;
         const data = res?.ok ? body : null;
+        if (typeof data?.yes === "boolean") looked(d.ref, data.yes ? "yes" : "no", d.confidence);
         if (data?.yes !== true) {
           // Why there was no answer, for History and for tuning: too slow, an
           // error from the AI or our server, or no connection (about 4 in 10
@@ -1756,7 +1760,7 @@ export function Console({ churchId, userId, screenToken, translationId, translat
       a.cancel();
       if (autoShow.current === a) autoShow.current = null;
     };
-  }, [bible, logDecision]);
+  }, [bible, logDecision, looked]);
 
   // ---- Translations named aloud ---------------------------------------------
   // "Mark 13:4 in the KJV": with Auto on, the console switches to it (just for
@@ -1911,7 +1915,12 @@ export function Console({ churchId, userId, screenToken, translationId, translat
     (r.verseEnd ?? r.verseStart) === r.verseStart &&
     r.verseStart >= (selection.ref.verseStart ?? 0) &&
     r.verseStart <= (selection.ref.verseEnd ?? 0);
-  const cards = live.suggestions.filter((s) => !inReading(s.ref));
+  const heardCards = live.suggestions.filter((s) => !inReading(s.ref));
+  // The AI's no is folded away: over three weeks to 2026-12-20 it said no to 199
+  // cards, and operators put up six of them; its yes looked the same as its no.
+  const isOnAir = (r: VerseRef) => !!selection && !!onAir && sameVerse(selection.ref, r);
+  const cards = heardCards.filter((s) => s.look !== "no" || isOnAir(s.ref));
+  const unsure = heardCards.filter((s) => !cards.includes(s));
   useEffect(() => {
     // Only the console on screen answers the keyboard (see ../active.ts).
     if (!active) return;
@@ -1977,9 +1986,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
   // (A whole chapter beside a verse of it is only the verse: see addSuggestions.)
   const verseOf = (r: VerseRef) => [...live.partial.detections, ...live.suggestions].some((x) => x.ref.verseStart !== undefined && x.ref.book === r.book && x.ref.chapter === r.chapter);
   const liveCards = live.partial.detections.filter(
-    (d) => !inReading(d.ref) && !live.suggestions.some((s) => s.key === refKey(d.ref)) && !(d.ref.verseStart === undefined && verseOf(d.ref)),
+    (d) => !inReading(d.ref) && !live.suggestions.some((s) => sameVerse(s.ref, d.ref)) && !(d.ref.verseStart === undefined && verseOf(d.ref)),
   );
-  const onAirKey = selection && onAir ? refKey(selection.ref) : null;
   // The preview shows what the screens show: the QR code, a sermon point, or the verse.
   const pointShown = points.find((p) => p.label === pointUp);
   const pointOnAir = !isLive || cleared ? null : pointUp === ALL_POINTS && points.length ? allPointsSlide(withScriptures(shownPoints(points), outline)) : pointShown ? pointSlideOf(pointShown) : null;
@@ -2335,13 +2343,19 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   bible={bible}
                   s={s}
                   hotkey={i < 9 ? i + 1 : undefined}
-                  onAir={onAirKey === s.key}
+                  onAir={isOnAir(s.ref)}
                   onShow={showCard}
                   onDismiss={live.dismiss}
                   quoteBible={live.quoteBible}
                 />
               ))}
-              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && live.answers.length === 0 && points.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
+              {unsure.length > 0 && (
+                <button type="button" onClick={() => setShowUnsure((v) => !v)} className="mx-3 self-start console-action text-faint transition hover:text-ink">
+                  {showUnsure ? "Hide the unsure ones" : `${unsure.length} more heard, unsure`}
+                </button>
+              )}
+              {showUnsure && unsure.map((s) => <SuggestionCard key={s.key} bible={bible} s={s} onShow={showCard} onDismiss={live.dismiss} quoteBible={live.quoteBible} />)}
+              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && live.answers.length === 0 && points.length === 0 && unsure.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
             </div>
           </section>
   

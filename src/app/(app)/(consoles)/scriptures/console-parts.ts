@@ -3,7 +3,7 @@
 
 import { markIn } from "@/lib/scripture/answer-mark";
 import { buildSlides, type Slide, type Translation } from "@/lib/scripture/bible";
-import { refKey, type VerseRef } from "@/lib/scripture/parser";
+import { formatRef, refKey, type VerseRef } from "@/lib/scripture/parser";
 
 /**
  * What's on screen, for Auto: the verse, or a word card from it (another
@@ -151,3 +151,16 @@ export const POINT_AFTER_READING_MS = 8_000;
 /** Two references (by refKey) starting at the same verse: "Acts 19:2" and "Acts 19:2" picked again, or "Luke 11:13-54" and "Luke 11:13". */
 export const sameStart = (a: string, b: string) => a.split(".").slice(0, 3).join(".") === b.split(".").slice(0, 3).join(".");
 
+
+/** The same verse, however it was heard: named ("verse six": 6 to 6) or known by its words (6 alone). */
+export const sameVerse = (a: VerseRef, b: VerseRef) => formatRef(a) === formatRef(b);
+
+/**
+ * What the AI said of a card, kept when its verse is heard again: its yes
+ * always; its no until the verse is named, or heard more surely than when it
+ * was asked. A verse named out loud is never folded away.
+ */
+export function lookKept(was: { look?: "yes" | "no"; confidence: number } | undefined, d: { confidence: number; kind: string }): "yes" | "no" | undefined {
+  if (was?.look !== "no") return was?.look;
+  return (d.kind === "quote" || d.kind === "paraphrase") && d.confidence <= was.confidence ? "no" : undefined;
+}

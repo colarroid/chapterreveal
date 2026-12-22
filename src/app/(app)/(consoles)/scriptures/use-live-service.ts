@@ -36,6 +36,7 @@ import { watchStalls } from "@/lib/live/stalls";
 import { CHATTER_ANSWER_MS, ChatterWatch } from "@/lib/live/chatter";
 import { consoleInfo, type ConsoleInfo } from "@/lib/live/console-info";
 import { setErrorService } from "@/lib/ops/error-report";
+import { lookKept, sameVerse } from "./console-parts";
 import { CHECK_EVERY_MS, FIRST_CHECK_MS, LOOK_BACK_MS, NotServiceVerdict } from "@/lib/live/still-going";
 
 /** A verse's words in the Bible loaded, for telling which chapter a "verse N" means by them. */
@@ -58,6 +59,8 @@ export interface Suggestion {
   story?: string;
   /** Shown as the answer to a question: the answer, lit up in the verse (Slide.mark). */
   mark?: string;
+  /** The AI's second look at a Likely one: its yes ("Confirmed") or its no (folded away). */
+  look?: "yes" | "no";
   /** When it was last heard. */
   at: number;
   /** Where it was spoken, for marking the saved transcript. */
@@ -905,8 +908,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         if (d.ref.verseStart === undefined && [...dets, ...next].some((x) => x.ref.verseStart !== undefined && sameChapter(x.ref, d.ref))) continue;
         if (d.ref.verseStart !== undefined) next = next.filter((x) => !(x.ref.verseStart === undefined && sameChapter(x.ref, d.ref)));
         const key = refKey(d.ref);
-        const s: Suggestion = { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: now, seq, start: d.start, end: d.end, ...(d.translation && { translation: d.translation }), ...(d.story && { story: d.story }) };
-        next = [s, ...next.filter((x) => x.key !== key)];
+        const look = lookKept(next.find((x) => sameVerse(x.ref, d.ref)), d);
+        const s: Suggestion = { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: now, seq, start: d.start, end: d.end, ...(d.translation && { translation: d.translation }), ...(d.story && { story: d.story }), ...(look && { look }) };
+        next = [s, ...next.filter((x) => !sameVerse(x.ref, d.ref))];
       }
       return next.slice(0, MAX_SUGGESTIONS);
     });
@@ -914,6 +918,8 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   const addSuggestionsRef = useRef(addSuggestions);
   const dismiss = useCallback((key: string) => setSuggestions((p) => p.filter((s) => s.key !== key)), []);
+  /** What the AI's second look said of a card (console.tsx secondLook), asked at `confidence`: its no means nothing to a verse named, or heard more surely, since. */
+  const looked = useCallback((ref: VerseRef, look: "yes" | "no", confidence: number) => setSuggestions((p) => p.map((s) => (sameVerse(s.ref, ref) ? { ...s, look: lookKept({ look, confidence }, s) } : s))), []);
 
   // Newest first. One per book and chapter, so "2 Peter 4" said at a pause
   // becomes "2 Peter 4:7" once the verse arrives.
@@ -1880,6 +1886,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     partialText,
     suggestions,
     dismiss,
+    looked,
     quoteBible,
     quoteBibles,
     notFound,

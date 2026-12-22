@@ -127,7 +127,7 @@ export const SuggestionCard = memo(
             <PixelLoader label="Hearing" />
           ) : (
             <>
-              <SignalBars level={conf.level} label={conf.label} />
+              {s.look === "yes" ? <SignalBars level={3} label="Confirmed" /> : <SignalBars level={conf.level} label={conf.label} />}
               {s.kind === "followup" && <Chip>Follow-up</Chip>}
               {s.kind === "quote" && <Chip>From its words</Chip>}
               {s.kind === "paraphrase" && <Chip>{s.story ?? "In their own words"}</Chip>}
@@ -151,6 +151,7 @@ export const SuggestionCard = memo(
     a.s.kind === b.s.kind &&
     a.s.translation === b.s.translation &&
     a.s.story === b.s.story &&
+    a.s.look === b.s.look &&
     a.hearing === b.hearing &&
     a.hotkey === b.hotkey &&
     a.onAir === b.onAir &&
