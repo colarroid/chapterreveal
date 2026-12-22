@@ -19,7 +19,8 @@ import "./globals.css";
 //   ] });
 // (import localFont from "next/font/local")
 const ui = Geist({ variable: "--font-ui", subsets: ["latin"] });
-const mono = Geist_Mono({ variable: "--font-mono-face", subsets: ["latin"] });
+// Only small labels here and there use it, so pages without one never fetch it.
+const mono = Geist_Mono({ variable: "--font-mono-face", subsets: ["latin"], preload: false });
 // Headlines: Season Serif (Displaay, licensed), as on parloa.com. Variable,
 // so the public site's 440 weight is exact.
 const serif = localFont({ variable: "--font-serif-face", src: "./fonts/SeasonSerif.woff2", weight: "300 900", display: "swap" });
@@ -32,8 +33,8 @@ const sourceSerif = Source_Serif_4({ variable: "--font-source-serif-face", subse
 const inter = localFont({
   variable: "--font-inter-face",
   src: [
-    { path: "./fonts/inter.18pt-bold.ttf", weight: "700", style: "normal" },
-    { path: "./fonts/inter.24pt-extrabold.ttf", weight: "800", style: "normal" },
+    { path: "./fonts/inter.18pt-bold.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/inter.24pt-extrabold.woff2", weight: "800", style: "normal" },
   ],
   display: "swap",
   preload: false,

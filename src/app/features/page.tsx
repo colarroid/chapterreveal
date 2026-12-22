@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { demoFont } from "@/components/landing/demo-font";
 import { ConsoleDemo } from "@/components/landing/console-demo";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
@@ -191,7 +192,7 @@ const GROUPS: Group[] = [
 export default function FeaturesPage() {
   const button = "type-button inline-flex h-[34px] items-center rounded-md px-3.5 transition-[opacity,background-color] duration-[var(--speed-md)]";
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className={`${demoFont} min-h-dvh bg-bg`}>
       <JsonLd data={breadcrumbs({ name: "Features", path: "/features" })} />
       <SiteHeader light />
 
