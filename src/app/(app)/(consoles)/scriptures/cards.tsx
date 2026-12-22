@@ -181,7 +181,7 @@ export function NotFoundCard({ n, onDismiss }: { n: NotFound; onDismiss: (key: s
  * console only: the verse goes up when the operator presses Show verse.
  */
 export function AnswerCard({ bible, a, onShow, onDismiss }: { bible: Translation | null; a: Answer; onShow: (a: Answer) => void; onDismiss: (key: string) => void }) {
-  const text = bible ? versesFor(bible, a.ref).map((v) => v.text).join(" ") : "";
+  const text = bible && a.ref ? versesFor(bible, a.ref).map((v) => v.text).join(" ") : "";
   return (
     <article className="rounded-lg bg-accent-fill/10 p-4">
       <div className="flex items-start gap-3">
@@ -189,9 +189,13 @@ export function AnswerCard({ bible, a, onShow, onDismiss }: { bible: Translation
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 text-sm text-muted">{a.asked}</p>
           <h3 className="mt-1 text-lg leading-tight font-bold first-letter:uppercase">{a.answer}</h3>
-          <p className="mt-2 line-clamp-2 font-serif text-[15px] leading-snug text-muted">
-            <span className="font-sans text-sm font-bold text-ink">{formatRef(a.ref)}</span> {text}
-          </p>
+          {a.ref ? (
+            <p className="mt-2 line-clamp-2 font-serif text-[15px] leading-snug text-muted">
+              <span className="font-sans text-sm font-bold text-ink">{formatRef(a.ref)}</span> {text}
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-muted">Not from the Bible. Check it before you pass it on.</p>
+          )}
         </div>
         <IconButton label="Dismiss" onClick={() => onDismiss(a.key)} className="-mt-1 -mr-1 h-8 w-8">
           <X size={16} />
@@ -199,9 +203,11 @@ export function AnswerCard({ bible, a, onShow, onDismiss }: { bible: Translation
       </div>
       <div className="mt-3 flex items-center gap-2">
         <span className="text-xs text-faint">Only you see this</span>
-        <Button size="sm" onClick={() => onShow(a)} className="ml-auto">
-          Show verse
-        </Button>
+        {a.ref && (
+          <Button size="sm" onClick={() => onShow(a)} className="ml-auto">
+            Show verse
+          </Button>
+        )}
       </div>
     </article>
   );

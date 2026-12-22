@@ -25,7 +25,6 @@ import { CONSOLE_CHANNEL, SCREEN_TAKEN, ScreenSender, screenHeldByOther, TAKEN_E
 import { planKeyterms, readPlanned, type Planned } from "@/lib/scripture/plan";
 import type { SessionRequest } from "@/lib/live/transcriber";
 import { useScripturePlan } from "./use-scripture-plan";
-import { markIn } from "@/lib/scripture/answer-mark";
 import { buildSlides, loadTranslation, warmTranslation, shapeOf, slideForVerse, stepVerse, versesFor, type Slide, type Translation } from "@/lib/scripture/bible";
 import { SearchField, focusSearch } from "@/components/search-field";
 import { formatRef, parseSearch, refKey, type Detection, type VerseRef } from "@/lib/scripture/parser";
@@ -2447,9 +2446,8 @@ export function Console({ churchId, userId, screenToken, translationId, translat
                   bible={bible}
                   a={a}
                   onShow={(x) => {
-                    // In the translation up, when it has the answer's words; else the one they're from.
-                    const here = !!bible && versesFor(bible, x.ref).some((v) => markIn(v.text, x.answer));
-                    showCard({ key: refKey(x.ref), ref: x.ref, confidence: 1, kind: "explicit", at: x.at, mark: x.answer, ...(!here && x.translation && { translation: x.translation }) });
+                    if (!x.ref) return;
+                    showCard({ key: refKey(x.ref), ref: x.ref, confidence: 1, kind: "explicit", at: x.at, mark: x.mark ?? x.answer });
                     live.dismissAnswer(x.key);
                   }}
                   onDismiss={live.dismissAnswer}
