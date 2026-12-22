@@ -1,4 +1,4 @@
-import { ArrowRight, AudioLines, BookOpen, ClipboardPaste, Languages, MonitorPlay, Music, Palette, Presentation, Quote, WifiOff } from "lucide-react";
+import { ArrowRight, BookOpen, ClipboardPaste, Languages, MonitorPlay, Music, Palette, Presentation, Quote, WifiOff } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -6,7 +6,7 @@ import { ConsoleDemo } from "@/components/landing/console-demo";
 import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/landing/difference-cards";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { HeroTornado } from "@/components/landing/hero-tornado";
-import { Intro } from "@/components/landing/intro";
+import { HeroScreen, PointScreens } from "@/components/landing/live-screens";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
 import { TrustSlider } from "@/components/landing/trust";
@@ -36,49 +36,23 @@ const REASONS = [
   },
 ];
 
-// Six from the Features page (src/app/features/page.tsx), in its words.
-const HIGHLIGHTS = [
-  { icon: Quote, title: "Quoted verses", body: "Scripture read or quoted from memory, with no reference said, is recognised from its words." },
-  { icon: Languages, title: "Switch on request", body: "“Give me the NKJV” or “the New Living Translation”: it switches there and then." },
-  { icon: ClipboardPaste, title: "Paste any lyrics", body: "From Google or a lyrics site, split into clean slides with the extra text taken out." },
-  { icon: Palette, title: "Design your screen", body: "Fonts, colours, size and position. Pictures, videos or moving gradients behind the words, separately for scripture and lyrics." },
-  { icon: WifiOff, title: "Keeps going offline", body: "If the internet drops, search still works and the transcript is saved, then sent when it's back." },
-  { icon: AudioLines, title: "Follows the singing", body: "It listens and moves the lyrics line by line. Or let it only suggest, and you decide." },
-]
+// Under the features, for what the six tiles leave out.
+const EXTRAS = [
+  { icon: ClipboardPaste, title: "Paste any lyrics" },
+  { icon: Palette, title: "Design your screen" },
+  { icon: Languages, title: "Hebrew and Greek words" },
+  { icon: MonitorPlay, title: "vMix and OBS outputs" },
+];
 
 // How it works, one part of the job each: what the page explains to someone
 // (and a search engine) who has never seen a service run on it.
 const HOW = [
-  {
-    icon: BookOpen,
-    title: "Automatic scripture detection",
-    body: "As the pastor preaches, it listens for Bible references however they're said, and for verses read or quoted from memory. Clear references go straight to the screen; anything uncertain waits for a click.",
-  },
-  {
-    icon: Music,
-    title: "Worship lyrics that follow the singing",
-    body: "During praise and worship it hears which line is being sung and moves the lyrics with the congregation, line by line. Plan a playlist and it listens for those songs first, or let it only suggest the next slide.",
-  },
-  {
-    icon: Languages,
-    title: "Bible translation switching",
-    body: "When the preacher asks for another translation, “read it in the New Living Translation”, the verse on screen switches there and then. KJV, NKJV, NLT, BSB and more, each with its publisher's credit line.",
-  },
-  {
-    icon: Presentation,
-    title: "Slides and multiple screens",
-    body: "Announcements, pictures, videos, countdowns and imported PowerPoint, Google Slides or PDF decks run from the same console. Open the output on as many projectors and TVs as the building needs.",
-  },
-  {
-    icon: MonitorPlay,
-    title: "Livestream production",
-    body: "Scripture and lyrics have their own full-screen and lower-third outputs on green, ready to key in vMix or OBS, each at a fixed address so the stream is set up once.",
-  },
-  {
-    icon: WifiOff,
-    title: "Works when the internet drops",
-    body: "Bibles are kept on the computer after first use, so search and projection keep working offline. Listening reconnects by itself, and the transcript is sent when the connection is back.",
-  },
+  { icon: BookOpen, title: "Scripture that follows the sermon", body: "It hears Bible references however they're said, and verses read or quoted from memory. Clear ones go straight up; anything uncertain waits for a click." },
+  { icon: Quote, title: "Sermon titles and points", body: "“My second point is…” goes on screen as it's said, on the main screen or as a livestream subtitle." },
+  { icon: Music, title: "Lyrics that follow the singing", body: "It hears which line is being sung and moves the lyrics line by line. Or let it only suggest, and you decide." },
+  { icon: Languages, title: "Translations on request", body: "“Read it in the New Living Translation”: the verse on screen switches there and then." },
+  { icon: Presentation, title: "Slides and every screen", body: "Announcements, videos, countdowns and imported PowerPoint, Google Slides or PDF, on as many projectors and TVs as you need." },
+  { icon: WifiOff, title: "Works when the internet drops", body: "Bibles stay on the computer, so search and projection keep working. Listening picks up again by itself." },
 ];
 
 // Getting started, under How it works.
@@ -227,7 +201,6 @@ export default async function Home() {
 
   return (
     <div className="min-h-dvh bg-surface">
-      <Intro />
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
       <JsonLd data={STRUCTURED_DATA} />
       <SiteHeader home />
@@ -237,23 +210,26 @@ export default async function Home() {
       {/* Hero: always dark, whatever the theme. */}
       <section className="relative isolate overflow-hidden bg-[#030d07] text-white">
         <HeroTornado />
-        <Reveal className="relative mx-auto flex min-h-[100svh] max-w-[80rem] flex-col justify-end px-5 pt-36 pb-9 sm:px-12 sm:[html[data-promo=open]_&]:pb-[104px]">
-          {/* After parloa.com's hero: the button 42 px under the headline (24 on a
-              phone), 36 px off the foot, or off the offer bar while it's showing.
-              The headline is wider than Parloa's 582 px so ours keeps to three lines. */}
-          <div className="max-w-[660px]">
+        {/* Calmer, so the words and the screen in front of it lead. */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[#030d07]/45" />
+        {/* is-in from the start: the words are there with the page, not once its code has loaded (seconds, on a slow phone). */}
+        <Reveal className="is-in relative mx-auto grid min-h-[100svh] max-w-[80rem] content-end items-center gap-9 px-5 pt-24 pb-9 sm:px-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] lg:content-center lg:gap-12 lg:pt-28 lg:pb-28">
+          <div>
             <h1 className={HEADLINE}>
-              <Words text="The smartest AI-powered projection tool for church media teams" delay={0.15} />
+              <Words text="The smartest AI-powered projection tool for church media teams" />
             </h1>
-            <div className="reveal-fade mt-6 flex flex-wrap gap-2.5 lg:mt-[42px]" style={{ "--delay": "1.1s" } as CSSProperties}>
-              <StartLink className="type-button inline-flex h-[34px] items-center rounded-md bg-[#1ed760] px-3.5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
-              <a
-                href="#platform"
-                className="type-button inline-flex h-[34px] items-center gap-2 rounded-md bg-white/10 px-3.5 text-white ring-1 ring-white/15 backdrop-blur transition-colors duration-[var(--speed-md)] hover:bg-white/18"
-              >
+            <p className="reveal-fade mt-5 max-w-[30rem] text-[17px] leading-[1.45] font-light text-white/75 sm:text-[18px]" style={{ "--delay": "0.2s" } as CSSProperties}>
+              It listens to the sermon and the singing, and puts the verse or the lyric on screen by itself.
+            </p>
+            <div className="reveal-fade mt-7 flex flex-wrap gap-2.5" style={{ "--delay": "0.3s" } as CSSProperties}>
+              <StartLink className="type-button inline-flex h-[42px] items-center rounded-md bg-[#1ed760] px-5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
+              <a href="#platform" className="type-button inline-flex h-[42px] items-center gap-2 rounded-md bg-white/10 px-5 text-white ring-1 ring-white/15 backdrop-blur transition-colors duration-[var(--speed-md)] hover:bg-white/18">
                 See it work <ArrowRight size={14} />
               </a>
             </div>
+          </div>
+          <div className="reveal-fade min-w-0" style={{ "--delay": "0.35s" } as CSSProperties}>
+            <HeroScreen />
           </div>
         </Reveal>
       </section>
@@ -373,9 +349,23 @@ export default async function Home() {
         </div>
       </Reveal>
 
+      {/* Sermon titles and points, on the real screens (landing/live-screens.tsx). */}
+      <Reveal as="section" id="points" className="relative isolate overflow-hidden bg-[#030d07] py-20 text-white sm:py-28">
+        <div className="mx-auto max-w-[80rem] px-5 sm:px-12">
+          <div className="grid gap-5 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-7">
+              <span className="inline-flex rounded bg-[#1ed760] px-2 py-1 font-mono text-[11px] font-semibold tracking-wide text-black">NEW</span>
+              <h2 className="type-display mt-5"><Words text="Every point on screen, as it's preached." /></h2>
+            </div>
+            <p className="type-body text-white/70 lg:col-span-4 lg:col-start-9">No outline to type before the service. {APP_NAME} hears the title and each point, and your team stays in control.</p>
+          </div>
+          <PointScreens />
+        </div>
+      </Reveal>
+
       {/* How it works: each part of the job in a sentence or two, in the
           Features page's tile panel, then getting started in three steps. */}
-      <Reveal as="section" id="how-it-works" className="scroll-mt-16 bg-bg pb-24 sm:pb-32">
+      <Reveal as="section" id="how-it-works" className="scroll-mt-16 bg-bg py-20 sm:py-28">
         <div className="mx-auto max-w-[80rem] px-5 sm:px-12">
           <div className="grid gap-6 lg:grid-cols-12 lg:gap-x-5">
             <h2 className="type-display lg:col-span-8">
@@ -392,16 +382,24 @@ export default async function Home() {
           <div className="reveal-fade mt-12 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.06)] ring-1 ring-line" style={{ "--delay": "0.4s" } as CSSProperties}>
             <div className="grid gap-1 overflow-hidden rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
               {HOW.map(({ icon: Icon, title, body }) => (
-                <div key={title} className="flex flex-col gap-8 bg-surface p-6 transition-colors duration-200 hover:bg-surface-2">
-                  <Icon size={19} className="text-ink" />
+                <div key={title} className="flex gap-4 bg-surface p-5 transition-colors duration-200 hover:bg-surface-2 sm:flex-col sm:gap-8 sm:p-6">
+                  <Icon size={19} className="shrink-0 text-ink" />
                   <div>
                     <h3 className="type-title">{title}</h3>
-                    <p className="mt-3 type-body text-muted">{body}</p>
+                    <div className="mt-2.5">
+                      <p className="type-body text-muted">{body}</p>
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
           </div>
+          <ul className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-3 text-[15px] text-muted">
+            {EXTRAS.map(({ icon: Icon, title }) => (
+              <li key={title} className="flex items-center gap-2"><Icon size={16} className="text-accent" /> {title}</li>
+            ))}
+            <li><Link href="/features" className="inline-flex items-center gap-1.5 text-ink underline decoration-line underline-offset-4">All features <ArrowRight size={14} /></Link></li>
+          </ul>
         </div>
       </Reveal>
 
@@ -451,30 +449,6 @@ export default async function Home() {
 
       {/* Quotes from churches, after parloa.com's "Trusted by" slider. */}
       <TrustSlider />
-
-      {/* The small things. */}
-      {/* On the page's grey, so the white frame of the tiles shows, as on the Features page. */}
-      <Reveal as="section">
-        <div className="mx-auto max-w-[76rem] px-5 py-28 sm:px-8 sm:py-32">
-          <h2 className={`${HEADLINE} max-w-[40rem]`}>
-            <Words text="The small things that make Sunday calmer." />
-          </h2>
-          {/* The Features page's card style: one rounded panel of soft tiles with hairline gaps. */}
-          <div className="reveal-fade mt-14 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.04)]" style={{ "--delay": "0.4s" } as CSSProperties}>
-            <ul className="grid gap-1 overflow-hidden rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
-              {HIGHLIGHTS.map(({ icon: Icon, title, body }) => (
-                <li key={title} className="flex flex-col gap-6 bg-surface p-6 transition-colors duration-200 hover:bg-surface-2">
-                  <Icon size={19} className="text-ink" />
-                  <div>
-                    <h3 className="text-lg leading-snug font-semibold">{title}</h3>
-                    <p className="mt-1.5 text-[15px] leading-snug text-muted">{body}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </Reveal>
 
       {/* Results, laid out after parloa.com's closing section: dark and full
           width; the headline across eight columns; a line and the buttons on
