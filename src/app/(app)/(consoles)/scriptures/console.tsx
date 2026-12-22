@@ -2247,7 +2247,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                     <Presentation size={16} aria-hidden className={`shrink-0 ${pointsLink.onMain ? "text-accent" : "text-muted"}`} />
                     <span className="min-w-0 flex-1 leading-tight">
                       <span className="block text-[13px] font-bold">Show on main screen</span>
-                      <span className="block text-xs text-muted">{pointsLink.onMain ? "Points appear in place of the scripture" : "Scripture stays up. Points go to the points link"}</span>
+                      <span className="block text-xs text-muted">{pointsLink.onMain ? "Points appear alongside scriptures" : "Scripture stays up. Points go to the points link"}</span>
                     </span>
                     <SwitchTrack on={pointsLink.onMain} />
                   </button>
