@@ -93,38 +93,29 @@ export function HeroScreen() {
   );
 }
 
-const TAG = "inline-flex h-5 items-center gap-1.5 border-[0.5px] border-[#7d8a80] px-1.5 text-[12px] leading-none font-medium";
-
 /**
- * A flat, square card, its two tags and words at the top, the screen below
- * in a soft rounded rim: after the pair of cards on zaro.ai. The rim, the
- * corners and the tiles are sized by the card (cqw), so they keep their
- * proportions on a phone.
+ * A flat, square card, its words at the top, the screen below in a soft
+ * rounded rim: after the pair of cards on zaro.ai. Light or dark with the
+ * site, on a section that's always dark. The rim, the corners and the tiles
+ * are sized by the card (cqw), so they keep their proportions on a phone.
  */
-function ScreenCard({ tag, status, title, note, tone, tiles, children }: { tag: ReactNode; status: string; title: string; note: string; tone: "plain" | "green"; tiles?: ReactNode[]; children: ReactNode }) {
+function ScreenCard({ title, note, tiles, children }: { title: string; note: string; tiles?: ReactNode[]; children: ReactNode }) {
   return (
-    <figure className={`flex min-w-0 flex-col justify-between gap-5 overflow-clip p-5 text-[#101a14] sm:p-6 ${tone === "green" ? "bg-[#bfeecf]" : "bg-[#e8ebe5]"}`}>
+    <figure className="flex min-w-0 flex-col justify-between gap-5 overflow-clip bg-surface p-5 text-ink sm:p-6">
       <figcaption>
-        <div className="flex items-center gap-1.5 text-[#3d4a41]">
-          <span className={`${TAG} rounded-full`}>{tag}</span>
-          <span className={`${TAG} rounded-[2px]`}>
-            <span aria-hidden className="size-2 rounded-full bg-[#17a84b]" />
-            {status}
-          </span>
-        </div>
-        <h3 className="mt-6 text-[22px] leading-[1.21] font-medium text-balance sm:text-2xl">{title}</h3>
-        <p className="mt-1.5 max-w-[30rem] text-[14.5px] leading-[1.55] text-[#46534a]">{note}</p>
+        <h3 className="text-[22px] leading-[1.21] font-medium text-balance sm:text-2xl">{title}</h3>
+        <p className="mt-1.5 max-w-[30rem] text-[14.5px] leading-[1.55] text-muted">{note}</p>
       </figcaption>
       <div className="[container-type:inline-size]">
         <div className="relative pt-[5.2cqw] pb-[2cqw] sm:px-[2.6cqw]">
-          <div className="rounded-[7cqw] bg-white/40 p-[2.2cqw]">
+          <div className="rounded-[7cqw] bg-surface-3/70 p-[2.2cqw]">
             <div className="relative aspect-video overflow-hidden rounded-[4.8cqw] bg-black">{children}</div>
           </div>
           {tiles?.map((tile, i) => (
             <span
               key={i}
               aria-hidden
-              className={`absolute grid size-[12.5cqw] place-items-center rounded-[2.9cqw] bg-white shadow-[0_0.5cqw_0.6cqw_rgb(0_0_0/0.09),0_2cqw_1.6cqw_rgb(0_0_0/0.05)] ${i ? "top-[12.5cqw] right-0" : "top-[1.6cqw] right-[14.5cqw]"}`}
+              className={`absolute grid size-[12.5cqw] place-items-center rounded-[2.9cqw] bg-menu shadow-[0_0.5cqw_0.6cqw_rgb(0_0_0/0.09),0_2cqw_1.6cqw_rgb(0_0_0/0.05)] ${i ? "top-[12.5cqw] right-0" : "top-[1.6cqw] right-[14.5cqw]"}`}
             >
               {tile}
             </span>
@@ -153,18 +144,15 @@ export function PointScreens() {
   }, []);
   return (
     <div ref={ref} className="mt-12 grid gap-3 border border-white/20 p-3 sm:mt-14 lg:grid-cols-2">
-      <ScreenCard tag="Projector" status="On screen" tone="plain" title="On the main screen" note="The sermon's title and each point go up in the preacher's own words. Edit one or take it off in a click.">
+      <ScreenCard title="On the main screen" note="The sermon's title and each point go up in the preacher's own words. Edit one or take it off in a click.">
         {seen && <SlideView slide={point} />}
       </ScreenCard>
       <ScreenCard
-        tag="vMix or OBS"
-        status="Live"
-        tone="green"
         title="As a subtitle on your livestream"
         note="Points get a link of their own for vMix or OBS, so the scripture can stay up in the hall."
         tiles={[
           <Image key="reedark" src="/brand/logo-icon.svg" alt="" width={64} height={64} unoptimized className="h-auto w-[6.8cqw]" />,
-          <Radio key="live" strokeWidth={1.75} className="size-[6.8cqw] text-[#17a84b]" />,
+          <Radio key="live" strokeWidth={1.75} className="size-[6.8cqw] text-accent" />,
         ]}
       >
         <Image src="/landing/preacher-livestream.webp" alt="" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" />
