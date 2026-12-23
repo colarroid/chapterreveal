@@ -54,7 +54,7 @@ const TABS: { label: string; icon: LucideIcon; title: string; body: string; href
     label: "Scriptures",
     icon: BookOpen,
     title: "Verses and points go up as they're preached",
-    body: "ReedArk hears the reference however it's said, and the sermon's points too. Anything it isn't sure of waits for your click.",
+    body: "ReedArk hears the reference however it's said, and the sermon's points too.",
     href: "/features#scripture",
     ms: SCRIPTURES_MS,
     screen: (play) => <ScripturesPanel play={play} />,
