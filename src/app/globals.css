@@ -2348,3 +2348,53 @@ dialog.dialog-in[open]::backdrop {
     animation: none;
   }
 }
+
+/* The home page's hero: a rounded panel of ReedArk's greens, daylight in the
+   light theme and night in the dark one. The words on it are white in both,
+   so its top half stays deep. */
+:root {
+  --hero-card: #ffffff;
+  --hero-panel:
+    radial-gradient(60% 45% at 0% 100%, rgb(255 226 138 / 0.85) 0%, transparent 100%),
+    radial-gradient(55% 50% at 100% 78%, rgb(150 240 190 / 0.75) 0%, transparent 100%),
+    radial-gradient(60% 40% at 12% 0%, rgb(4 46 26 / 0.9) 0%, transparent 100%),
+    linear-gradient(172deg, #0b4a2a 0%, #0c5c32 28%, #12743f 50%, #5cc885 74%, #dff3b8 100%);
+}
+:root[data-theme="dark"] {
+  --hero-card: #181818;
+  --hero-panel:
+    radial-gradient(60% 40% at 0% 100%, rgb(168 140 40 / 0.35) 0%, transparent 100%),
+    radial-gradient(55% 50% at 100% 82%, rgb(30 215 96 / 0.28) 0%, transparent 100%),
+    linear-gradient(172deg, #06120b 0%, #08241a 34%, #0a3f26 60%, #0e6237 82%, #178048 100%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --hero-card: #181818;
+    --hero-panel:
+      radial-gradient(60% 40% at 0% 100%, rgb(168 140 40 / 0.35) 0%, transparent 100%),
+      radial-gradient(55% 50% at 100% 82%, rgb(30 215 96 / 0.28) 0%, transparent 100%),
+      linear-gradient(172deg, #06120b 0%, #08241a 34%, #0a3f26 60%, #0e6237 82%, #178048 100%);
+  }
+}
+/* The time a hero card has left, across its icon. */
+.hero-tab-time {
+  animation: hero-tab-time 6s linear both;
+}
+@keyframes hero-tab-time {
+  from {
+    transform: scaleX(0);
+  }
+}
+.hero-sung {
+  animation: hero-sung 500ms var(--ease-soft) both;
+}
+@keyframes hero-sung {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-sung {
+    animation: none;
+  }
+}

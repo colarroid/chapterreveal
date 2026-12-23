@@ -71,23 +71,31 @@ export function HeroScreen() {
   const words = shown ? CUE.length : Math.max(0, Math.floor((at - START_MS) / WORD_MS));
   const known = words >= CUE.length;
   return (
-    <div role="img" aria-label="The preacher says “Open your Bibles to John chapter three verse sixteen”, and John 3:16 goes up on the screen" className="overflow-hidden rounded-14 bg-black shadow-[0_18px_44px_-20px_rgba(0,0,0,0.35)] ring-1 ring-line">
-      <div className="relative aspect-video">
-        <SlideView slide={shown ? VERSE : null} visible={shown} theme={SCRIPTURE} />
-      </div>
+    <HeardScreen
+      label="The preacher says “Open your Bibles to John chapter three verse sixteen”, and John 3:16 goes up on the screen"
+      screen={<SlideView slide={shown ? VERSE : null} visible={shown} theme={SCRIPTURE} />}
+    >
+      Open your Bibles to{" "}
+      <span className={`rounded px-1 py-0.5 transition-colors duration-300 ${known ? "bg-[#1ed760]/20 font-medium text-[#5df08e]" : ""}`}>
+        {CUE.map((w, i) => (
+          <span key={w} className={`transition-opacity duration-200 ${i < words ? "opacity-100" : "opacity-0"}`}>
+            {i ? " " : ""}
+            {w}
+          </span>
+        ))}
+      </span>
+    </HeardScreen>
+  );
+}
+
+/** A projector's screen, with what's being heard in a strip under it. */
+export function HeardScreen({ label, screen, children }: { label: string; screen: ReactNode; children: ReactNode }) {
+  return (
+    <div role="img" aria-label={label} className="overflow-hidden rounded-14 bg-black shadow-[0_18px_44px_-20px_rgba(0,0,0,0.35)] ring-1 ring-line">
+      <div className="relative aspect-video">{screen}</div>
       <div className="flex min-h-[62px] items-center gap-3 border-t border-white/10 bg-[#0b1410] px-4 py-3 text-[14px] leading-snug text-white/75 sm:px-5 sm:text-[15px]">
         <AudioLines size={18} className="shrink-0 text-[#1ed760]" />
-        <p>
-          Open your Bibles to{" "}
-          <span className={`rounded px-1 py-0.5 transition-colors duration-300 ${known ? "bg-[#1ed760]/20 font-medium text-[#5df08e]" : ""}`}>
-            {CUE.map((w, i) => (
-              <span key={w} className={`transition-opacity duration-200 ${i < words ? "opacity-100" : "opacity-0"}`}>
-                {i ? " " : ""}
-                {w}
-              </span>
-            ))}
-          </span>
-        </p>
+        <p>{children}</p>
       </div>
     </div>
   );
