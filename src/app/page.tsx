@@ -11,6 +11,7 @@ import { PointScreens } from "@/components/landing/live-screens";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
 import { TrustSlider } from "@/components/landing/trust";
+import { TrustedBy } from "@/components/landing/trusted-by";
 import { onApp } from "@/lib/app-host";
 import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL, SOCIAL } from "@/lib/brand";
 import { DEFAULT_PRICE, FREE_SERVICE_HOURS } from "@/lib/plans";
@@ -195,6 +196,8 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      <TrustedBy />
 
       <Reveal as="section" id="how-it-works" className="scroll-mt-16 bg-bg pt-10 pb-20 sm:pt-14 sm:pb-28">
         {/* Getting started, built to parloa.com's "Latest releases" bar, measure
