@@ -29,19 +29,21 @@ function SlidesScreen() {
     return () => clearTimeout(t);
   }, [at, reduced]);
   return (
-    <div role="img" aria-label="Three slides made from ReedArk's templates go up one after another" className="overflow-hidden rounded-14 bg-black ring-1 ring-line">
-      <div className="relative aspect-video">
-        {SLIDES.map((s, i) => (
-          <Image key={s.src} src={s.src} alt="" fill sizes="(min-width: 640px) 450px, 90vw" className={`object-cover transition-opacity duration-500 ${i === at ? "opacity-100" : "opacity-0"}`} />
-        ))}
-      </div>
-      <div className="flex min-h-[62px] items-center gap-2 border-t border-white/10 bg-[#0b1410] px-3">
-        {SLIDES.map((s, i) => (
-          <Image key={s.src} src={s.src} alt="" width={74} height={42} className={`h-[38px] w-auto rounded-sm transition-[box-shadow,opacity] duration-300 ${i === at ? "opacity-100 shadow-[0_0_0_2px_#1ed760]" : "opacity-55"}`} />
-        ))}
-        <span className="ml-auto pr-1 text-[13px] text-white/60 tabular-nums">
-          {at + 1} of {SLIDES.length}
-        </span>
+    <div role="img" aria-label="Three slides made from ReedArk's templates go up one after another" className="smooth-cut bg-line p-px [--cut:14px]">
+      <div className="smooth-cut overflow-hidden bg-black [--cut:13px]">
+        <div className="relative aspect-video">
+          {SLIDES.map((s, i) => (
+            <Image key={s.src} src={s.src} alt="" fill sizes="(min-width: 640px) 450px, 90vw" className={`object-cover transition-opacity duration-500 ${i === at ? "opacity-100" : "opacity-0"}`} />
+          ))}
+        </div>
+        <div className="flex min-h-[62px] items-center gap-2 border-t border-white/10 bg-[#0b1410] px-3">
+          {SLIDES.map((s, i) => (
+            <Image key={s.src} src={s.src} alt="" width={74} height={42} className={`h-[38px] w-auto rounded-sm transition-[box-shadow,opacity] duration-300 ${i === at ? "opacity-100 shadow-[0_0_0_2px_#1ed760]" : "opacity-55"}`} />
+          ))}
+          <span className="ml-auto pr-1 text-[13px] text-white/60 tabular-nums">
+            {at + 1} of {SLIDES.length}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -73,7 +75,7 @@ const TABS: { label: string; icon: LucideIcon; title: string; body: string; href
     body: "Bring in PowerPoint, Google Slides or PDF, or start from a template. Add videos and countdowns.",
     href: "/features#slides",
     ms: 6000,
-    screen: (play) => (play ? <SlidesScreen /> : <div className="aspect-[448/314] rounded-14 bg-black" />),
+    screen: (play) => (play ? <SlidesScreen /> : <div className="smooth-cut aspect-[448/314] bg-black [--cut:14px]" />),
   },
 ];
 
@@ -147,11 +149,14 @@ export function HeroTabs() {
                 className="group relative grid size-12 place-items-center outline-none focus-visible:ring-2 focus-visible:ring-white sm:size-14"
               >
                 {/* At rest: see-through on the panel. */}
-                <span aria-hidden className={`absolute inset-0 rounded-[calc(15px*var(--smooth))] border-4 border-white/25 bg-white/15 transition-[opacity,background-color] duration-500 group-hover:bg-white/25 ${on ? "opacity-0" : ""}`} />
+                <span aria-hidden className={`absolute inset-0 transition-opacity duration-500 ${on ? "opacity-0" : ""}`}>
+                  <span className="smooth-ring absolute inset-0 [--cut:15px] [--edge:rgb(255_255_255/0.36)] [--ring:4px]" />
+                  <span className="smooth-cut absolute inset-1 bg-white/15 transition-colors duration-500 [--cut:11px] group-hover:bg-white/25" />
+                </span>
                 {/* Up: the card's colour, and a green tile that fills as its time runs. */}
                 <span aria-hidden className={`absolute inset-0 transition-opacity duration-500 ${on ? "" : "opacity-0"}`}>
-                  <span className="absolute inset-0 rounded-[calc(15px*var(--smooth))] bg-(--hero-card)" />
-                  <span className="absolute inset-1 overflow-hidden rounded-[calc(11.5px*var(--smooth))] bg-[#1ed760]">
+                  <span className="smooth-cut absolute inset-0 bg-(--hero-card) [--cut:15px]" />
+                  <span className="smooth-cut absolute inset-1 overflow-hidden bg-[#1ed760] [--cut:11px]">
                     {on && auto && (
                       <span key={runs[i]} className="hero-tab-time absolute inset-0 origin-left bg-[#8ff0b0]" style={{ "--time": `${TABS[i].ms}ms`, animationPlayState: inView && ready ? "running" : "paused" } as CSSProperties} onAnimationEnd={() => go(at + 1)} />
                     )}
@@ -168,7 +173,10 @@ export function HeroTabs() {
       </div>
 
       {/* The card: all three in one place, so its height never changes. */}
-      <div className="relative mx-auto mt-4 grid max-w-[960px] rounded-[calc(31px*var(--smooth))] bg-(--hero-card) text-ink shadow-[0_40px_60px_-10px_rgb(3_20_10/0.28)]">
+      <div className="relative isolate mx-auto mt-4 grid max-w-[960px] text-ink [--cut:31px]">
+        {/* A little in from the edge, so none of it shows inside a corner. */}
+        <span aria-hidden className="absolute inset-1 -z-10 rounded-[calc(28px*var(--smooth))] shadow-[0_40px_60px_-6px_rgb(3_20_10/0.28)]" />
+        <span aria-hidden className="smooth-cut absolute inset-0 -z-10 bg-(--hero-card)" />
         {TABS.map(({ label, icon: Icon, title, body, href, screen }, i) => {
           const on = i === at;
           return (
@@ -182,7 +190,7 @@ export function HeroTabs() {
             >
               <div className="lg:self-center">
                 <p className="flex items-center gap-2 text-[15px] font-medium">
-                  <span aria-hidden className="grid size-6 place-items-center rounded-md bg-[#1ed760] text-[#06200f]">
+                  <span aria-hidden className="smooth-cut grid size-6 place-items-center bg-[#1ed760] [--cut:6px] text-[#06200f]">
                     <Icon size={14} strokeWidth={2.25} />
                   </span>
                   {label}

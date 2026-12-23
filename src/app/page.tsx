@@ -173,7 +173,8 @@ export default async function Home() {
 
       {/* Hero */}
       <section className="bg-bg px-2 pt-[68px] sm:px-6">
-        <div className="relative rounded-[calc(28px*var(--smooth))] px-3.5 pt-14 pb-10 text-white sm:rounded-[calc(42px*var(--smooth))] sm:px-10 sm:pt-20 sm:pb-20 lg:pt-[104px] lg:pb-[104px]" style={{ background: "var(--hero-panel)" }}>
+        <div className="relative isolate px-3.5 pt-14 pb-10 text-white sm:px-10 sm:pt-20 sm:pb-20 lg:pt-[104px] lg:pb-[104px]">
+          <div aria-hidden className="smooth-cut absolute inset-0 -z-10 [--cut:28px] sm:[--cut:42px]" style={{ background: "var(--hero-panel)" }} />
           <Reveal className="is-in mx-auto flex max-w-[62rem] flex-col items-center text-center">
             <h1 className="font-serif text-[clamp(2.35rem,1.2rem+4.3vw,4.1rem)] leading-[1.07] font-[440] tracking-[-0.015em] text-balance">
               <Words text="The smartest AI-powered projection tool for church media teams" />
@@ -182,8 +183,8 @@ export default async function Home() {
               It listens to the sermon and the singing, and puts the verse or the lyric on screen by itself.
             </p>
             <div className="reveal-fade mt-8 flex flex-wrap justify-center gap-3 sm:gap-4" style={{ "--delay": "0.12s" } as CSSProperties}>
-              <StartLink className="inline-flex h-[50px] items-center rounded-[calc(13px*var(--smooth))] bg-white px-6 text-[16px] font-medium text-[#06200f] transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
-              <HoverLink href="/pricing" className="inline-flex h-[50px] items-center rounded-[calc(13px*var(--smooth))] bg-white/15 px-6 text-[16px] font-medium text-white ring-1 ring-white/35 transition-colors duration-[var(--speed-md)] hover:bg-white/25">
+              <StartLink className="inline-flex relative isolate h-[50px] items-center rounded-[calc(13px*var(--smooth))] px-6 [--cut:13px] before:smooth-cut before:absolute before:inset-0 before:-z-10 before:bg-white text-[16px] font-medium text-[#06200f] transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
+              <HoverLink href="/pricing" className="inline-flex relative isolate h-[50px] items-center rounded-[calc(13px*var(--smooth))] px-6 text-[16px] font-medium text-white [--cut:13px] [--edge:rgb(255_255_255/0.38)] [--ring:1px] before:smooth-cut before:absolute before:inset-0 before:-z-10 before:bg-white/15 before:transition-colors before:duration-[var(--speed-md)] after:smooth-ring after:pointer-events-none after:absolute after:inset-0 hover:before:bg-white/25">
                 See pricing
               </HoverLink>
             </div>
