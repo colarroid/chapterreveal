@@ -98,7 +98,7 @@ export function SiteFooter({}: { home?: boolean }) {
                 <ul className="mt-[39px] space-y-[23px]">
                   {c.links.map((l) => (
                     <li key={l.href}>
-                      <HoverLink href={l.href} className="block w-fit type-caption break-all text-muted transition-colors duration-[var(--speed-sm)] hover:text-ink">
+                      <HoverLink href={l.href} className="block w-fit type-caption wrap-anywhere text-muted transition-colors duration-[var(--speed-sm)] hover:text-ink">
                         {l.label}
                       </HoverLink>
                     </li>
