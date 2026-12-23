@@ -49,8 +49,8 @@ function useClock(play: boolean, end: number) {
 function Preview({ label, slide, theme, light, play, heard }: { label: string; slide: Slide | null; theme: DisplayTheme; light?: boolean; play: boolean; heard: boolean }) {
   return (
     <div role="img" aria-label={label} className="relative">
-      <div className={`smooth-cut p-px transition-colors duration-300 [--cut:14px] ${slide ? "bg-negative" : "bg-line-strong"}`}>
-        <div className="smooth-cut relative aspect-video overflow-hidden bg-black [--cut:13px]">
+      <div className={`smooth-cut p-0.5 transition-colors duration-300 [--cut:14px] ${slide ? "bg-negative" : "bg-line-strong"}`}>
+        <div className="smooth-cut relative aspect-video overflow-hidden bg-black [--cut:12px]">
           <div className="corners-plain absolute inset-0">
             <SlideView slide={slide} visible={!!slide} theme={theme} light={light} />
           </div>

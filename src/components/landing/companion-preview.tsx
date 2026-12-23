@@ -215,9 +215,11 @@ export function CompanionPreview() {
     const el = root.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(
-      ([e]) => {
-        setOnScreen(e.isIntersecting);
-        if (e.isIntersecting) setSeen(true);
+      (changes) => {
+        // The latest: on a busy page several come at once.
+        const now = changes[changes.length - 1].isIntersecting;
+        setOnScreen(now);
+        if (now) setSeen(true);
       },
       { threshold: 0.2 },
     );
