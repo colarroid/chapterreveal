@@ -5,11 +5,9 @@ import { SlideView } from "@/components/slide-view";
 import type { Slide } from "@/lib/scripture/bible";
 import { DEFAULT_DISPLAY, type DisplayTheme } from "@/lib/display/theme";
 import { useReducedMotion } from "./use-playback";
-import { VoiceOrb } from "./voice-orb";
 
 // The hero's Scriptures and Song Lyrics cards: the screen as the console's
-// preview shows it live, over the backgrounds every church starts with, and
-// a glowing orb on the corner (voice-orb.tsx), opening while someone is heard.
+// preview shows it live, over the backgrounds every church starts with.
 // The verse is the KJV; the song is shown with permission from TRIBL Records.
 
 const SHARED = "https://res.cloudinary.com/dnm98oah2/video/upload";
@@ -46,7 +44,7 @@ function useClock(play: boolean, end: number) {
   return { at, reduced };
 }
 
-function Preview({ label, slide, theme, light, heard }: { label: string; slide: Slide | null; theme: DisplayTheme; light?: boolean; heard: boolean }) {
+function Preview({ label, slide, theme, light }: { label: string; slide: Slide | null; theme: DisplayTheme; light?: boolean }) {
   return (
     <div role="img" aria-label={label} className="relative">
       <div className={`smooth-cut p-px transition-colors duration-300 [--cut:14px] ${slide ? "bg-negative" : "bg-line-strong"}`}>
@@ -57,8 +55,6 @@ function Preview({ label, slide, theme, light, heard }: { label: string; slide: 
           <span className={`smooth-cut absolute top-3 left-3 bg-negative px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase transition-opacity duration-300 [--cut:4px] ${slide ? "" : "opacity-0"}`}>Live</span>
         </div>
       </div>
-      {/* On the corner, half off the screen, clear of the words. */}
-      <VoiceOrb heard={heard} className="absolute -right-4 -bottom-6 size-[84px] sm:-right-8 sm:-bottom-10 sm:size-[128px]" />
     </div>
   );
 }
@@ -71,7 +67,6 @@ const VERSE: Slide = {
 const POINT: Slide = { kind: "text", point: true, label: "Point 1", heading: "Point 1", lines: [{ verse: 0, text: "Faith hears before it speaks" }], translation: "" };
 /** The reference is said, and the verse goes up; then the point is, and it goes up. */
 const VERSE_UP = 1300;
-const POINT_SAID = 4700;
 const POINT_UP = 5900;
 /** How long each card stays: until its last words have been read. */
 export const SCRIPTURES_MS = 10_500;
@@ -86,7 +81,6 @@ export function ScripturesPanel({ play }: { play: boolean }) {
       label="The live preview. The preacher says “Open your Bibles to John chapter three verse sixteen” and John 3:16 goes up on the screen; then “Faith hears before it speaks”, and it goes up as point 1"
       slide={slide}
       theme={!play ? SCRIPTURE.none : reduced ? SCRIPTURE.still : SCRIPTURE.moving}
-      heard={play && (at < VERSE_UP || (at >= POINT_SAID && at < POINT_UP))}
     />
   );
 }
@@ -107,7 +101,6 @@ export function LyricsPanel({ play }: { play: boolean }) {
       slide={play ? SONG[reduced ? 0 : Math.min(SONG.length - 1, Math.floor(at / LINE_MS))] : null}
       theme={!play ? SONGS.none : reduced ? SONGS.still : SONGS.moving}
       light
-      heard={play}
     />
   );
 }
