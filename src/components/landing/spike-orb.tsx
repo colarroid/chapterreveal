@@ -144,6 +144,9 @@ function drawer(canvas: HTMLCanvasElement, studs: number) {
   };
 }
 
+/** Drawing it was too slow, so no orb on this visit tries again. */
+let tooSlow = false;
+
 export function SpikeOrb({ play, lively = false, className = "" }: { play: boolean; lively?: boolean; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
@@ -165,26 +168,33 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
     let frame = 0;
     let last = 0;
     let seen = false;
+    /** Up one for each late picture, down one for each on time. */
+    let late = 0;
     const step = (now: number) => {
       frame = requestAnimationFrame(step);
       // Up to 60 pictures a second when it's small, and 30 when there's more to draw.
       if (now - last < (el.clientWidth < 120 ? 14 : 30)) return;
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const gap = last ? now - last : 0;
+      const dt = Math.min(0.1, gap / 1000);
       last = now;
-      if (made.current === undefined) {
+      late = gap > 70 ? late + 1 : Math.max(0, late - 1);
+      if (made.current === undefined && !tooSlow) {
         // Fewer studs when it's small, so each can still be made out.
         const size = el.clientWidth;
-        made.current = drawer(el, Math.round(Math.min(7000, Math.max(1800, size * 27))));
+        made.current = drawer(el, Math.round(Math.min(5000, Math.max(1800, size * 27))));
         if (made.current) {
           const sharp = size < 120 ? 3 : 2;
           el.width = el.height = Math.round(size * sharp);
         }
       }
       const orb = made.current;
-      if (!orb || orb.gl.isContextLost()) {
+      // Six late in a row or so: it's too much for this computer, and would slow the whole page.
+      if (late >= 6) tooSlow = true;
+      if (!orb || tooSlow || orb.gl.isContextLost()) {
         cancelAnimationFrame(frame);
         setDrawn(false);
         setFilm(true);
+        orb?.gl.getExtension("WEBGL_lose_context")?.loseContext();
         return;
       }
       const s = state.current;
@@ -200,6 +210,7 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
       if (now === seen) return;
       seen = now;
       cancelAnimationFrame(frame);
+      last = 0;
       if (seen) frame = requestAnimationFrame(step);
     });
     io.observe(el);
