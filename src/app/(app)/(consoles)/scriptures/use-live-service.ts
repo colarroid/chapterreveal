@@ -4,6 +4,7 @@ import { MusicWithoutWords } from "@/lib/live/music-words";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { heardLine } from "@/lib/live/heard";
+import { askBeforePickingUp, lastSignOfLife } from "@/lib/live/pick-up";
 import { CONSOLE_CHANNEL, SCREEN_SENT, type ConsoleMessage } from "@/lib/live/screen";
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
@@ -166,6 +167,13 @@ function thisComputer(): string {
 export interface RunningElsewhere {
   serviceId: string;
   startedAt: number;
+}
+
+/** A service this computer left open, and when it last had words heard or a verse shown (lib/live/pick-up.ts). */
+export interface LeftOpen {
+  serviceId: string;
+  startedAt: number;
+  lastSign: number;
 }
 
 const runningKey = (churchId: string) => `${RUNNING_KEY}:${churchId}`;
@@ -364,6 +372,10 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [listenerId] = useState(thisComputer);
   // Start found the service running on another computer: asked before taking it over.
   const [elsewhere, setElsewhere] = useState<RunningElsewhere | null>(null);
+  /** This computer's own service, still open after a refresh but gone quiet: asked about before listening again. */
+  const [leftOpen, setLeftOpen] = useState<LeftOpen | null>(null);
+  /** The one just said to be over: Start opens a new service, however recent it was. */
+  const saidOver = useRef<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<TranscriberStatus>("closed");
   const [error, setError] = useState("");
@@ -1235,6 +1247,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const start = useCallback(async (opts?: { takeOver?: boolean }) => {
     if (phase !== "idle") return;
     setElsewhere(null);
+    setLeftOpen(null);
     // Another console here is listening to the service: follow it.
     if (lead && lead.by !== me.current) {
       me.current.join(lead.lead);
@@ -1312,7 +1325,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const endedAt = last?.ended_at ? new Date(last.ended_at) : null;
     const cutOff = !!own && !own.ended_at && Date.now() - new Date(own.started_at).getTime() < RUNNING_FOR_MS;
     const endedJustNow = !!endedAt && Date.now() - endedAt.getTime() < RESUME_WITHIN_MS && endedAt.toDateString() === new Date().toDateString();
-    if (last && (cutOff || endedJustNow)) {
+    if (last && last.id !== saidOver.current && (cutOff || endedJustNow)) {
       const [{ error: reopenErr }, { data: lastSeg }] = await Promise.all([
         supabase.from("services").update({ ended_at: null, end_reason: null, end_note: null }).eq("id", last.id),
         supabase.from("transcript_segments").select("seq").eq("service_id", last.id).order("seq", { ascending: false }).limit(1).maybeSingle(),
@@ -1490,8 +1503,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
 
   // Reloaded mid-service: pick the running service back up without waiting
   // for Start, in the console that had it. Not if another tab has it, it has
-  // ended since, or the browser would have to ask for the microphone.
-  const [reconnecting, setReconnecting] = useState(false);
+  // ended since, or the browser would have to ask for the microphone. Gone
+  // quiet, it asks first (lib/live/pick-up.ts).
+  const [reconnecting, setReconnecting] = useState<false | "itself" | "asked">(false);
   const startLatest = useRef(start);
   useEffect(() => {
     startLatest.current = start;
@@ -1503,15 +1517,26 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const id = runningHere(churchId);
     if (!id || runningConsole(churchId) !== name) return;
     void (async () => {
+      const supabase = supabaseBrowser();
+      const [{ data }, { data: line }, { data: verse }] = await Promise.all([
+        supabase.from("services").select("started_at, ended_at").eq("id", id).maybeSingle(),
+        supabase.from("transcript_segments").select("created_at").eq("service_id", id).order("seq", { ascending: false }).limit(1).maybeSingle(),
+        supabase.from("verses_shown").select("shown_at").eq("service_id", id).order("shown_at", { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      if (!data || data.ended_at || Date.now() - new Date(data.started_at).getTime() >= RUNNING_FOR_MS) return;
+      const lastSign = lastSignOfLife(data.started_at, line?.created_at, verse?.shown_at);
+      if (askBeforePickingUp(lastSign, Date.now())) {
+        // Started meanwhile, here or in the other console: nothing to ask.
+        if (!listening && !serviceRef.current) setLeftOpen({ serviceId: id, startedAt: new Date(data.started_at).getTime(), lastSign });
+        return;
+      }
       const mic = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
       if (mic?.state !== "granted") return;
-      const { data } = await supabaseBrowser().from("services").select("started_at, ended_at").eq("id", id).maybeSingle();
-      if (!data || data.ended_at || Date.now() - new Date(data.started_at).getTime() >= RUNNING_FOR_MS) return;
       if (!(await holdListening(churchId))) return;
       // The saved microphone first, then a moment for start() to have it.
       await refreshInputs();
       await new Promise((r) => setTimeout(r, 50));
-      setReconnecting(true);
+      setReconnecting("itself");
       await startLatest.current();
       // No sound at all: the browser is waiting for a click (see startCapture).
       setTimeout(() => {
@@ -1519,6 +1544,22 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }, WARN_AFTER_MS);
     })();
   }, [ready, churchId, name, refreshInputs]);
+
+  /** Asked, and it's still going: listening again, the same service. */
+  const continueLeftOpen = useCallback(() => {
+    setReconnecting("asked");
+    void startLatest.current();
+  }, []);
+
+  /** Asked, and it was over: it ended when it was last heard. */
+  const endLeftOpen = useCallback(() => {
+    if (!leftOpen) return;
+    saidOver.current = leftOpen.serviceId;
+    outbox(supabaseBrowser()).updateService(leftOpen.serviceId, { ended_at: new Date(leftOpen.lastSign).toISOString(), end_reason: "operator" });
+    rememberRunning(churchId, null);
+    draftSummary(leftOpen.serviceId);
+    setLeftOpen(null);
+  }, [leftOpen, churchId]);
 
   const end = useCallback(
     // `at`: when it really ended, if earlier than now (silence: the last sound heard).
@@ -1561,6 +1602,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       setSilent(false);
       setClipping(false);
       setPartial({ text: "", detections: [] });
+      setReconnecting(false);
       setPhase("idle");
     },
     [churchId, logGap, setPartial],
@@ -1606,6 +1648,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     setSilent(false);
     setClipping(false);
     setPartial({ text: "", detections: [] });
+    setReconnecting(false);
     setPhase("idle");
   }, [silenceEndMinutes, setPartial]);
 
@@ -1624,6 +1667,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         stopTest();
         followingRef.current = l;
         setFollowing(l);
+        setLeftOpen(null);
         ctxRef.current = {};
         carryRef.current = null;
         lastFinal.current = "";
@@ -1929,8 +1973,14 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     takeOver: () => void start({ takeOver: true }),
     /** Leave it running on the other computer. */
     leaveElsewhere: () => setElsewhere(null),
-    /** This service was picked back up by itself after a reload. */
-    reconnected: reconnecting && phase === "live",
+    /** This service was picked back up after a reload… */
+    reconnected: !!reconnecting && phase === "live",
+    /** …by itself, without asking. */
+    pickedUp: reconnecting === "itself" && phase === "live",
+    /** After a reload: this computer's service is still open but has gone quiet (StartOverlay asks). */
+    leftOpen,
+    continueLeftOpen,
+    endLeftOpen,
     /** The church's service time (null until known, or before migration 0050), and whether Free's is used up. */
     serviceTime,
     timeUp,

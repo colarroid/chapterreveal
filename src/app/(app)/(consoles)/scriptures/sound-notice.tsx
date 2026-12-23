@@ -53,6 +53,32 @@ export function MusicNotice({ show, serviceId }: { show: boolean; serviceId: str
   );
 }
 
+/** How long it's said that a service was picked back up. */
+const PICKED_UP_MS = 10_000;
+
+/** A refresh mid-service: listening again by itself, said for a moment so it doesn't look as if it started on its own. */
+export function PickedUpNotice() {
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setGone(true), PICKED_UP_MS);
+    return () => clearTimeout(t);
+  }, []);
+  if (gone) return null;
+  return (
+    <Docked role="status">
+      <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
+          <Mic size={15} />
+        </span>
+        <span>Picked up where you left off. Listening again.</span>
+        <button type="button" aria-label="Close" onClick={() => setGone(true)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/10">
+          <X size={15} />
+        </button>
+      </div>
+    </Docked>
+  );
+}
+
 /** After this long without the transcriber, the operator is told: a blip doesn't need saying. */
 export const NOT_HEARING_AFTER_MS = 20_000;
 
