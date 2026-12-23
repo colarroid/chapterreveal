@@ -145,10 +145,13 @@ function drawer(canvas: HTMLCanvasElement, studs: number) {
   };
 }
 
+const STILL = "/brand/orb.webp";
+const MOVING = "/brand/orb-moving.webp";
+
 /** Drawing it was too slow, so no orb on this visit tries again. */
 let tooSlow = false;
 
-/** `level`, 0 to 1, in place of `lively`: how loud it is at each moment. */
+/** `level`, 0 to 1, in place of `lively`: how much sound there is at each moment. At 0 the orb is still. */
 export function SpikeOrb({ play, lively = false, level, className = "" }: { play: boolean; lively?: boolean; level?: RefObject<number>; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)", false);
@@ -172,6 +175,7 @@ export function SpikeOrb({ play, lively = false, level, className = "" }: { play
     let seen = false;
     /** Up one for each late picture, down one for each on time. */
     let late = 0;
+    let still = false;
     const step = (now: number) => {
       frame = requestAnimationFrame(step);
       // Up to 60 pictures a second when it's small, and 30 when there's more to draw, or a console to run.
@@ -200,10 +204,22 @@ export function SpikeOrb({ play, lively = false, level, className = "" }: { play
         return;
       }
       const s = state.current;
-      s.stir += ((level ? level.current : pace.current ? 1 : 0) - s.stir) * Math.min(1, dt * (level ? 8 : 4));
-      s.phase = (s.phase + dt * (2.2 + 2.2 * s.stir)) % (Math.PI * 2);
-      s.facing = (s.facing + dt * (0.35 + 0.5 * s.stir)) % (Math.PI * 2);
-      orb.draw(s.phase, s.facing, 0.05 + 0.02 * s.stir);
+      if (level) {
+        const was = s.stir;
+        s.stir += (level.current - s.stir) * Math.min(1, dt * 12);
+        if (level.current === 0 && s.stir < 0.01) s.stir = 0;
+        // Still, and already drawn that way.
+        if (s.stir === 0 && was === 0 && still) return;
+        s.phase = (s.phase + dt * 6 * s.stir) % (Math.PI * 2);
+        s.facing = (s.facing + dt * 1.2 * s.stir) % (Math.PI * 2);
+        orb.draw(s.phase, s.facing, 0.04 + 0.035 * s.stir);
+        still = s.stir === 0;
+      } else {
+        s.stir += ((pace.current ? 1 : 0) - s.stir) * Math.min(1, dt * 4);
+        s.phase = (s.phase + dt * (2.2 + 2.2 * s.stir)) % (Math.PI * 2);
+        s.facing = (s.facing + dt * (0.35 + 0.5 * s.stir)) % (Math.PI * 2);
+        orb.draw(s.phase, s.facing, 0.05 + 0.02 * s.stir);
+      }
       setDrawn(true);
     };
     const io = new IntersectionObserver((changes) => {
@@ -213,6 +229,7 @@ export function SpikeOrb({ play, lively = false, level, className = "" }: { play
       seen = now;
       cancelAnimationFrame(frame);
       last = 0;
+      still = false;
       if (seen) frame = requestAnimationFrame(step);
     });
     io.observe(el);
@@ -232,11 +249,17 @@ export function SpikeOrb({ play, lively = false, level, className = "" }: { play
   );
 
   const live = drawn && !reduced;
+  const filmed = film && !reduced;
   return (
     <span aria-hidden className={`pointer-events-none block ${className}`}>
       <span className="relative block size-full">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small WebP, already sized */}
-        <img src={film && !reduced ? "/brand/orb-moving.webp" : "/brand/orb.webp"} alt="" decoding="async" className={`absolute inset-0 size-full ${live ? "invisible" : ""}`} />
+        <img src={filmed && !level ? MOVING : STILL} alt="" decoding="async" className={`absolute inset-0 size-full ${live ? "invisible" : ""} ${filmed && level ? "opacity-[calc(1-var(--orb-moving,0))] transition-opacity duration-300" : ""}`} />
+        {/* Going by the sound: the moving picture comes in over the still one with it (listening-orb.tsx). */}
+        {filmed && level && (
+          // eslint-disable-next-line @next/next/no-img-element -- a WebP, already sized
+          <img src={MOVING} alt="" decoding="async" className="absolute inset-0 size-full opacity-[var(--orb-moving,0)] transition-opacity duration-300" />
+        )}
         <canvas ref={canvas} className={`absolute inset-0 size-full ${live ? "" : "invisible"}`} />
       </span>
     </span>
