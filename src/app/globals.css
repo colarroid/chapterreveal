@@ -2286,6 +2286,46 @@ dialog.dialog-in[open]::backdrop {
   }
 }
 
+/* The scrollbars everywhere else (the public site, the portal), in the page's
+   own ink so they follow light and dark: a slim rounded thumb, darker under
+   the pointer, no arrows, no track. Only with a mouse or trackpad: phones
+   keep theirs. The console's, below, win. (Not written from :root: Chrome
+   doesn't repaint a :root rule's thumb when the pointer comes over it.) */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  ::-webkit-scrollbar-thumb {
+    min-height: 48px;
+    background: color-mix(in srgb, var(--ink) 24%, transparent);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--ink) 42%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    background-color: color-mix(in srgb, var(--ink) 56%, transparent);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :root {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent;
+    }
+  }
+}
+
 /* The console's scrollbars, everywhere in it: a slim rounded thumb that
    brightens under the pointer, no arrows, no track. The page's own scrollbar
    too (Settings scrolls the window), through the root's console tone, and
@@ -2294,42 +2334,42 @@ dialog.dialog-in[open]::backdrop {
    properties would switch those off in Chrome); Firefox, which has only the
    standard ones, uses those. */
 .console-dark ::-webkit-scrollbar,
-:root[data-tone="console"]::-webkit-scrollbar,
-:root[data-tone="console"] ::-webkit-scrollbar {
+[data-tone="console"]::-webkit-scrollbar,
+[data-tone="console"] ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 .console-dark ::-webkit-scrollbar-track,
 .console-dark ::-webkit-scrollbar-corner,
-:root[data-tone="console"]::-webkit-scrollbar-track,
-:root[data-tone="console"]::-webkit-scrollbar-corner,
-:root[data-tone="console"] ::-webkit-scrollbar-track,
-:root[data-tone="console"] ::-webkit-scrollbar-corner {
+[data-tone="console"]::-webkit-scrollbar-track,
+[data-tone="console"]::-webkit-scrollbar-corner,
+[data-tone="console"] ::-webkit-scrollbar-track,
+[data-tone="console"] ::-webkit-scrollbar-corner {
   background: transparent;
 }
 .console-dark ::-webkit-scrollbar-button,
-:root[data-tone="console"]::-webkit-scrollbar-button,
-:root[data-tone="console"] ::-webkit-scrollbar-button {
+[data-tone="console"]::-webkit-scrollbar-button,
+[data-tone="console"] ::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
 }
 .console-dark ::-webkit-scrollbar-thumb,
-:root[data-tone="console"]::-webkit-scrollbar-thumb,
-:root[data-tone="console"] ::-webkit-scrollbar-thumb {
+[data-tone="console"]::-webkit-scrollbar-thumb,
+[data-tone="console"] ::-webkit-scrollbar-thumb {
   background: rgb(255 255 255 / 0.16);
   background-clip: padding-box;
   border: 3px solid transparent;
   border-radius: 999px;
 }
 .console-dark ::-webkit-scrollbar-thumb:hover,
-:root[data-tone="console"]::-webkit-scrollbar-thumb:hover,
-:root[data-tone="console"] ::-webkit-scrollbar-thumb:hover {
+[data-tone="console"]::-webkit-scrollbar-thumb:hover,
+[data-tone="console"] ::-webkit-scrollbar-thumb:hover {
   background-color: rgb(255 255 255 / 0.32);
 }
 .console-dark ::-webkit-scrollbar-thumb:active,
-:root[data-tone="console"]::-webkit-scrollbar-thumb:active,
-:root[data-tone="console"] ::-webkit-scrollbar-thumb:active {
+[data-tone="console"]::-webkit-scrollbar-thumb:active,
+[data-tone="console"] ::-webkit-scrollbar-thumb:active {
   background-color: rgb(255 255 255 / 0.42);
 }
 @supports not selector(::-webkit-scrollbar) {
@@ -2431,6 +2471,22 @@ dialog.dialog-in[open]::backdrop {
    not removed, so the page doesn't jump sideways when it comes back. */
 html[data-intro] {
   scrollbar-color: #030d07 #030d07;
+}
+/* Where the scrollbar's parts are styled, painted through them: the standard
+   colour would bring back the browser's own, wider one until the screen goes. */
+@media (hover: hover) and (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    html[data-intro] {
+      scrollbar-color: auto;
+    }
+    /* (The window's bar takes the body's style before the root's.) */
+    html[data-intro] body::-webkit-scrollbar-track,
+    html[data-intro] body::-webkit-scrollbar-thumb,
+    html[data-intro]::-webkit-scrollbar-track,
+    html[data-intro]::-webkit-scrollbar-thumb {
+      background: #030d07;
+    }
+  }
 }
 html[data-intro] .intro {
   display: block;
