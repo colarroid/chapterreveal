@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ListeningOrb } from "@/components/listening-orb";
+import { useEffect, useState } from "react";
 import { SlideView } from "@/components/slide-view";
 import type { Slide } from "@/lib/scripture/bible";
 import { DEFAULT_DISPLAY, type DisplayTheme } from "@/lib/display/theme";
 import { useReducedMotion } from "./use-playback";
+import { VoiceOrb } from "./voice-orb";
 
 // The hero's Scriptures and Song Lyrics cards: the screen as the console's
 // preview shows it live, over the backgrounds every church starts with, and
-// the console's listening orb in the corner, swelling while someone is heard.
+// a glowing orb on the corner (voice-orb.tsx), opening while someone is heard.
 // The verse is the KJV; the song is shown with permission from TRIBL Records.
 
 const SHARED = "https://res.cloudinary.com/dnm98oah2/video/upload";
@@ -46,29 +46,19 @@ function useClock(play: boolean, end: number) {
   return { at, reduced };
 }
 
-/** What the orb hears: a strong voice, or a room between words. */
-const VOICE = { rms: 0.5, peak: 0.8 };
-const QUIET = { rms: 0.02, peak: 0.05 };
-
 function Preview({ label, slide, theme, light, heard }: { label: string; slide: Slide | null; theme: DisplayTheme; light?: boolean; heard: boolean }) {
-  const level = useRef(QUIET);
-  useEffect(() => {
-    level.current = heard ? VOICE : QUIET;
-  }, [heard]);
   return (
     <div role="img" aria-label={label} className="relative">
-      <div className={`relative aspect-video overflow-hidden rounded-14 bg-black ring-1 transition-shadow duration-300 ${slide ? "ring-negative" : "ring-line-strong"}`}>
-        <div className="corners-plain absolute inset-0">
-          <SlideView slide={slide} visible={!!slide} theme={theme} light={light} />
+      <div className={`smooth-cut p-px transition-colors duration-300 [--cut:14px] ${slide ? "bg-negative" : "bg-line-strong"}`}>
+        <div className="smooth-cut relative aspect-video overflow-hidden bg-black [--cut:13px]">
+          <div className="corners-plain absolute inset-0">
+            <SlideView slide={slide} visible={!!slide} theme={theme} light={light} />
+          </div>
+          <span className={`smooth-cut absolute top-3 left-3 bg-negative px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase transition-opacity duration-300 [--cut:4px] ${slide ? "" : "opacity-0"}`}>Live</span>
         </div>
-        <span className={`absolute top-3 left-3 rounded bg-negative px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase transition-opacity duration-300 ${slide ? "" : "opacity-0"}`}>Live</span>
       </div>
       {/* On the corner, half off the screen, clear of the words. */}
-      <span className="absolute -right-2.5 -bottom-4 size-14 rounded-full bg-(--hero-card) shadow-[0_6px_18px_rgb(0_0_0/0.22)] ring-1 ring-line sm:-right-5 sm:-bottom-6 sm:size-[84px]">
-        <span className="absolute top-1/2 left-1/2 grid -translate-x-1/2 -translate-y-1/2 scale-[0.68] place-items-center sm:scale-100 [&_canvas]:text-accent">
-          <ListeningOrb levelRef={level} size={66} label="" />
-        </span>
-      </span>
+      <VoiceOrb heard={heard} className="absolute -right-4 -bottom-6 size-[84px] sm:-right-8 sm:-bottom-10 sm:size-[128px]" />
     </div>
   );
 }

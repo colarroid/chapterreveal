@@ -198,6 +198,77 @@
   --corner: round;
 }
 
+/*
+ * The same corners where corner-shape isn't known (Safari and Firefox): the
+ * curve is cut out of the element instead, from two lines a corner that
+ * follow it to within a thousandth. `--cut` is the corner's size, as in a
+ * plain radius. A cut takes away whatever is drawn outside the element, its
+ * shadow and focus ring included, so it goes on a surface of its own, never
+ * on a link or a button.
+ */
+@utility smooth-cut {
+  border-radius: calc(var(--cut) * var(--smooth));
+  @supports (not (corner-shape: superellipse(1.7))) and (clip-path: shape(from 0px 0px, line to 1px 1px, close)) {
+    --r: calc(var(--cut) * 1.53);
+    border-radius: 0;
+    clip-path: shape(
+      from 0px calc(0px + var(--r) * 1),
+      curve to calc(0px + var(--r) * 0.1921) calc(0px + var(--r) * 0.1921) with 0px calc(0px + var(--r) * 0.69) / 0px calc(0px + var(--r) * 0.3871),
+      curve to calc(0px + var(--r) * 1) 0px with calc(0px + var(--r) * 0.3871) 0px / calc(0px + var(--r) * 0.69) 0px,
+      line to calc(100% - var(--r) * 1) 0px,
+      curve to calc(100% - var(--r) * 0.1921) calc(0px + var(--r) * 0.1921) with calc(100% - var(--r) * 0.69) 0px / calc(100% - var(--r) * 0.3871) 0px,
+      curve to 100% calc(0px + var(--r) * 1) with 100% calc(0px + var(--r) * 0.3871) / 100% calc(0px + var(--r) * 0.69),
+      line to 100% calc(100% - var(--r) * 1),
+      curve to calc(100% - var(--r) * 0.1921) calc(100% - var(--r) * 0.1921) with 100% calc(100% - var(--r) * 0.69) / 100% calc(100% - var(--r) * 0.3871),
+      curve to calc(100% - var(--r) * 1) 100% with calc(100% - var(--r) * 0.3871) 100% / calc(100% - var(--r) * 0.69) 100%,
+      line to calc(0px + var(--r) * 1) 100%,
+      curve to calc(0px + var(--r) * 0.1921) calc(100% - var(--r) * 0.1921) with calc(0px + var(--r) * 0.69) 100% / calc(0px + var(--r) * 0.3871) 100%,
+      curve to 0px calc(100% - var(--r) * 1) with 0px calc(100% - var(--r) * 0.3871) / 0px calc(100% - var(--r) * 0.69),
+      close
+    );
+  }
+}
+/* An outline `--ring` wide in `--edge`, inside the element's own edge. */
+@utility smooth-ring {
+  border-radius: calc(var(--cut) * var(--smooth));
+  border: var(--ring) solid var(--edge);
+  @supports (not (corner-shape: superellipse(1.7))) and (clip-path: shape(from 0px 0px, line to 1px 1px, close)) {
+    --r: calc(var(--cut) * 1.53);
+    --ri: calc((var(--cut) - var(--ring)) * 1.53);
+    border: 0;
+    border-radius: 0;
+    background: var(--edge);
+    clip-path: shape(
+      evenodd from 0px calc(0px + var(--r) * 1),
+      curve to calc(0px + var(--r) * 0.1921) calc(0px + var(--r) * 0.1921) with 0px calc(0px + var(--r) * 0.69) / 0px calc(0px + var(--r) * 0.3871),
+      curve to calc(0px + var(--r) * 1) 0px with calc(0px + var(--r) * 0.3871) 0px / calc(0px + var(--r) * 0.69) 0px,
+      line to calc(100% - var(--r) * 1) 0px,
+      curve to calc(100% - var(--r) * 0.1921) calc(0px + var(--r) * 0.1921) with calc(100% - var(--r) * 0.69) 0px / calc(100% - var(--r) * 0.3871) 0px,
+      curve to 100% calc(0px + var(--r) * 1) with 100% calc(0px + var(--r) * 0.3871) / 100% calc(0px + var(--r) * 0.69),
+      line to 100% calc(100% - var(--r) * 1),
+      curve to calc(100% - var(--r) * 0.1921) calc(100% - var(--r) * 0.1921) with 100% calc(100% - var(--r) * 0.69) / 100% calc(100% - var(--r) * 0.3871),
+      curve to calc(100% - var(--r) * 1) 100% with calc(100% - var(--r) * 0.3871) 100% / calc(100% - var(--r) * 0.69) 100%,
+      line to calc(0px + var(--r) * 1) 100%,
+      curve to calc(0px + var(--r) * 0.1921) calc(100% - var(--r) * 0.1921) with calc(0px + var(--r) * 0.69) 100% / calc(0px + var(--r) * 0.3871) 100%,
+      curve to 0px calc(100% - var(--r) * 1) with 0px calc(100% - var(--r) * 0.3871) / 0px calc(100% - var(--r) * 0.69),
+      close,
+      move to var(--ring) calc(var(--ring) + var(--ri) * 1),
+      curve to calc(var(--ring) + var(--ri) * 0.1921) calc(var(--ring) + var(--ri) * 0.1921) with var(--ring) calc(var(--ring) + var(--ri) * 0.69) / var(--ring) calc(var(--ring) + var(--ri) * 0.3871),
+      curve to calc(var(--ring) + var(--ri) * 1) var(--ring) with calc(var(--ring) + var(--ri) * 0.3871) var(--ring) / calc(var(--ring) + var(--ri) * 0.69) var(--ring),
+      line to calc(calc(100% - var(--ring)) - var(--ri) * 1) var(--ring),
+      curve to calc(calc(100% - var(--ring)) - var(--ri) * 0.1921) calc(var(--ring) + var(--ri) * 0.1921) with calc(calc(100% - var(--ring)) - var(--ri) * 0.69) var(--ring) / calc(calc(100% - var(--ring)) - var(--ri) * 0.3871) var(--ring),
+      curve to calc(100% - var(--ring)) calc(var(--ring) + var(--ri) * 1) with calc(100% - var(--ring)) calc(var(--ring) + var(--ri) * 0.3871) / calc(100% - var(--ring)) calc(var(--ring) + var(--ri) * 0.69),
+      line to calc(100% - var(--ring)) calc(calc(100% - var(--ring)) - var(--ri) * 1),
+      curve to calc(calc(100% - var(--ring)) - var(--ri) * 0.1921) calc(calc(100% - var(--ring)) - var(--ri) * 0.1921) with calc(100% - var(--ring)) calc(calc(100% - var(--ring)) - var(--ri) * 0.69) / calc(100% - var(--ring)) calc(calc(100% - var(--ring)) - var(--ri) * 0.3871),
+      curve to calc(calc(100% - var(--ring)) - var(--ri) * 1) calc(100% - var(--ring)) with calc(calc(100% - var(--ring)) - var(--ri) * 0.3871) calc(100% - var(--ring)) / calc(calc(100% - var(--ring)) - var(--ri) * 0.69) calc(100% - var(--ring)),
+      line to calc(var(--ring) + var(--ri) * 1) calc(100% - var(--ring)),
+      curve to calc(var(--ring) + var(--ri) * 0.1921) calc(calc(100% - var(--ring)) - var(--ri) * 0.1921) with calc(var(--ring) + var(--ri) * 0.69) calc(100% - var(--ring)) / calc(var(--ring) + var(--ri) * 0.3871) calc(100% - var(--ring)),
+      curve to var(--ring) calc(calc(100% - var(--ring)) - var(--ri) * 1) with var(--ring) calc(calc(100% - var(--ring)) - var(--ri) * 0.3871) / var(--ring) calc(calc(100% - var(--ring)) - var(--ri) * 0.69),
+      close
+    );
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
