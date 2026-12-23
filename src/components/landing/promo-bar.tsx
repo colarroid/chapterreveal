@@ -1,8 +1,8 @@
 "use client";
 
 import { X } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { HoverLink } from "./hover-link";
 
 // The current offer, in a bar along the bottom of the public pages: dark,
 // the words in white, a green button, and a close button. Closed, it stays
@@ -57,12 +57,12 @@ export function PromoBar() {
             {OFFER.text}
             <span aria-hidden> 🎉</span>
           </p>
-          <Link
+          <HoverLink
             href={OFFER.cta.href}
             className="type-button inline-flex h-10 shrink-0 items-center rounded-full bg-[#1ed760] px-5 text-black transition-[filter] duration-[var(--speed-md)] hover:brightness-105"
           >
             {OFFER.cta.label}
-          </Link>
+          </HoverLink>
           <button
             type="button"
             onClick={close}
