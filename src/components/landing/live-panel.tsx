@@ -10,7 +10,7 @@ import { useReducedMotion } from "./use-playback";
 // The hero's Scriptures and Song Lyrics cards: the screen as the console's
 // preview shows it live, over the backgrounds every church starts with, and
 // the console's listening orb in the corner, swelling while someone is heard.
-// The words are public domain (KJV; Amazing Grace, John Newton, 1779).
+// The verse is the KJV; the song is shown with permission from TRIBL Records.
 
 const SHARED = "https://res.cloudinary.com/dnm98oah2/video/upload";
 /** A few seconds of a default background, small and silent: 0.1 to 0.2 MB, where the console's copy is 1 to 7 MB. */
@@ -85,7 +85,7 @@ const POINT_SAID = 4700;
 const POINT_UP = 5900;
 /** How long each card stays: until its last words have been read. */
 export const SCRIPTURES_MS = 10_500;
-export const LYRICS_MS = 7_500;
+export const LYRICS_MS = 8_400;
 
 /** The preacher gives a reference and the verse goes up; then makes a point, and the point goes up. */
 export function ScripturesPanel({ play }: { play: boolean }) {
@@ -102,18 +102,19 @@ export function ScripturesPanel({ play }: { play: boolean }) {
 }
 
 const SONG = [
-  ["Amazing grace", "How sweet the sound"],
-  ["I once was lost", "But now am found"],
-].map((lines): Slide => ({ kind: "song", label: "Amazing Grace", lines: lines.map((text) => ({ verse: 0, text })), translation: "" }));
-const LINE_MS = 3400;
+  ["Omemma", "Always on time"],
+  ["You can't do no wrong", "Omemma"],
+  ["Leave the ninety-nine", "Always for the one"],
+].map((lines): Slide => ({ kind: "song", label: "Omemma", lines: lines.map((text) => ({ verse: 0, text })), translation: "" }));
+const LINE_MS = 2700;
 
 /** The church sings, and each pair of lines goes up. */
 export function LyricsPanel({ play }: { play: boolean }) {
-  const { at, reduced } = useClock(play, LINE_MS + 3000);
+  const { at, reduced } = useClock(play, LINE_MS * SONG.length);
   return (
     <Preview
-      label="The live preview. The church sings Amazing Grace, and each line goes up on the screen"
-      slide={play ? SONG[!reduced && at >= LINE_MS ? 1 : 0] : null}
+      label="The live preview. The church sings, and each line goes up on the screen"
+      slide={play ? SONG[reduced ? 0 : Math.min(SONG.length - 1, Math.floor(at / LINE_MS))] : null}
       theme={!play ? SONGS.none : reduced ? SONGS.still : SONGS.moving}
       light
       heard={play}
