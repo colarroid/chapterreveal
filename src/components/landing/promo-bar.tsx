@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HoverLink } from "./hover-link";
 
@@ -8,16 +9,21 @@ import { HoverLink } from "./hover-link";
 // the words in white, a green button, and a close button. Closed, it stays
 // closed on this browser until the offer (its id) changes.
 
+/** Off until churches can pay online (the payment gateway): set to true to bring it back. */
+const ON: boolean = false;
 const OFFER = {
   id: "first-year-33",
   text: "Limited time offer! Get 33% off your first year.",
   cta: { href: "/pricing?billing=yearly", label: "See pricing" },
 };
+/** Not here: whoever's on it is already writing to us, and the bar can sit over the form's button. */
+const NOT_ON = "/contact";
 const KEY = `reedark.offer.${OFFER.id}`;
 
 export function PromoBar() {
   // Shown once the page is up, so a bar someone closed never flashes back.
-  const [open, setOpen] = useState(false);
+  const [ready, setOpen] = useState(false);
+  const open = usePathname() !== NOT_ON && ready && ON;
   useEffect(() => {
     let closed = false;
     try {
