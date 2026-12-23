@@ -188,7 +188,7 @@ export default async function Home() {
                 Book a demo
               </HoverLink>
             </div>
-            <p className="mt-4 text-[13px] text-white/90">Free to start. No card needed.</p>
+            <p className="mt-4 text-[13px] text-white/90">Free to start. No credit card required.</p>
           </Reveal>
           <div className="mt-10 sm:mt-12">
             <HeroTabs />
