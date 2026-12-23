@@ -153,9 +153,9 @@ export function HeroTabs() {
                   <span className="smooth-ring absolute inset-0 [--cut:15px] [--edge:rgb(255_255_255/0.36)] [--ring:4px]" />
                   <span className="smooth-cut absolute inset-1 bg-white/15 transition-colors duration-500 [--cut:11px] group-hover:bg-white/25" />
                 </span>
-                {/* Up: the card's colour, and a green tile that fills as its time runs. */}
+                {/* Up: ringed in white, on a dark page too, and a green tile that fills as its time runs. */}
                 <span aria-hidden className={`absolute inset-0 transition-opacity duration-500 ${on ? "" : "opacity-0"}`}>
-                  <span className="smooth-cut absolute inset-0 bg-(--hero-card) [--cut:15px]" />
+                  <span className="smooth-cut absolute inset-0 bg-white [--cut:15px]" />
                   <span className="smooth-cut absolute inset-1 overflow-hidden bg-[#1ed760] [--cut:11px]">
                     {on && auto && (
                       <span key={runs[i]} className="hero-tab-time absolute inset-0 origin-left bg-[#8ff0b0]" style={{ "--time": `${TABS[i].ms}ms`, animationPlayState: inView && ready ? "running" : "paused" } as CSSProperties} onAnimationEnd={() => go(at + 1)} />

@@ -22,7 +22,8 @@ function Labelled({ label, optional, children }: { label: string; optional?: boo
   );
 }
 
-export function ContactForm() {
+/** `demo`: it asks for a time to be shown ReedArk, rather than a question. */
+export function ContactForm({ demo = false }: { demo?: boolean }) {
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState("");
   // When the form was first seen: one sent within seconds is a bot (the route checks).
@@ -39,7 +40,7 @@ export function ContactForm() {
     const res = await fetch("/api/contact", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...data, startedAt: startedAt.current }),
+      body: JSON.stringify({ ...data, demo, startedAt: startedAt.current }),
     }).catch(() => null);
     const body = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
     if (!res?.ok) {
@@ -57,7 +58,7 @@ export function ContactForm() {
           <Check size={20} />
         </span>
         <p className="mt-5 font-serif text-[26px] leading-[1.15] font-[440] tracking-[-0.01em]">Thanks, we&apos;ve got it.</p>
-        <p className="mt-3 type-body text-muted">We&apos;ll reply by email, usually within a working day.</p>
+        <p className="mt-3 type-body text-muted">{demo ? "We'll email to agree a time, usually within a working day." : "We'll reply by email, usually within a working day."}</p>
       </div>
     );
 
@@ -79,8 +80,8 @@ export function ContactForm() {
           <input name="phone" type="tel" autoComplete="tel" maxLength={40} className={`${FIELD} h-10`} />
         </Labelled>
       </div>
-      <Labelled label="How can we help?">
-        <textarea name="message" required rows={5} maxLength={5000} className={`${FIELD} min-h-32 resize-y py-2.5 leading-normal`} />
+      <Labelled label={demo ? "Days and times that suit you" : "How can we help?"}>
+        <textarea name="message" required rows={5} placeholder={demo ? "Your city, and anything you'd like to see" : undefined} maxLength={5000} className={`${FIELD} min-h-32 resize-y py-2.5 leading-normal`} />
       </Labelled>
       {/* For bots only: hidden from people and screen readers. */}
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-px w-px opacity-0" />
@@ -95,7 +96,7 @@ export function ContactForm() {
         className="type-button inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-[#1ed760] text-black transition-[filter,opacity] duration-[var(--speed-md)] hover:brightness-105 disabled:opacity-70"
       >
         {state === "sending" && <LoaderCircle size={15} className="animate-spin" />}
-        {state === "sending" ? "Sending" : "Send message"}
+        {state === "sending" ? "Sending" : demo ? "Book a demo" : "Send message"}
       </button>
       <p className="type-caption text-muted">
         We use your details only to reply. See our{" "}
