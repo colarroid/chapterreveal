@@ -2191,14 +2191,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
         <div className="grid min-h-0 flex-1 gap-4 sm:grid-rows-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-1 lg:gap-4">
           {/* Suggestions */}
           <section className="flex min-h-0 flex-col card">
-            <PanelTitle
-              title="Heard references"
-              right={
-                <span className="flex items-center gap-3">
-                  <span className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-faint 2xl:flex"><Kbd>Alt</Kbd> + <Kbd>1</Kbd> to <Kbd>9</Kbd> to show</span>
-                </span>
-              }
-            />
+            <PanelTitle title="Heard references" />
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3 *:shrink-0">
               {/* The sermon's points, in the order heard (or as the operator moves them): any can go up,
                   edited or renamed first if need be, or all of them at once; and the operator can add one
