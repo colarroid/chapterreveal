@@ -81,7 +81,7 @@ export function ContactForm({ demo = false }: { demo?: boolean }) {
         </Labelled>
       </div>
       <Labelled label={demo ? "Days and times that suit you" : "How can we help?"}>
-        <textarea name="message" required rows={5} placeholder={demo ? "Your city, and anything you'd like to see" : undefined} maxLength={5000} className={`${FIELD} min-h-32 resize-y py-2.5 leading-normal`} />
+        <textarea name="message" required rows={5} placeholder={demo ? "For example: Tuesday or Thursday after 4pm, Lagos time" : undefined} maxLength={5000} className={`${FIELD} min-h-32 resize-y py-2.5 leading-normal`} />
       </Labelled>
       {/* For bots only: hidden from people and screen readers. */}
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-px w-px opacity-0" />
