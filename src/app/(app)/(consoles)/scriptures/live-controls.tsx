@@ -164,6 +164,30 @@ export function StartOverlay({
         </div>
       </div>
     );
+  // Opened again with its service still open, but quiet for a while: asked, so
+  // it never seems to start by itself (lib/live/pick-up.ts).
+  if (live.leftOpen && !starting) {
+    const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return (
+      <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
+        <div role="alertdialog" aria-modal="false" aria-labelledby="left-open-title" aria-describedby="left-open-body" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-muted">
+            <Timer size={24} />
+          </span>
+          <h2 id="left-open-title" className="mt-4 text-lg font-bold">Continue this service?</h2>
+          <p id="left-open-body" className="mt-1 text-sm leading-snug text-muted">
+            It started at {time(live.leftOpen.startedAt)} and wasn&apos;t ended. It&apos;s been quiet since {time(live.leftOpen.lastSign)}, so it isn&apos;t listening now.
+          </p>
+          <Button className="mt-5 w-full" onClick={live.continueLeftOpen} disabled={!ready}>
+            {ready ? "Continue service" : notReadyLabel}
+          </Button>
+          <Button variant="ghost" className="mt-2 w-full" onClick={live.endLeftOpen}>
+            End it
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="absolute inset-0 z-20 grid place-items-center rounded-lg bg-bg/70 p-4 backdrop-blur-sm">
       <div role="dialog" aria-modal="false" aria-labelledby="start-title" className="w-full max-w-sm rounded-xl bg-menu p-6 text-center shadow-pop ring-1 ring-line">
