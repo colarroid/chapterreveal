@@ -24,14 +24,14 @@ export function TrustedBy() {
     <Reveal as="section" className="bg-bg">
       <div className="mx-auto flex max-w-[80rem] flex-col items-center gap-7 px-5 pt-10 pb-4 sm:px-12 lg:flex-row lg:justify-between lg:pt-12 lg:pb-2">
         <h2 className="reveal-fade text-[18px] leading-tight lg:text-[24px]">Trusted by media teams at</h2>
-        <ul className="flex w-full max-w-[26rem] items-center justify-between lg:w-[55%] lg:max-w-none">
+        <ul className="flex w-full max-w-[22rem] items-center justify-between lg:w-[55%] lg:max-w-none">
           {CHURCHES.map((c, i) => (
             <li key={c.name} className="reveal-fade" style={{ "--delay": `${0.1 + i * 0.12}s` } as CSSProperties}>
               <span
                 role="img"
                 aria-label={c.name}
                 title={c.name}
-                className="group relative block h-9 lg:h-11"
+                className="group relative block h-7 lg:h-8"
                 style={{ aspectRatio: c.ratio }}
               >
                 <span aria-hidden className="absolute inset-0 bg-ink" style={{ mask: `url(${file(c.ink)}) center / 100% 100% no-repeat` }} />
