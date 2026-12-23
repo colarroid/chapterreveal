@@ -2,7 +2,7 @@
 
 import { ArrowRight, ArrowUp, BookOpen, Check, ChevronDown, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SpikeOrb } from "./spike-orb";
+import { SpikeOrb } from "@/components/spike-orb";
 import { useReducedMotion } from "./use-playback";
 
 // The Companion as it might one day feel: a chat either side of the orb. It
@@ -132,7 +132,7 @@ type Message = { id: number; from: "companion"; text: string } | { id: number; f
 function Avatar() {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- the orb's still, already sized
-    <img src="/landing/spike-orb.webp" alt="" width={28} height={28} className="mb-0.5 h-7 w-7 shrink-0" />
+    <img src="/brand/orb.webp" alt="" width={28} height={28} className="mb-0.5 h-7 w-7 shrink-0" />
   );
 }
 

@@ -1,4 +1,4 @@
-import { SpikeOrb } from "./spike-orb";
+import { SpikeOrb } from "@/components/spike-orb";
 
 /** The orb, small, for the hero's cards: livelier, and a little bigger, while someone is heard. */
 export function VoiceOrb({ play, heard, className = "" }: { play: boolean; heard: boolean; className?: string }) {

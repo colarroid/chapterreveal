@@ -1487,7 +1487,7 @@ export function Worship({
                 ) : (
                   <div className="grid flex-1 place-items-center px-6 text-center">
                     {live.phase === "live" ? (
-                      // As the Scriptures console listens: the pixel loader.
+                      // As the Scriptures console listens.
                       <div className="flex flex-col items-center">
                         {/* Ripples with the singing coming in (components/listening-orb.tsx). */}
                         <ListeningOrb levelRef={live.levelRef} />
