@@ -6,14 +6,15 @@ import { Reveal } from "./reveal";
 // (so they sit together, in light and dark), each turning its own colours
 // when it's pointed at.
 //
-// Only churches that have said yes are here, the same ones quoted in
-// trust.tsx. The ink copies (…-ink.webp) are shapes the page fills in.
+// Only churches that have said yes are here. The ink copies (…-ink.webp)
+// are shapes the page fills in.
 const CHURCHES = [
   // Its "HOPE" is white, which wouldn't show on a light page: only the red is laid over the ink.
   { name: "The Hope Nation Church", ink: "hope-nation-ink", colour: "hope-nation-red", ratio: 123 / 56 },
-  { name: "The Habitat Church", ink: "habitat-ink", colour: "habitat", ratio: 97 / 56 },
-  { name: "CLC Maryland", ink: "clc-maryland-ink", colour: "clc-maryland", ratio: 1 },
   { name: "The Redeemed Christian Church of God", ink: "rccg-ink", colour: "rccg", ratio: 1 },
+  { name: "The Habitat Church", ink: "habitat-ink", colour: "habitat", ratio: 97 / 56 },
+  { name: "New Heritage Baptist Church", ink: "new-heritage-ink", colour: "new-heritage", ratio: 1 },
+  { name: "CLC Maryland", ink: "clc-maryland-ink", colour: "clc-maryland", ratio: 1 },
 ];
 
 const file = (name: string) => `/landing/churches/${name}.webp`;
