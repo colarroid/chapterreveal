@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "./use-playback";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { useMediaQuery } from "@/lib/use-origin";
 
 // ReedArk's orb: a dark metal ball covered in small rounded studs, its
 // surface rippling, drawn live (WebGL, no library), so it's a few KB and
@@ -11,7 +11,8 @@ import { useReducedMotion } from "./use-playback";
 //
 // It's drawn only while `play` is on and it's on screen. A browser that can't
 // draw it (or only slowly, without a graphics card) gets the same thing as a
-// moving picture, and anyone who prefers no motion a still one.
+// moving picture, and anyone who prefers no motion a still one. Both pictures
+// are in /brand, which the console keeps for when the internet drops (sw.js).
 
 const VERTEX = `#version 300 es
 precision highp float;
@@ -147,9 +148,10 @@ function drawer(canvas: HTMLCanvasElement, studs: number) {
 /** Drawing it was too slow, so no orb on this visit tries again. */
 let tooSlow = false;
 
-export function SpikeOrb({ play, lively = false, className = "" }: { play: boolean; lively?: boolean; className?: string }) {
+/** `level`, 0 to 1, in place of `lively`: how loud it is at each moment. */
+export function SpikeOrb({ play, lively = false, level, className = "" }: { play: boolean; lively?: boolean; level?: RefObject<number>; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const reduced = useReducedMotion();
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)", false);
   const [drawn, setDrawn] = useState(false);
   /** It can't be drawn here: the moving picture instead. */
   const [film, setFilm] = useState(false);
@@ -172,8 +174,8 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
     let late = 0;
     const step = (now: number) => {
       frame = requestAnimationFrame(step);
-      // Up to 60 pictures a second when it's small, and 30 when there's more to draw.
-      if (now - last < (el.clientWidth < 120 ? 14 : 30)) return;
+      // Up to 60 pictures a second when it's small, and 30 when there's more to draw, or a console to run.
+      if (now - last < (el.clientWidth < 120 && !level ? 14 : 30)) return;
       const gap = last ? now - last : 0;
       const dt = Math.min(0.1, gap / 1000);
       last = now;
@@ -198,7 +200,7 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
         return;
       }
       const s = state.current;
-      s.stir += ((pace.current ? 1 : 0) - s.stir) * Math.min(1, dt * 4);
+      s.stir += ((level ? level.current : pace.current ? 1 : 0) - s.stir) * Math.min(1, dt * (level ? 8 : 4));
       s.phase = (s.phase + dt * (2.2 + 2.2 * s.stir)) % (Math.PI * 2);
       s.facing = (s.facing + dt * (0.35 + 0.5 * s.stir)) % (Math.PI * 2);
       orb.draw(s.phase, s.facing, 0.05 + 0.02 * s.stir);
@@ -218,7 +220,7 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
       io.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [moving]);
+  }, [moving, level]);
 
   // Its share of the graphics card is given back when it goes.
   useEffect(
@@ -234,7 +236,7 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
     <span aria-hidden className={`pointer-events-none block ${className}`}>
       <span className="relative block size-full">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small WebP, already sized */}
-        <img src={film && !reduced ? "/landing/spike-orb-moving.webp" : "/landing/spike-orb.webp"} alt="" decoding="async" className={`absolute inset-0 size-full ${live ? "invisible" : ""}`} />
+        <img src={film && !reduced ? "/brand/orb-moving.webp" : "/brand/orb.webp"} alt="" decoding="async" className={`absolute inset-0 size-full ${live ? "invisible" : ""}`} />
         <canvas ref={canvas} className={`absolute inset-0 size-full ${live ? "" : "invisible"}`} />
       </span>
     </span>
