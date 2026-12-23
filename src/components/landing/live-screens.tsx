@@ -1,29 +1,16 @@
 "use client";
 
-import { AudioLines } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SlideView } from "@/components/slide-view";
 import { preloadSermonTitle } from "@/components/sermon-title-view";
-import { PRESETS, type DisplayTheme } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
 import { useReducedMotion } from "./use-playback";
 
-// ReedArk's screens on the home page, drawn by the same component as the
-// projector and the livestream (slide-view.tsx), so what a visitor sees is
-// what a church gets: a verse going up as it's said, beside the headline, and
-// a sermon point on the main screen and as a livestream subtitle.
-// The verse is the KJV (public domain).
+// The home page's sermon points, drawn by the same component as the projector
+// (slide-view.tsx), so what a visitor sees is what a church gets: a point on
+// the main screen, and as a livestream subtitle.
 
-const CLASSIC = PRESETS.find((p) => p.id === "classic")!.theme;
-/** The church's look for scripture: black, the words in Geist. */
-const SCRIPTURE: DisplayTheme = { ...CLASSIC, font: "sans", shadow: false };
-
-const VERSE: Slide = {
-  label: "John 3:16",
-  lines: [{ verse: 16, text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life." }],
-  translation: "KJV",
-};
 /** A sermon's three points, and how long each stays up. */
 const POINTS: Slide[] = ["Faith hears before it speaks", "Faith speaks before it sees", "Faith stands until it sees"].map((text, i) => ({
   kind: "text",
@@ -47,58 +34,6 @@ function useSeen<T extends HTMLElement>() {
     return () => io.disconnect();
   }, []);
   return { ref, ...state };
-}
-
-const CUE = "John chapter three verse sixteen".split(" ");
-/** Before the reference starts; a word, as preached; and from the reference being heard to the screen. */
-const START_MS = 350;
-const WORD_MS = 170;
-const TO_SCREEN_MS = 300;
-
-/** Beside the headline: the preacher's words arrive, the reference lights up, and the verse goes up on the screen. Once. */
-export function HeroScreen() {
-  const reduced = useReducedMotion();
-  const [at, setAt] = useState(0);
-  const upAt = START_MS + CUE.length * WORD_MS + TO_SCREEN_MS;
-  const shown = reduced || at >= upAt;
-  useEffect(() => {
-    if (shown) return;
-    // By the clock, not by counting steps: a slow computer skips ahead rather than leave the screen empty.
-    const start = performance.now();
-    const t = setInterval(() => setAt(performance.now() - start), 60);
-    return () => clearInterval(t);
-  }, [shown]);
-  const words = shown ? CUE.length : Math.max(0, Math.floor((at - START_MS) / WORD_MS));
-  const known = words >= CUE.length;
-  return (
-    <HeardScreen
-      label="The preacher says “Open your Bibles to John chapter three verse sixteen”, and John 3:16 goes up on the screen"
-      screen={<SlideView slide={shown ? VERSE : null} visible={shown} theme={SCRIPTURE} />}
-    >
-      Open your Bibles to{" "}
-      <span className={`rounded px-1 py-0.5 transition-colors duration-300 ${known ? "bg-[#1ed760]/20 font-medium text-[#5df08e]" : ""}`}>
-        {CUE.map((w, i) => (
-          <span key={w} className={`transition-opacity duration-200 ${i < words ? "opacity-100" : "opacity-0"}`}>
-            {i ? " " : ""}
-            {w}
-          </span>
-        ))}
-      </span>
-    </HeardScreen>
-  );
-}
-
-/** A projector's screen, with what's being heard in a strip under it. */
-export function HeardScreen({ label, screen, children }: { label: string; screen: ReactNode; children: ReactNode }) {
-  return (
-    <div role="img" aria-label={label} className="overflow-hidden rounded-14 bg-black shadow-[0_18px_44px_-20px_rgba(0,0,0,0.35)] ring-1 ring-line">
-      <div className="relative aspect-video">{screen}</div>
-      <div className="flex min-h-[62px] items-center gap-3 border-t border-white/10 bg-[#0b1410] px-4 py-3 text-[14px] leading-snug text-white/75 sm:px-5 sm:text-[15px]">
-        <AudioLines size={18} className="shrink-0 text-[#1ed760]" />
-        <p>{children}</p>
-      </div>
-    </div>
-  );
 }
 
 /**

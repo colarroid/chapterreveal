@@ -2,45 +2,15 @@
 
 import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Music, Presentation, type LucideIcon } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { SlideView } from "@/components/slide-view";
-import { DEFAULT_DISPLAY, type DisplayTheme } from "@/lib/display/theme";
-import type { Slide } from "@/lib/scripture/bible";
-import { HeardScreen, HeroScreen } from "./live-screens";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { HoverLink } from "./hover-link";
+import { LYRICS_CLIP, LYRICS_MS, LyricsPanel, SCRIPTURES_MS, ScripturesPanel } from "./live-panel";
 import { useReducedMotion } from "./use-playback";
 
 // The three things ReedArk puts on screen, one at a time, in the hero: a row
-// of icons joined to a card, each up for six seconds in turn until a visitor
+// of icons over a card, each up for a few seconds in turn until a visitor
 // picks one. Laid out after calendly.com's hero. Every card's words are on
 // the page from the start, for search engines and screen readers.
-
-const LYRICS_LOOK: DisplayTheme = { ...DEFAULT_DISPLAY.songs, background: { type: "gradient", from: "#24124f", to: "#07040f", angle: 150 } };
-/** Amazing Grace (John Newton, 1779: public domain), as sung, two lines a slide. */
-const LYRICS: { sung: string; slide: Slide }[] = [
-  { sung: "Amazing grace how sweet the sound", lines: ["Amazing grace", "How sweet the sound"] },
-  { sung: "I once was lost but now am found", lines: ["I once was lost", "But now am found"] },
-].map(({ sung, lines }) => ({ sung, slide: { kind: "song", label: sung, lines: lines.map((text) => ({ verse: 0, text })), translation: "" } }));
-const LYRIC_MS = 2900;
-
-/** The words go up as they're sung, then the next lines. */
-function LyricsScreen() {
-  const reduced = useReducedMotion();
-  const [at, setAt] = useState(0);
-  useEffect(() => {
-    if (reduced) return;
-    const t = setTimeout(() => setAt(1), LYRIC_MS);
-    return () => clearTimeout(t);
-  }, [reduced]);
-  const { sung, slide } = LYRICS[at];
-  return (
-    <HeardScreen label="The church sings Amazing Grace, and each line goes up on the screen" screen={<SlideView slide={slide} theme={LYRICS_LOOK} light />}>
-      <span key={sung} className="hero-sung rounded bg-[#1ed760]/20 px-1 py-0.5 font-medium text-[#5df08e]">
-        {sung}
-      </span>
-    </HeardScreen>
-  );
-}
 
 const SLIDES = [
   { src: "/landing/hero/slide-1.webp", alt: "A prayer point" },
@@ -77,14 +47,15 @@ function SlidesScreen() {
   );
 }
 
-const TABS: { label: string; icon: LucideIcon; title: string; body: string; href: string; screen: () => ReactNode }[] = [
+const TABS: { label: string; icon: LucideIcon; title: string; body: string; href: string; ms: number; screen: (play: boolean) => ReactNode }[] = [
   {
     label: "Scriptures",
     icon: BookOpen,
-    title: "The verse goes up as it's preached",
-    body: "ReedArk hears the reference however it's said and shows it in your translation. Anything it isn't sure of waits for your click.",
+    title: "Verses and points go up as they're preached",
+    body: "ReedArk hears the reference however it's said, and the sermon's points too. Anything it isn't sure of waits for your click.",
     href: "/features#scripture",
-    screen: () => <HeroScreen />,
+    ms: SCRIPTURES_MS,
+    screen: (play) => <ScripturesPanel play={play} />,
   },
   {
     label: "Song Lyrics",
@@ -92,7 +63,8 @@ const TABS: { label: string; icon: LucideIcon; title: string; body: string; href
     title: "Lyrics that follow the singing",
     body: "It hears the line being sung and moves the words along. Take over with a click at any time.",
     href: "/features#worship",
-    screen: () => <LyricsScreen />,
+    ms: LYRICS_MS,
+    screen: (play) => <LyricsPanel play={play} />,
   },
   {
     label: "Slides",
@@ -100,11 +72,20 @@ const TABS: { label: string; icon: LucideIcon; title: string; body: string; href
     title: "Every slide, ready to show",
     body: "Bring in PowerPoint, Google Slides or PDF, or start from a template. Add videos and countdowns.",
     href: "/features#slides",
-    screen: () => <SlidesScreen />,
+    ms: 6000,
+    screen: (play) => (play ? <SlidesScreen /> : <div className="aspect-[448/314] rounded-14 bg-black" />),
   },
 ];
 
+/** Whether the opening screen (intro.tsx) has gone: nothing plays behind it. */
+const watchIntro = (changed: () => void) => {
+  const mo = new MutationObserver(changed);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-intro"] });
+  return () => mo.disconnect();
+};
+
 export function HeroTabs() {
+  const ready = useSyncExternalStore(watchIntro, () => document.documentElement.dataset.intro !== "hold", () => false);
   const reduced = useReducedMotion();
   const box = useRef<HTMLDivElement>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -141,6 +122,8 @@ export function HeroTabs() {
 
   return (
     <div ref={box}>
+      {/* The lyrics' background, fetched while the first card is being watched, so it's there when its turn comes. */}
+      {auto && ready && inView && at === 0 && <link rel="prefetch" as="video" href={LYRICS_CLIP} />}
       <div className="flex items-center justify-center gap-2">
         <button type="button" aria-label="Previous" onClick={() => pick(at - 1)} className={arrow}>
           <ChevronLeft size={22} className="transition-transform group-hover:-translate-x-0.5" />
@@ -165,15 +148,12 @@ export function HeroTabs() {
               >
                 {/* At rest: see-through on the panel. */}
                 <span aria-hidden className={`absolute inset-0 rounded-[calc(15px*var(--smooth))] border-4 border-white/25 bg-white/15 transition-[opacity,background-color] duration-500 group-hover:bg-white/25 ${on ? "opacity-0" : ""}`} />
-                {/* Up: the card's colour, joined to it by a neck, and a green tile that fills as its time runs. */}
+                {/* Up: the card's colour, and a green tile that fills as its time runs. */}
                 <span aria-hidden className={`absolute inset-0 transition-opacity duration-500 ${on ? "" : "opacity-0"}`}>
                   <span className="absolute inset-0 rounded-[calc(15px*var(--smooth))] bg-(--hero-card)" />
-                  <svg viewBox="0 0 32 16" className="absolute top-[calc(100%-1px)] left-1/2 h-4 w-8 -translate-x-1/2 fill-(--hero-card)" preserveAspectRatio="none">
-                    <path d="M4 0C9 1 11 4 11 8C11 13 7 15 0 15V16H32V15C25 15 21 13 21 8C21 4 23 1 28 0Z" />
-                  </svg>
                   <span className="absolute inset-1 overflow-hidden rounded-[calc(11.5px*var(--smooth))] bg-[#1ed760]">
                     {on && auto && (
-                      <span key={runs[i]} className="hero-tab-time absolute inset-0 origin-left bg-[#8ff0b0]" style={{ animationPlayState: inView ? "running" : "paused" }} onAnimationEnd={() => go(at + 1)} />
+                      <span key={runs[i]} className="hero-tab-time absolute inset-0 origin-left bg-[#8ff0b0]" style={{ "--time": `${TABS[i].ms}ms`, animationPlayState: inView && ready ? "running" : "paused" } as CSSProperties} onAnimationEnd={() => go(at + 1)} />
                     )}
                   </span>
                 </span>
@@ -188,7 +168,7 @@ export function HeroTabs() {
       </div>
 
       {/* The card: all three in one place, so its height never changes. */}
-      <div className="relative mx-auto mt-3.5 grid max-w-[920px] rounded-[calc(31px*var(--smooth))] bg-(--hero-card) text-ink shadow-[0_40px_60px_-10px_rgb(3_20_10/0.28)]">
+      <div className="relative mx-auto mt-4 grid max-w-[960px] rounded-[calc(31px*var(--smooth))] bg-(--hero-card) text-ink shadow-[0_40px_60px_-10px_rgb(3_20_10/0.28)]">
         {TABS.map(({ label, icon: Icon, title, body, href, screen }, i) => {
           const on = i === at;
           return (
@@ -198,7 +178,7 @@ export function HeroTabs() {
               id={`hero-panel-${i}`}
               aria-labelledby={`hero-tab-${i}`}
               inert={!on}
-              className={`grid content-start items-center gap-6 p-6 transition-opacity duration-[600ms] ease-[cubic-bezier(0.5,0,0.5,1)] [grid-area:1/1] motion-reduce:duration-0 sm:p-10 lg:content-center lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-14 lg:p-12 ${on ? "" : "pointer-events-none opacity-0"}`}
+              className={`grid content-start items-center gap-6 p-6 transition-opacity duration-[600ms] ease-[cubic-bezier(0.5,0,0.5,1)] [grid-area:1/1] motion-reduce:duration-0 sm:p-10 lg:content-center lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-12 lg:p-12 ${on ? "" : "pointer-events-none opacity-0"}`}
             >
               <div className="lg:self-center">
                 <p className="flex items-center gap-2 text-[15px] font-medium">
@@ -209,13 +189,15 @@ export function HeroTabs() {
                 </p>
                 <h2 className="mt-4 font-serif text-[27px] leading-[1.1] font-[440] tracking-[-0.01em] text-balance sm:text-[36px]">{title}</h2>
                 <p className="mt-4 text-[15px] leading-[1.45] text-muted sm:text-[16px]">{body}</p>
-                <Link href={href} className="group mt-6 inline-flex items-center gap-2 border-b border-ink pb-2 text-[15px] font-medium transition-colors hover:border-accent hover:text-accent">
+                <HoverLink href={href} className="group mt-6 inline-flex items-center gap-2 border-b border-ink pb-2 text-[15px] font-medium transition-colors hover:border-accent hover:text-accent">
                   Learn more <span className="sr-only">about {label}</span>
                   <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
-                </Link>
+                </HoverLink>
               </div>
               {/* Its screen, from the first time it comes up. */}
-              <div className="min-w-0">{runs[i] > 0 ? <div key={runs[i]}>{screen()}</div> : <div className="aspect-[448/314] rounded-14 bg-black" />}</div>
+              <div className="min-w-0" key={runs[i]}>
+                {screen(ready && runs[i] > 0)}
+              </div>
             </div>
           );
         })}

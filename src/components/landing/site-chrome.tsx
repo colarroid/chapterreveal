@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { ThemeToggle } from "@/components/theme";
 import { Logo } from "@/components/ui";
 import { AskAi } from "./ask-ai";
+import { HoverLink } from "./hover-link";
 import { PromoBar } from "./promo-bar";
 import { PublicHeader } from "./public-header";
 import { WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
@@ -98,9 +98,9 @@ export function SiteFooter({}: { home?: boolean }) {
                 <ul className="mt-[39px] space-y-[23px]">
                   {c.links.map((l) => (
                     <li key={l.href}>
-                      <Link href={l.href} className="block w-fit type-caption break-all text-muted transition-colors duration-[var(--speed-sm)] hover:text-ink">
+                      <HoverLink href={l.href} className="block w-fit type-caption break-all text-muted transition-colors duration-[var(--speed-sm)] hover:text-ink">
                         {l.label}
-                      </Link>
+                      </HoverLink>
                     </li>
                   ))}
                 </ul>

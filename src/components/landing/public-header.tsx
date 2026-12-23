@@ -1,13 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { onApp } from "@/lib/app-host";
 import { MENU_IMAGE } from "@/lib/blog";
 import { APP_NAME } from "@/lib/brand";
 import { LinkPending } from "./link-pending";
+import { HoverLink } from "./hover-link";
 import { useSignedIn } from "./start-link";
 import { BrandLogo } from "@/components/brand-logo";
 
@@ -61,10 +61,13 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<"features" | "resources" | null>(null);
+  /** The panels' pictures, only once someone has gone to open one. */
+  const [pictures, setPictures] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A short grace period, so moving from the link down to the panel doesn't close it.
   const showMenu = (which: "features" | "resources") => {
     clearTimeout(closing.current);
+    setPictures(true);
     setMenu(which);
   };
   const hideMenu = () => {
@@ -130,10 +133,10 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
       style={{ ...ease, translate: hidden && !open ? "0 -100%" : "0 0" }}
     >
       <nav className="mx-auto flex h-16 max-w-[80rem] items-center justify-between px-5 sm:px-12">
-        <Link href="/" aria-label={`${APP_NAME} home`} className="inline-flex shrink-0 items-center" onClick={() => setOpen(false)}>
+        <HoverLink href="/" aria-label={`${APP_NAME} home`} className="inline-flex shrink-0 items-center" onClick={() => setOpen(false)}>
           {/* The name takes the header's text colour: white over the hero, ink on the bar. */}
           <BrandLogo className="h-[20.4px]" animate />
-        </Link>
+        </HoverLink>
 
         <div className="flex items-center gap-[30px]">
           {/* The page links, with the divider after them. */}
@@ -143,7 +146,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                 type="button"
                 aria-expanded={menu === "features"}
                 aria-controls="features-menu"
-                onClick={() => setMenu(menu === "features" ? null : "features")}
+                onClick={() => (menu === "features" ? setMenu(null) : showMenu("features"))}
                 className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover} ${menu === "features" ? "text-accent" : ""}`}
                 style={ease}
               >
@@ -159,14 +162,14 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
               >
                 <div className="flex w-[860px] gap-5 rounded-md bg-bg p-5 pt-3 text-ink shadow-[0_10px_40px_rgba(18,18,17,0.12)] ring-1 ring-line">
                   <div className="w-[530px] shrink-0">
-                  <Link href={FEATURES.overview.href} onClick={() => setMenu(null)} className="group flex items-center gap-3 px-6 py-5 text-[18px] leading-[25.2px] font-medium">
+                  <HoverLink href={FEATURES.overview.href} onClick={() => setMenu(null)} className="group flex items-center gap-3 px-6 py-5 text-[18px] leading-[25.2px] font-medium">
                     <span aria-hidden className="h-6 w-6 shrink-0 rounded-full bg-[radial-gradient(circle_at_35%_30%,#a5f0bb,#1ed760_55%,#0e8a3e)]" />
                     {FEATURES.overview.label}
                     <ArrowRight size={14} strokeWidth={1.75} className="opacity-0 transition-[opacity,translate] group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden />
-                  </Link>
+                  </HoverLink>
                   <div className="mt-2 grid grid-cols-2 gap-2.5">
                     {FEATURES.boxes.map((box, i) => (
-                      <Link
+                      <HoverLink
                         key={box.title}
                         href={box.href}
                         onClick={() => setMenu(null)}
@@ -179,22 +182,22 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                             <li key={item}>{item}</li>
                           ))}
                         </ul>
-                      </Link>
+                      </HoverLink>
                     ))}
                   </div>
                   </div>
                   {/* The member app on a phone, cut off by the foot of its frame. */}
-                  <Link href="/your-companion" onClick={() => setMenu(null)} aria-label="See the Companion" className="group relative mt-2 block w-[270px] shrink-0 overflow-hidden rounded-md bg-[#06371d]">
-                    <Image src="/brand/companion-phone-tilt.webp" alt="" width={960} height={2530} sizes="240px" className="absolute top-5 left-1/2 w-[220px] max-w-none -translate-x-1/2 transition-transform duration-500 group-hover:-translate-y-1.5" />
-                  </Link>
+                  <HoverLink href="/your-companion" onClick={() => setMenu(null)} aria-label="See the Companion" className="group relative mt-2 block w-[270px] shrink-0 overflow-hidden rounded-md bg-[#06371d]">
+                    {pictures && <Image src="/brand/companion-phone-tilt.webp" alt="" width={960} height={2530} sizes="240px" className="absolute top-5 left-1/2 w-[220px] max-w-none -translate-x-1/2 transition-transform duration-500 group-hover:-translate-y-1.5" />}
+                  </HoverLink>
                 </div>
               </div>
             </li>
             {LINKS.slice(0, 2).map((l) => (
               <li key={l.href}>
-                <Link href={l.href} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
+                <HoverLink href={l.href} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
                   {l.label}
-                </Link>
+                </HoverLink>
               </li>
             ))}
             <li className="relative" onMouseEnter={() => showMenu("resources")} onMouseLeave={hideMenu}>
@@ -202,7 +205,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                 type="button"
                 aria-expanded={menu === "resources"}
                 aria-controls="resources-menu"
-                onClick={() => setMenu(menu === "resources" ? null : "resources")}
+                onClick={() => (menu === "resources" ? setMenu(null) : showMenu("resources"))}
                 className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover} ${menu === "resources" ? "text-accent" : ""}`}
                 style={ease}
               >
@@ -222,33 +225,33 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
                     <ul className="mt-7 space-y-[26px]">
                       {RESOURCES.links.map((l) => (
                         <li key={l.href}>
-                          <Link href={l.href} onClick={() => setMenu(null)} className="text-[16px] transition-colors hover:text-accent">
+                          <HoverLink href={l.href} onClick={() => setMenu(null)} className="text-[16px] transition-colors hover:text-accent">
                             {l.label}
-                          </Link>
+                          </HoverLink>
                         </li>
                       ))}
                     </ul>
                   </div>
                   {/* The latest post, as a picture card. */}
-                  <Link
+                  <HoverLink
                     href={LATEST.href}
                     onClick={() => setMenu(null)}
                     className="group relative isolate flex h-[271px] w-[312px] shrink-0 flex-col overflow-hidden rounded-5 p-5 text-white"
                   >
-                    <Image src={MENU_IMAGE} alt="" fill sizes="312px" className="-z-10 object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+                    {pictures && <Image src={MENU_IMAGE} alt="" fill sizes="312px" className="-z-10 object-cover transition-transform duration-500 group-hover:scale-[1.04]" />}
                     <span aria-hidden className="absolute inset-0 -z-10 bg-[#0d4a26] mix-blend-color" />
                     <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-[#030d07]/75 via-[#030d07]/30 to-[#030d07]/10" />
                     <span className="text-[16px] leading-[1.4]">{LATEST.title}</span>
                     <span className="text-[16px] leading-[1.4] font-light text-white/65">{LATEST.line}</span>
-                  </Link>
+                  </HoverLink>
                 </div>
               </div>
             </li>
             {LINKS.slice(2).map((l) => (
               <li key={l.href}>
-                <Link href={l.href} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
+                <HoverLink href={l.href} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
                   {l.label}
-                </Link>
+                </HoverLink>
               </li>
             ))}
             <li
@@ -259,11 +262,11 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
 
           <div className="flex items-center gap-6 lg:gap-8">
             {!signedIn && (
-              <Link href={onApp("/login")} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
+              <HoverLink href={onApp("/login")} className={`flex h-16 items-center text-[13px] font-light transition-colors ${hover}`} style={ease}>
                 Log in
-              </Link>
+              </HoverLink>
             )}
-            <Link
+            <HoverLink
               href={onApp(signedIn ? "/scriptures" : "/signup")}
               className={`hidden h-[34px] items-center gap-2 rounded-md px-3.5 text-sm font-medium transition-[background-color,color,filter] hover:brightness-95 sm:flex ${
                 clear ? "bg-white text-black" : "bg-accent-fill text-on-accent"
@@ -272,7 +275,7 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
             >
               <LinkPending />
               {signedIn ? "Open console" : "Set up your church"}
-            </Link>
+            </HoverLink>
             {/* Phones and tablets: the menu. Two bars that cross into an X. */}
             <button
               type="button"
@@ -318,19 +321,19 @@ export function PublicHeader({ signedIn: known = false, light = false }: { signe
             <ul>
               {[{ href: "/features", label: "Projections" }, { href: "/your-companion", label: "Companion" }, ...LINKS.slice(0, 2), ...RESOURCES.links, ...LINKS.slice(2)].map((l) => (
                 <li key={l.href} className="border-b border-line">
-                  <Link href={l.href} onClick={() => setOpen(false)} className="flex h-14 items-center font-serif text-2xl font-[440] tracking-[-0.01em] transition-colors hover:text-accent">
+                  <HoverLink href={l.href} onClick={() => setOpen(false)} className="flex h-14 items-center font-serif text-2xl font-[440] tracking-[-0.01em] transition-colors hover:text-accent">
                     {l.label}
-                  </Link>
+                  </HoverLink>
                 </li>
               ))}
             </ul>
-            <Link
+            <HoverLink
               href={onApp(signedIn ? "/scriptures" : "/signup")}
               onClick={() => setOpen(false)}
               className="mt-6 flex h-12 items-center justify-center rounded-md bg-accent-fill text-sm font-medium text-on-accent"
             >
               {signedIn ? "Open console" : "Set up your church"}
-            </Link>
+            </HoverLink>
           </div>
         </div>
       </div>

@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { demoFont } from "@/components/landing/demo-font";
 import { HeroTabs } from "@/components/landing/hero-tabs";
+import { HoverLink } from "@/components/landing/hover-link";
+import { Intro } from "@/components/landing/intro";
 import { Reveal, Words } from "@/components/landing/reveal";
 import { PointScreens } from "@/components/landing/live-screens";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
@@ -164,6 +166,7 @@ export default async function Home() {
     <div className={`${demoFont} min-h-dvh bg-surface`}>
       {/* Fixed text from this file only (no user input), so it can go in as is. */}
       <JsonLd data={STRUCTURED_DATA} />
+      <Intro />
       <SiteHeader home light />
 
       <main>
@@ -180,9 +183,9 @@ export default async function Home() {
             </p>
             <div className="reveal-fade mt-8 flex flex-wrap justify-center gap-3 sm:gap-4" style={{ "--delay": "0.12s" } as CSSProperties}>
               <StartLink className="inline-flex h-[50px] items-center rounded-[calc(13px*var(--smooth))] bg-white px-6 text-[16px] font-medium text-[#06200f] transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
-              <Link href="/pricing" className="inline-flex h-[50px] items-center rounded-[calc(13px*var(--smooth))] bg-white/15 px-6 text-[16px] font-medium text-white ring-1 ring-white/35 transition-colors duration-[var(--speed-md)] hover:bg-white/25">
+              <HoverLink href="/pricing" className="inline-flex h-[50px] items-center rounded-[calc(13px*var(--smooth))] bg-white/15 px-6 text-[16px] font-medium text-white ring-1 ring-white/35 transition-colors duration-[var(--speed-md)] hover:bg-white/25">
                 See pricing
-              </Link>
+              </HoverLink>
             </div>
             <p className="mt-4 text-[13px] text-white/90">Free to start. No card needed.</p>
           </Reveal>
