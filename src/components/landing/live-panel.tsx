@@ -1,18 +1,15 @@
 "use client";
 
-import { AudioLines, ChevronLeft, ChevronRight, EyeOff, Monitor, Presentation, Timer } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { SwitchTrack } from "@/components/motion";
+import { useEffect, useRef, useState } from "react";
+import { ListeningOrb } from "@/components/listening-orb";
 import { SlideView } from "@/components/slide-view";
-import { Kbd } from "@/components/ui";
 import type { Slide } from "@/lib/scripture/bible";
 import { DEFAULT_DISPLAY, type DisplayTheme } from "@/lib/display/theme";
 import { useReducedMotion } from "./use-playback";
 
-// The hero's Scriptures and Song Lyrics cards: the console's own Preview panel
-// while a service is live (scriptures/console.tsx, songs/worship.tsx), over
-// the backgrounds every church starts with, and what's being heard at its
-// foot. Drawn only: nothing in it can be pressed.
+// The hero's Scriptures and Song Lyrics cards: the screen as the console's
+// preview shows it live, over the backgrounds every church starts with, and
+// the console's listening orb in the corner, swelling while someone is heard.
 // The words are public domain (KJV; Amazing Grace, John Newton, 1779).
 
 const SHARED = "https://res.cloudinary.com/dnm98oah2/video/upload";
@@ -49,68 +46,30 @@ function useClock(play: boolean, end: number) {
   return { at, reduced };
 }
 
-function Panel({ label, slide, theme, light, live, time, step, children }: { label: string; slide: Slide | null; theme: DisplayTheme; light?: boolean; live?: boolean; time?: string; step: string; children: ReactNode }) {
-  return (
-    <div role="img" aria-label={label} className="demo-console console @container overflow-hidden rounded-14 bg-bg text-ink ring-1 ring-line-strong">
-      <div className="flex h-12 items-center gap-2.5 px-3">
-        <span className="console-action inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5">
-          <EyeOff size={13} /> <span className="hidden @[380px]:inline">Hide content</span> <Kbd>Esc</Kbd>
-        </span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold whitespace-nowrap text-muted tabular-nums">
-          <Monitor size={13} /> 2 <span className="text-accent">· 0.04 s</span>
-        </span>
-        <span className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2 pr-1.5 pl-2.5 font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
-          Live <Kbd>L</Kbd> <SwitchTrack on tone="live" small />
-        </span>
-      </div>
-      <div className="px-3">
-        <div className={`corners-plain relative aspect-video w-full overflow-hidden rounded-lg bg-black ring-1 transition-shadow ${slide ? "ring-negative" : "ring-line"}`}>
-          <SlideView slide={slide} visible={!!slide} theme={theme} light={light} />
-          {slide && live && (
-            <span className="absolute top-2 left-2 flex items-center gap-1.5">
-              <span className="rounded bg-negative px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">Live</span>
-              {time && (
-                <span className="inline-flex h-[19px] items-center gap-1 rounded bg-black/55 px-1.5 text-[10px] font-bold text-[#1ed760] tabular-nums ring-1 ring-white/15">
-                  <Timer size={11} /> {time}
-                </span>
-              )}
-            </span>
-          )}
-        </div>
-      </div>
-      <div className="flex h-14 items-center px-3">
-        <span className={`inline-flex h-9 items-center rounded-full bg-surface-2 px-1.5 transition-opacity duration-300 ${slide ? "" : "opacity-0"}`}>
-          <ChevronLeft size={17} />
-          <span className="min-w-[84px] text-center text-[13px] font-bold tabular-nums">{step}</span>
-          <ChevronRight size={17} />
-        </span>
-        <span className="label-caps ml-auto inline-flex h-9 items-center gap-2 bg-accent-fill px-3.5 text-on-accent">
-          <Presentation size={15} /> Project
-        </span>
-      </div>
-      <div className="flex h-11 items-center gap-2.5 border-t border-line bg-surface px-3 text-[13px] text-muted @[380px]:text-[14px]">
-        <AudioLines size={16} className="shrink-0 text-accent" />
-        <p className="truncate">{children}</p>
-      </div>
-    </div>
-  );
-}
+/** What the orb hears: a strong voice, or a room between words. */
+const VOICE = { rms: 0.5, peak: 0.8 };
+const QUIET = { rms: 0.02, peak: 0.05 };
 
-/** Words arriving one by one; what ReedArk caught in them lights up once it's all been said. */
-function Heard({ before, words, count }: { before: string; words: string[]; count: number }) {
+function Preview({ label, slide, theme, light, heard }: { label: string; slide: Slide | null; theme: DisplayTheme; light?: boolean; heard: boolean }) {
+  const level = useRef(QUIET);
+  useEffect(() => {
+    level.current = heard ? VOICE : QUIET;
+  }, [heard]);
   return (
-    <>
-      {/* No room for it on a phone: just what was caught. */}
-      <span className="hidden @[380px]:inline">{before} </span>
-      <span className={`rounded px-1 py-0.5 transition-colors duration-300 ${count >= words.length ? "bg-accent-fill/20 font-medium text-accent" : ""}`}>
-        {words.map((w, i) => (
-          <span key={w} className={`transition-opacity duration-200 ${i < count ? "opacity-100" : "opacity-0"}`}>
-            {i ? " " : ""}
-            {w}
-          </span>
-        ))}
+    <div role="img" aria-label={label} className="relative">
+      <div className={`relative aspect-video overflow-hidden rounded-14 bg-black ring-1 transition-shadow duration-300 ${slide ? "ring-negative" : "ring-line-strong"}`}>
+        <div className="corners-plain absolute inset-0">
+          <SlideView slide={slide} visible={!!slide} theme={theme} light={light} />
+        </div>
+        <span className={`absolute top-3 left-3 rounded bg-negative px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase transition-opacity duration-300 ${slide ? "" : "opacity-0"}`}>Live</span>
+      </div>
+      {/* On the corner, half off the screen, clear of the words. */}
+      <span className="absolute -right-2.5 -bottom-4 size-14 rounded-full bg-(--hero-card) shadow-[0_6px_18px_rgb(0_0_0/0.22)] ring-1 ring-line sm:-right-5 sm:-bottom-6 sm:size-[84px]">
+        <span className="absolute top-1/2 left-1/2 grid -translate-x-1/2 -translate-y-1/2 scale-[0.68] place-items-center sm:scale-100 [&_canvas]:text-accent">
+          <ListeningOrb levelRef={level} size={66} label="" />
+        </span>
       </span>
-    </>
+    </div>
   );
 }
 
@@ -120,59 +79,44 @@ const VERSE: Slide = {
   translation: "KJV",
 };
 const POINT: Slide = { kind: "text", point: true, label: "Point 1", heading: "Point 1", lines: [{ verse: 0, text: "Faith hears before it speaks" }], translation: "" };
-const REFERENCE = "John chapter three verse sixteen".split(" ");
-const SAID = "faith hears before it speaks".split(" ");
-/** Before each starts being said; a word, as preached; and from the last word to the screen. */
-const REFERENCE_AT = 400;
-const POINT_AT = 5200;
-const WORD_MS = 170;
-const TO_SCREEN = 300;
-const VERSE_UP = REFERENCE_AT + REFERENCE.length * WORD_MS + TO_SCREEN;
-const POINT_UP = POINT_AT + SAID.length * WORD_MS + TO_SCREEN;
+/** The reference is said, and the verse goes up; then the point is, and it goes up. */
+const VERSE_UP = 1300;
+const POINT_SAID = 4700;
+const POINT_UP = 5900;
 /** How long each card stays: until its last words have been read. */
-export const SCRIPTURES_MS = 11_000;
+export const SCRIPTURES_MS = 10_500;
 export const LYRICS_MS = 7_500;
 
 /** The preacher gives a reference and the verse goes up; then makes a point, and the point goes up. */
 export function ScripturesPanel({ play }: { play: boolean }) {
   const { at, reduced } = useClock(play, POINT_UP);
   const slide = reduced ? VERSE : at >= POINT_UP ? POINT : at >= VERSE_UP ? VERSE : null;
-  const said = (from: number, words: string[]) => (reduced ? words.length : Math.max(0, Math.min(words.length, Math.floor((at - from) / WORD_MS))));
   return (
-    <Panel
-      label="The console's live preview. The preacher says “Open your Bibles to John chapter three verse sixteen” and John 3:16 goes up on the screen; then “Faith hears before it speaks”, and it goes up as point 1"
+    <Preview
+      label="The live preview. The preacher says “Open your Bibles to John chapter three verse sixteen” and John 3:16 goes up on the screen; then “Faith hears before it speaks”, and it goes up as point 1"
       slide={slide}
       theme={!play ? SCRIPTURE.none : reduced ? SCRIPTURE.still : SCRIPTURE.moving}
-      live
-      time={slide === VERSE ? `${(TO_SCREEN / 1000).toFixed(2)} s` : undefined}
-      step={slide === POINT ? "Point 1" : "John 3:16"}
-    >
-      {at < POINT_AT ? <Heard key="verse" before="Open your Bibles to" words={REFERENCE} count={said(REFERENCE_AT, REFERENCE)} /> : <Heard key="point" before="Number one:" words={SAID} count={said(POINT_AT, SAID)} />}
-    </Panel>
+      heard={play && (at < VERSE_UP || (at >= POINT_SAID && at < POINT_UP))}
+    />
   );
 }
 
 const SONG = [
   ["Amazing grace", "How sweet the sound"],
   ["I once was lost", "But now am found"],
-].map((lines) => ({ sung: lines.join(" ").toLowerCase().replace(/^a|^i\b/, (c) => c.toUpperCase()).split(" "), slide: { kind: "song", label: "Amazing Grace", lines: lines.map((text) => ({ verse: 0, text })), translation: "" } as Slide }));
+].map((lines): Slide => ({ kind: "song", label: "Amazing Grace", lines: lines.map((text) => ({ verse: 0, text })), translation: "" }));
 const LINE_MS = 3400;
 
 /** The church sings, and each pair of lines goes up. */
 export function LyricsPanel({ play }: { play: boolean }) {
   const { at, reduced } = useClock(play, LINE_MS + 3000);
-  const n = !reduced && at >= LINE_MS ? 1 : 0;
-  const { sung, slide } = SONG[n];
-  const count = reduced ? sung.length : Math.max(0, Math.floor((at - n * LINE_MS - 150) / 260));
   return (
-    <Panel
-      label="The console's live preview. The church sings Amazing Grace, and each line goes up on the screen"
-      slide={play ? slide : null}
+    <Preview
+      label="The live preview. The church sings Amazing Grace, and each line goes up on the screen"
+      slide={play ? SONG[!reduced && at >= LINE_MS ? 1 : 0] : null}
       theme={!play ? SONGS.none : reduced ? SONGS.still : SONGS.moving}
       light
-      step={`${n + 1} / 2`}
-    >
-      <Heard key={n} before="Singing" words={sung} count={count} />
-    </Panel>
+      heard={play}
+    />
   );
 }
