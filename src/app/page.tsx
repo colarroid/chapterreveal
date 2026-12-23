@@ -333,10 +333,10 @@ export default async function Home() {
             <div className="mt-8 flex flex-wrap gap-2.5">
               <StartLink className="type-button inline-flex h-[34px] items-center rounded-md bg-white px-3.5 text-black transition-opacity duration-[var(--speed-md)] hover:opacity-90" />
               <Link
-                href="/pricing"
+                href="/contact?for=demo"
                 className="type-button inline-flex h-[34px] items-center rounded-md border-[0.8px] border-white px-3.5 text-white transition-colors duration-[var(--speed-md)] hover:bg-white/10"
               >
-                See pricing
+                Book a demo
               </Link>
             </div>
           </div>

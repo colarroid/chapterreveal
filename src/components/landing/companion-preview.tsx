@@ -379,7 +379,7 @@ export function CompanionPreview() {
           <div className="pointer-events-none relative mx-auto w-[min(100%,15rem)] lg:absolute lg:top-1/2 lg:left-1/2 lg:w-[26rem] lg:-translate-x-1/2 lg:-translate-y-1/2">
             <video
               ref={video}
-              src="/landing/companion-orb.mp4"
+              src="/landing/companion-orb-green.mp4"
               muted
               loop
               playsInline
