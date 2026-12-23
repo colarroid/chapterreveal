@@ -6,12 +6,12 @@ import { useReducedMotion } from "./use-playback";
 // ReedArk's orb: a dark metal ball covered in small rounded studs, its
 // surface rippling, drawn live (WebGL, no library), so it's a few KB and
 // sharp at any size. The studs sit on a sunflower-seed sphere and ride a sum
-// of sines that comes back to where it began, so the motion never jumps. It
-// ripples faster and further while it's `lively`.
+// of sines that comes back to where it began, so the motion never jumps, and
+// the ball turns as it goes. It ripples faster and further while it's `lively`.
 //
-// It's drawn only while `play` is on and it's on screen. Anyone who prefers
-// no motion, and any browser that can't draw it (or only slowly, without a
-// graphics card), sees the still picture.
+// It's drawn only while `play` is on and it's on screen. A browser that can't
+// draw it (or only slowly, without a graphics card) gets the same thing as a
+// moving picture, and anyone who prefers no motion a still one.
 
 const VERTEX = `#version 300 es
 precision highp float;
@@ -43,7 +43,7 @@ void main() {
   vS = turn * n;
   vP = p;
   vH = h;
-  gl_Position = vec4(p.xy * 4.2, -p.z * .2 * (5.2 - p.z), 5.2 - p.z);
+  gl_Position = vec4(p.xy * 3.9, -p.z * .2 * (5.2 - p.z), 5.2 - p.z);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -116,18 +116,20 @@ function drawer(canvas: HTMLCanvasElement, studs: number) {
 
   const at = (name: string) => gl.getUniformLocation(program, name);
   const [T, tall, wide, lobe, lit] = ["T", "tall", "wide", "lobe", "lit"].map(at);
-  const [ca, sa, cb, sb] = [Math.cos(0.35), Math.sin(0.35), Math.cos(-0.5), Math.sin(-0.5)];
-  gl.uniformMatrix3fv(at("turn"), false, [cb, sa * sb, -ca * sb, 0, ca, sa, sb, -sa * cb, ca * cb]);
+  const turn = at("turn");
+  const [ca, sa] = [Math.cos(0.35), Math.sin(0.35)];
   const apart = 1 / Math.sqrt(studs);
 
   return {
     gl,
-    /** `phase` in radians; `ripple`, how far the surface moves. */
-    draw(phase: number, ripple: number) {
+    /** `phase` and `facing` in radians; `ripple`, how far the surface moves. */
+    draw(phase: number, facing: number, ripple: number) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(T, phase);
       gl.uniform1f(lobe, ripple);
+      const [cb, sb] = [Math.cos(facing), Math.sin(facing)];
+      gl.uniformMatrix3fv(turn, false, [cb, sa * sb, -ca * sb, 0, ca, sa, sb, -sa * cb, ca * cb]);
       // The black core first, so the page never shows between the studs.
       for (const [height, width, light] of [
         [0.004, apart * 3.2, 0],
@@ -146,6 +148,8 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
   const canvas = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   const [drawn, setDrawn] = useState(false);
+  /** It can't be drawn here: the moving picture instead. */
+  const [film, setFilm] = useState(false);
   const pace = useRef(lively);
   useEffect(() => {
     pace.current = lively;
@@ -153,8 +157,8 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
 
   // Made once, the first time it's to move, and kept while it's paused.
   const made = useRef<ReturnType<typeof drawer> | undefined>(undefined);
-  const state = useRef({ phase: 0.6, stir: 0 });
-  const moving = play && !reduced;
+  const state = useRef({ phase: 0.6, facing: -0.5, stir: 0 });
+  const moving = play && !reduced && !film;
   useEffect(() => {
     const el = canvas.current;
     if (!moving || !el) return;
@@ -163,8 +167,8 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
     let seen = false;
     const step = (now: number) => {
       frame = requestAnimationFrame(step);
-      // About 30 pictures a second: plenty for a slow ripple, and half the work.
-      if (now - last < 30) return;
+      // Up to 60 pictures a second when it's small, and 30 when there's more to draw.
+      if (now - last < (el.clientWidth < 120 ? 14 : 30)) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (made.current === undefined) {
@@ -180,17 +184,21 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
       if (!orb || orb.gl.isContextLost()) {
         cancelAnimationFrame(frame);
         setDrawn(false);
+        setFilm(true);
         return;
       }
       const s = state.current;
       s.stir += ((pace.current ? 1 : 0) - s.stir) * Math.min(1, dt * 4);
-      s.phase = (s.phase + dt * (1.1 + 2.2 * s.stir)) % (Math.PI * 2);
-      orb.draw(s.phase, 0.034 + 0.018 * s.stir);
+      s.phase = (s.phase + dt * (2.2 + 2.2 * s.stir)) % (Math.PI * 2);
+      s.facing = (s.facing + dt * (0.35 + 0.5 * s.stir)) % (Math.PI * 2);
+      orb.draw(s.phase, s.facing, 0.05 + 0.02 * s.stir);
       setDrawn(true);
     };
-    const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting === seen) return;
-      seen = e.isIntersecting;
+    const io = new IntersectionObserver((changes) => {
+      // The latest: on a busy page several come at once.
+      const now = changes[changes.length - 1].isIntersecting;
+      if (now === seen) return;
+      seen = now;
       cancelAnimationFrame(frame);
       if (seen) frame = requestAnimationFrame(step);
     });
@@ -201,12 +209,21 @@ export function SpikeOrb({ play, lively = false, className = "" }: { play: boole
     };
   }, [moving]);
 
+  // Its share of the graphics card is given back when it goes.
+  useEffect(
+    () => () => {
+      made.current?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+      made.current = undefined;
+    },
+    [],
+  );
+
   const live = drawn && !reduced;
   return (
     <span aria-hidden className={`pointer-events-none block ${className}`}>
       <span className="relative block size-full">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small WebP, already sized */}
-        <img src="/landing/spike-orb.webp" alt="" decoding="async" className={`absolute inset-0 size-full ${live ? "invisible" : ""}`} />
+        <img src={film && !reduced ? "/landing/spike-orb-moving.webp" : "/landing/spike-orb.webp"} alt="" decoding="async" className={`absolute inset-0 size-full ${live ? "invisible" : ""}`} />
         <canvas ref={canvas} className={`absolute inset-0 size-full ${live ? "" : "invisible"}`} />
       </span>
     </span>
