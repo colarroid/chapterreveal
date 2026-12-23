@@ -2,6 +2,7 @@
 
 import { ArrowRight, ArrowUp, BookOpen, Check, ChevronDown, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SpikeOrb } from "./spike-orb";
 import { useReducedMotion } from "./use-playback";
 
 // The Companion as it might one day feel: a chat either side of the orb. It
@@ -129,7 +130,10 @@ function sceneFor(text: string): Scene {
 type Message = { id: number; from: "companion"; text: string } | { id: number; from: "member"; text: string; read: boolean } | { id: number; from: "companion"; sermon: Sermon };
 
 function Avatar() {
-  return <span aria-hidden className="mb-0.5 h-7 w-7 shrink-0 rounded-full bg-[radial-gradient(circle_at_35%_30%,#a5f0bb,#1ed760_55%,#0e8a3e)] shadow-[0_2px_8px_rgba(14,138,62,0.35)]" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- the orb's still, already sized
+    <img src="/landing/spike-orb.webp" alt="" width={28} height={28} className="mb-0.5 h-7 w-7 shrink-0" />
+  );
 }
 
 function Dots() {
@@ -190,7 +194,6 @@ function SermonCard({ sermon }: { sermon: Sermon }) {
 export function CompanionPreview() {
   const reduced = useReducedMotion();
   const root = useRef<HTMLElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
@@ -221,17 +224,6 @@ export function CompanionPreview() {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-
-  // The orb plays only on screen, and quickens as the Companion looks.
-  useEffect(() => {
-    const v = video.current;
-    if (!v) return;
-    if (onScreen && !reduced) void v.play().catch(() => {});
-    else v.pause();
-  }, [onScreen, reduced]);
-  useEffect(() => {
-    if (video.current) video.current.playbackRate = looking ? 2 : 1;
-  }, [looking]);
 
   // Newest at the bottom, as in any chat, unless they've scrolled up to read.
   useEffect(() => {
@@ -377,18 +369,10 @@ export function CompanionPreview() {
         <div className="relative mt-8 sm:mt-12">
           {/* The orb: in the middle on a wide screen, with the chat either side of it. */}
           <div className="pointer-events-none relative mx-auto w-[min(100%,15rem)] lg:absolute lg:top-1/2 lg:left-1/2 lg:w-[26rem] lg:-translate-x-1/2 lg:-translate-y-1/2">
-            <video
-              ref={video}
-              src="/landing/companion-orb-green.mp4"
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              aria-hidden
-              tabIndex={-1}
-              // Edges faded, so no line shows where the video meets the page.
-              className={`aspect-[4/3] w-full object-cover transition-transform duration-700 [mask-image:radial-gradient(closest-side,black_82%,transparent)] ${looking ? "scale-125 lg:scale-[1.35]" : "scale-110 lg:scale-125"}`}
-            />
+            <div className="flex aspect-[4/3] w-full items-center justify-center">
+              {/* It ripples faster, and grows, as the Companion looks. */}
+              <SpikeOrb play={onScreen} lively={!!looking} className={`w-[7.5rem] aspect-square transition-transform duration-700 lg:w-[15rem] ${looking ? "scale-110" : ""}`} />
+            </div>
             {looking && <p className={`${RISE} absolute inset-x-0 -bottom-1 text-center text-xs font-semibold text-[#0b7133] lg:bottom-0`}>{looking}</p>}
           </div>
 
