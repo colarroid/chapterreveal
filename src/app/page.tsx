@@ -182,10 +182,10 @@ export default async function Home() {
             <p className="reveal-fade mt-6 max-w-[34rem] text-[17px] leading-[1.45] text-white/90 text-balance sm:text-[18px]" style={{ "--delay": "0.05s", "--from": 0.4 } as CSSProperties}>
               It listens to the sermon and the singing, and puts the verse or the lyric on screen by itself.
             </p>
-            <div className="reveal-fade mt-8 flex flex-wrap justify-center gap-3 sm:gap-4" style={{ "--delay": "0.12s" } as CSSProperties}>
-              <StartLink className="inline-flex relative isolate h-[50px] items-center rounded-[calc(13px*var(--smooth))] px-6 [--cut:13px] before:smooth-cut before:absolute before:inset-0 before:-z-10 before:bg-white text-[16px] font-medium text-[#06200f] transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
-              <HoverLink href="/pricing" className="inline-flex relative isolate h-[50px] items-center rounded-[calc(13px*var(--smooth))] px-6 text-[16px] font-medium text-white [--cut:13px] [--edge:rgb(255_255_255/0.38)] [--ring:1px] before:smooth-cut before:absolute before:inset-0 before:-z-10 before:bg-white/15 before:transition-colors before:duration-[var(--speed-md)] after:smooth-ring after:pointer-events-none after:absolute after:inset-0 hover:before:bg-white/25">
-                See pricing
+            <div className="reveal-fade mt-8 flex flex-wrap justify-center gap-2 sm:gap-4" style={{ "--delay": "0.12s" } as CSSProperties}>
+              <StartLink className="inline-flex relative isolate h-[50px] items-center rounded-[calc(13px*var(--smooth))] px-4 sm:px-6 [--cut:13px] before:smooth-cut before:absolute before:inset-0 before:-z-10 before:bg-white text-[16px] font-medium text-[#06200f] transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
+              <HoverLink href="/contact?for=demo" className="inline-flex relative isolate h-[50px] items-center rounded-[calc(13px*var(--smooth))] px-4 sm:px-6 text-[16px] font-medium text-white [--cut:13px] [--edge:rgb(255_255_255/0.38)] [--ring:1px] before:smooth-cut before:absolute before:inset-0 before:-z-10 before:bg-white/15 before:transition-colors before:duration-[var(--speed-md)] after:smooth-ring after:pointer-events-none after:absolute after:inset-0 hover:before:bg-white/25">
+                Book a demo
               </HoverLink>
             </div>
             <p className="mt-4 text-[13px] text-white/90">Free to start. No card needed.</p>

@@ -53,7 +53,7 @@ export const SOCIAL = [
 export const WHATSAPP = "2348060410309";
 
 /** Opens a WhatsApp chat with ReedArk, with a greeting ready to send. */
-export const whatsappLink = (number: string = WHATSAPP) => `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${APP_NAME}, I have a question.`)}`;
+export const whatsappLink = (number: string = WHATSAPP, about = "I have a question.") => `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${APP_NAME}, ${about}`)}`;
 
 // Who runs the service, for the Terms of Use and Privacy Policy. Fill these
 // in before launch (and have the pages read by a lawyer): until then the

@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       from: FROM,
       to: [LEGAL.contactEmail],
       reply_to: email,
-      subject: `Contact form: ${name}${church ? `, ${church}` : ""}`,
+      subject: `${body.demo === true ? "Demo request" : "Contact form"}: ${name}${church ? `, ${church}` : ""}`,
       text: `${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${message}`,
       html: `<table>${rows.map(([k, v]) => `<tr><td style="padding:2px 12px 2px 0;color:#666">${k}</td><td>${escape(v)}</td></tr>`).join("")}</table><p style="white-space:pre-wrap">${escape(message)}</p>`,
     }),
