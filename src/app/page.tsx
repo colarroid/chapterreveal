@@ -1,12 +1,11 @@
-import { ArrowRight, BookOpen, ClipboardPaste, Languages, MonitorPlay, Music, Palette, Presentation, Quote, WifiOff } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { demoFont } from "@/components/landing/demo-font";
-import { ConsoleDemo } from "@/components/landing/console-demo";
-import { BrowsersCard, SelfImprovingCard, StartServiceCard } from "@/components/landing/difference-cards";
+import { HeroTabs } from "@/components/landing/hero-tabs";
 import { Reveal, Words } from "@/components/landing/reveal";
-import { HeroScreen, PointScreens } from "@/components/landing/live-screens";
+import { PointScreens } from "@/components/landing/live-screens";
 import { SiteFooter, SiteHeader } from "@/components/landing/site-chrome";
 import { StartLink } from "@/components/landing/start-link";
 import { TrustSlider } from "@/components/landing/trust";
@@ -15,47 +14,13 @@ import { APP_NAME, LEGAL, SITE_DESCRIPTION, SITE_TITLE, SITE_URL, SOCIAL } from 
 import { DEFAULT_PRICE, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { JsonLd } from "@/lib/seo";
 
-// The home page, laid out after parloa.com in ReedArk's own design system: a
-// full-screen dark hero with one moment of a service playing beside the
-// headline, then light sections that each say one thing (a mono label, a
-// serif headline, a line or two, then cards), and a dark close with numbers.
-// Motion is the reveal system in globals.css and components/landing/reveal.
+// The home page: a hero that shows the three things ReedArk puts on screen
+// (components/landing/hero-tabs.tsx), then a few sections that each say one
+// thing, and a dark close with numbers. What each part of the job does is on
+// the Features page. Motion is the reveal system in globals.css and
+// components/landing/reveal.
 
-const REASONS = [
-  {
-    title: "No experience needed for any volunteer.",
-    body: "Click Start to automatically display Bible verses and song lyrics. Volunteers can run the entire service and take control with a click anytime.",
-  },
-  {
-    title: "The AI powered platform self-improves.",
-    body: "It learns your church’s song arrangements and improves worship recognition with every song added to the shared library.",
-  },
-  {
-    title: "Runs in your browser. No installs required.",
-    body: "Open in Chrome or Edge. Updates happen automatically, and your team can sign in from any computer and continue where they left off.",
-  },
-];
-
-// Under the features, for what the six tiles leave out.
-const EXTRAS = [
-  { icon: ClipboardPaste, title: "Paste any lyrics" },
-  { icon: Palette, title: "Design your screen" },
-  { icon: Languages, title: "Hebrew and Greek words" },
-  { icon: MonitorPlay, title: "vMix and OBS outputs" },
-];
-
-// How it works, one part of the job each: what the page explains to someone
-// (and a search engine) who has never seen a service run on it.
-const HOW = [
-  { icon: BookOpen, title: "Scripture that follows the sermon", body: "It hears Bible references however they're said, and verses read or quoted from memory. Clear ones go straight up; anything uncertain waits for a click." },
-  { icon: Quote, title: "Sermon titles and points", body: "“My second point is…” goes on screen as it's said, on the main screen or as a livestream subtitle." },
-  { icon: Music, title: "Lyrics that follow the singing", body: "It hears which line is being sung and moves the lyrics line by line. Or let it only suggest, and you decide." },
-  { icon: Languages, title: "Translations on request", body: "“Read it in the New Living Translation”: the verse on screen switches there and then." },
-  { icon: Presentation, title: "Slides and every screen", body: "Announcements, videos, countdowns and imported PowerPoint, Google Slides or PDF, on as many projectors and TVs as you need." },
-  { icon: WifiOff, title: "Works when the internet drops", body: "Bibles stay on the computer, so search and projection keep working. Listening picks up again by itself." },
-];
-
-// Getting started, under How it works.
+// Getting started, under the hero ("How it works" in the menu).
 const STEPS = [
   { href: onApp("/signup"), title: "Create your church's account", body: "Free, with no card. Pick the Bible translations your church reads." },
   { href: "/faq#getting-started", title: "Connect the sound desk", body: "A feed from the desk, or a microphone, into the media computer's browser." },
@@ -186,10 +151,6 @@ const STRUCTURED_DATA = {
   ],
 };
 
-/** A section's small label, in the mono face. */
-/** The serif headline every section leads with. */
-const HEADLINE = "type-display";
-
 export default async function Home() {
   const live = await liveStats();
   const verses = Math.max(live.verses, FLOOR.verses);
@@ -207,90 +168,31 @@ export default async function Home() {
 
       <main>
 
-      {/* Hero: on the page itself, light or dark with the site. */}
-      <section className="relative isolate overflow-hidden bg-bg">
-        {/* is-in from the start: the words are there with the page, not once its code has loaded (seconds, on a slow phone). */}
-        <Reveal className="is-in relative mx-auto grid max-w-[80rem] items-center gap-9 px-5 pt-28 pb-12 sm:px-12 lg:min-h-[100svh] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] lg:content-center lg:gap-12 lg:pt-28 lg:pb-28">
-          <div>
-            <h1 className={HEADLINE}>
+      {/* Hero */}
+      <section className="bg-bg px-2 pt-[68px] sm:px-6">
+        <div className="relative rounded-[calc(28px*var(--smooth))] px-3.5 pt-14 pb-10 text-white sm:rounded-[calc(42px*var(--smooth))] sm:px-10 sm:pt-20 sm:pb-20 lg:pt-[104px] lg:pb-[104px]" style={{ background: "var(--hero-panel)" }}>
+          <Reveal className="is-in mx-auto flex max-w-[62rem] flex-col items-center text-center">
+            <h1 className="font-serif text-[clamp(2.35rem,1.2rem+4.3vw,4.1rem)] leading-[1.07] font-[440] tracking-[-0.015em] text-balance">
               <Words text="The smartest AI-powered projection tool for church media teams" />
             </h1>
-            <p className="reveal-fade mt-5 max-w-[30rem] text-[17px] leading-[1.45] font-light text-muted sm:text-[18px]" style={{ "--delay": "0.05s", "--from": 0.4 } as CSSProperties}>
+            <p className="reveal-fade mt-6 max-w-[34rem] text-[17px] leading-[1.45] text-white/90 text-balance sm:text-[18px]" style={{ "--delay": "0.05s", "--from": 0.4 } as CSSProperties}>
               It listens to the sermon and the singing, and puts the verse or the lyric on screen by itself.
             </p>
-            <div className="reveal-fade mt-7 flex flex-wrap gap-2.5" style={{ "--delay": "0.12s" } as CSSProperties}>
-              <StartLink className="type-button inline-flex h-[42px] items-center rounded-md bg-[#1ed760] px-5 text-black transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
-              <a href="#platform" className="type-button inline-flex h-[42px] items-center gap-2 rounded-md bg-surface-2 px-5 text-ink transition-colors duration-[var(--speed-md)] hover:bg-surface-3">
-                See it work <ArrowRight size={14} />
-              </a>
+            <div className="reveal-fade mt-8 flex flex-wrap justify-center gap-3 sm:gap-4" style={{ "--delay": "0.12s" } as CSSProperties}>
+              <StartLink className="inline-flex h-[50px] items-center rounded-[calc(13px*var(--smooth))] bg-white px-6 text-[16px] font-medium text-[#06200f] transition-transform duration-[var(--speed-md)] ease-[var(--ease-soft)] hover:scale-[1.03]" />
+              <Link href="/pricing" className="inline-flex h-[50px] items-center rounded-[calc(13px*var(--smooth))] bg-white/15 px-6 text-[16px] font-medium text-white ring-1 ring-white/35 transition-colors duration-[var(--speed-md)] hover:bg-white/25">
+                See pricing
+              </Link>
             </div>
+            <p className="mt-4 text-[13px] text-white/90">Free to start. No card needed.</p>
+          </Reveal>
+          <div className="mt-10 sm:mt-12">
+            <HeroTabs />
           </div>
-          <div className="reveal-fade min-w-0" style={{ "--delay": "0.18s" } as CSSProperties}>
-            <HeroScreen />
-          </div>
-        </Reveal>
+        </div>
       </section>
 
-      {/* The difference: three reasons, laid out after cursor.com's "Stay on the
-          frontier": the headline, then three cards 10 px apart with 4 px corners (one column
-          until there's room for three), each its title and line, then
-          its media edge to edge at the foot, level across the row. */}
-      <Reveal as="section" className="bg-bg pt-24 pb-12 sm:pt-32">
-        <div className="mx-auto grid max-w-[80rem] px-5 sm:px-12 lg:grid-cols-12 lg:gap-x-5">
-          {/* Wider than Parloa's seven columns (ten on smaller desktops,
-              eight on wide ones), so the headline stays on two lines. */}
-          <div className="lg:col-span-10 xl:col-span-8">
-            <h2 className="type-display">
-              <Words text={`Why media teams trust ${APP_NAME} for projection every week.`} />
-            </h2>
-          </div>
-        </div>
-      </Reveal>
-      <Reveal as="section" className="bg-bg pb-24 sm:pb-32">
-        <ul className="reveal-cascade mx-auto grid max-w-[80rem] gap-2.5 px-5 sm:px-12 lg:grid-cols-3" style={{ "--delay": "0.3s" } as CSSProperties}>
-          {REASONS.map(({ title, body }, i) => (
-            <li key={title} className="flex flex-col overflow-hidden rounded-sm bg-surface">
-              <div className="p-[18px]">
-                <h3 className="type-title">{title}</h3>
-                <p className="mt-4 type-body text-muted">{body}</p>
-              </div>
-              {/* The media: a moment of the product, on a dark grey panel. */}
-              <div className="mt-auto">{i === 0 ? <StartServiceCard /> : i === 1 ? <SelfImprovingCard /> : <BrowsersCard />}</div>
-            </li>
-          ))}
-        </ul>
-      </Reveal>
-
-      {/* The app in action, laid out after parloa.com's "The Platform":
-          a 12-column head (label and headline on the left, a short line on
-          the right, level with the headline's foot), then one wide media
-          panel with 10 px corners. Content 1184 px wide at most. */}
-      <Reveal as="section" id="platform" className="scroll-mt-16 bg-bg pt-24 sm:pt-32">
-        <div className="mx-auto grid max-w-[80rem] gap-6 px-5 sm:px-12 lg:grid-cols-12 lg:gap-x-5">
-          <div className="lg:col-span-8">
-            <h2 className="type-display">
-              <Words text="The AI powered projection tool your media team deserves." />
-            </h2>
-          </div>
-          <div className="reveal-fade lg:col-span-4 lg:col-start-9 lg:self-end">
-            <p className="type-body text-muted">
-              {APP_NAME} AI handles scripture and lyric projection automatically, so your media team can focus on creating a seamless service experience.
-            </p>
-            {/* A plain underlined link with an arrow, after figma.com's "Explore Figma's agent". */}
-            <Link
-              href="/features"
-              className="group mt-6 inline-flex items-center gap-1.5 text-[18px] leading-[1.4] font-[330] underline decoration-1 underline-offset-[5px] transition-colors hover:text-accent"
-            >
-              See features
-              <ArrowRight size={18} strokeWidth={1.5} className="transition-transform duration-[var(--speed-md)] group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-        </div>
-      </Reveal>
-      <Reveal as="section" className="bg-bg pt-12 pb-24 sm:pt-16 sm:pb-32">
-        <div className="reveal-fade mx-auto max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.1s" } as CSSProperties}>
-          <ConsoleDemo />
-        </div>
+      <Reveal as="section" id="how-it-works" className="scroll-mt-16 bg-bg pt-10 pb-20 sm:pt-14 sm:pb-28">
         {/* Getting started, built to parloa.com's "Latest releases" bar, measure
             for measure: a grey strip (12 px in, 10 px corners, 20 px between
             its halves); a sideways label 18 px wide; three white cards 8 px
@@ -298,7 +200,7 @@ export default async function Home() {
             them, the first across the top over a 0.7 px hairline. Below
             1120 px of strip the figures go under the cards, and below 620 px
             everything stacks. */}
-        <div className="reveal-fade mx-auto mt-6 max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.3s" } as CSSProperties}>
+        <div className="reveal-fade mx-auto max-w-[80rem] px-5 sm:px-12" style={{ "--delay": "0.3s" } as CSSProperties}>
           <div className="@container tracking-[-0.01em]">
             <div className="flex flex-col items-stretch gap-5 rounded-sm bg-surface p-3 @[1120px]:flex-row">
               <div className="flex min-w-0 flex-1 flex-col items-stretch gap-2 @[620px]:flex-row @[620px]:gap-3">
@@ -356,46 +258,6 @@ export default async function Home() {
             <p className="type-body text-white/70 lg:col-span-4 lg:col-start-9">No outline to type before the service. {APP_NAME} hears the title and each point, and your team stays in control.</p>
           </div>
           <PointScreens />
-        </div>
-      </Reveal>
-
-      {/* How it works: each part of the job in a sentence or two, in the
-          Features page's tile panel, then getting started in three steps. */}
-      <Reveal as="section" id="how-it-works" className="scroll-mt-16 bg-bg py-20 sm:py-28">
-        <div className="mx-auto max-w-[80rem] px-5 sm:px-12">
-          <div className="grid gap-6 lg:grid-cols-12 lg:gap-x-5">
-            <h2 className="type-display lg:col-span-8">
-              <Words text="Church presentation software that follows the service." />
-            </h2>
-            <p className="reveal-fade type-body text-muted lg:col-span-4 lg:col-start-9 lg:self-end">
-              Scripture, worship lyrics, slides and every screen, from one console in the browser. Every part works by hand too, and the{" "}
-              <Link href="/faq" className="underline decoration-line underline-offset-4 hover:decoration-ink">
-                frequently asked questions
-              </Link>{" "}
-              cover the details.
-            </p>
-          </div>
-          <div className="reveal-fade mt-12 rounded-3xl bg-bg p-1.5 shadow-[0_4px_30px_rgba(18,18,17,0.06)] ring-1 ring-line" style={{ "--delay": "0.4s" } as CSSProperties}>
-            <div className="grid gap-1 overflow-hidden rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
-              {HOW.map(({ icon: Icon, title, body }) => (
-                <div key={title} className="flex gap-4 bg-surface p-5 transition-colors duration-200 hover:bg-surface-2 sm:flex-col sm:gap-8 sm:p-6">
-                  <Icon size={19} className="shrink-0 text-ink" />
-                  <div>
-                    <h3 className="type-title">{title}</h3>
-                    <div className="mt-2.5">
-                      <p className="type-body text-muted">{body}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <ul className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-3 text-[15px] text-muted">
-            {EXTRAS.map(({ icon: Icon, title }) => (
-              <li key={title} className="flex items-center gap-2"><Icon size={16} className="text-accent" /> {title}</li>
-            ))}
-            <li><Link href="/features" className="inline-flex items-center gap-1.5 text-ink underline decoration-line underline-offset-4">All features <ArrowRight size={14} /></Link></li>
-          </ul>
         </div>
       </Reveal>
 
