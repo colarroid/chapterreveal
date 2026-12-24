@@ -6,7 +6,7 @@ import { CanvasView } from "@/components/canvas-view";
 import { Button, IconButton } from "@/components/ui";
 import { OFFICE_SLIDES } from "@/lib/media-urls";
 import { HEARD_MOMENTS, MOMENT_NAMES, type HeardMoment } from "@/lib/slides/moments";
-import { cleanTemplate, EVERY_SERVICE, TEMPLATE_COLUMNS, templateLabel, type SlideTemplate } from "@/lib/slides/templates";
+import { cleanTemplate, TEMPLATE_COLUMNS, type SlideTemplate } from "@/lib/slides/templates";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 // The Slides page's own parts: bringing in the slides a church already uses,
@@ -87,17 +87,19 @@ export function BringSlides({ over, onImport, onNew, onTemplate, onAllTemplates 
     picker.current.accept = kinds;
     picker.current.click();
   };
-  const [templates, setTemplates] = useState<SlideTemplate[]>([]);
+  const [templates, setTemplates] = useState<(SlideTemplate & { category: string })[]>([]);
   useEffect(() => {
     let live = true;
-    void supabaseBrowser()
-      .from("slide_templates")
-      .select(TEMPLATE_COLUMNS)
-      .eq("published", true)
-      .eq("category_id", EVERY_SERVICE)
-      .order("created_at", { ascending: false })
-      .limit(4)
-      .then(({ data }) => live && setTemplates((data ?? []).flatMap((r) => cleanTemplate(r) ?? [])));
+    const supabase = supabaseBrowser();
+    void Promise.all([
+      supabase.from("slide_template_categories").select("id, name"),
+      supabase.from("slide_templates").select(TEMPLATE_COLUMNS).eq("published", true).order("created_at", { ascending: false }).limit(4),
+    ]).then(([c, t]) => {
+      if (!live) return;
+      // Called what they're for ("Prayer point"), as in Templates.
+      const names = new Map((c.data ?? []).map((x) => [x.id as string, x.name as string]));
+      setTemplates((t.data ?? []).flatMap((r) => cleanTemplate(r) ?? []).map((x) => ({ ...x, category: names.get(x.category_id) || x.name })));
+    });
     return () => {
       live = false;
     };
@@ -133,7 +135,7 @@ export function BringSlides({ over, onImport, onNew, onTemplate, onAllTemplates 
       <div className="mt-7 mb-3.5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
           <h2 className="text-lg font-bold tracking-tight">No slides yet? {templates.length ? "Start with a template" : "Make your own"}</h2>
-          {templates.length > 0 && <p className="mt-0.5 text-sm text-muted">Welcome, First timers, Offering, Announcements, Birthdays, Prayer and Closing. Change any word.</p>}
+          {templates.length > 0 && <p className="mt-0.5 text-sm text-muted">Change any word to make it your own.</p>}
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="secondary" onClick={onNew}>
@@ -152,8 +154,8 @@ export function BringSlides({ over, onImport, onNew, onTemplate, onAllTemplates 
                 <span className="corners-plain relative block aspect-video overflow-hidden rounded-lg bg-black ring-1 ring-line transition hover:ring-ink/30">
                   <CanvasView doc={t.slides[0].canvas} still />
                 </span>
-                <span className="mt-2 block truncate text-sm font-bold">{templateLabel(t, "Every service")}</span>
-                <span className="block text-xs text-muted">{t.slides.length} slides</span>
+                <span className="mt-2 block truncate text-sm font-bold">{t.category}</span>
+                <span className="block text-xs text-muted">{t.slides.length} slide{t.slides.length === 1 ? "" : "s"}</span>
               </button>
             </li>
           ))}
@@ -212,12 +214,11 @@ function useClosed(churchId: string): [boolean, () => void] {
 }
 
 /** Which parts of a service have a slide ready to be offered, and which don't. Gone once they all do, or it's closed. */
-export function ReadyStrip({ churchId, ready, unfilled, onTemplate }: { churchId: string; ready: ReadonlySet<HeardMoment>; /** With a slide that still has its template's example words. */ unfilled: HeardMoment[]; onTemplate: () => void }) {
+export function ReadyStrip({ churchId, ready, onImport }: { churchId: string; ready: ReadonlySet<HeardMoment>; onImport: () => void }) {
   const [closed, close] = useClosed(churchId);
   const has = HEARD_MOMENTS.filter((m) => ready.has(m)).map((m) => MOMENT_NAMES[m]);
-  const lacks = HEARD_MOMENTS.filter((m) => !ready.has(m) && !unfilled.includes(m)).map((m) => MOMENT_NAMES[m]);
-  const waiting = unfilled.map((m) => MOMENT_NAMES[m]);
-  if (closed || (!lacks.length && !waiting.length)) return null;
+  const lacks = HEARD_MOMENTS.filter((m) => !ready.has(m)).map((m) => MOMENT_NAMES[m]);
+  if (closed || !lacks.length) return null;
   return (
     <div className="mb-5 flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-lg bg-surface-2 py-2 pr-2 pl-4">
       <AudioLines size={18} aria-hidden className="shrink-0 text-accent" />
@@ -225,8 +226,7 @@ export function ReadyStrip({ churchId, ready, unfilled, onTemplate }: { churchId
         {has.length ? (
           <>
             <b>Ready when {has.length > 1 ? "they’re" : "it’s"} called for:</b> {list(has)}. <span className="text-muted">
-              {waiting.length > 0 && `${list(waiting)} still ${waiting.length > 1 ? "have" : "has"} the template’s example words. `}
-              {lacks.length > 0 && `${list(lacks)} ${lacks.length > 1 ? "have" : "has"} no slide yet.`}
+              {list(lacks)} {lacks.length > 1 ? "have" : "has"} no slide yet.
             </span>
           </>
         ) : (
@@ -235,11 +235,9 @@ export function ReadyStrip({ churchId, ready, unfilled, onTemplate }: { churchId
           </>
         )}
       </p>
-      {lacks.length > 0 && (
-        <Button size="sm" variant="outline" onClick={onTemplate}>
-          Use a template
-        </Button>
-      )}
+      <Button size="sm" variant="outline" onClick={onImport}>
+        Import them
+      </Button>
       <IconButton label="Close" onClick={close} className="h-8 w-8">
         <X size={16} />
       </IconButton>

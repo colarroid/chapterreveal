@@ -1,8 +1,7 @@
 // Slides made from words: an event, something said ("Welcome home"), a list
 // of names, where to give. Each is laid out here in one of four looks, as an
 // ordinary designed slide (canvas.ts) that opens in the editor like any
-// other. The announcements written into slides (write.ts) are made this way,
-// and the Every service templates (migration 0131).
+// other. The announcements written into slides (write.ts) are made this way.
 
 import { CANVAS_W, newId, newText, type CanvasDoc, type CanvasFont, type Layer, type PageBackground, type ShapeLayer, type TextLayer, type Weight } from "./canvas";
 

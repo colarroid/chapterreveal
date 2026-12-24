@@ -27,12 +27,12 @@ import { useSlideOffering } from "./slide-offers";
 import { BringSlides, ImportTile, ReadyFor, ReadyStrip, useDrop, type ImportFrom } from "./slides-home";
 import { buildSlide, saidTitle, type LookKey, type Said } from "@/lib/slides/looks";
 import { HEARD_MOMENTS, MOMENT_NAMES, type HeardMoment } from "@/lib/slides/moments";
-import { hasExampleWords, slidesByPart, wordsOnPage } from "@/lib/slides/parts";
+import { slidesByPart, wordsOnPage } from "@/lib/slides/parts";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
 import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { TemplatesNewTip, TemplatesTab, useNewTemplates } from "./templates-tab";
-import { adoptable, EVERY_SERVICE, type SlideTemplate } from "@/lib/slides/templates";
+import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
@@ -67,11 +67,12 @@ const PRELOAD_AHEAD = 3;
 
 /** How long a deleted slide can be taken back. */
 const UNDO_MS = 8000;
+/** A slide's biggest words, to know one never named by. */
+const wordsOf = (s: SavedSlide) => (s.kind === "canvas" ? wordsOnPage(s.canvas) : s.kind === "text" ? s.body.split("\n")[0] : "");
 const SLIDE_COLUMNS = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes, moment";
 
 export function Slides({
   churchId,
-  churchName,
   userId,
   screenToken,
   display: initialDisplay,
@@ -80,7 +81,6 @@ export function Slides({
   decks: initialDecks,
 }: {
   churchId: string;
-  churchName: string;
   userId: string;
   screenToken: string;
   display: DisplaySettings;
@@ -171,14 +171,8 @@ export function Slides({
     return made;
   };
   const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === (isQuick(deck) ? null : deck.id)) : []), [all, deck]);
-  /** The church's own slides for each part of a service (lib/slides/parts.ts), and the parts whose slide still says what its template said. */
-  const { parts, unfilled } = useMemo(() => {
-    const example = new Set(all.filter((s) => s.kind === "canvas" && hasExampleWords(s.canvas)).map((s) => s.id));
-    const words = (s: SavedSlide) => (s.kind === "canvas" ? wordsOnPage(s.canvas) : s.kind === "text" ? s.body.split("\n")[0] : "");
-    const found = slidesByPart(decks, all.filter((s) => !example.has(s.id)), words);
-    const waiting = slidesByPart(decks, all.filter((s) => example.has(s.id)), words);
-    return { parts: found, unfilled: HEARD_MOMENTS.filter((m) => !found.has(m) && waiting.has(m)) };
-  }, [all, decks]);
+  /** The church's own slides for each part of a service (lib/slides/parts.ts). */
+  const parts = useMemo(() => slidesByPart(decks, all, wordsOf), [all, decks]);
   /** The part each slide is offered for. */
   const partOf = useMemo(() => new Map([...parts].flatMap(([m, list]) => list.map((s) => [s.id, m] as const))), [parts]);
   /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
@@ -979,7 +973,7 @@ export function Slides({
     if (e || !data) return e?.message ?? "Couldn't make the presentation.";
     const made = data as SlideDeck;
     // Copies: the church changes its own; the template stays as it is.
-    const rows = t.slides.map((s, i) => ({ church_id: churchId, kind: "canvas", title: s.title, body: "", canvas: adoptable(s.canvas, churchName), position: i, deck_id: made.id, created_by: userId }));
+    const rows = t.slides.map((s, i) => ({ church_id: churchId, kind: "canvas", title: s.title, body: "", canvas: adoptable(s.canvas), position: i, deck_id: made.id, created_by: userId }));
     const { data: saved, error: e2 } = await supabase.from("slides").insert(rows).select(SLIDE_COLUMNS);
     if (e2 || !saved?.length) {
       await supabase.from("slide_decks").delete().eq("id", made.id);
@@ -999,9 +993,9 @@ export function Slides({
   /** Writing announcements into slides: from the presentations, or into the one that was open. The words stay until they're added. */
   const [writing, setWriting] = useState<{ into: string | null } | null>(null);
   const [draftText, setDraftText] = useState("");
-  /** The Templates tab opened on a template, or on a category. */
-  const [templateStart, setTemplateStart] = useState<{ first?: SlideTemplate; category?: string }>({});
-  const showTemplates = (start: { first?: SlideTemplate; category?: string }) => {
+  /** The Templates tab opened on a template. */
+  const [templateStart, setTemplateStart] = useState<{ first?: SlideTemplate }>({});
+  const showTemplates = (start: { first?: SlideTemplate }) => {
     setSearch("");
     setTemplateStart(start);
     setTab("templates");
@@ -1545,7 +1539,7 @@ export function Slides({
           <section aria-label={tab === "announcements" ? "Announcements" : tab === "templates" ? "Templates" : "Presentations"} {...(tab === "presentations" ? drop : {})} className="flex min-h-0 flex-1 flex-col overflow-y-auto card p-5">
             {tab === "presentations" && q && <p className="mb-4 text-sm font-semibold text-muted">Matching “{search.trim()}”</p>}
             {tab === "templates" ? (
-              <TemplatesTab key={templateStart.first?.id ?? templateStart.category ?? ""} churchId={churchId} userId={userId} onUse={adoptTemplate} search={search} {...templateStart} />
+              <TemplatesTab key={templateStart.first?.id ?? ""} churchId={churchId} userId={userId} onUse={adoptTemplate} search={search} {...templateStart} />
             ) : tab === "announcements" ? (
               <Announcements
                 churchId={churchId}
@@ -1561,7 +1555,7 @@ export function Slides({
               />
             ) : (
               <>
-              {!q && decks.length > 0 && <ReadyStrip churchId={churchId} ready={new Set(parts.keys())} unfilled={unfilled} onTemplate={() => showTemplates({ category: EVERY_SERVICE })} />}
+              {!q && decks.length > 0 && <ReadyStrip churchId={churchId} ready={new Set(parts.keys())} onImport={() => newDeck("import")} />}
               {shown.length ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-4">
                 {!q && (
@@ -1603,7 +1597,7 @@ export function Slides({
             ) : q ? (
               <p className="py-10 text-center text-sm text-muted">No presentation or slide matches “{search.trim()}”.</p>
             ) : (
-              <BringSlides over={over} onImport={(from) => newDeck("import", from)} onNew={() => newDeck("choose")} onTemplate={(first) => showTemplates({ first, category: EVERY_SERVICE })} onAllTemplates={() => showTemplates({})} />
+              <BringSlides over={over} onImport={(from) => newDeck("import", from)} onNew={() => newDeck("choose")} onTemplate={(first) => showTemplates({ first })} onAllTemplates={() => showTemplates({})} />
             )}
               </>
             )}
@@ -1629,7 +1623,7 @@ export function Slides({
           const mark = (on: boolean) => <Check size={15} className={on ? "text-accent" : "opacity-0"} />;
           if (slideMenu.uses) {
             // What it's found as with nothing set.
-            const named = slidesByPart(decks, all.map((x) => (x.id === s.id ? { ...x, moment: null } : x)), (x) => (x.kind === "canvas" ? wordsOnPage(x.canvas) : ""));
+            const named = slidesByPart(decks, all.map((x) => (x.id === s.id ? { ...x, moment: null } : x)), wordsOf);
             const own = HEARD_MOMENTS.find((m) => named.get(m)?.some((x) => x.id === s.id));
             const uses: MenuItem[] = [
               { label: own ? `By its name (${MOMENT_NAMES[own]})` : "By its name", icon: mark(!s.moment), onClick: () => void setPurpose(s, null) },

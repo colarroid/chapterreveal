@@ -14,15 +14,15 @@ import { CanvasView } from "@/components/canvas-view";
 import { Button } from "@/components/ui";
 import { Dropdown } from "@/components/dropdown";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { cleanTemplate, TEMPLATE_COLUMNS, templateLabel, type SlideTemplate, type TemplateCategory } from "@/lib/slides/templates";
+import { cleanTemplate, TEMPLATE_COLUMNS, type SlideTemplate, type TemplateCategory } from "@/lib/slides/templates";
 
 /** The list's first choice: every template, the newest first. */
 const LATEST = "latest";
 /** The templates this church saved (migration 0123), after Latest. */
 const SAVED = "saved";
 
-export function TemplatesTab({ churchId, userId, onUse, search = "", first, category: start }: { /** Opened with this template open, or on this category. */ first?: SlideTemplate; category?: string; churchId: string; userId: string; onUse: (t: SlideTemplate, deckName: string) => Promise<string | void>; search?: string }) {
-  const [category, setCategory] = useState(start ?? LATEST);
+export function TemplatesTab({ churchId, userId, onUse, search = "", first }: { /** Opened with this template open. */ first?: SlideTemplate; churchId: string; userId: string; onUse: (t: SlideTemplate, deckName: string) => Promise<string | void>; search?: string }) {
+  const [category, setCategory] = useState(LATEST);
   /** The templates this church saved, for the whole media team; null until read. */
   const [saved, setSaved] = useState<Set<string> | null>(null);
   const [saveError, setSaveError] = useState("");
@@ -169,13 +169,13 @@ function TemplateCover({ template, category, saved, onSave, onOpen }: { template
         onSave={onSave}
         className={`absolute top-2 right-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/55 backdrop-blur-sm transition hover:bg-black/75 ${saved ? "text-accent-fill" : "text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
       />
-      <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`See ${templateLabel(template, category)}`}>
+      <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`See ${category || template.name}`}>
         <div className="relative aspect-video overflow-hidden bg-black">
           <CanvasView doc={template.slides[0].canvas} still />
         </div>
         <div className="py-2 pr-1.5 pl-3.5">
           {/* What it's for ("Prayer point"), and how many slides it makes. */}
-          <span className="block truncate text-sm font-bold">{templateLabel(template, category)}</span>
+          <span className="block truncate text-sm font-bold">{category || template.name}</span>
           <span className="block truncate text-xs text-muted">
             {template.slides.length} slide{template.slides.length === 1 ? "" : "s"}
           </span>
@@ -209,7 +209,7 @@ function TemplateDetails({ template, category, busy, error, saved, onSave, onUse
       <TemplateSlides template={template} />
       <div className="mt-3 flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold">{templateLabel(template, category)}</p>
+          <p className="truncate text-sm font-bold">{category || template.name}</p>
           <p className="truncate text-xs text-muted">
             {n} slide{n === 1 ? "" : "s"}
           </p>
