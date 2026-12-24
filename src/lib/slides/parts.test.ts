@@ -1,9 +1,5 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseCanvas } from "./canvas";
-import { HEARD_MOMENTS } from "./moments";
-import { hasExampleWords, partNamed, slidesByPart, wordsOnPage, type PartSlide } from "./parts";
-import { adoptable, YOUR_CHURCH } from "./templates";
+import { partNamed, slidesByPart, wordsOnPage, type PartSlide } from "./parts";
 
 describe("the part a name is about", () => {
   it.each([
@@ -80,26 +76,6 @@ describe("a church's slides by part", () => {
 
   it("one never named, by its biggest words", () => {
     expect(ids(slidesByPart([{ id: "a", name: "Sunday" }], [s("1", "a", "Untitled 01")], () => "Offering time"), "offering")).toEqual(["1"]);
-  });
-});
-
-describe("the Every service templates (migration 0131)", () => {
-  const sql = readFileSync("supabase/migrations/0131_every_service_templates.sql", "utf8");
-  const sets = [...sql.matchAll(/\$tpl\$(.+?)\$tpl\$/g)].map((m) => JSON.parse(m[1]) as { title: string; canvas: unknown }[]);
-
-  it("four of them, each with a slide for every part", () => {
-    expect(sets).toHaveLength(4);
-    for (const set of sets) expect(set.map((s) => partNamed(s.title))).toEqual([...HEARD_MOMENTS]);
-  });
-
-  it("not offered while they still say the template's own words", () => {
-    for (const set of sets) expect(set.filter((s) => hasExampleWords(s.canvas)).map((s) => partNamed(s.title))).toEqual(["offering", "announcements", "birthdays"]);
-  });
-
-  it("a church's copy has its own name", () => {
-    const text = JSON.stringify(sets[0].map((s) => adoptable(parseCanvas(s.canvas, () => false), "Hope Chapel")));
-    expect(text).toContain("Hope Chapel");
-    expect(text).not.toContain(YOUR_CHURCH);
   });
 });
 

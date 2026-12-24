@@ -101,14 +101,6 @@ export function slidesByPart<S extends PartSlide>(decks: readonly { id: string; 
   return out;
 }
 
-/** What the Every service templates say where the church's own words go (migration 0131). */
-export const EXAMPLE_WORDS = { account: "0123456789", names: "Names go here", event: "Where it holds" };
-/** Whether a designed slide still has them: not one to put in front of a church. */
-export function hasExampleWords(canvas: unknown): boolean {
-  const said = Object.values(EXAMPLE_WORDS);
-  return layersOf(canvas).some((l) => typeof l.text === "string" && said.includes(l.text.trim()));
-}
-
 const layersOf = (canvas: unknown): Record<string, unknown>[] => {
   const layers = canvas && typeof canvas === "object" ? (canvas as { layers?: unknown }).layers : null;
   return Array.isArray(layers) ? layers.filter((l): l is Record<string, unknown> => !!l && typeof l === "object") : [];

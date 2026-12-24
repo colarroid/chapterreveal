@@ -29,11 +29,6 @@ export interface SlideTemplate {
   created_at: string;
 }
 
-/** The category with Welcome to Closing in one set, once in each look (migration 0131). */
-export const EVERY_SERVICE = "every-service";
-/** A template's name in lists: what it's for, and for one in several looks, which. */
-export const templateLabel = (t: SlideTemplate, category: string) => (t.category_id === EVERY_SERVICE ? `${category || "Every service"}, ${t.name}` : category || t.name);
-
 /** What to read from slide_templates. */
 export const TEMPLATE_COLUMNS = "id, category_id, name, look, slides, published, created_at";
 
@@ -57,21 +52,17 @@ export function cleanTemplate(row: unknown): SlideTemplate | null {
   };
 }
 
-/** Where a template says this, a church's copy has its own name. */
-export const YOUR_CHURCH = "Your church";
-
 /**
  * A template's slide as a church's own copy: the same look, without the
  * Cloudinary ids of the template's files, so nothing the church does with
  * its copy (deleting it, changing a picture) ever deletes them.
  */
-export function adoptable(doc: CanvasDoc, church = ""): CanvasDoc {
+export function adoptable(doc: CanvasDoc): CanvasDoc {
   const copy = JSON.parse(JSON.stringify(doc)) as CanvasDoc & { background: { public_id?: string } };
   delete copy.background.public_id;
   for (const l of copy.layers as unknown as Record<string, unknown>[]) {
     delete l.public_id;
     delete l.files;
-    if (church && l.text === YOUR_CHURCH) l.text = church;
     if (l.picture && typeof l.picture === "object") delete (l.picture as Record<string, unknown>).public_id;
   }
   return copy;
