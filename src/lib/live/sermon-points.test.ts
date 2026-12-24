@@ -1011,3 +1011,16 @@ describe("more of 2026-12-20", () => {
   });
 });
 
+
+describe("a point that starts with \"do not\"", () => {
+  // The owner's test, 2026-12-24: "do" made it look like a question, so its title wasn't asked for early.
+  it("is asked for at its first sentence", () => {
+    const early: number[] = [];
+    let now = 0;
+    const t = new PointTracker(() => {}, undefined, undefined, undefined, undefined, () => early.push(now));
+    t.heard("I want to make a point. And the first point is", now);
+    t.heard("do not walk alone.", (now = 3000));
+    for (; now < 6000; now += 1000) t.tick(now);
+    expect(early).toEqual([3000]);
+  });
+});

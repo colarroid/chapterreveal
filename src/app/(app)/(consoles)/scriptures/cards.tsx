@@ -2,7 +2,7 @@
 
 // The Scriptures console's cards: heard suggestions, not-found notes, the empty state, the take-down badge.
 
-import { BookOpen, CircleOff, MessageCircleQuestion, Pin, Timer, X } from "lucide-react";
+import { BookOpen, ChevronDown, CircleOff, MessageCircleQuestion, Pin, Timer, X } from "lucide-react";
 import { memo } from "react";
 import { ListeningOrb } from "@/components/listening-orb";
 import { Button, Chip, IconButton, PixelLoader, SignalBars } from "@/components/ui";
@@ -12,6 +12,21 @@ import { Tooltip } from "@/components/motion";
 import { type Answer, type NotFound, type Suggestion } from "./use-live-service";
 
 // ---------------------------------------------------------------------------
+
+/** What was heard but folded away, unsure: a button that looks like one, so nobody misses that something is there. */
+export function UnsureFold({ count, what, open, onToggle }: { count: number; what: "point" | "verse"; open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="mx-3 my-1.5 inline-flex items-center gap-2 self-start rounded-md bg-ink/5 px-2.5 py-1.5 text-left text-xs font-semibold text-ink transition hover:bg-ink/10"
+    >
+      {open ? `Hide the unsure ${what}s` : `See ${count} more possible ${what}${count === 1 ? "" : "s"}`}
+      <ChevronDown size={13} aria-hidden className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+    </button>
+  );
+}
 
 /**
  * On the preview's top-right corner (never the projector): when the verse
