@@ -11,7 +11,6 @@
 
 import { CHART_KINDS, CHART_PALETTE, MAX_POINTS, type ChartKind, type ChartPoint } from "./chart";
 import { cleanFx, fxClicks, type Fx } from "./fx";
-import { isMoment, type Moment } from "./moments";
 
 export const CANVAS_W = 1920;
 export const CANVAS_H = 1080;
@@ -58,12 +57,7 @@ interface Base {
    * imported layer's; it then has no build, leave, intro or loop.
    */
   fx?: Fx[];
-  /** What it holds on a slide made from words (lib/slides/looks.ts): its title, its time, the look's own drawing. */
-  role?: LayerRole;
 }
-
-export const LAYER_ROLES = ["title", "line", "when", "names", "art", "label1", "label2", "label3", "label4", "number1", "number2", "number3", "number4"] as const;
-export type LayerRole = (typeof LAYER_ROLES)[number];
 
 /** A layer coming in by itself as the page goes up: how, after how long, and how long it takes. */
 export interface LayerIntro {
@@ -373,18 +367,6 @@ export interface CanvasDoc {
   notes?: string;
   /** The fonts its imported layers use (an imported presentation's own). */
   fonts?: DeckFont[];
-  /** Made from words (lib/slides/looks.ts): how it's laid out, its look, and the part of the service it's for. */
-  made?: MadeFrom;
-}
-
-export const MADE_KINDS = ["event", "say", "names", "give"] as const;
-export type MadeKind = (typeof MADE_KINDS)[number];
-export const LOOK_KEYS = ["dawn", "linen", "palm", "ink"] as const;
-export type LookKey = (typeof LOOK_KEYS)[number];
-export interface MadeFrom {
-  kind: MadeKind;
-  look: LookKey;
-  moment?: Moment;
 }
 
 /** The most a slide's speaker notes hold. */
@@ -415,7 +397,6 @@ function base(o: Record<string, unknown>): Base {
     ...(o.locked === true && { locked: true }),
     ...(o.hidden === true && { hidden: true }),
     ...(typeof o.group === "string" && ID.test(o.group) && { group: o.group }),
-    ...(LAYER_ROLES.includes(o.role as LayerRole) && { role: o.role as LayerRole }),
     ...cleanBuild(o.build),
     ...(typeof o.leave === "number" && Number.isInteger(o.leave) && o.leave >= 1 && o.leave <= MAX_STEPS && { leave: o.leave }),
     ...cleanIntro(o.intro),
@@ -788,13 +769,6 @@ export function pageFill(bg: Pick<PageBackground, "color" | "gradient">): string
   return g.from ? `radial-gradient(${g.from.w}% ${g.from.h}% at ${g.from.x}% ${g.from.y}%, ${stops})` : `linear-gradient(${g.angle ?? 180}deg, ${stops})`;
 }
 
-function cleanMade(raw: unknown): MadeFrom | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const m = raw as Record<string, unknown>;
-  if (!MADE_KINDS.includes(m.kind as MadeKind) || !LOOK_KEYS.includes(m.look as LookKey)) return undefined;
-  return { kind: m.kind as MadeKind, look: m.look as LookKey, ...(isMoment(m.moment) && { moment: m.moment }) };
-}
-
 export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): CanvasDoc {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const bg = o.background && typeof o.background === "object" ? (o.background as Record<string, unknown>) : {};
@@ -805,7 +779,6 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
     .filter((l): l is Layer => !!l);
   const transition = cleanTransition(o.transition);
   const gradient = cleanGradient(bg.gradient);
-  const made = cleanMade(o.made);
   // Ids are how the editor finds a layer: no two alike.
   const seen = new Set<string>();
   for (const l of layers) {
@@ -827,7 +800,6 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
     },
     layers,
     ...(transition ? { transition } : {}),
-    ...(made && { made }),
     ...(typeof o.notes === "string" && o.notes.trim() ? { notes: o.notes.slice(0, MAX_NOTES) } : {}),
     ...((): { fonts?: DeckFont[] } => {
       // Only fonts from this app's own storage, under names its layers can't mistake for anything else.

@@ -1,17 +1,18 @@
 // Slides made from words: an event, something said ("Welcome home"), a list
 // of names, where to give. Each is laid out here in one of four looks, as an
 // ordinary designed slide (canvas.ts) that opens in the editor like any
-// other. Its layers say what they hold (`role`), so its words can be read
-// back (saidOf) and drawn again in another look (relook) with whatever was
-// changed or added by hand kept.
+// other. The announcements written into slides (write.ts) are made this way,
+// and the Every service templates (migration 0131).
 
-import { CANVAS_W, newId, newText, type CanvasDoc, type CanvasFont, type Layer, type LayerRole, type LookKey, type MadeKind, type PageBackground, type ShapeLayer, type TextLayer, type Weight } from "./canvas";
-import type { Moment } from "./moments";
+import { CANVAS_W, newId, newText, type CanvasDoc, type CanvasFont, type Layer, type PageBackground, type ShapeLayer, type TextLayer, type Weight } from "./canvas";
 
 export interface Account {
   label: string;
   number: string;
 }
+
+export const LOOK_KEYS = ["dawn", "linen", "palm", "ink"] as const;
+export type LookKey = (typeof LOOK_KEYS)[number];
 
 /** What a slide says. */
 export type Said =
@@ -51,7 +52,6 @@ const shape = (over: Partial<ShapeLayer> & Pick<ShapeLayer, "x" | "y" | "w" | "h
   strokeWidth: 0,
   radius: 0,
   locked: true,
-  role: "art",
   ...over,
 });
 const circle = (cx: number, cy: number, r: number, over: Partial<ShapeLayer>) => shape({ x: cx - r, y: cy - r, w: r * 2, h: r * 2, ...over });
@@ -141,18 +141,18 @@ const APART = "\u2003";
 const linesOf = (text: string, size: number, width: number) => Math.max(1, Math.ceil((text.length * size * 0.5) / width));
 
 /** A slide saying this, in this look. */
-export function buildSlide(said: Said, look: LookKey, moment?: Moment): CanvasDoc {
+export function buildSlide(said: Said, look: LookKey): CanvasDoc {
   const k = LOOKS[look];
-  const text = (role: LayerRole, words: string, over: Partial<TextLayer>): Layer[] =>
-    words.trim() ? [newText({ role, text: words, font: k.font, weight: k.weight, color: k.ink, align: "left", valign: "top", letterSpacing: k.track, lineHeight: 1, fit: true, x: LEFT, w: FULL, ...over })] : [];
+  const text = (words: string, over: Partial<TextLayer>): Layer[] =>
+    words.trim() ? [newText({ text: words, font: k.font, weight: k.weight, color: k.ink, align: "left", valign: "top", letterSpacing: k.track, lineHeight: 1, fit: true, x: LEFT, w: FULL, ...over })] : [];
   const small = { font: "sans" as const, weight: 500 as const, color: k.soft, letterSpacing: 0, lineHeight: 1.25 };
   /** The title over its line, at the foot of the page. */
   const foot = (title: string, line: string, top: number): Layer[] => {
     const h = line.trim() ? Math.min(3, linesOf(line, 64, k.wide)) * 80 : 0;
     const end = h ? BOTTOM - h - 36 : BOTTOM;
     return [
-      ...text("title", title, { y: top, h: end - top, w: k.wide, size: title.length > 18 ? 184 : 230, valign: "bottom", lineHeight: 0.98 }),
-      ...text("line", line, { ...small, y: BOTTOM - h, h: Math.max(h, 80), w: k.wide, size: 64, valign: "bottom" }),
+      ...text(title, { y: top, h: end - top, w: k.wide, size: title.length > 18 ? 184 : 230, valign: "bottom", lineHeight: 0.98 }),
+      ...text(line, { ...small, y: BOTTOM - h, h: Math.max(h, 80), w: k.wide, size: 64, valign: "bottom" }),
     ];
   };
   let layers: Layer[];
@@ -160,7 +160,7 @@ export function buildSlide(said: Said, look: LookKey, moment?: Moment): CanvasDo
     const when = [said.day.trim(), said.time.trim()].filter(Boolean).join(APART);
     const from = said.day.trim() ? said.day.trim().length : 0;
     layers = [
-      ...text("when", when, { y: TOP, h: 110, size: 88, color: k.hot, letterSpacing: -0.01, lineHeight: 1.1, ...(said.time.trim() && from && { marks: [{ start: from, end: when.length, color: k.soft }] }) }),
+      ...text(when, { y: TOP, h: 110, size: 88, color: k.hot, letterSpacing: -0.01, lineHeight: 1.1, ...(said.time.trim() && from && { marks: [{ start: from, end: when.length, color: k.soft }] }) }),
       ...foot(said.title, said.line, 260),
     ];
   } else if (said.kind === "say") {
@@ -168,8 +168,8 @@ export function buildSlide(said: Said, look: LookKey, moment?: Moment): CanvasDo
   } else if (said.kind === "names") {
     const names = said.names.filter((n) => n.trim()).slice(0, MAX_NAMES);
     layers = [
-      ...text("title", said.title, { y: TOP, h: 110, size: 88, color: k.hot, letterSpacing: -0.01, lineHeight: 1.1 }),
-      ...text("names", names.join("\n"), { y: 260, h: BOTTOM - 260, w: k.wide, size: 176, valign: "bottom", lineHeight: 1.08 }),
+      ...text(said.title, { y: TOP, h: 110, size: 88, color: k.hot, letterSpacing: -0.01, lineHeight: 1.1 }),
+      ...text(names.join("\n"), { y: 260, h: BOTTOM - 260, w: k.wide, size: 176, valign: "bottom", lineHeight: 1.08 }),
     ];
   } else {
     const accounts = said.accounts.filter((a) => a.number.trim()).slice(0, MAX_ACCOUNTS);
@@ -177,67 +177,20 @@ export function buildSlide(said: Said, look: LookKey, moment?: Moment): CanvasDo
     const each = (k.wide === 1400 ? FULL : k.wide) / 2 - 45;
     const size = rows > 1 ? 96 : 116;
     layers = [
-      ...text("title", said.title, { y: TOP, h: 200, w: k.wide, size: rows > 1 ? 150 : 184, lineHeight: 0.98 }),
-      ...text("line", said.line, { ...small, y: TOP + (rows > 1 ? 172 : 212), h: 84, w: k.wide, size: 62 }),
+      ...text(said.title, { y: TOP, h: 200, w: k.wide, size: rows > 1 ? 150 : 184, lineHeight: 0.98 }),
+      ...text(said.line, { ...small, y: TOP + (rows > 1 ? 172 : 212), h: 84, w: k.wide, size: 62 }),
       ...accounts.flatMap((a, i) => {
         // Two across; the only one, or a last odd one, has the width to itself.
         const y = BOTTOM - (rows - Math.floor(i / 2)) * 226 + 26;
         const place = { x: LEFT + (i % 2) * (each + 90), w: accounts.length === 1 ? k.wide : each };
         return [
-          ...text(`label${i + 1}` as LayerRole, a.label, { ...small, ...place, y, h: 68, size: 54 }),
-          ...text(`number${i + 1}` as LayerRole, a.number, { ...place, y: y + 70, h: 130, size, color: k.hot, letterSpacing: 0 }),
+          ...text(a.label, { ...small, ...place, y, h: 68, size: 54 }),
+          ...text(a.number, { ...place, y: y + 70, h: 130, size, color: k.hot, letterSpacing: 0 }),
         ];
       }),
     ];
   }
-  return { v: 1, background: structuredClone(k.background), layers: [...k.art(), ...layers], made: { kind: said.kind, look, ...(moment && { moment }) } };
-}
-
-/** The words of a slide made here, as they are now (changed by hand or not). Null: it wasn't made here. */
-export function saidOf(doc: CanvasDoc): Said | null {
-  if (!doc.made) return null;
-  const words = (role: LayerRole) => {
-    const l = doc.layers.find((x) => x.role === role && x.type === "text") as TextLayer | undefined;
-    return l?.text.trim() ?? "";
-  };
-  const kind: MadeKind = doc.made.kind;
-  if (kind === "names") return { kind, title: words("title"), names: words("names").split("\n").map((n) => n.trim()).filter(Boolean) };
-  if (kind === "say") return { kind, title: words("title"), line: words("line") };
-  if (kind === "give")
-    return {
-      kind,
-      title: words("title"),
-      line: words("line"),
-      accounts: ([1, 2, 3, 4] as const).map((n) => ({ label: words(`label${n}`), number: words(`number${n}`) })).filter((a) => a.number),
-    };
-  const [day = "", ...time] = words("when").split(APART);
-  // Only a time on it: it was written with no day.
-  const onlyTime = !time.length && /^\d{1,2}(:\d\d)?\s*(?:[–-].*)?[ap]m$/i.test(day);
-  return { kind, title: words("title"), line: words("line"), day: onlyTime ? "" : day.trim(), time: onlyTime ? day : time.join(" ").trim() };
-}
-
-/** Layers the church put on it itself: kept when it's drawn again. */
-function ownLayers(doc: CanvasDoc): Layer[] {
-  const seen = new Set<string>();
-  return doc.layers.filter((l) => {
-    if (l.role === "art") return false;
-    if (!l.role || seen.has(l.role)) return true;
-    seen.add(l.role);
-    return false;
-  });
-}
-
-/** The same slide saying something else, or in another look. Its picture, notes, and anything added by hand stay. */
-export function redraw(doc: CanvasDoc, change: { said?: Said; look?: LookKey }): CanvasDoc {
-  const said = change.said ?? saidOf(doc);
-  if (!doc.made || !said) return doc;
-  const fresh = buildSlide(said, change.look ?? doc.made.look, doc.made.moment);
-  return {
-    ...doc,
-    background: doc.background.image ? { ...doc.background, color: fresh.background.color, gradient: fresh.background.gradient } : fresh.background,
-    layers: [...fresh.layers, ...ownLayers(doc).map((l) => ({ ...l, role: undefined }))],
-    made: fresh.made,
-  };
+  return { v: 1, background: structuredClone(k.background), layers: [...k.art(), ...layers] };
 }
 
 /** Its name in lists. */

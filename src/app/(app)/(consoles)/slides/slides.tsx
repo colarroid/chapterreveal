@@ -3,7 +3,7 @@
 import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
 import { ScreenReceipts } from "@/components/screen-receipts";
-import { ArrowDown, ArrowUp, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, LayoutTemplate, Maximize, Pencil, PencilLine, Plus, StretchHorizontal, StretchVertical, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, Check, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, LayoutTemplate, Maximize, Pencil, PencilLine, Plus, StretchHorizontal, StretchVertical, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
 import { ErrorToast, UndoToast } from "@/components/error-toast";
@@ -20,19 +20,19 @@ import { PLAN_LIMITS, planName, type Plan } from "@/lib/plans";
 import type { Slide } from "@/lib/scripture/bible";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useMemberQr } from "../member-card";
-import { Announcements, CanvasEditor, fetchLater, ImportPresentation, MakeTemplate, SaidDialog, WriteSlides } from "./later";
+import { Announcements, CanvasEditor, fetchLater, ImportPresentation, MakeTemplate, WriteSlides } from "./later";
 import { CardMenu } from "./card-menu";
 import { SpeakerNotes } from "./speaker-notes";
 import { useSlideOffering } from "./slide-offers";
-import { EveryService, momentOf, READY_MADE, startingWords } from "./every-service";
-import type { WriteInto } from "./write-slides";
-import { buildSlide, redraw, saidOf, saidTitle, type Said } from "@/lib/slides/looks";
-import { MOMENT_NAMES, MOMENTS, type Moment } from "@/lib/slides/moments";
+import { BringSlides, ImportTile, ReadyFor, ReadyStrip, useDrop, type ImportFrom } from "./slides-home";
+import { buildSlide, saidTitle, type LookKey, type Said } from "@/lib/slides/looks";
+import { HEARD_MOMENTS, MOMENT_NAMES, type HeardMoment } from "@/lib/slides/moments";
+import { hasExampleWords, slidesByPart, wordsOnPage } from "@/lib/slides/parts";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
-import { emptyCanvas, pageSteps, type CanvasDoc, type LookKey, type Transition } from "@/lib/slides/canvas";
+import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { TemplatesNewTip, TemplatesTab, useNewTemplates } from "./templates-tab";
-import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
+import { adoptable, EVERY_SERVICE, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
@@ -67,9 +67,7 @@ const PRELOAD_AHEAD = 3;
 
 /** How long a deleted slide can be taken back. */
 const UNDO_MS = 8000;
-/** The most Every service holds (migration 0130), on every plan. */
-const EVERY_MOST = 40;
-const SLIDE_COLUMNS = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes";
+const SLIDE_COLUMNS = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes, moment";
 
 export function Slides({
   churchId,
@@ -98,9 +96,7 @@ export function Slides({
   // ---- Presentations ------------------------------------------------------------
   // The open one's slides are the ones listed, stepped through and shown; the
   // last one opened is opened again next time.
-  const [decks, setDecks] = useState(() => initialDecks.filter((d) => !d.every_service));
-  /** The one that holds the parts of every service, made with its first slide: apart from the church's presentations. */
-  const [every, setEvery] = useState<SlideDeck | null>(() => initialDecks.find((d) => d.every_service) ?? null);
+  const [decks, setDecks] = useState(initialDecks);
   // Slides opens on the church's presentations; one opens to edit and show.
   const [deckId, setDeckId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -127,7 +123,7 @@ export function Slides({
   const [draftDeck, setDraftDeck] = useState<SlideDeck | null>(null);
   const draftRef = useRef<SlideDeck | null>(null);
   const makingDeck = useRef<Promise<string | null> | null>(null);
-  const deck = deckId === DRAFT_DECK ? draftDeck : deckId === QUICK.id ? QUICK : every && deckId === every.id ? every : (decks.find((d) => d.id === deckId) ?? null);
+  const deck = deckId === DRAFT_DECK ? draftDeck : deckId === QUICK.id ? QUICK : (decks.find((d) => d.id === deckId) ?? null);
   /** Where a slide goes in the database: its presentation, or none for Quick slides. */
   const dbDeck = isQuick(deck) || deck?.id === DRAFT_DECK ? null : (deck?.id ?? null);
   /**
@@ -174,9 +170,17 @@ export function Slides({
     if (!made) throw new Error("Couldn't save the presentation. Check the connection and try again.");
     return made;
   };
-  const everySlides = useMemo(() => (every ? all.filter((x) => x.deck_id === every.id).sort((x, y) => x.position - y.position) : []), [all, every]);
-  const isEvery = !!deck && deck.id === every?.id;
-  const slides = useMemo(() => (isEvery ? everySlides : deck ? all.filter((x) => x.deck_id === (isQuick(deck) ? null : deck.id)) : []), [all, deck, isEvery, everySlides]);
+  const slides = useMemo(() => (deck ? all.filter((x) => x.deck_id === (isQuick(deck) ? null : deck.id)) : []), [all, deck]);
+  /** The church's own slides for each part of a service (lib/slides/parts.ts), and the parts whose slide still says what its template said. */
+  const { parts, unfilled } = useMemo(() => {
+    const example = new Set(all.filter((s) => s.kind === "canvas" && hasExampleWords(s.canvas)).map((s) => s.id));
+    const words = (s: SavedSlide) => (s.kind === "canvas" ? wordsOnPage(s.canvas) : s.kind === "text" ? s.body.split("\n")[0] : "");
+    const found = slidesByPart(decks, all.filter((s) => !example.has(s.id)), words);
+    const waiting = slidesByPart(decks, all.filter((s) => example.has(s.id)), words);
+    return { parts: found, unfilled: HEARD_MOMENTS.filter((m) => !found.has(m) && waiting.has(m)) };
+  }, [all, decks]);
+  /** The part each slide is offered for. */
+  const partOf = useMemo(() => new Map([...parts].flatMap(([m, list]) => list.map((s) => [s.id, m] as const))), [parts]);
   /** A new slide being made: choosing what it is, writing its words, or setting a countdown. */
   const [addingTo, setAddingTo] = useState<{ deck: string | null; kind: Adding } | null>(null);
   // Leaving the presentation leaves it behind (coming back doesn't reopen it).
@@ -204,11 +208,11 @@ export function Slides({
     placeRestored.current = true;
     const kept = placeKept<{ deck: string; slide: string | null }>("slides", churchId);
     if (!kept || deckIdRef.current) return;
-    if (kept.deck !== QUICK.id && kept.deck !== every?.id && !decks.some((d) => d.id === kept.deck)) return;
+    if (kept.deck !== QUICK.id && !decks.some((d) => d.id === kept.deck)) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- this tab's own place, known only in the browser
     openDeck(kept.deck);
     if (kept.slide && all.some((x) => x.id === kept.slide)) setSelected(kept.slide);
-  }, [churchId, decks, every, all, openDeck]);
+  }, [churchId, decks, all, openDeck]);
   useEffect(() => {
     if (placeRestored.current) keepPlace("slides", churchId, deckId && deckId !== DRAFT_DECK ? { deck: deckId, slide: chosen } : null);
   }, [deckId, chosen, churchId]);
@@ -411,7 +415,7 @@ export function Slides({
   }, [goLive, liveOn]);
 
   // The right slide, ready: a part of the service heard starting brings its slide as a card (./slide-offers.tsx).
-  useSlideOffering({ churchId, slides: all, every: everySlides, onAir, open: (s) => showEvery(s) });
+  useSlideOffering({ churchId, slides: all, parts, onAir, open: (s) => showHere(s) });
 
   const origin = useOrigin();
   const outputUrl = token && origin ? `${origin}/screen/${token}` : "";
@@ -523,7 +527,7 @@ export function Slides({
   // ---- Saving -----------------------------------------------------------------
   const nextPosition = () => (slides.length ? Math.max(...slides.map((s) => s.position)) + 1 : 0);
   // The plan's limits on presentations and their slides (Free: 2, of 10 each).
-  const deckFull = slides.length >= (isEvery ? EVERY_MOST : limits.deckSlides);
+  const deckFull = slides.length >= limits.deckSlides;
   // Pictures in the open presentation, every picture on its slides (Free: 4).
   const deckPictures = slides.reduce((n, x) => n + (x.kind === "image" ? (x.images?.length ?? 1) : 0), 0);
   const deckRoom = limits.deckImages - deckPictures;
@@ -610,7 +614,7 @@ export function Slides({
     }
     const name = (title.trim() || (id ? "" : untitled())).slice(0, 120);
     const row = { kind: "canvas", title: name, body: "", canvas: doc, updated_at: new Date().toISOString() };
-    const columns = "id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes";
+    const columns = SLIDE_COLUMNS;
     const { data, error } = id
       ? await supabase.from("slides").update(row).eq("id", id).select(columns).maybeSingle()
       : await supabase
@@ -709,7 +713,7 @@ export function Slides({
     const { data, error: e } = await supabase
       .from("slides")
       .insert({ ...row, deck_id: targetId, position, created_by: userId })
-      .select("id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, canvas, updated_at, notes, transition")
+      .select("id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, canvas, updated_at, notes, transition, moment")
       .single();
     if (e || !data) return setError(e?.message ?? "Couldn't copy the slide.");
     setSlides((list) => [...list, data as SavedSlide]);
@@ -924,10 +928,13 @@ export function Slides({
   }, [undoable]);
 
   // ---- Making, renaming and deleting presentations -----------------------------
-  const newDeck = (then: "choose" | "import") => {
+  const newDeck = (then: "choose" | "import", from?: ImportFrom) => {
     if (decksFull) return setDeckUpsell(true);
+    setImportFrom(from);
     void startDeck(then);
   };
+  /** What the import being opened starts with: a file dropped on the page, or a link to paste. */
+  const [importFrom, setImportFrom] = useState<ImportFrom>();
   /**
    * A new presentation, untitled, opened on its first slide (or the file to
    * import). It's named last: a box at its top asks for the name.
@@ -972,8 +979,8 @@ export function Slides({
     if (e || !data) return e?.message ?? "Couldn't make the presentation.";
     const made = data as SlideDeck;
     // Copies: the church changes its own; the template stays as it is.
-    const rows = t.slides.map((s, i) => ({ church_id: churchId, kind: "canvas", title: s.title, body: "", canvas: adoptable(s.canvas), position: i, deck_id: made.id, created_by: userId }));
-    const { data: saved, error: e2 } = await supabase.from("slides").insert(rows).select("id, kind, title, body, image_url, position, deck_id, fit, heading, canvas, updated_at, notes");
+    const rows = t.slides.map((s, i) => ({ church_id: churchId, kind: "canvas", title: s.title, body: "", canvas: adoptable(s.canvas, churchName), position: i, deck_id: made.id, created_by: userId }));
+    const { data: saved, error: e2 } = await supabase.from("slides").insert(rows).select(SLIDE_COLUMNS);
     if (e2 || !saved?.length) {
       await supabase.from("slide_decks").delete().eq("id", made.id);
       return e2?.message ?? "Couldn't add the slides.";
@@ -988,38 +995,28 @@ export function Slides({
     select(list[0]);
   }
 
-  // ---- Every service (./every-service.tsx), and slides made from words -----------
-  const everyLook = useMemo<LookKey>(() => everySlides.map((s) => canvasOf(s).made?.look).find(Boolean) ?? "palm", [everySlides]);
-  const [pickedLook, setPickedLook] = useState<LookKey | null>(null);
-  const [everyBusy, setEveryBusy] = useState(false);
-  /** The part being filled in, and its slide if it has one. */
-  const [filling, setFilling] = useState<{ moment: Moment; slide: SavedSlide | null } | null>(null);
+  // ---- Slides made from words, and the ones offered -----------------------------
   /** Writing announcements into slides: from the presentations, or into the one that was open. The words stay until they're added. */
   const [writing, setWriting] = useState<{ into: string | null } | null>(null);
   const [draftText, setDraftText] = useState("");
-  /** When the page was opened: how old "last week's" are is counted from here. */
-  const [openedAt] = useState(() => Date.now());
+  /** The Templates tab opened on a template, or on a category. */
+  const [templateStart, setTemplateStart] = useState<{ first?: SlideTemplate; category?: string }>({});
+  const showTemplates = (start: { first?: SlideTemplate; category?: string }) => {
+    setSearch("");
+    setTemplateStart(start);
+    setTab("templates");
+    readTemplates();
+  };
+  /** A file dropped anywhere on the presentations. */
+  const { over, drop } = useDrop((f) => newDeck("import", f));
 
-  /** Puts one of them on the screen, open here to step on from. */
-  function showEvery(s: SavedSlide) {
-    if (!s.deck_id) return;
+  /** Puts an offered slide on the screen, its presentation open here to step on from. */
+  function showHere(s: SavedSlide) {
     setWriting(null);
     setAdding(null);
     setEditing(null);
-    openDeck(s.deck_id);
+    openDeck(s.deck_id ?? QUICK.id);
     showNow(s);
-  }
-
-  /** The presentation they're kept in, made the first time. */
-  async function everyDeck(): Promise<SlideDeck | string> {
-    if (every) return every;
-    const supabase = supabaseBrowser();
-    const { data, error: e } = await supabase.from("slide_decks").insert({ church_id: churchId, name: "Every service", position: -1, every_service: true, created_by: userId }).select("id, name, position, every_service").single();
-    // Made on another computer meanwhile: that one.
-    const got = data ?? (e?.code === "23505" ? (await supabase.from("slide_decks").select("id, name, position, every_service").eq("church_id", churchId).eq("every_service", true).maybeSingle()).data : null);
-    if (!got) return e?.message ?? "Couldn't save it. Check the connection and try again.";
-    setEvery(got as SlideDeck);
-    return got as SlideDeck;
   }
 
   /** New slides in a presentation, in this order. */
@@ -1032,113 +1029,35 @@ export function Slides({
     return saved;
   }
 
-  /** New slides in Every service, each with the others of its part. */
-  async function addEvery(add: { said: Said; moment: Moment }[], look: LookKey, instead: SavedSlide[] = []): Promise<string | void> {
-    const room = EVERY_MOST - everySlides.length + instead.length;
-    if (add.length > room) return `Every service holds ${EVERY_MOST} slides. Delete some first.`;
-    const into = await everyDeck();
-    if (typeof into === "string") return into;
-    // The old ones go first when there's no room for both.
-    const early = everySlides.length + add.length > EVERY_MOST;
-    if (early && !(await takeOff(instead))) return "Couldn't take the old ones off. Try again.";
-    // In the order of a service, each part's after the ones it has.
-    const next = new Map<Moment, number>();
-    const pages = add.map(({ said, moment }) => {
-      const from = next.get(moment) ?? Math.max(MOMENTS.indexOf(moment) * 1000, ...everySlides.filter((s) => momentOf(s) === moment).map((s) => s.position + 1));
-      next.set(moment, from + 1);
-      return { title: saidTitle(said), canvas: buildSlide(said, look, moment), position: from };
-    });
-    const saved = await addPages(into.id, pages);
-    if (typeof saved === "string") return saved;
-    if (!early && instead.length && !(await takeOff(instead))) setError("The new slides are in, but some of the old ones couldn't be taken off. Delete them from Every service.");
-  }
-
-  /** Slides deleted, files and all. False: some are still there. */
-  async function takeOff(list: SavedSlide[]): Promise<boolean> {
-    const done = await Promise.all(list.map(async (s) => ((r) => (r && (r.ok || r.status === 404) ? s.id : null))(await fetch(`/api/slides/${s.id}`, { method: "DELETE" }).catch(() => null))));
-    const gone = new Set(done.filter(Boolean));
-    setSlides((a) => a.filter((x) => !gone.has(x.id)));
-    return gone.size === list.length;
-  }
-
-  /** Every one of them in another look, whatever's been changed by hand kept. */
-  async function lookEvery(look: LookKey) {
-    setPickedLook(look);
-    const list = everySlides.filter((s) => canvasOf(s).made && canvasOf(s).made?.look !== look);
-    if (!list.length) return;
-    setEveryBusy(true);
-    const got = await Promise.all(list.map((s) => storeDesign(redraw(canvasOf(s), { look }), s.title, s.id)));
-    setEveryBusy(false);
-    setPickedLook(null);
-    const problem = got.find((g) => typeof g === "string");
-    if (typeof problem === "string") setError(problem);
-  }
-
-  async function saveFilling(said: Said): Promise<string | void> {
-    if (!filling) return;
-    const { moment, slide } = filling;
-    if (slide) {
-      const doc = canvasOf(slide);
-      const got = await storeDesign(doc.made?.kind === said.kind ? redraw(doc, { said }) : buildSlide(said, doc.made?.look ?? everyLook, moment), saidTitle(said), slide.id);
-      if (typeof got === "string") return got;
-    } else {
-      const problem = await addEvery([{ said, moment }], pickedLook ?? everyLook);
-      if (problem) return problem;
+  /** Slides written from words, into the presentation that was open or a new one. */
+  async function addWritten(list: Said[], look: LookKey): Promise<string | void> {
+    const open = writing?.into ? decks.find((d) => d.id === writing.into) : null;
+    const have = open ? all.filter((x) => x.deck_id === open.id) : [];
+    if (!open && decksFull) return `You have ${limits.decks} presentations, the most on the ${planName(plan)} plan.`;
+    if (have.length + list.length > limits.deckSlides) return `A presentation on the ${planName(plan)} plan holds ${limits.deckSlides} slides${have.length ? `, and this one has ${have.length}` : ""}. Leave some out, or upgrade.`;
+    let id = open?.id;
+    if (!id) {
+      const name = `Announcements, ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`;
+      const position = decks.length ? Math.max(...decks.map((d) => d.position)) + 1 : 0;
+      const { data, error: e } = await supabaseBrowser().from("slide_decks").insert({ church_id: churchId, name, position, created_by: userId }).select("id, name, position").single();
+      if (e || !data) return e?.message ?? "Couldn't make the presentation.";
+      id = (data as SlideDeck).id;
+      setDecks((d) => [...d, data as SlideDeck]);
     }
-    setFilling(null);
-  }
-
-  async function startEvery() {
-    setEveryBusy(true);
-    const problem = await addEvery(READY_MADE.map((moment) => ({ moment, said: startingWords(moment, churchName) })), pickedLook ?? everyLook);
-    setEveryBusy(false);
-    if (problem) setError(problem);
-  }
-
-  async function removeEvery(list: SavedSlide[], name: string) {
-    const ok = await confirmDialog({ title: `Delete "${name}"?`, body: list.length > 1 ? `Its ${list.length} slides go. This can't be undone.` : "This can't be undone.", confirmLabel: "Delete", danger: true });
-    if (ok && !(await takeOff(list))) setError(`Couldn't delete "${name}". Check the connection and try again.`);
-  }
-
-  /** Slides written from words, added where they were asked for. */
-  async function addWritten(list: Said[], look: LookKey, into: WriteInto, replace: boolean): Promise<string | void> {
-    if (into === "every") {
-      // Birthdays and the offering have a part of their own; the rest are the week's announcements.
-      const offering = everySlides.some((s) => momentOf(s) === "offering");
-      const add = list.map((said) => ({ said, moment: (said.kind === "names" ? "birthdays" : said.kind === "give" && !offering ? "offering" : "announcements") as Moment }));
-      const parts = new Set<Moment>(add.map((a) => a.moment).filter((m) => m !== "offering"));
-      const problem = await addEvery(add, look, replace ? everySlides.filter((s) => parts.has(momentOf(s))) : []);
-      if (problem) return problem;
-      setWriting(null);
-      setImported(`${list.length} slide${list.length === 1 ? "" : "s"} added to Every service.`);
-    } else {
-      const open = into === "open" && writing?.into ? decks.find((d) => d.id === writing.into) : null;
-      const have = open ? all.filter((x) => x.deck_id === open.id) : [];
-      if (have.length + list.length > limits.deckSlides) return `A presentation on the ${planName(plan)} plan holds ${limits.deckSlides} slides${have.length ? `, and this one has ${have.length}` : ""}. Leave some out, or upgrade.`;
-      let id = open?.id;
-      if (!id) {
-        const name = `Announcements, ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`;
-        const position = decks.length ? Math.max(...decks.map((d) => d.position)) + 1 : 0;
-        const { data, error: e } = await supabaseBrowser().from("slide_decks").insert({ church_id: churchId, name, position, created_by: userId }).select("id, name, position").single();
-        if (e || !data) return e?.message ?? "Couldn't make the presentation.";
-        id = (data as SlideDeck).id;
-        setDecks((d) => [...d, data as SlideDeck]);
+    const from = have.length ? Math.max(...have.map((s) => s.position)) + 1 : 0;
+    const saved = await addPages(id, list.map((said, i) => ({ title: saidTitle(said), canvas: buildSlide(said, look), position: from + i })));
+    if (typeof saved === "string") {
+      // Nothing left behind: an empty presentation goes again.
+      if (!open) {
+        await supabaseBrowser().from("slide_decks").delete().eq("id", id);
+        setDecks((d) => d.filter((x) => x.id !== id));
       }
-      const from = have.length ? Math.max(...have.map((s) => s.position)) + 1 : 0;
-      const saved = await addPages(id, list.map((said, i) => ({ title: saidTitle(said), canvas: buildSlide(said, look), position: from + i })));
-      if (typeof saved === "string") {
-        // Nothing left behind: an empty presentation goes again.
-        if (!open) {
-          await supabaseBrowser().from("slide_decks").delete().eq("id", id);
-          setDecks((d) => d.filter((x) => x.id !== id));
-        }
-        return saved;
-      }
-      setWriting(null);
-      setTab("presentations");
-      openDeck(id);
-      select(saved[0]);
+      return saved;
     }
+    setWriting(null);
+    setTab("presentations");
+    openDeck(id);
+    select(saved[0]);
     setDraftText("");
   }
 
@@ -1275,7 +1194,7 @@ export function Slides({
     const { data, error: e } = await supabaseBrowser()
       .from("slides")
       .insert({ church_id: churchId, kind: "local_video", title: picked.file.name.replace(/\.[^.]+$/, "").slice(0, 120), body: serializeLocalVideo(settings), position: nextPosition(), deck_id: into, created_by: userId })
-      .select("id, kind, title, body, image_url, position, deck_id, fit, heading, notes")
+      .select("id, kind, title, body, image_url, position, deck_id, fit, heading, notes, moment")
       .single();
     if (e || !data) {
       return setError(/local_video|kind_check|media_check/.test(e?.message ?? "") ? "Videos from this computer need migration 0044. Ask your admin to run it." : (e?.message ?? "Couldn't add the video."));
@@ -1310,12 +1229,15 @@ export function Slides({
   }
   // Every plan imports presentations (plans differ only in service time).
   const pickImport = () => {
+    setImportFrom(undefined);
     setDesigning(null);
     setAdding("import");
   };
   /** An imported presentation's slides, at the end of the open one. */
-  const addImported = (added: SavedSlide[], note: string) => {
+  const addImported = (added: SavedSlide[], note: string, name: string) => {
     setSlides((all) => [...all, ...added]);
+    // A new presentation is called what its file was, until it's given another name.
+    if (deck && name && deck.name === UNTITLED) void nameDeck(deck, name);
     setAdding(null);
     if (added[0]) select(added[0]);
     setImported(note);
@@ -1334,7 +1256,16 @@ export function Slides({
     window.setTimeout(() => setLanded((x) => (x === id ? null : x)), 400);
   };
   /** A slide's right-click menu: where, and which slide. */
-  const [slideMenu, setSlideMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [slideMenu, setSlideMenu] = useState<{ x: number; y: number; id: string; /** Choosing what it's for. */ uses?: boolean } | null>(null);
+  /** The part of the service a slide is offered for ("none": never); null: found by its name. */
+  async function setPurpose(s: SavedSlide, moment: HeardMoment | "none" | null) {
+    const put = (m: string | null) => setSlides((list) => list.map((x) => (x.id === s.id ? { ...x, moment: m } : x)));
+    put(moment);
+    const { data, error: e } = await supabaseBrowser().from("slides").update({ moment }).eq("id", s.id).select("id").maybeSingle();
+    if (!e && data) return;
+    put(s.moment ?? null);
+    setError("Couldn't save what this slide is for. Check the connection and try again.");
+  }
   /** Puts a slide before another (or, with null, at the end). */
   async function move(id: string, before: string | null) {
     if (id === before) return;
@@ -1484,13 +1415,7 @@ export function Slides({
         <WriteSlides
           text={draftText}
           onText={setDraftText}
-          look={everySlides.length ? everyLook : "dawn"}
-          into={[
-            ...(open ? [{ key: "open" as const, label: open.name }] : []),
-            { key: "every" as const, label: "Every service" },
-            ...(open ? [] : [{ key: "new" as const, label: "New presentation", closed: decksFull ? `You have ${limits.decks} presentations, the most on the ${planName(plan)} plan` : undefined }]),
-          ]}
-          earlier={{ announcements: everySlides.filter((s) => momentOf(s) === "announcements").length, birthdays: everySlides.filter((s) => momentOf(s) === "birthdays").length }}
+          into={open?.name}
           onAdd={addWritten}
           onClose={() => {
             setWriting(null);
@@ -1532,6 +1457,7 @@ export function Slides({
                   data-tour={t === "templates" ? "slides-templates" : undefined}
                   onClick={() => {
                     setTab(t);
+                    setTemplateStart({});
                     if (t === "templates") readTemplates();
                   }}
                   aria-pressed={tab === t}
@@ -1576,13 +1502,13 @@ export function Slides({
               ) : (
                 <>
                   <Button data-tour="slides-write" size="sm" variant="secondary" className="h-10!" onClick={() => setWriting({ into: null })} title="Paste the announcements as you'd send them on WhatsApp: each becomes a slide">
-                    <PencilLine size={14} /> <span className="sr-only lg:not-sr-only">Write it<span className="hidden xl:inline">, get slides</span></span>
+                    <PencilLine size={14} /> <span className="sr-only lg:not-sr-only">Write it</span>
                   </Button>
-                  <Button data-tour="slides-import" size="sm" variant="secondary" className="h-10!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
-                    <FileUp size={14} /> <span className="sr-only md:not-sr-only">Import</span>
+                  <Button data-tour="slides-new" size="sm" variant="secondary" className="h-10!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
+                    <Plus size={14} /> New
                   </Button>
-                  <Button data-tour="slides-new" size="sm" className="h-10!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
-                    <Plus size={14} /> New<span className="hidden xl:inline"> presentation</span>
+                  <Button data-tour="slides-import" size="sm" className="h-10!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
+                    <FileUp size={14} /> Import<span className="hidden md:inline"> slides</span>
                   </Button>
                 </>
               )}
@@ -1616,10 +1542,10 @@ export function Slides({
               </a>
             </Notice>
           )}
-          <section aria-label={tab === "announcements" ? "Announcements" : tab === "templates" ? "Templates" : "Presentations"} className="flex min-h-0 flex-1 flex-col overflow-y-auto card p-5">
+          <section aria-label={tab === "announcements" ? "Announcements" : tab === "templates" ? "Templates" : "Presentations"} {...(tab === "presentations" ? drop : {})} className="flex min-h-0 flex-1 flex-col overflow-y-auto card p-5">
             {tab === "presentations" && q && <p className="mb-4 text-sm font-semibold text-muted">Matching “{search.trim()}”</p>}
             {tab === "templates" ? (
-              <TemplatesTab churchId={churchId} userId={userId} onUse={adoptTemplate} search={search} />
+              <TemplatesTab key={templateStart.first?.id ?? templateStart.category ?? ""} churchId={churchId} userId={userId} onUse={adoptTemplate} search={search} {...templateStart} />
             ) : tab === "announcements" ? (
               <Announcements
                 churchId={churchId}
@@ -1635,33 +1561,14 @@ export function Slides({
               />
             ) : (
               <>
-              {!q && (
-                <div className="mb-7">
-                  <EveryService
-                    slides={everySlides}
-                    church={churchName}
-                    look={pickedLook ?? everyLook}
-                    busy={everyBusy}
-                    theme={display.slides}
-                    now={openedAt}
-                    onLook={(look) => void lookEvery(look)}
-                    onFill={(moment, slide) => setFilling({ moment, slide })}
-                    onShow={showEvery}
-                    onEditor={(s) => {
-                      setAdding(null);
-                      setEditing(null);
-                      openDeck(s.deck_id);
-                      select(s);
-                    }}
-                    onRemove={(list, name) => void removeEvery(list, name)}
-                    onWrite={() => setWriting({ into: null })}
-                    onStart={() => void startEvery()}
-                  />
-                </div>
-              )}
-              {!q && <h2 className="mb-4 text-lg font-bold tracking-tight">Your presentations</h2>}
+              {!q && decks.length > 0 && <ReadyStrip churchId={churchId} ready={new Set(parts.keys())} unfilled={unfilled} onTemplate={() => showTemplates({ category: EVERY_SERVICE })} />}
               {shown.length ? (
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-4">
+                {!q && (
+                  <li>
+                    <ImportTile over={over} onImport={() => newDeck("import")} />
+                  </li>
+                )}
                 {shown.map(({ d, inIt }, i) => (
                   <li key={d.id} data-tour={i === 0 ? "slides-deck" : undefined} className="group overflow-hidden rounded-xl bg-bg ring-1 ring-line transition [contain-intrinsic-size:auto_220px] [content-visibility:auto] hover:shadow-card hover:ring-ink/20">
                     <button type="button" onClick={() => enterDeck(d.id)} className="relative block aspect-video w-full overflow-hidden bg-black" aria-label={`Open ${d.name}`}>
@@ -1679,6 +1586,7 @@ export function Slides({
                             {inIt.length} slide{inIt.length === 1 ? "" : "s"}
                             {editedAt(inIt) ? ` · Edited ${timeAgo(editedAt(inIt))}` : ""}
                           </span>
+                          <ReadyFor parts={HEARD_MOMENTS.filter((m) => parts.get(m)?.some((s) => s.deck_id === d.id))} />
                         </button>
                         <CardMenu
                           items={[
@@ -1695,46 +1603,12 @@ export function Slides({
             ) : q ? (
               <p className="py-10 text-center text-sm text-muted">No presentation or slide matches “{search.trim()}”.</p>
             ) : (
-              <div className="flex flex-col items-center py-14 text-center">
-                <SlidesArt size={52} className="mb-4 text-ink" />
-                <p className="font-bold">No presentations yet</p>
-                <p className="mt-1 max-w-xs text-sm text-muted">Make one and design its slides, or bring in a PowerPoint, Google Slides or PDF.</p>
-                <div className="mt-4 flex gap-2">
-                  <Button size="sm" onClick={() => newDeck("choose")}>
-                    <Plus size={14} /> New presentation
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => newDeck("import")}>
-                    <FileUp size={14} /> Import
-                  </Button>
-                </div>
-              </div>
+              <BringSlides over={over} onImport={(from) => newDeck("import", from)} onNew={() => newDeck("choose")} onTemplate={(first) => showTemplates({ first, category: EVERY_SERVICE })} onAllTemplates={() => showTemplates({})} />
             )}
               </>
             )}
           </section>
         </div>
-        {filling && (
-          <SaidDialog
-            key={filling.slide?.id ?? filling.moment}
-            heading={filling.moment === "other" ? (filling.slide ? filling.slide.title || "Your own" : "Add your own") : MOMENT_NAMES[filling.moment]}
-            initial={(filling.slide && saidOf(canvasOf(filling.slide))) || startingWords(filling.moment, churchName)}
-            look={filling.slide ? (canvasOf(filling.slide).made?.look ?? everyLook) : (pickedLook ?? everyLook)}
-            doc={filling.slide ? canvasOf(filling.slide) : undefined}
-            kinds={filling.moment === "other" || filling.moment === "announcements"}
-            onSave={saveFilling}
-            onClose={() => setFilling(null)}
-            onEditor={
-              filling.slide
-                ? () => {
-                    const s = filling.slide!;
-                    setFilling(null);
-                    openDeck(s.deck_id);
-                    select(s);
-                  }
-                : undefined
-            }
-          />
-        )}
         {fileInputs}
       </div>
     );
@@ -1751,9 +1625,23 @@ export function Slides({
           const s = slides[i];
           if (!s) return null;
           // Only the moves its place allows: the first can't go up, the last can't go down.
+          const part = partOf.get(s.id);
+          const mark = (on: boolean) => <Check size={15} className={on ? "text-accent" : "opacity-0"} />;
+          if (slideMenu.uses) {
+            // What it's found as with nothing set.
+            const named = slidesByPart(decks, all.map((x) => (x.id === s.id ? { ...x, moment: null } : x)), (x) => (x.kind === "canvas" ? wordsOnPage(x.canvas) : ""));
+            const own = HEARD_MOMENTS.find((m) => named.get(m)?.some((x) => x.id === s.id));
+            const uses: MenuItem[] = [
+              { label: own ? `By its name (${MOMENT_NAMES[own]})` : "By its name", icon: mark(!s.moment), onClick: () => void setPurpose(s, null) },
+              ...HEARD_MOMENTS.map((m, j) => ({ label: MOMENT_NAMES[m], icon: mark(s.moment === m), onClick: () => void setPurpose(s, m), apart: j === 0 })),
+              { label: "Never offer it", icon: mark(s.moment === "none"), onClick: () => void setPurpose(s, "none"), apart: true },
+            ];
+            return <ContextMenu key="uses" x={slideMenu.x} y={slideMenu.y} label="Use this slide for" items={uses} onClose={() => setSlideMenu(null)} />;
+          }
           const items: MenuItem[] = [
-            ...(i > 0 ? [{ label: "Move up", icon: <ArrowUp size={15} />, onClick: () => void move(s.id, slides[i - 1].id) }] : []),
-            ...(i < slides.length - 1 ? [{ label: "Move down", icon: <ArrowDown size={15} />, onClick: () => void move(s.id, slides[i + 2]?.id ?? null) }] : []),
+            { label: part ? `Used for ${MOMENT_NAMES[part]}` : "Use this slide for…", icon: <AudioLines size={15} className={part ? "text-accent" : ""} />, onClick: () => setSlideMenu({ ...slideMenu, uses: true }) },
+            ...(i > 0 ? [{ label: "Move up", icon: <ArrowUp size={15} />, onClick: () => void move(s.id, slides[i - 1].id), apart: true }] : []),
+            ...(i < slides.length - 1 ? [{ label: "Move down", icon: <ArrowDown size={15} />, onClick: () => void move(s.id, slides[i + 2]?.id ?? null), apart: i === 0 }] : []),
             ...(!deckFull && !isLocal(s) ? [{ label: "Duplicate", icon: <Copy size={15} />, onClick: () => void duplicate(s), apart: slides.length > 1 }] : []),
             { label: "Delete", icon: <Trash2 size={15} />, onClick: () => remove(s), danger: true, apart: true },
           ];
@@ -1764,12 +1652,12 @@ export function Slides({
           {/* A narrow window (split screen): the arrow only, so the bar stays one row. */}
           <ChevronLeft size={18} /> <span className="hidden xl:inline">Back</span>
         </button>
-        {isEvery ? <h1 className="px-2 text-base font-bold">Every service</h1> : <DeckTitle key={deck.id} name={deck.name === UNTITLED ? "" : deck.name} onSave={(name) => nameDeck(deck, name)} />}
+        <DeckTitle key={deck.id} name={deck.name === UNTITLED ? "" : deck.name} onSave={(name) => nameDeck(deck, name)} />
         <span aria-hidden className="mx-1 h-6 w-px bg-line" />
         {liveControls}
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {screenButtons}
-          {!isLive && !isEvery && (
+          {!isLive && (
             <CardMenu
               items={[
                 ...(deck.id !== DRAFT_DECK && !isQuick(deck)
@@ -1936,6 +1824,12 @@ export function Slides({
                     } ${dragging === s.id ? "slide-lifted-out" : ""} ${landed === s.id ? "slide-settle" : ""}`}
                   >
                     <Cover slide={s} theme={display.slides} />
+                    {partOf.has(s.id) && (
+                      <span className="absolute bottom-1 left-1 grid h-5 w-5 place-items-center rounded-md bg-accent-fill text-on-accent" title={`Offered when it's heard starting: ${MOMENT_NAMES[partOf.get(s.id)!]}`}>
+                        <AudioLines size={12} aria-hidden />
+                        <span className="sr-only">For {MOMENT_NAMES[partOf.get(s.id)!]}</span>
+                      </span>
+                    )}
                   </span>
                 </button>
               </li>
@@ -1975,7 +1869,7 @@ export function Slides({
           {adding === "import" ? (
             <div className="canvas-dots grid flex-1 place-items-center rounded-2xl p-6 ring-1 ring-line">
               <div className="w-full max-w-[480px]">
-                <ImportPresentation<SavedSlide> churchId={churchId} deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} keepVideos />
+                <ImportPresentation<SavedSlide> churchId={churchId} deckId={deck.id} onAdded={addImported} onCancel={() => setAdding(null)} uploadPicture={(file) => uploadCanvasPicture(file, () => {})} keepVideos from={importFrom} />
               </div>
             </div>
           ) : uploading !== null ? (

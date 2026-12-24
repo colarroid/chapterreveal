@@ -1,4 +1,4 @@
-// The parts every service has (Slides → Every service), and hearing one
+// The parts every service has, and hearing one
 // start: "let's package our offering" brings the church's Offering slide as a
 // card for the operator to show (slide-offers.ts). Never put up by itself.
 //
@@ -8,12 +8,10 @@
 // (This replaced guessing by meaning from what was said before a slide went
 // up in earlier services: 3 right in 86, to 2026-12-23.)
 
-export const MOMENTS = ["welcome", "first_timers", "offering", "announcements", "birthdays", "prayer", "closing", "other"] as const;
-export type Moment = (typeof MOMENTS)[number];
-/** The parts that can be heard starting. */
-export type HeardMoment = Exclude<Moment, "other">;
+export const HEARD_MOMENTS = ["welcome", "first_timers", "offering", "announcements", "birthdays", "prayer", "closing"] as const;
+export type HeardMoment = (typeof HEARD_MOMENTS)[number];
 
-export const MOMENT_NAMES: Record<Moment, string> = {
+export const MOMENT_NAMES: Record<HeardMoment, string> = {
   welcome: "Welcome",
   first_timers: "First timers",
   offering: "Offering",
@@ -21,10 +19,9 @@ export const MOMENT_NAMES: Record<Moment, string> = {
   birthdays: "Birthdays",
   prayer: "Prayer",
   closing: "Closing",
-  other: "Your own",
 };
 
-export const isMoment = (v: unknown): v is Moment => MOMENTS.includes(v as Moment);
+export const isHeardMoment = (v: unknown): v is HeardMoment => HEARD_MOMENTS.includes(v as HeardMoment);
 
 const MONTH = "january|february|march|april|may|june|july|august|september|october|november|december";
 const LETS = "(?:let'?s|let us|(?:want|like) us to|please|kindly|quickly|can we|(?:we are|we're) (?:going to|gonna)|(?:we will|we'll))";
