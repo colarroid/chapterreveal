@@ -44,6 +44,22 @@ export const REJECT_MS = 2 * 60_000;
  * operator moved it back 20 times.
  */
 export const HAND_HOLD_MS = 30_000;
+/** Opening a song isn't correcting a slide: following starts sooner, or the first verse is over before it does. */
+export const OPEN_HOLD_MS = 8_000;
+/**
+ * The slide picked by hand heard being sung, this long after: the operator
+ * and the ear agree, so following carries on from there. (Waiting out the
+ * whole hold, the singer was two slides on, and following never goes further
+ * than the next one: it never moved again.)
+ */
+export const AGREED_AFTER_MS = 5_000;
+/**
+ * The least a line must score to move the song to the next slide. In
+ * services up to 2026-12-24, lines pointing at the next slide that scored
+ * under 2 were where the operator went within 20 s 3 times in 21; over it,
+ * 52 in 109.
+ */
+export const MOVE_MIN = 2;
 /** The operator putting another slide up this soon after following moved: following was wrong… */
 export const UNDO_MS = 10_000;
 /** …so the operator drives the song, following only suggesting, for this long. */
@@ -85,6 +101,8 @@ export interface Heard {
   current: { id: string; slide: number; next?: number } | null;
   /** Follow is on: confident matches go up without the operator. */
   follow: boolean;
+  /** Only within the song that's up: another song is suggested, never put up (the console's Follow switch). */
+  sameSong?: boolean;
   now: number;
 }
 
@@ -101,6 +119,10 @@ export interface Outcome {
   chosen: { id: string; slide: number } | null;
   /** The song on screen is clearly what's being sung. */
   sung: boolean;
+  /** How well the line matched it (0 when it didn't). */
+  score: number;
+  /** Follow is off: the move it would have made within the song, for measuring it (never shown). */
+  would: { slide: number; how: "auto" | "early" } | null;
   locked: boolean;
   playlist: boolean;
 }
@@ -127,7 +149,7 @@ export class FollowEngine {
   /** Songs the operator said were wrong, until when. */
   private rejected = new Map<string, number>();
   /** The slide the operator put up last, and when. */
-  private byHand: { id: string; slide: number; at: number } | null = null;
+  private byHand: { id: string; slide: number; at: number; hold: number } | null = null;
   /** When following last moved the screen by itself. */
   private movedAt = -Infinity;
   /** Following only suggests until then: the operator undid its move (UNDO_MS). */
@@ -155,17 +177,18 @@ export class FollowEngine {
    * A slide went on screen (by any route): a new song is followed from now
    * on. `byHand`: the operator put it there, so following holds that slide
    * for a while (HAND_HOLD_MS) rather than moving it straight back.
+   * `opening`: the song's first slide up, though it was open in the console already.
    */
-  shown(id: string, before: { id: string } | null, now = Date.now(), byHand = false, slide?: number) {
+  shown(id: string, before: { id: string } | null, now = Date.now(), byHand = false, slide?: number, opening = before?.id !== id) {
     // Picked by hand after all: the operator knows best.
     this.rejected.delete(id);
     if (before?.id !== id) this.follower.lockTo(id, false, now);
     // Following's move put back by hand straight away: the operator drives for a while.
     if (byHand && now - this.movedAt < UNDO_MS) this.drivingUntil = now + DRIVING_MS;
-    this.byHand = byHand && slide !== undefined ? { id, slide, at: now } : null;
+    this.byHand = byHand && slide !== undefined ? { id, slide, at: now, hold: opening ? OPEN_HOLD_MS : HAND_HOLD_MS } : null;
   }
 
-  hear({ recent, final, current, follow, now }: Heard): Outcome {
+  hear({ recent, final, current, follow, sameSong = false, now }: Heard): Outcome {
     const f = this.follower;
     const pick = (idx: SongIndex | null, only?: string) => {
       if (!idx) return null;
@@ -218,6 +241,8 @@ export class FollowEngine {
       candidates: m?.candidates ?? [],
       chosen: chosen ? { id: chosen.id, slide: chosen.slide } : null,
       sung: !!chosen?.confident && chosen.id === current?.id,
+      score: chosen?.confident && chosen.id === current?.id ? chosen.score : 0,
+      would: null as Outcome["would"],
       locked: !!f.lock,
       playlist: !!inSet,
     };
@@ -230,16 +255,30 @@ export class FollowEngine {
       [...((c.confident && c.id === current?.id) || c.score >= OFFER_MIN ? [{ id: c.id, slide: c.slide, score: c.score }] : []), ...others.filter((o) => o.id !== c.id)].slice(0, 3);
     // Nothing clear. Following a locked song, nothing to suggest either.
     if (!chosen) return out("none", f.lock ? [] : others);
+    // The next slide in the order the church sings it, else as written.
+    const next = current ? (current.next ?? current.slide + 1) : -1;
+    // On the slide being sung, at its last line, with one after it.
+    const ending = () => {
+      const at = this.library && current ? this.pos(this.library, current.id) : -1;
+      return at >= 0 && !!current && chosen.id === current.id && chosen.slide === current.slide && next >= 0 && next < this.library!.songs[at].slides.length && this.library!.atLastLine(at, current.slide, recent);
+    };
     if (!chosen.confident || !follow) {
+      if (chosen.confident && chosen.id === current?.id) {
+        if (final && chosen.slide === next && chosen.score >= MOVE_MIN) base.would = { slide: next, how: "auto" };
+        else if (ending()) base.would = { slide: next, how: "early" };
+      }
       return out("suggest", offer(chosen));
     }
+    // Another song is the operator's to put up.
+    if (sameSong && chosen.id !== current?.id) return out("suggest", offer(chosen));
     // Still finishing the line the screen already moved on from.
     if (f.holdsBack(chosen.id, chosen.slide, now)) return out("hold", []);
     // The operator is driving (put following's move back): its moves are only suggested.
     if (now < this.drivingUntil && current?.id === chosen.id) return out("suggest", offer(chosen));
     // The operator just put a slide of this song up: nothing moves it (the next slide included) for a while.
     const hand = this.byHand;
-    const handHeld = !!hand && !!current && hand.id === current.id && now - hand.at < HAND_HOLD_MS;
+    if (hand && final && chosen.id === hand.id && chosen.slide === hand.slide && chosen.score >= MOVE_MIN && now - hand.at >= AGREED_AFTER_MS) this.byHand = null;
+    const handHeld = !!this.byHand && !!current && this.byHand.id === current.id && now - this.byHand.at < this.byHand.hold;
     if (handHeld && chosen.id === current!.id && chosen.slide !== current!.slide) return out("hold", []);
     // Move only when the same slide wins twice in a row (or the line is
     // finished), so a half-heard phrase doesn't flick the screen.
@@ -260,8 +299,7 @@ export class FollowEngine {
     // Within the song, only on to the next slide by itself: in services replayed (2026-12-06), its
     // moves to the next slide were right 61 times of 90, its jumps (back a slide, or further either
     // way) 39 of 253. A jump is only suggested: the slide being sung shows for the operator to put up.
-    const next0 = current ? (current.next ?? current.slide + 1) : -1;
-    if (current?.id === chosen.id && chosen.slide !== current.slide && chosen.slide !== next0) return out(settled ? "suggest" : "hold", settled ? offer(chosen) : []);
+    if (current?.id === chosen.id && chosen.slide !== current.slide && (chosen.slide !== next || chosen.score < MOVE_MIN)) return out(settled ? "suggest" : "hold", settled ? offer(chosen) : []);
     if (settled && (current?.id !== chosen.id || current.slide !== chosen.slide)) {
       this.newSong = { id: "", lines: 0 };
       this.movedAt = now;
@@ -269,12 +307,7 @@ export class FollowEngine {
     }
     // On the slide being sung, at its last line: the next slide goes up
     // now, so people read the line before they sing it.
-    const idx = this.library;
-    const at = idx && current ? this.pos(idx, current.id) : -1;
-    const song = at >= 0 ? idx!.songs[at] : null;
-    // The next slide in the order the church sings it, else as written.
-    const next = current?.next ?? (current ? current.slide + 1 : -1);
-    if (!handHeld && now >= this.drivingUntil && song && current && current.id === chosen.id && current.slide === chosen.slide && next >= 0 && next < song.slides.length && idx!.atLastLine(at, current.slide, recent)) {
+    if (!handHeld && now >= this.drivingUntil && current && ending()) {
       f.wentEarly(current.id, current.slide, now);
       this.movedAt = now;
       return out("early", [], { id: current.id, slide: next, how: "early" });

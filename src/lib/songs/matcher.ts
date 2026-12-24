@@ -364,7 +364,8 @@ export class SongIndex {
     const scored: Candidate[] = [];
     let inCurrent: Candidate | null = null;
     for (const [song, list] of hits) {
-      const run = bestRun(list);
+      // The song on screen: a line two of its slides share is the one that's up.
+      const run = bestRun(list, current?.song === song ? current.slide : undefined);
       let s = run.score;
       let slide = run.slide;
       // Prefer the song being sung, and within it the slides just ahead.
@@ -489,8 +490,13 @@ type Hit = { at: number; slide: number; weight: number; phrase?: number };
  * The best run of phrases through one song: heard in order, each on the
  * same slide as the one before or a slide or two further on. Returns its
  * score and the slide it ends on (where the singer is now).
+ *
+ * `up`: the slide on screen, for the song that's up. Slides often end
+ * alike ("Everything to God in prayer" closes two in What a Friend): words
+ * on both count once, and what fits both is the slide that's up, else the
+ * earlier. (The later one won, two slides on, and following stopped there.)
  */
-function bestRun(list: Hit[]): { score: number; slide: number; reach: number } {
+function bestRun(list: Hit[], up?: number): { score: number; slide: number; reach: number } {
   const hits = [...list].sort((a, b) => a.at - b.at);
   const best = new Array<number>(hits.length);
   const prev = new Array<number>(hits.length).fill(-1);
@@ -499,6 +505,7 @@ function bestRun(list: Hit[]): { score: number; slide: number; reach: number } {
     let before = 0;
     for (let j = 0; j < i; j++) {
       const step = hits[i].slide - hits[j].slide;
+      if (up !== undefined && step > 0 && hits[j].at === hits[i].at) continue;
       if (step >= 0 && step <= 2 && best[j] > before) {
         before = best[j];
         prev[i] = j;
@@ -506,7 +513,9 @@ function bestRun(list: Hit[]): { score: number; slide: number; reach: number } {
     }
     best[i] = hits[i].weight + before;
     // The highest run wins; between equal runs, the one heard last.
-    if (best[i] > top.score + 1e-9 || (Math.abs(best[i] - top.score) < 1e-9 && hits[i].at >= top.at)) {
+    const level = Math.abs(best[i] - top.score) < 1e-9;
+    const keep = up !== undefined && level && hits[i].at === top.at && (top.slide === up || (hits[i].slide !== up && hits[i].slide > top.slide));
+    if (best[i] > top.score + 1e-9 || (level && hits[i].at >= top.at && !keep)) {
       top = { score: best[i], slide: hits[i].slide, at: hits[i].at, end: i };
     }
   }

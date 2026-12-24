@@ -288,3 +288,73 @@ describe("FollowEngine, talk that shares a few words with a song", () => {
     expect(o.suggestions[0]).toMatchObject({ id: "river", slide: 1 });
   });
 });
+
+// The console's Follow switch (2026-12-24): only within the song that's up.
+describe("FollowEngine, the Follow switch", () => {
+  const friend = new SongIndex([
+    {
+      id: "friend",
+      title: "What a Friend",
+      slides: [
+        { text: "What a Friend we have in Jesus,\nAll our sins and griefs to bear!" },
+        { text: "What a privilege to carry\nEverything to God in prayer!" },
+        { text: "O what peace we often forfeit,\nO what needless pain we bear," },
+        { text: "All because we do not carry\nEverything to God in prayer!" },
+        { text: "Have we trials and temptations?\nIs there trouble anywhere?" },
+      ],
+    },
+    { id: "grace", title: "Amazing Grace", slides: [{ text: "Amazing grace how sweet the sound\nThat saved a wretch like me" }, { text: "I once was lost but now am found\nWas blind but now I see" }] },
+  ]);
+  const on = (slide: number, at = 0) => {
+    const e = new FollowEngine();
+    e.library = friend;
+    e.shown("friend", { id: "friend" }, at, true, slide);
+    return e;
+  };
+  const line = (recent: string, slide: number, now: number, more: Partial<Heard> = {}) => heard(recent, { current: { id: "friend", slide, next: slide + 1 }, sameSong: true, now, ...more });
+  const ONE = "what a friend we have in jesus all our sins and griefs to bear";
+  const TWO = "what a privilege to carry everything to god in prayer";
+
+  it("a last line another slide ends with too is the one on screen", () => {
+    const e = new FollowEngine();
+    e.library = friend;
+    e.shown("friend", { id: "friend" }, 0);
+    expect(e.hear(line(`${ONE} ${TWO}`, 1, 10_000)).show).toEqual({ id: "friend", slide: 2, how: "early" });
+    e.shown("friend", { id: "friend" }, 60_000);
+    expect(e.hear(line("all because we do not carry everything to god in prayer", 3, 61_000)).show).toEqual({ id: "friend", slide: 4, how: "early" });
+  });
+
+  it("never puts another song up", () => {
+    const e = on(1);
+    const grace = "amazing grace how sweet the sound that saved a wretch like me";
+    e.hear(line(grace, 1, 60_000));
+    const o = e.hear(line(`${grace} i once was lost but now am found was blind but now i see`, 1, 66_000));
+    expect(o.show).toBeNull();
+    expect(o.suggestions[0]).toMatchObject({ id: "grace" });
+  });
+
+  it("carries on once the slide picked by hand is heard being sung", () => {
+    const e = on(1);
+    expect(e.hear(line(TWO, 1, 2_000)).show).toBeNull();
+    expect(e.hear(line(TWO, 1, 7_000)).show).toMatchObject({ slide: 2 });
+  });
+
+  it("starts sooner after a song is opened than after a slide is picked", () => {
+    const e = new FollowEngine();
+    e.library = friend;
+    e.shown("friend", null, 0, true, 0);
+    expect(e.hear(line(ONE, 0, 9_000)).show).toMatchObject({ slide: 1 });
+  });
+
+  it("goes nowhere from the last slide of the order", () => {
+    const e = on(1);
+    expect(e.hear(line(TWO, 1, 60_000, { current: { id: "friend", slide: 1, next: -1 } })).show).toBeNull();
+  });
+
+  it("off, says what it would have done and moves nothing", () => {
+    const o = on(1).hear(line(TWO, 1, 60_000, { follow: false }));
+    expect(o.show).toBeNull();
+    expect(o.would).toEqual({ slide: 2, how: "early" });
+    expect(on(1).hear(line("good morning church", 1, 60_000, { follow: false })).would).toBeNull();
+  });
+});

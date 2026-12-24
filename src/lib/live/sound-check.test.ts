@@ -35,6 +35,12 @@ describe("SoundCheck", () => {
     expect(run(check, START, POOR_SOUND_MS / MINUTE, 0.002, GOOD)).toBe(true);
   });
 
+  it("says nothing about a quiet feed whose words come through (Habitat, 2026-12-23)", () => {
+    const check = new SoundCheck();
+    check.reset(START);
+    expect(run(check, START, 56, 0.002, `${GOOD} ${GOOD} ${GOOD}`)).toBe(false);
+  });
+
   it("tells the operator when sound comes in but no words come out", () => {
     const check = new SoundCheck();
     check.reset(START);
