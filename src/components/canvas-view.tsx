@@ -5,7 +5,7 @@ import { cleanHtml } from "@/lib/slides/clean-html";
 import { loadWebFonts } from "@/lib/slides/web-fonts";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { BUILD_MS, CANVAS_H, CANVAS_W, FIT_MIN, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, FIT_MIN, pageFill, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
 import { useDeviceVideo } from "@/lib/slides/device-video";
 import { drawChart } from "@/lib/slides/chart";
 import { startsHidden, type Fx, type FxFrame } from "@/lib/slides/fx";
@@ -662,9 +662,9 @@ function Picture({ src, fit, scale = 1, blur = 0 }: { src: string; fit: Fit; sca
 
 /** The page's background: its colour, a picture with its fit and effects, and a colour laid over it. */
 function Background({ doc }: { doc: CanvasDoc }) {
-  const { color, image, dim, fit = "cover", scale, blur, overlay = "#000000" } = doc.background;
+  const { image, dim, fit = "cover", scale, blur, overlay = "#000000" } = doc.background;
   return (
-    <div className="absolute inset-0 overflow-hidden" style={{ background: color }}>
+    <div className="absolute inset-0 overflow-hidden" style={{ background: pageFill(doc.background) }}>
       {image && <Picture src={image} fit={fit} scale={scale} blur={blur} />}
       {image && dim > 0 && <div className="absolute inset-0" style={{ background: overlay, opacity: dim }} />}
     </div>

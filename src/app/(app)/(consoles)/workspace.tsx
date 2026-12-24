@@ -20,6 +20,7 @@ import { Slides } from "./slides/slides";
 import { runningConsole } from "./scriptures/use-live-service";
 import { Worship } from "./songs/worship";
 import { ConsoleShortcuts } from "./shortcuts";
+import { OffersFloating } from "./offer-card";
 import { EndServiceSideButton } from "./scriptures/live-controls";
 
 // Scriptures, Song Lyrics and Slides as one workspace. The console opened
@@ -125,6 +126,7 @@ export function Workspace({
         {panel("/scriptures", <ScripturePanel base={base} data={scripture} />)}
         {panel("/songs", <SongsPanel base={base} data={songs} />)}
         {panel("/slides", <SlidesPanel base={base} data={slides} />)}
+        <OffersFloating />
       </div>
       {/* While the open console gets what it needs: the loader, if it takes a moment. */}
       {active && <ConsoleLoader />}
@@ -151,7 +153,7 @@ function SlidesPanel({ base, data }: { base: ConsoleBase; data: Promise<SlidesDa
   const d = useList("slides", base.churchId, use(data), querySlides);
   useLoaded("/slides", "slides", !!d);
   if (!d) return <ConsoleSkeleton />;
-  return <Slides churchId={base.churchId} userId={base.userId} screenToken={base.screenToken} display={base.display} plan={d.plan} initial={d.initial} decks={d.decks} />;
+  return <Slides churchId={base.churchId} churchName={base.churchName} userId={base.userId} screenToken={base.screenToken} display={base.display} plan={d.plan} initial={d.initial} decks={d.decks} />;
 }
 
 /**

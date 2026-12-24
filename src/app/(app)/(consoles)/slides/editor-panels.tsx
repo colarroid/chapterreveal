@@ -251,7 +251,7 @@ export const SidePanel = memo(function SidePanel({
               }}
             />
             <Field label={doc.background.image ? "Colour around it" : "Colour"} className="mt-3">
-              <ColourField value={doc.background.color} onChange={(color) => act.current?.commit({ ...doc, background: { ...doc.background, color } }, "bg-colour")} />
+              <ColourField value={doc.background.color} onChange={(color) => act.current?.commit({ ...doc, background: { ...doc.background, color, gradient: undefined } }, "bg-colour")} />
             </Field>
             {doc.background.image && (
               <button type="button" onClick={() => act.current?.pickBackground()} className={`${BOX} mt-2 w-full justify-center text-xs font-semibold hover:bg-surface-3`}>

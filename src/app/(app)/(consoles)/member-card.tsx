@@ -2,7 +2,7 @@
 
 import { MonitorUp, MonitorX } from "lucide-react";
 import Link from "next/link";
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { QrCode } from "@/components/qr-code";
 import type { DisplayTheme } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
@@ -46,8 +46,10 @@ export function useMemberQr(active: boolean, take: (slide: Slide) => void, give:
       if (d.on) {
         take(d.slide);
         setQr(d.slide);
+        setUpHere(d.slide);
       } else {
         setQr(null);
+        setUpHere(null);
         give();
       }
     };
@@ -55,11 +57,54 @@ export function useMemberQr(active: boolean, take: (slide: Slide) => void, give:
     return () => window.removeEventListener(QR_PROJECT, onProject);
   }, [active, take, give]);
   const drop = useCallback(() => {
+    if (holding.current) setUpHere(null);
     holding.current = false;
     setQr(null);
   }, []);
   return { qr, drop };
 }
+
+// Any slide put up the same way, from a card over whichever console is open
+// (offer-card.tsx): that console shows it in its preview, goes Live, and
+// whatever it puts up next takes its place.
+let upHere: Slide | null = null;
+/** Who has the screen, as last told (lib/live/screen.ts): another console or computer taking it takes this off. */
+let taker: unknown = null;
+if (typeof window !== "undefined")
+  window.addEventListener(SCREEN_TAKEN, (e) => {
+    const by = (e as CustomEvent).detail;
+    if (upHere && taker !== null && by !== taker) setUpHere(null);
+    taker = by;
+  });
+const upListeners = new Set<() => void>();
+const setUpHere = (s: Slide | null) => {
+  if (upHere === s) return;
+  upHere = s;
+  upListeners.forEach((l) => l());
+};
+
+/** Puts a slide up from the console open now. False: none could take it. */
+export function putUpHere(slide: Slide): boolean {
+  const detail: QrProject = { on: true, slide, handled: false };
+  window.dispatchEvent(new CustomEvent(QR_PROJECT, { detail }));
+  return detail.handled;
+}
+
+/** Takes it off, and puts back what was there. */
+export function takeOffHere() {
+  if (upHere) window.dispatchEvent(new CustomEvent(QR_PROJECT, { detail: { on: false, slide: upHere, handled: false } satisfies QrProject }));
+}
+
+/** What's up this way now, if anything. */
+export const useUpHere = () =>
+  useSyncExternalStore(
+    (l) => {
+      upListeners.add(l);
+      return () => upListeners.delete(l);
+    },
+    () => upHere,
+    () => null,
+  );
 
 interface MemberCard {
   link: string;

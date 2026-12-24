@@ -11,6 +11,7 @@
 
 import { CHART_KINDS, CHART_PALETTE, MAX_POINTS, type ChartKind, type ChartPoint } from "./chart";
 import { cleanFx, fxClicks, type Fx } from "./fx";
+import { isMoment, type Moment } from "./moments";
 
 export const CANVAS_W = 1920;
 export const CANVAS_H = 1080;
@@ -21,7 +22,7 @@ const MAX_TEXT = 2000;
 export const FIT_MIN = 0.3;
 
 /** The faces a text layer can use (lib/display/theme.ts FONTS). */
-export const CANVAS_FONTS = ["inter", "serif", "sans", "bold", "elegant", "tall", "classic", "script", "display"] as const;
+export const CANVAS_FONTS = ["inter", "serif", "sans", "bold", "elegant", "tall", "classic", "script", "display", "season"] as const;
 export type CanvasFont = (typeof CANVAS_FONTS)[number];
 export const WEIGHTS = [400, 500, 600, 700, 800] as const;
 export type Weight = (typeof WEIGHTS)[number];
@@ -57,7 +58,12 @@ interface Base {
    * imported layer's; it then has no build, leave, intro or loop.
    */
   fx?: Fx[];
+  /** What it holds on a slide made from words (lib/slides/looks.ts): its title, its time, the look's own drawing. */
+  role?: LayerRole;
 }
+
+export const LAYER_ROLES = ["title", "line", "when", "names", "art", "label1", "label2", "label3", "label4", "number1", "number2", "number3", "number4"] as const;
+export type LayerRole = (typeof LAYER_ROLES)[number];
 
 /** A layer coming in by itself as the page goes up: how, after how long, and how long it takes. */
 export interface LayerIntro {
@@ -328,9 +334,20 @@ export interface Transition {
 /** A page with no transition of its own fades in quickly (0.3 s): slower read as lag on the screens. */
 export const DEFAULT_TRANSITION: Transition = { effect: "fade", speed: "fast" };
 
+/** Colours running into each other: along an angle, or out from a point (shares of the page). */
+export interface PageGradient {
+  /** Degrees (CSS), for one along an angle. */
+  angle?: number;
+  /** Where it's centred, and how far it reaches across and down, in percent, for one from a point. */
+  from?: { x: number; y: number; w: number; h: number };
+  stops: { color: string; at: number }[];
+}
+
 /** The page behind its layers: a colour, and maybe a picture with its effects. */
 export interface PageBackground {
   color: string;
+  /** Drawn instead of the colour (which a screen that doesn't know it shows). */
+  gradient?: PageGradient;
   image?: string;
   public_id?: string;
   /** How the picture covers the page (cover when not set). */
@@ -356,6 +373,18 @@ export interface CanvasDoc {
   notes?: string;
   /** The fonts its imported layers use (an imported presentation's own). */
   fonts?: DeckFont[];
+  /** Made from words (lib/slides/looks.ts): how it's laid out, its look, and the part of the service it's for. */
+  made?: MadeFrom;
+}
+
+export const MADE_KINDS = ["event", "say", "names", "give"] as const;
+export type MadeKind = (typeof MADE_KINDS)[number];
+export const LOOK_KEYS = ["dawn", "linen", "palm", "ink"] as const;
+export type LookKey = (typeof LOOK_KEYS)[number];
+export interface MadeFrom {
+  kind: MadeKind;
+  look: LookKey;
+  moment?: Moment;
 }
 
 /** The most a slide's speaker notes hold. */
@@ -386,6 +415,7 @@ function base(o: Record<string, unknown>): Base {
     ...(o.locked === true && { locked: true }),
     ...(o.hidden === true && { hidden: true }),
     ...(typeof o.group === "string" && ID.test(o.group) && { group: o.group }),
+    ...(LAYER_ROLES.includes(o.role as LayerRole) && { role: o.role as LayerRole }),
     ...cleanBuild(o.build),
     ...(typeof o.leave === "number" && Number.isInteger(o.leave) && o.leave >= 1 && o.leave <= MAX_STEPS && { leave: o.leave }),
     ...cleanIntro(o.intro),
@@ -734,6 +764,37 @@ export function cleanTransition(raw: unknown): Transition | null {
   return t ? { effect: pick(t.effect, TRANSITIONS, DEFAULT_TRANSITION.effect), speed: pick(t.speed, Object.keys(SPEEDS) as TransitionSpeed[], DEFAULT_TRANSITION.speed) } : null;
 }
 
+/** A gradient from anywhere: two to six plain colours, or none. */
+function cleanGradient(raw: unknown): PageGradient | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const g = raw as Record<string, unknown>;
+  const stops = (Array.isArray(g.stops) ? g.stops : []).slice(0, 6).flatMap((s): PageGradient["stops"] => {
+    const x = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
+    return typeof x.color === "string" && HEX.test(x.color) ? [{ color: x.color.toLowerCase(), at: num(x.at, 0, 100, 0) }] : [];
+  });
+  if (stops.length < 2) return undefined;
+  if (g.from && typeof g.from === "object") {
+    const f = g.from as Record<string, unknown>;
+    return { from: { x: num(f.x, -100, 200, 50), y: num(f.y, -100, 200, 50), w: num(f.w, 5, 300, 100), h: num(f.h, 5, 300, 100) }, stops };
+  }
+  return { angle: num(g.angle, 0, 360, 180), stops };
+}
+
+/** A page's background as CSS: its gradient, else its colour. */
+export function pageFill(bg: Pick<PageBackground, "color" | "gradient">): string {
+  const g = bg.gradient;
+  if (!g) return bg.color;
+  const stops = g.stops.map((s) => `${s.color} ${s.at}%`).join(", ");
+  return g.from ? `radial-gradient(${g.from.w}% ${g.from.h}% at ${g.from.x}% ${g.from.y}%, ${stops})` : `linear-gradient(${g.angle ?? 180}deg, ${stops})`;
+}
+
+function cleanMade(raw: unknown): MadeFrom | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const m = raw as Record<string, unknown>;
+  if (!MADE_KINDS.includes(m.kind as MadeKind) || !LOOK_KEYS.includes(m.look as LookKey)) return undefined;
+  return { kind: m.kind as MadeKind, look: m.look as LookKey, ...(isMoment(m.moment) && { moment: m.moment }) };
+}
+
 export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): CanvasDoc {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const bg = o.background && typeof o.background === "object" ? (o.background as Record<string, unknown>) : {};
@@ -743,6 +804,8 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
     .map((l) => layer(l, media))
     .filter((l): l is Layer => !!l);
   const transition = cleanTransition(o.transition);
+  const gradient = cleanGradient(bg.gradient);
+  const made = cleanMade(o.made);
   // Ids are how the editor finds a layer: no two alike.
   const seen = new Set<string>();
   for (const l of layers) {
@@ -753,6 +816,7 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
     v: 1,
     background: {
       color: colour(bg.color, "#000000"),
+      ...(gradient && { gradient }),
       ...(image && { image }),
       ...(image && typeof bg.public_id === "string" && bg.public_id.length < 300 && { public_id: bg.public_id }),
       ...(image && FITS.includes(bg.fit as Fit) && bg.fit !== "cover" && { fit: bg.fit as Fit }),
@@ -763,6 +827,7 @@ export function parseCanvas(raw: unknown, media: (url: unknown) => boolean): Can
     },
     layers,
     ...(transition ? { transition } : {}),
+    ...(made && { made }),
     ...(typeof o.notes === "string" && o.notes.trim() ? { notes: o.notes.slice(0, MAX_NOTES) } : {}),
     ...((): { fonts?: DeckFont[] } => {
       // Only fonts from this app's own storage, under names its layers can't mistake for anything else.
@@ -823,7 +888,7 @@ export function emptyCanvas(): CanvasDoc {
 }
 
 /** Whether a page has anything on it: a layer, a picture, a colour of its own, or notes. */
-export const hasContent = (doc: CanvasDoc) => doc.layers.length > 0 || !!doc.background.image || doc.background.color !== PAGE_COLOUR || !!doc.notes?.trim();
+export const hasContent = (doc: CanvasDoc) => doc.layers.length > 0 || !!doc.background.image || !!doc.background.gradient || doc.background.color !== PAGE_COLOUR || !!doc.notes?.trim();
 
 /**
  * The words a page starts with, in the look of a text slide: a small line in

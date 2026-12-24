@@ -60,7 +60,7 @@ export async function querySlides(supabase: SupabaseClient, churchId: string): P
     supabase.from("slides").select("id, kind, title, body, image_url, images, position, expires_at, deck_id, fit, heading, canvas, updated_at, notes, transition").eq("church_id", churchId).order("position").order("created_at"),
     supabase.rpc("church_plan", { p_church: churchId }),
   ]);
-  const { data: decks, error: deckError } = await supabase.from("slide_decks").select("id, name, position, look").eq("church_id", churchId).order("position").order("created_at");
+  const { data: decks, error: deckError } = await supabase.from("slide_decks").select("id, name, position, look, every_service").eq("church_id", churchId).order("position").order("created_at");
   const problem = error ?? deckError;
   if (problem) throw new Error(`Could not load slides: ${problem.message}`);
   return { plan: (plan as Plan) === "paid" ? "paid" : "free", initial: (data ?? []) as SavedSlide[], decks: (decks ?? []) as SlideDeck[] };

@@ -12,7 +12,7 @@ export type Background =
   | { type: "image"; url: string }
   | { type: "video"; url: string };
 
-export type FontKey = "inter" | "serif" | "sans" | "bold" | "elegant" | "tall" | "classic" | "script" | "display";
+export type FontKey = "inter" | "serif" | "sans" | "bold" | "elegant" | "tall" | "classic" | "script" | "display" | "season";
 
 /** How a new lyric slide comes onto the screen (songs; on by default). */
 export type LyricTransition = "drop" | "rise" | "fade" | "zoom" | "none";
@@ -160,6 +160,7 @@ export const FONTS: { key: FontKey; label: string; family: string; weight: numbe
   // A script: for a word or two, large ("Welcome", "Celebrating you"), never a verse or lyrics to read.
   { key: "script", label: "Script (Great Vibes)", family: 'var(--font-script-face), "Brush Script MT", cursive', weight: 400 },
   { key: "display", label: "Display (DM Serif)", family: "var(--font-display-face), Georgia, serif", weight: 400 },
+  { key: "season", label: "Season (Season Serif)", family: "var(--font-serif-face), Georgia, serif", weight: 500 },
 ];
 
 /** The song themes (Design → Song Lyrics → Theme): Classic, the lines as set under Text, or Neon. */

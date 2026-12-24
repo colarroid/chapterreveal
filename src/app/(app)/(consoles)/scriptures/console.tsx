@@ -46,6 +46,8 @@ import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../
 import { useUpgrade } from "../../upgrade";
 import { useConsoleActive } from "../active";
 import { SideColumn, useMemberQr } from "../member-card";
+import { OffersHeard } from "../offer-card";
+import { useSlideOffers } from "@/lib/slides/slide-offers";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
@@ -2016,7 +2018,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       setKept(true);
     };
   }, [putUp, asideAskedBack, showAside]);
-  const armed = takeDown.mode !== "manual" && auto && (!!onAir || (isLive && !!pointUp)) && !kept;
+  const armed = takeDown.mode !== "manual" && auto && !qr && (!!onAir || (isLive && !!pointUp)) && !kept;
   const [takeDownLeftNow, setTakeDownLeft] = useState<number | null>(null);
   const [readingNow, setReading] = useState(false);
   const takeDownLeft = armed ? takeDownLeftNow : null;
@@ -2148,6 +2150,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   useEffect(() => {
     screen.current?.points(linkKey ? (JSON.parse(linkKey) as Slide) : null);
   }, [linkKey, token]);
+  const offers = useSlideOffers().length;
   const previewSlide = qr ?? pointOnAir ?? pointWaiting ?? selectedSlide;
   const previewLive = !!onAir || (isLive && !!qr) || !!pointOnAir;
 
@@ -2470,6 +2473,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                   <span className="console-action text-accent">Show</span>
                 </button>
               )}
+              <OffersHeard />
               {live.answers.map((a) => (
                 <AnswerCard
                   key={a.key}
@@ -2502,7 +2506,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                   bible={bible}
                   s={s}
                   hotkey={i < 9 ? i + 1 : undefined}
-                  onAir={isOnAir(s.ref)}
+                  onAir={!qr && isOnAir(s.ref)}
                   onShow={showCard}
                   onDismiss={live.dismiss}
                   quoteBible={live.quoteBible}
@@ -2512,7 +2516,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                 <UnsureFold count={unsure.length} what="verse" open={showUnsure} onToggle={() => setShowUnsure((v) => !v)} />
               )}
               {showUnsure && unsure.map((s) => <SuggestionCard key={s.key} bible={bible} s={s} onShow={showCard} onDismiss={live.dismiss} quoteBible={live.quoteBible} />)}
-              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && live.answers.length === 0 && points.length === 0 && editingPoint === null && unsure.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
+              {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && live.answers.length === 0 && points.length === 0 && editingPoint === null && unsure.length === 0 && offers === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}
             </div>
           </section>
   
