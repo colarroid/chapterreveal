@@ -595,6 +595,7 @@ export function Worship({
     if (!song) return;
     // How a song first came up, for History (songs_shown.source, migration 0061).
     if (currentRef.current?.id !== id) {
+      setSuggestions([]);
       songHow.current.set(id, how === "early" ? "auto" : how);
       firstUp.current = { id, at: Date.now(), auto: how === "auto" || how === "early" };
     }
@@ -1109,8 +1110,12 @@ export function Worship({
   /** Opens a song at the start of its order. */
   function open(id: string) {
     const c = startOf(id);
+    // On from a song that was up: its last words aren't this one's, and brought it back as an offer.
+    if (upSong.current && upSong.current !== id) sung.current = "";
     currentRef.current = c;
     setCurrent(c);
+    // Offered while another song was open (that song itself, now, among them): the next words bring any that still fit.
+    setSuggestions([]);
   }
 
   /** Puts a saved song into the console's songs straight away, not after a reload of them all. */
@@ -1295,9 +1300,10 @@ export function Worship({
   const resetRow = useCallback((id: string) => rowActions.current.reset(id), []);
 
   const onAir = isLive && !cleared ? (qr ?? selectedSlide) : null;
-  // Suggestions that aren't what's already up, with their titles.
+  // Other songs it could be, with their titles. Never the song that's open: another line of it heard came
+  // up as "Sounds like" that same song (2026-12-24, line after line; of 396 such offers in services, one was used).
   const picks = (live.phase === "idle" ? [] : suggestions)
-    .filter((x) => current?.id !== x.id || current.slide !== x.slide)
+    .filter((x) => x.id !== current?.id)
     .map((x) => ({ ...x, title: songs?.[byId.get(x.id) ?? -1]?.title }))
     .filter((x): x is Suggested & { title: string } => !!x.title);
   // For Alt+1, 2, 3.
@@ -1508,8 +1514,8 @@ export function Worship({
                   </div>
                 )}
 
-                {/* Heard, but not sure enough (or Follow is off): the songs it
-                    could be, best first. One click (or Alt+1, 2, 3) puts one up. */}
+                {/* Another song heard: the ones it could be, best first. One click
+                    (or Alt+1, 2, 3) puts one up. */}
                 {picks.length > 0 && (
                   <div className="mx-3 mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-accent-fill/10 px-2.5 py-2">
                     <span className="console-action mr-1 inline-flex items-center gap-1.5 text-accent">
