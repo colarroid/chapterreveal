@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LOOK_KEYS, newText, pageFill, parseCanvas, type TextLayer } from "./canvas";
-import { buildSlide, redraw, saidOf, type Said } from "./looks";
+import { pageFill, parseCanvas } from "./canvas";
+import { buildSlide, LOOK_KEYS, type Said } from "./looks";
 
 const SAID: Said[] = [
   { kind: "event", title: "Crossover night", day: "Thursday 31 December", time: "10:00 pm", line: "Main auditorium" },
@@ -10,53 +10,21 @@ const SAID: Said[] = [
   { kind: "names", title: "Happy birthday", names: ["Tolu Adeyemi", "Emeka Obi"] },
   { kind: "give", title: "Offering", line: "Our church", accounts: [1, 2, 3].map((n) => ({ label: `Fund ${n}`, number: `012345678${n}` })) },
 ];
+const wordsOf = (s: Said) => [s.title, ...("line" in s ? [s.line] : []), ...(s.kind === "event" ? [s.day, s.time] : s.kind === "names" ? s.names : s.kind === "give" ? s.accounts.flatMap((a) => [a.label, a.number]) : [])];
 
 describe("slides made from words", () => {
-  it("reads back what each says, in every look, once saved and loaded", () => {
+  it("says every word, on the page, in every look, once saved and loaded", () => {
     for (const look of LOOK_KEYS)
       for (const s of SAID) {
-        const doc = parseCanvas(JSON.parse(JSON.stringify(buildSlide(s, look, "offering"))), () => false);
-        expect(saidOf(doc)).toEqual(s);
-        expect(doc.made).toEqual({ kind: s.kind, look, moment: "offering" });
-      }
-  });
-
-  it("keeps every word on the page", () => {
-    for (const look of LOOK_KEYS)
-      for (const s of SAID)
-        for (const l of buildSlide(s, look).layers.filter((x) => x.type === "text")) {
-          expect(l.x).toBeGreaterThanOrEqual(0);
-          expect(l.y).toBeGreaterThanOrEqual(0);
+        const doc = parseCanvas(JSON.parse(JSON.stringify(buildSlide(s, look))), () => false);
+        const texts = doc.layers.flatMap((l) => (l.type === "text" ? [l] : []));
+        for (const w of wordsOf(s)) expect(texts.some((l) => l.text.includes(w))).toBe(true);
+        for (const l of texts) {
+          expect(Math.min(l.x, l.y)).toBeGreaterThanOrEqual(0);
           expect(l.x + l.w).toBeLessThanOrEqual(1920);
           expect(l.y + l.h).toBeLessThanOrEqual(1080);
         }
-  });
-
-  it("changes look with words changed, and things added, by hand kept", () => {
-    const doc = buildSlide(SAID[0], "dawn", "announcements");
-    (doc.layers.find((l) => l.role === "title") as TextLayer).text = "Watch night";
-    doc.layers.push(newText({ text: "Bring a friend" }));
-    doc.notes = "Pause here";
-    const next = redraw(doc, { look: "ink" });
-    expect(saidOf(next)).toMatchObject({ title: "Watch night", time: "10:00 pm" });
-    expect(next.layers.some((l) => l.type === "text" && l.text === "Bring a friend")).toBe(true);
-    expect(next.layers.filter((l) => l.role === "title")).toHaveLength(1);
-    expect(next).toMatchObject({ notes: "Pause here", made: { look: "ink", moment: "announcements" } });
-    expect(next.background.gradient).toBeUndefined();
-    // Again: nothing piles up.
-    expect(redraw(redraw(next, { look: "linen" }), { look: "ink" }).layers).toHaveLength(next.layers.length);
-  });
-
-  it("keeps a picture put behind it", () => {
-    const doc = buildSlide(SAID[3], "palm");
-    doc.background.image = "https://example.com/a.jpg";
-    expect(redraw(doc, { look: "dawn" }).background.image).toBe("https://example.com/a.jpg");
-  });
-
-  it("only a slide made here is changed", () => {
-    const doc = parseCanvas({ layers: [newText()] }, () => false);
-    expect(saidOf(doc)).toBeNull();
-    expect(redraw(doc, { look: "ink" })).toBe(doc);
+      }
   });
 });
 

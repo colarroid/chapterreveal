@@ -4,14 +4,16 @@ import { useEffect, useRef } from "react";
 import { onHeardLine } from "@/lib/live/heard";
 import { HeardWindow, SAID_WINDOW_MS, SAME_MOMENT_MS, type ShownHow } from "@/lib/slides/cues";
 import { MomentWatch } from "@/lib/slides/moments";
+import type { HeardMoment } from "@/lib/slides/moments";
 import { currentOffers, dropAllOffers, dropOffer, makeOffer } from "@/lib/slides/slide-offers";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { isListening } from "../scriptures/use-live-service";
-import { canvasOf, toSlide, type SavedSlide } from "./saved-slides";
+import { toSlide, type SavedSlide } from "./saved-slides";
 
 // The right slide, ready: the Slides console hears what the listening
 // console hears, and when a part of the service starts ("let's package our
-// offering", lib/slides/moments.ts) it offers the church's slide for it, as a
+// offering", lib/slides/moments.ts) it offers the church's own slides for it
+// (lib/slides/parts.ts: found by name, or set in the slide's menu), as a
 // card in whichever console is open (offer-card.tsx). The operator puts it
 // up: it never goes up by itself. Each offer is kept (slide_cue_guesses) and
 // each slide that goes up keeps what was said before it (slide_moments), so
@@ -24,10 +26,10 @@ const JUST_UP_MS = 10 * 60_000;
 /** What the offers are made with, kept with each (slide_cue_guesses.model). */
 const MODEL = "phrases v1";
 
-export function useSlideOffering({ churchId, slides, every, onAir, open }: { churchId: string; slides: SavedSlide[]; /** The church's Every service slides, in order. */ every: SavedSlide[]; onAir: string | null; /** Puts a slide up in this console, open on it. */ open: (s: SavedSlide) => void }) {
-  const latest = useRef({ slides, every, onAir, open });
+export function useSlideOffering({ churchId, slides, parts, onAir, open }: { churchId: string; slides: SavedSlide[]; /** The slides ready for each part of a service. */ parts: ReadonlyMap<HeardMoment, SavedSlide[]>; onAir: string | null; /** Puts a slide up in this console, open on it. */ open: (s: SavedSlide) => void }) {
+  const latest = useRef({ slides, parts, onAir, open });
   useEffect(() => {
-    latest.current = { slides, every, onAir, open };
+    latest.current = { slides, parts, onAir, open };
   });
   const heard = useRef(new HeardWindow());
   /** When each slide was last up. */
@@ -45,9 +47,9 @@ export function useSlideOffering({ churchId, slides, every, onAir, open }: { chu
       const now = Date.now();
       wasUp.current.set(slide.id, now);
       if (!serviceId || !isListening()) return;
-      // Slides stepped through in one presentation are one moment (its first slide). Every service's are each their own.
+      // Slides stepped through in one presentation are one moment (its first slide), unless they're each for a part of their own.
       const last = lastKept.current;
-      const stepped = how === "hand" && !latest.current.every.some((x) => x.id === slide.id);
+      const stepped = how === "hand" && ![...latest.current.parts.values()].some((l) => l[0]?.id === slide.id);
       if (stepped && last && last.deck !== null && last.deck === slide.deck_id && now - last.at < SAME_MOMENT_MS) return;
       lastKept.current = { deck: slide.deck_id, at: now };
       void supabaseBrowser()
@@ -64,7 +66,7 @@ export function useSlideOffering({ churchId, slides, every, onAir, open }: { chu
       heard.current.add(serviceId, text, at);
       const moment = watch.hear(serviceId, text, at);
       if (!moment) return;
-      const mine = latest.current.every.filter((s) => canvasOf(s).made?.moment === moment);
+      const mine = latest.current.parts.get(moment) ?? [];
       const now = Date.now();
       if (!mine.length || mine.some((s) => s.id === latest.current.onAir || now - (wasUp.current.get(s.id) ?? 0) < JUST_UP_MS)) return;
       const id = `${moment}-${now}`;

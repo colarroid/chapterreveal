@@ -14,8 +14,6 @@ export interface SlideDeck {
   id: string;
   name: string;
   position: number;
-  /** The church's one that holds the parts of every service (every-service.tsx), migration 0130. */
-  every_service?: boolean;
 }
 
 /**
@@ -51,6 +49,8 @@ export interface SavedSlide {
   notes?: string;
   /** Picture slides: how it comes onto the screen (an imported PowerPoint's own). Null: a gentle fade. Migration 0099. */
   transition?: Transition | null;
+  /** The part of the service it's offered for, set by hand; "none": never. Migration 0130; lib/slides/parts.ts. */
+  moment?: string | null;
 }
 export const isTimer = (s: SavedSlide): s is SavedSlide & { kind: "countdown" | "clock" } => s.kind === "countdown" || s.kind === "clock";
 

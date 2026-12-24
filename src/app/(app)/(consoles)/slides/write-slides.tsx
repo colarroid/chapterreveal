@@ -4,8 +4,7 @@ import { ChevronLeft, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CanvasView } from "@/components/canvas-view";
 import { Button } from "@/components/ui";
-import type { LookKey } from "@/lib/slides/canvas";
-import { buildSlide, saidTitle, type Said } from "@/lib/slides/looks";
+import { buildSlide, saidTitle, type LookKey, type Said } from "@/lib/slides/looks";
 import { readWords } from "@/lib/slides/write";
 import { LookPicker } from "./look-picker";
 import { SaidDialog } from "./said-dialog";
@@ -14,8 +13,6 @@ import { SaidDialog } from "./said-dialog";
 // typed or pasted, each a slide beside them as they're read
 // (lib/slides/write.ts: no AI). What was picked out is marked in the words;
 // a slide is clicked to change it; one look for them all.
-
-export type WriteInto = "every" | "new" | "open";
 
 const EXAMPLE = `1. Midweek service holds this Wednesday, 6pm, main auditorium. Come with a friend.
 
@@ -29,26 +26,19 @@ const BOX = "w-full px-4 py-3.5 text-[15px] leading-[1.6] whitespace-pre-wrap [o
 export function WriteSlides({
   text,
   onText,
-  look: firstLook,
-  into: places,
-  earlier,
+  into,
   onAdd,
   onClose,
 }: {
   /** The words so far: kept by the Slides page, so leaving and coming back loses nothing. */
   text: string;
   onText: (text: string) => void;
-  look: LookKey;
-  /** Where they can go, and why one can't be chosen now. */
-  into: { key: WriteInto; label: string; closed?: string }[];
-  /** How many slides Announcements and Birthdays have now, that the new ones can take the place of. */
-  earlier: { announcements: number; birthdays: number };
-  onAdd: (slides: Said[], look: LookKey, into: WriteInto, replace: boolean) => Promise<string | void>;
+  /** The presentation they go into; none: a new one. */
+  into?: string;
+  onAdd: (slides: Said[], look: LookKey) => Promise<string | void>;
   onClose: () => void;
 }) {
-  const [look, setLook] = useState(firstLook);
-  const [into, setInto] = useState<WriteInto>(() => places.find((p) => !p.closed)?.key ?? places[0].key);
-  const [replace, setReplace] = useState(true);
+  const [look, setLook] = useState<LookKey>("dawn");
   /** Slides changed by hand (or left out: null), by the words they came from. */
   const [changed, setChanged] = useState<Record<string, Said | null>>({});
   const [editing, setEditing] = useState<string | null>(null);
@@ -78,14 +68,10 @@ export function WriteSlides({
     // A last empty line takes up its room, as it does in the box.
     return [...out, { t: `${text.slice(at)}\n`, on: false }];
   }, [read, text]);
-  // What the new ones would take the place of: only the parts they fill.
-  const births = slides.some((s) => s.said.kind === "names");
-  const others = slides.some((s) => s.said.kind !== "names");
-  const old = (others ? earlier.announcements : 0) + (births ? earlier.birthdays : 0);
   const add = async () => {
     setBusy(true);
     setError("");
-    const problem = await onAdd(slides.map((s) => s.said), look, into, into === "every" && replace && old > 0);
+    const problem = await onAdd(slides.map((s) => s.said), look);
     setBusy(false);
     if (problem) setError(problem);
   };
@@ -137,24 +123,12 @@ export function WriteSlides({
           <p className="mt-3 text-[13px] leading-relaxed text-muted">Dates, times, names and account numbers are picked out as you type. Check them before you add the slides.</p>
         </section>
         <section aria-label="The slides" className="@container flex min-h-[320px] flex-col card p-4 lg:min-h-0">
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 pb-4">
             <LookPicker value={look} onPick={setLook} />
-            {places.length > 1 && (
-              <div role="radiogroup" aria-label="Where they go" className="flex flex-wrap gap-1 rounded-lg bg-surface-2 p-1">
-                {places.map((p) => (
-                  <button key={p.key} type="button" role="radio" aria-checked={into === p.key} disabled={!!p.closed} title={p.closed} onClick={() => setInto(p.key)} className={`h-7 rounded-md px-2.5 text-[13px] font-semibold transition disabled:opacity-45 ${into === p.key ? "bg-bg text-ink shadow-card" : "text-muted hover:text-ink"}`}>
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            )}
+            <p className="min-w-0 truncate text-[13px] text-muted">
+              Into <b className="text-ink">{into ?? "a new presentation"}</b>
+            </p>
           </div>
-          {into === "every" && old > 0 && slides.length > 0 && (
-            <label className="mb-4 flex cursor-pointer items-center gap-2.5 text-sm">
-              <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="h-4 w-4 accent-[var(--accent-fill)]" />
-              Take the place of the {old} slide{old === 1 ? "" : "s"} there now
-            </label>
-          )}
           {error && (
             <p role="alert" className="mb-3 text-sm font-semibold text-negative-ink">
               {error}
@@ -182,11 +156,8 @@ export function WriteSlides({
       {open && (
         <SaidDialog
           key={open.from}
-          heading="Change this slide"
           initial={open.said}
           look={look}
-          kinds
-          saveLabel="Done"
           onSave={(said) => {
             setChanged((c) => ({ ...c, [open.from]: said }));
             setEditing(null);

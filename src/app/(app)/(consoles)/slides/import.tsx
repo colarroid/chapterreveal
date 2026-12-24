@@ -12,6 +12,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { Cancelled, showingTasks, startTask, stopIfCancelled, type TaskHandle } from "@/lib/background-tasks";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
 import { useConsoleActive } from "../active";
+import type { ImportFrom } from "./slides-home";
 
 // Importing a presentation into the open one, with nothing to choose: a
 // PowerPoint file or a Google Slides link comes in editable, read here in
@@ -78,19 +79,29 @@ export function ImportPresentation<S>({
   onCancel,
   uploadPicture,
   keepVideos = false,
+  from,
 }: {
   churchId: string;
   deckId: string;
-  onAdded: (slides: S[], note: string) => void;
+  /** `name`: what the file, or the Google presentation, was called. */
+  onAdded: (slides: S[], note: string, name: string) => void;
   onCancel: () => void;
   /** A picture from the file (a layer that moves), into the church's storage. */
   uploadPicture: (file: File) => Promise<{ url: string; public_id: string } | { error: string }>;
   /** Its videos kept on this computer, to play from here (every plan: nothing is uploaded). Off: left out, and said. */
   keepVideos?: boolean;
+  /** Started with a file already picked, or on pasting a link. */
+  from?: ImportFrom;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   /** What's coming in (shown while it does). */
   const [source, setSource] = useState("");
+  /** What it was called, to name a new presentation: "" when only Google knows. */
+  const called = useRef("");
+  const comesFrom = (name: string, title = name.replace(/\.[a-z0-9]{2,5}$/i, "")) => {
+    setSource(name);
+    called.current = title.replace(/_+/g, " ").trim().slice(0, 80);
+  };
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -115,7 +126,7 @@ export function ImportPresentation<S>({
     const said = note ?? `${slides.length} slide${slides.length === 1 ? "" : "s"} imported.`;
     task.current?.done(said);
     task.current = null;
-    onAdded(slides, said);
+    onAdded(slides, said, called.current);
   };
   const done = (r: { slides: S[]; pages: number; capped: boolean }, fellBack = false) =>
     imported(
@@ -215,7 +226,7 @@ export function ImportPresentation<S>({
     setError("");
     const problem = fileProblem(file);
     if (problem) return setError(problem);
-    setSource(file.name);
+    comesFrom(file.name);
     const office = extOf(file.name) !== "pdf";
     try {
       let fellBack = false;
@@ -306,12 +317,12 @@ export function ImportPresentation<S>({
   async function importLink() {
     setError("");
     const url = link.trim();
-    setSource("Google Slides");
+    comesFrom("Google Slides", "");
     setPhase({ kind: "fetching" });
     let copy: { url: string; public_id: string; title: string } | null = null;
     try {
       copy = await post<{ url: string; public_id: string; title: string }>({ action: "link-pptx", url, deck_id: deckId });
-      if (copy.title) setSource(copy.title);
+      if (copy.title) comesFrom(copy.title);
       stopIfStopped();
       const res = await fetch(copy.url, { signal: task.current?.signal });
       if (!res.ok) throw new Error("Couldn't read it");
@@ -337,6 +348,15 @@ export function ImportPresentation<S>({
       setError(e instanceof Error ? e.message : "The import didn't work. Try again.");
     }
   }
+
+  // Picked before this opened: it starts by itself, once.
+  const begun = useRef(false);
+  useEffect(() => {
+    if (!(from instanceof File) || begun.current) return;
+    begun.current = true;
+    void importFile(from);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with the file it opened with
+  }, []);
 
   // How far along: a share of the bar when it's known.
   const share = phase.kind === "words" && phase.of ? Math.min(1, (phase.done + 1) / phase.of) : phase.kind === "uploading" ? phase.progress : null;
@@ -468,7 +488,7 @@ export function ImportPresentation<S>({
               <Link2 size={15} className="shrink-0 text-faint" />
               <label className="min-w-0 flex-1">
                 <span className="sr-only">Google Slides link</span>
-                <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste a Google Slides link" className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-faint" />
+                <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste a Google Slides link" autoFocus={from === "link"} className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-faint" />
               </label>
               <button
                 type="submit"

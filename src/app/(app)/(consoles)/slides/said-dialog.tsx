@@ -4,15 +4,14 @@ import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CanvasView } from "@/components/canvas-view";
 import { Button, IconButton } from "@/components/ui";
-import type { CanvasDoc, LookKey, MadeKind } from "@/lib/slides/canvas";
-import { buildSlide, MAX_ACCOUNTS, MAX_NAMES, redraw, saysSomething, type Said } from "@/lib/slides/looks";
+import { buildSlide, MAX_ACCOUNTS, MAX_NAMES, saysSomething, type LookKey, type Said } from "@/lib/slides/looks";
 
-// Changing what a slide made from words says (lib/slides/looks.ts): its
-// title, day and time, names or accounts, with the slide beside them as it
-// will look. The rest (moving things, pictures) is the editor's.
+// Changing a slide written from words before it's added (write-slides.tsx):
+// its title, day and time, names or accounts, with the slide beside them as
+// it will look. Once added, it opens in the editor like any other.
 
 const FIELD = "inset-field w-full rounded-lg bg-bg px-3 text-sm";
-const KINDS: [MadeKind, string][] = [
+const KINDS: [Said["kind"], string][] = [
   ["say", "Words"],
   ["event", "Event"],
   ["names", "Names"],
@@ -20,7 +19,7 @@ const KINDS: [MadeKind, string][] = [
 ];
 
 /** The same words, laid out another way. */
-function as(kind: MadeKind, s: Said): Said {
+function as(kind: Said["kind"], s: Said): Said {
   const line = "line" in s ? s.line : "";
   if (kind === "event") return { kind, title: s.title, line, day: "", time: "" };
   if (kind === "say") return { kind, title: s.title, line };
@@ -37,80 +36,47 @@ function Text({ label, value, onChange, placeholder, max = 120, autoFocus }: { l
   );
 }
 
-export function SaidDialog({
-  heading,
-  initial,
-  look,
-  doc,
-  kinds = false,
-  saveLabel = "Save",
-  onSave,
-  onClose,
-  onEditor,
-  onRemove,
-}: {
-  heading: string;
-  initial: Said;
-  look: LookKey;
-  /** The slide as it is, when it's already made: what was added to it by hand stays. */
-  doc?: CanvasDoc;
-  /** Lets it be laid out another way (a slide of the church's own). */
-  kinds?: boolean;
-  saveLabel?: string;
-  onSave: (said: Said) => Promise<string | void> | string | void;
-  onClose: () => void;
-  /** Opens it in the editor instead. */
-  onEditor?: () => void;
-  /** Leaves this one out. */
-  onRemove?: () => void;
-}) {
+export function SaidDialog({ initial, look, onSave, onClose, onRemove }: { initial: Said; look: LookKey; onSave: (said: Said) => void; onClose: () => void; /** Leaves this one out. */ onRemove: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
   const [said, setSaid] = useState<Said>(() => (initial.kind === "give" && !initial.accounts.length ? { ...initial, accounts: [{ label: "", number: "" }] } : initial));
   const [names, setNames] = useState(initial.kind === "names" ? initial.names.join("\n") : "");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const now: Said = said.kind === "names" ? { ...said, names: names.split("\n").map((n) => n.trim()).filter(Boolean) } : said;
-  const shown = doc?.made?.kind === now.kind ? redraw(doc, { said: now, look }) : buildSlide(now, look);
-  const save = async () => {
+  const save = () => {
     if (!saysSomething(now)) return setError(!now.title.trim() ? "Give it a title." : now.kind === "give" ? "Add an account number." : "Add a name.");
-    setBusy(true);
-    const problem = await onSave(now);
-    setBusy(false);
-    if (problem) setError(problem);
+    onSave(now);
   };
   return (
     <dialog
       ref={dialog}
-      aria-label={heading}
+      aria-label="Change this slide"
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) onClose();
+        onClose();
       }}
       onKeyDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.target === e.currentTarget && !busy && onClose()}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
       className="dialog-in modal-surface m-auto max-h-[calc(100dvh-32px)] w-[min(860px,calc(100vw-32px))] overflow-y-auto p-0"
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          save();
         }}
         className="p-5"
       >
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="min-w-0 flex-1 text-base font-bold">{heading}</h2>
-          {kinds && (
-            <div role="radiogroup" aria-label="Laid out as" className="flex flex-wrap gap-1">
-              {KINDS.map(([k, label]) => (
-                <button key={k} type="button" role="radio" aria-checked={said.kind === k} onClick={() => setSaid(as(k, said))} className={`h-8 rounded-lg px-3 text-[13px] font-semibold transition ${said.kind === k ? "bg-ink text-bg" : "text-muted hover:bg-surface-2 hover:text-ink"}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+          <h2 className="min-w-0 flex-1 text-base font-bold">Change this slide</h2>
+          <div role="radiogroup" aria-label="Laid out as" className="flex flex-wrap gap-1">
+            {KINDS.map(([k, label]) => (
+              <button key={k} type="button" role="radio" aria-checked={said.kind === k} onClick={() => setSaid(as(k, said))} className={`h-8 rounded-lg px-3 text-[13px] font-semibold transition ${said.kind === k ? "bg-ink text-bg" : "text-muted hover:bg-surface-2 hover:text-ink"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
           <div className="space-y-3.5">
@@ -159,7 +125,7 @@ export function SaidDialog({
           </div>
           <div>
             <div className="corners-plain relative aspect-video overflow-hidden rounded-lg ring-1 ring-line">
-              <CanvasView doc={shown} still />
+              <CanvasView doc={buildSlide(now, look)} still />
             </div>
             {said.kind === "give" && <p className="mt-2 text-xs text-muted">Check each number against your bank&rsquo;s own record before a service.</p>}
           </div>
@@ -170,22 +136,15 @@ export function SaidDialog({
           </p>
         )}
         <div className="mt-5 flex flex-wrap items-center gap-2">
-          {onEditor && (
-            <Button type="button" size="sm" variant="secondary" onClick={onEditor}>
-              Open in the editor
-            </Button>
-          )}
-          {onRemove && (
-            <Button type="button" size="sm" variant="secondary" onClick={onRemove}>
-              Leave it out
-            </Button>
-          )}
+          <Button type="button" size="sm" variant="secondary" onClick={onRemove}>
+            Leave it out
+          </Button>
           <span className="flex-1" />
-          <Button type="button" size="sm" variant="secondary" onClick={onClose} disabled={busy}>
+          <Button type="button" size="sm" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" size="sm" loading={busy}>
-            {saveLabel}
+          <Button type="submit" size="sm">
+            Done
           </Button>
         </div>
       </form>
