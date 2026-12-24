@@ -15,6 +15,7 @@ const CHURCHES = [
   { name: "The Habitat Church", ink: "habitat-ink", colour: "habitat", ratio: 97 / 56 },
   { name: "New Heritage Baptist Church", ink: "new-heritage-ink", colour: "new-heritage", ratio: 1 },
   { name: "CLC Maryland", ink: "clc-maryland-ink", colour: "clc-maryland", ratio: 1 },
+  { name: "City of Christ", ink: "city-of-christ-ink", colour: "city-of-christ", ratio: 300 / 169 },
 ];
 
 const file = (name: string) => `/landing/churches/${name}.webp`;
