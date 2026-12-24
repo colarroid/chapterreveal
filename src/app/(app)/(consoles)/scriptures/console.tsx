@@ -38,6 +38,7 @@ import { allPointsSlide, nextLabel } from "@/lib/live/point-list";
 import { scripturesBetween, SermonContext, type SermonState } from "@/lib/live/sermon-context";
 import { scriptureIntent } from "@/lib/live/scripture-intent";
 import { PointTracker, pointWords, type HeardPoint, POINT_CONTEXT_CHARS } from "@/lib/live/sermon-points";
+import { samePoint, UnnumberedPoint, type UnnumberedHeard } from "@/lib/live/unnumbered-point";
 import { MAX_PASSAGES, NEW_TITLE_MS, TitleTracker, titlePassages, typedPassages } from "@/lib/live/sermon-title";
 import { FIX_TRIES, FIX_WITHIN_MS, mayCorrect } from "@/lib/live/point-fix";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -58,8 +59,8 @@ import { TodayScriptures, withPlanned } from "./today-scriptures";
 import { ChapterList } from "./chapter-list";
 import { VerseSearch } from "./verse-search";
 import { usePointsLink } from "./points-link";
-import { PanelTitle, SuggestionCard, NotFoundCard, AnswerCard, EmptyState, TakeDownBadge } from "./cards";
-import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart, sameVerse } from "./console-parts";
+import { PanelTitle, SuggestionCard, NotFoundCard, AnswerCard, EmptyState, TakeDownBadge, UnsureFold } from "./cards";
+import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, foldedPoints, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart, sameVerse } from "./console-parts";
 
 interface Props {
   churchId: string;
@@ -814,7 +815,9 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   const lookBackRef = useRef<() => void>(() => {});
   /** Looks back once for a first point never numbered, when point two comes (see findFirstRef.current below). */
   const findFirstRef = useRef<(p: HeardPoint) => void>(() => {});
-  /** The rows folded away (isFaint) shown too. */
+  /** Points made without a number ("I want to make a point, and that point is…"). */
+  const unnumbered = useRef<UnnumberedPoint | null>(null);
+  /** The rows folded away (foldedPoints) shown too. */
   const [showFaint, setShowFaint] = useState(false);
   /** The verses the AI said no to, unfolded. */
   const [showUnsure, setShowUnsure] = useState(false);
@@ -865,13 +868,13 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       const verse = up ? `${up.label}: ${up.lines.map((l) => l.text).join(" ")}`.slice(0, 400) : "";
       return { earlier: titled.current, before, verse, up };
     };
-    const askTitle = async (p: HeardPoint): Promise<Titled> => {
+    const askTitle = async (p: HeardPoint, unnumbered = false): Promise<Titled> => {
       const { earlier, before, verse } = contextOf(p);
       const asked = Date.now();
       const res = await fetch("/api/sermons/point", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: p.label, text: p.text, earlier, before, verse, overview: !!p.overview, count: p.count, announced: p.announced, question: p.question }),
+        body: JSON.stringify({ label: p.label, text: p.text, earlier, before, verse, overview: !!p.overview, count: p.count, announced: p.announced, question: p.question, unnumbered }),
       }).catch(() => null);
       const data = (await res?.json().catch(() => null)) as Titled["data"];
       return { res, data, asked };
@@ -954,6 +957,8 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
           if (mine) return;
           sermon.current.titled(p.label, point.title);
           outlineChanged();
+          // Said first without a number, then with one ("I want to make a point… And the first point is…"): one row.
+          change((list) => list.filter((x) => !(x.unnumbered && !x.byHand && pointUpRef.current !== x.label && samePoint(x.title, point.title))));
           change((list) => (list.some((x) => x.label === point.label) ? list.map((x) => (x.label === point.label ? { ...point, heardAt: x.heardAt ?? heardAt } : x)) : [...list, point]));
           if (!goes) return;
           if (!liveRef.current && !(aside && screenHeldHere(screen.current))) setPointNext(point);
@@ -985,18 +990,39 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
         sermon.current.resume(labels, Date.now());
         outlineChanged();
       },
-      // Its first whole sentence heard: with Auto on, its title is asked for now, and a sure one goes
-      // up without waiting for the rest (lib/live/sermon-points.ts EARLY_MIN_MS). Otherwise it's heard out.
+      // Its first whole sentence heard: its title is asked for now, and a sure one is on its row (with Auto
+      // on, on the screen) without waiting for the rest (lib/live/sermon-points.ts EARLY_MIN_MS). Otherwise it's heard out.
       (p, accept) => {
-        if (!autoRef.current) return;
         void (async () => {
           const got = await askTitle(p);
-          if (!got.data?.title || !got.data.sure || !(p.strong || !p.restart) || !autoRef.current) return;
-          if (accept()) onPoint(p, got);
+          if (got.data?.title && got.data.sure && (p.strong || !p.restart)) {
+            if (accept()) onPoint(p, got);
+            return;
+          }
+          // Not sure, or not a point says the AI: on its row now, for the operator to check, while the rest is heard
+          // out. "The first point is do not walk alone" was seen 32 seconds after it was said (Grace Assembly, 2026-12-24).
+          const words = got.data?.title || (got.data?.why === "not-a-point" && !got.data.part ? pointWords(p.said) : "");
+          if (!words || !p.strong || p.restart || pointsRef.current.some((x) => x.label === p.label)) return;
+          change((list) => [...list, { label: p.label, title: words, heardAt: p.at ?? Date.now(), faint: true }]);
         })();
       },
     );
     tracker.current = t;
+    // A point made without a number: a card, never up by itself. Led into outright it's kept whatever the AI
+    // says; "my point is…", said in passing as often, only when the AI takes it for a point.
+    const un = new UnnumberedPoint((h: UnnumberedHeard) => {
+      let label = "Key point";
+      for (let n = 2; pointsRef.current.some((x) => x.label === label); n++) label = `Key point ${n}`;
+      logPointRef.current("heard", label, { strong: h.clear, heard: h.text });
+      void (async () => {
+        const { res, data } = await askTitle({ label: "Point", series: "point", number: 1, text: h.text, said: h.said, strong: h.clear, at: h.at }, true);
+        const title = data?.title || (h.clear && !data?.part ? pointWords(h.said) : "");
+        logPointRef.current("titled", label, { title: data?.title ?? null, sure: false, why: data?.title ? "said without a number" : !res ? "No connection" : data?.why === "not-a-point" ? "AI said it isn't a point" : "AI gave no title" });
+        if (!title || pointsRef.current.some((x) => x.label === label || samePoint(x.title, title))) return;
+        change((list) => [...list, { label, title, heardAt: h.at, unnumbered: true, ...(data?.title ? { waiting: "Said without a number. Check the words, then show it" } : { faint: true }) }]);
+      })();
+    });
+    unnumbered.current = un;
     // The sermon's title: titled by the AI (api/sermons/title) and held to the
     // same rules as a point. With Auto on, a sure one goes up by itself, once;
     // any other waits on its card, first on the list. The passage named with
@@ -1095,7 +1121,9 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       const now = Date.now();
       const st = sermon.current.state();
       const part = partWatch.current.part(now);
-      t.heard(text, now, { praying: prayerWatch.current.praying(now), story: st.activity === "illustration", closed: st.conclusionAt !== null, part });
+      const context = { praying: prayerWatch.current.praying(now), story: st.activity === "illustration", closed: st.conclusionAt !== null, part };
+      t.heard(text, now, context);
+      un.heard(text, now, { ...context, numbered: t.hearing });
       tt.heard(text, now, part);
       // The point just put up, said again with its wording put right ("Distraction. Not detraction."):
       // with Auto on, the AI gives the corrected title and it replaces the one up.
@@ -1120,6 +1148,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
     };
     const tick = setInterval(() => {
       t.tick(Date.now());
+      un.tick(Date.now());
       tt.tick(Date.now());
     }, 1000);
     return () => {
@@ -1130,6 +1159,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   // A new service starts with no points.
   useEffect(() => {
     tracker.current?.reset();
+    unnumbered.current?.reset();
     titleTracker.current?.reset();
     titleShown.current = 0;
     titleHeld.current = false;
@@ -1170,12 +1200,20 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
     if (!aside && !liveRef.current) return;
     logPoint("shown", p.label, { title: p.title, how });
     if (pointNextRef.current?.label === p.label) setPointNext(null);
-    // Shown: no longer waiting.
-    if (pointsRef.current.some((x) => x.label === p.label && x.waiting)) {
+    // One the outline hasn't got (made without a number, or found looking back) is the sermon's once the operator shows it.
+    if (how === "operator" && !p.sermonTitle && !p.points && !sermon.current.state().points.some((x) => x.label === p.label)) {
+      sermon.current.point({ label: p.label, number: pointsRef.current.length }, timeNow());
+      sermon.current.titled(p.label, p.title);
+      outlineChanged();
+    }
+    // Shown: no longer waiting, nor unsure.
+    if (pointsRef.current.some((x) => x.label === p.label && (x.waiting || x.faint || x.untitled))) {
       pointsRef.current = pointsRef.current.map((x) => {
         if (x.label !== p.label) return x;
         const rest = { ...x };
         delete rest.waiting;
+        delete rest.faint;
+        delete rest.untitled;
         return rest;
       });
       setPoints(pointsRef.current);
@@ -2022,6 +2060,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   const isOnAir = (r: VerseRef) => !!selection && !!onAir && sameVerse(selection.ref, r);
   const cards = heardCards.filter((s) => s.look !== "no" || isOnAir(s.ref));
   const unsure = heardCards.filter((s) => !cards.includes(s));
+  const folded = foldedPoints(points);
   /**
    * Esc or B: the main screen's words first, then (pressed again) a point on
    * the points link alone. Not live here: everything, whichever console put it up.
@@ -2204,7 +2243,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                       <ListOrdered size={14} aria-hidden /> Sermon points
                       {onlyPoints(points).length > 0 && <span className="console-label text-faint tabular-nums">{onlyPoints(points).length}</span>}
                     </p>
-                    {onlyPoints(points).length > 1 &&
+                    {(shownPoints(points).length > 1 || pointUp === ALL_POINTS || asideUp === ALL_POINTS) &&
                       (pointUp === ALL_POINTS || asideUp === ALL_POINTS ? (
                         <button type="button" onClick={() => takeOffPoint(ALL_POINTS)} title="Take the list off the screen" className="shrink-0 rounded-md px-2 py-1 console-action text-accent transition hover:bg-accent-fill/15">
                           Take off all
@@ -2249,7 +2288,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                     {[...points, ...(editingPoint?.key === null ? [null] : [])].map((p, i) => {
                       const editing = editingPoint && (p ? editingPoint.key === p.label : editingPoint.key === null) ? editingPoint : null;
                       const isUp = !!p && (pointUp === p.label || asideUp === p.label);
-                      if (p && isFaint(p) && !showFaint && !isUp && !editing) return null;
+                      if (p && folded.has(p.label) && !showFaint && !isUp && !editing) return null;
                       // The title stays first: only the points move.
                       const movable = !!p && !p.sermonTitle && !editing && onlyPoints(points).length > 1;
                       // Where a dragged point lands: a line above this one (or below, dragging down).
@@ -2363,8 +2402,12 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                                 {!!p.sermonTitle?.passages?.length && <span className="mt-0.5 block text-xs text-muted">{p.sermonTitle.passages.join(" · ")}</span>}
                                 {/* What it's being preached from, as the outline has it. */}
                                 {!p.sermonTitle && scripturesOf(outline, onlyPoints(points), p.label).length > 0 && <span className="mt-0.5 block text-xs text-muted">{scripturesOf(outline, onlyPoints(points), p.label).join(" · ")}</span>}
-                                {p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>}
-                                {!p.untitled && p.waiting && <span className="mt-0.5 block text-xs font-semibold text-accent">{p.waiting}.</span>}
+                                {isFaint(p) ? (
+                                  <span className="mt-0.5 block text-xs font-semibold text-accent">Not sure this is a point. Check the words, then show it.</span>
+                                ) : (
+                                  p.untitled && <span className="mt-0.5 block text-xs text-muted">Not titled · {p.untitled}. Check the words, then show it.</span>
+                                )}
+                                {!isFaint(p) && !p.untitled && p.waiting && <span className="mt-0.5 block text-xs font-semibold text-accent">{p.waiting}.</span>}
                               </span>
                             )
                           )}
@@ -2407,12 +2450,8 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                       );
                     })}
                   </ol>
-                  {/* What the AI turned down or wasn't sure of, after a plain "the first thing…": kept, folded away. */}
-                  {points.some(isFaint) && (
-                    <button type="button" onClick={() => setShowFaint((v) => !v)} className="mx-3 mb-1.5 console-action text-faint transition hover:text-ink">
-                      {showFaint ? "Hide the unsure ones" : `${points.filter(isFaint).length} more heard, unsure`}
-                    </button>
-                  )}
+                  {/* Older ones the AI turned down or wasn't sure of (the latest two stay in view). */}
+                  {folded.size > 0 && <UnsureFold count={folded.size} what="point" open={showFaint} onToggle={() => setShowFaint((v) => !v)} />}
                 </div>
               )}
               {wordAsked && (
@@ -2470,9 +2509,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                 />
               ))}
               {unsure.length > 0 && (
-                <button type="button" onClick={() => setShowUnsure((v) => !v)} className="mx-3 self-start console-action text-faint transition hover:text-ink">
-                  {showUnsure ? "Hide the unsure ones" : `${unsure.length} more heard, unsure`}
-                </button>
+                <UnsureFold count={unsure.length} what="verse" open={showUnsure} onToggle={() => setShowUnsure((v) => !v)} />
               )}
               {showUnsure && unsure.map((s) => <SuggestionCard key={s.key} bible={bible} s={s} onShow={showCard} onDismiss={live.dismiss} quoteBible={live.quoteBible} />)}
               {liveCards.length === 0 && cards.length === 0 && live.notFound.length === 0 && live.answers.length === 0 && points.length === 0 && editingPoint === null && unsure.length === 0 && <EmptyState phase={live.phase} levelRef={live.levelRef} />}

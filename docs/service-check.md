@@ -80,6 +80,9 @@ its `detail`.
 `sermon_point_events`, `sermon_summaries`, `saved_sermons`.
 - Points missed, doubled or wrong compared with the transcript, and points
   shown late.
+- "Key point" rows are points made without a number ("I want to make a point,
+  and that point is…", `lib/live/unnumbered-point.ts`): were they points, and
+  did the operator show them? They only ever wait on a card.
 - Summary emails sent (`summary_emails`).
 
 ### 5. Songs

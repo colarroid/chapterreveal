@@ -41,6 +41,11 @@ Write this point's title for the projector screen:
 
 Answer in JSON only: {"part": "sermon", "point": true, "title": "...", "sure": true, "doubtful": []} (with "points": [...] for a run-through) or {"part": "...", "point": false}.`;
 
+/** Added for a point made without a number (unnumbered-point.ts). */
+const UNNUMBERED = `
+
+This time the preacher did not number his point: he led into it with words like "I want to make a point, and that point is…" or "my point is…". Read "numbered point" above as "point": having no number is no reason to say it isn't one. It is a point when he states a lesson for the hearers; it isn't when he is only clearing up what he just said, or talking to the media team.`;
+
 /**
  * The longest title that goes up by itself. Hope Nation's first point on
  * 2026-11-15 was far too long for the screen: titles now aim for 3 to 8 words.
@@ -79,11 +84,13 @@ export async function titlePoint(input: {
   count?: number;
   announced?: string;
   question?: string;
+  /** Made without a number ("I want to make a point, and that point is…"). */
+  unnumbered?: boolean;
 }): Promise<{ ok: true; result: PointTitle } | { ok: false; why: string }> {
-  const { label, text, earlier, before, verse, overview, announced, question, count } = input;
+  const { label, text, earlier, before, verse, overview, announced, question, count, unnumbered } = input;
   // Asked again if it fails, within the time a point is still worth showing (askKimiRetry).
   const answer = await askKimiRetry(
-    SYSTEM,
+    unnumbered ? SYSTEM + UNNUMBERED : SYSTEM,
     JSON.stringify({ signpost: label, heard: text, earlier_points: earlier, ...(before && { said_before: before }), ...(verse && { on_screen: verse }), ...(overview && { run_through: true }), ...(overview && count && count >= 2 && { points_named: count }), ...(announced && { list_announced: announced }), ...(question && { question_before: question }) }),
     // 15 s a try: at Habitat (2026-11-18) 9 s wasn't enough and the point went untitled.
     { timeoutMs: TITLE_TIMEOUT_MS, withinMs: ASK_WITHIN_MS },

@@ -103,11 +103,14 @@ export interface SermonPoint {
    */
   sermonTitle?: { passages?: string[] };
   /**
-   * Probably not a point: the AI turned it down, or wasn't sure of it after a plain "the first thing…". Folded
-   * away under the list ("3 more heard, unsure") and left out of Show all, until the operator edits it. In a
-   * test on 147 sermons (2026-12-15) the AI made most of the numbered items that weren't points such cards.
+   * May not be a point: the AI turned it down, or wasn't sure of it after a plain "the first thing…". On its
+   * row, said to be unsure, and left out of Show all until the operator edits it. Older ones fold away
+   * (foldedPoints). They all did, behind a few grey words, until a real point went unseen there (Grace
+   * Assembly, 2026-12-24); in 125 services there were about 50, so they're few enough to show.
    */
   faint?: boolean;
+  /** Made without a number ("I want to make a point, and that point is…"): "Key point". */
+  unnumbered?: boolean;
 }
 
 /** The title's passages (one or more), as a slide carries them. */
@@ -119,10 +122,16 @@ export const SERMON_TITLE_LABEL = "Sermon title";
 /** The points alone, without the sermon's title. */
 export const onlyPoints = (list: SermonPoint[]) => list.filter((p) => !p.sermonTitle);
 
-/** A row folded away (SermonPoint.faint), unless the operator made it theirs. */
+/** A row that may not be a point (SermonPoint.faint), unless the operator made it theirs. */
 export const isFaint = (p: SermonPoint) => !!p.faint && !p.byHand;
 
-/** The points Show all puts up: not the ones folded away. */
+/** Unsure points kept in view: the latest this many. */
+const UNSURE_SHOWN = 2;
+
+/** The labels of the unsure points folded away: all but the latest UNSURE_SHOWN. */
+export const foldedPoints = (list: SermonPoint[]): Set<string> => new Set(list.filter(isFaint).slice(0, -UNSURE_SHOWN).map((p) => p.label));
+
+/** The points Show all puts up: not the unsure ones. */
 export const shownPoints = (list: SermonPoint[]) => onlyPoints(list).filter((p) => !isFaint(p));
 
 /** `pointUp` while every point is up together (Show all). */
