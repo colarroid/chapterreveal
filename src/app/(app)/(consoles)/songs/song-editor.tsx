@@ -99,8 +99,8 @@ export function SongEditor({
           <X size={18} />
         </IconButton>
       </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
+      <div className="@container min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+        <div className="grid gap-4 @[20rem]:grid-cols-2">
           <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
           <Field label="Author (optional)" value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={200} />
         </div>
@@ -163,7 +163,7 @@ export function SongEditor({
             Copyright and CCLI
             <span className="font-normal text-muted">optional</span>
           </summary>
-          <div className="grid gap-4 px-3.5 pb-4 sm:grid-cols-[1fr_160px]">
+          <div className="grid gap-4 px-3.5 pb-4 @[26rem]:grid-cols-[1fr_160px]">
             <Field label="Copyright" value={copyright} onChange={(e) => setCopyright(e.target.value)} maxLength={300} placeholder="© 2018 …" />
             <Field label="CCLI song number" value={ccli} onChange={(e) => setCcli(e.target.value)} maxLength={20} inputMode="numeric" />
           </div>

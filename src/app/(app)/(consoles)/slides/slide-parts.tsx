@@ -175,7 +175,7 @@ export function DeckTitle({ name, onSave }: { name: string; onSave: (name: strin
         }}
         placeholder="Name this presentation"
         aria-label="Presentation name"
-        className="h-9 w-40 min-w-0 rounded-full bg-transparent px-3 text-base font-bold xl:w-56 outline-none placeholder:font-semibold placeholder:text-faint hover:bg-surface-2 focus:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/70"
+        className="field-sizing-content h-9 max-w-40 min-w-32 rounded-full bg-transparent px-3 text-base font-bold text-ellipsis outline-none md:max-w-56 lg:max-w-80 xl:max-w-[28rem] placeholder:font-semibold placeholder:text-faint hover:bg-surface-2 focus:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/70"
       />
       {problem && <span className="text-xs text-negative-ink">{problem}</span>}
     </span>

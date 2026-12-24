@@ -151,7 +151,14 @@ export function Tooltip({ label, children, side = "top" }: { label: string; chil
           <span
             id={id}
             role="tooltip"
-            className="tooltip-in pointer-events-none fixed z-[100] rounded-lg bg-ink px-2.5 py-1 text-xs font-normal whitespace-nowrap text-bg shadow-pop"
+            className="tooltip-in pointer-events-none fixed z-[100] w-max max-w-[min(26rem,calc(100vw-16px))] rounded-lg bg-ink px-2.5 py-1 text-xs font-normal text-bg shadow-pop"
+            // Near the window's edge: moved in, so all of it can be read.
+            ref={(el) => {
+              if (!el) return;
+              const left = side === "right" ? at.x + 10 : at.x - el.offsetWidth / 2;
+              const past = Math.max(0, left + el.offsetWidth - (window.innerWidth - 8));
+              el.style.marginLeft = `${left < 8 ? 8 - left : -past}px`;
+            }}
             style={{
               left: at.x,
               top: at.y,

@@ -83,7 +83,7 @@ export const EditorTools = memo(function EditorTools({
   onDrawer: (open: boolean) => void;
 }) {
   return (
-    <div data-overlay className="relative z-10 mx-auto flex max-w-full shrink-0 cursor-auto flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 py-1.5 shadow-[var(--shadow-overlay)]">
+    <div data-overlay className="relative z-10 mx-auto flex max-w-full shrink-0 cursor-auto flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 max-lg:gap-0 py-1.5 shadow-[var(--shadow-overlay)]">
       <Tool label="Text" onClick={() => act.current?.addText()}>
         <Type size={16} /> <span className="max-xl:hidden">Text</span>
       </Tool>
@@ -102,14 +102,14 @@ export const EditorTools = memo(function EditorTools({
       <Tool label="Chart" onClick={() => act.current?.addChart()}>
         <ChartColumnBig size={16} />
       </Tool>
-      <span className="mx-1 h-6 w-px bg-line" />
+      <span className="mx-1 h-6 w-px bg-line max-lg:hidden" />
       <Tool label="Undo (Ctrl+Z)" onClick={() => act.current?.undo()} disabled={!canUndo}>
         <Undo2 size={16} />
       </Tool>
       <Tool label="Redo (Ctrl+Shift+Z)" onClick={() => act.current?.redo()} disabled={!canRedo}>
         <Redo2 size={16} />
       </Tool>
-      <span className="mx-1 h-6 w-px bg-line" />
+      <span className="mx-1 h-6 w-px bg-line max-lg:hidden" />
       {/* The arrow selects and moves things; the hand moves the page about (on as soon as it's zoomed in). */}
       <Tool label="Select (V)" onClick={() => act.current?.setTool("select")} pressed={!panMode} disabled={zoom <= 1}>
         <MousePointer2 size={16} />
@@ -117,7 +117,7 @@ export const EditorTools = memo(function EditorTools({
       <Tool label={zoom > 1 ? "Pan: drag to move the page (H, or hold Space)" : "Pan: zoom in first"} onClick={() => act.current?.setTool("pan")} pressed={panMode} disabled={zoom <= 1}>
         <Hand size={16} />
       </Tool>
-      <span className="mx-1 h-6 w-px bg-line" />
+      <span className="mx-1 h-6 w-px bg-line max-lg:hidden" />
       <Tool label="Zoom out (Ctrl −)" onClick={() => act.current?.zoomStep(-1)} disabled={zoom <= MIN_ZOOM}>
         <ZoomOut size={16} />
       </Tool>
@@ -133,7 +133,7 @@ export const EditorTools = memo(function EditorTools({
         <ZoomIn size={16} />
       </Tool>
       {/* Narrow screens: the settings and layers, in a drawer over the canvas. */}
-      <span className="mx-1 h-6 w-px bg-line xl:hidden" />
+      <span className="mx-1 h-6 w-px bg-line max-lg:hidden xl:hidden" />
       <span className="xl:hidden">
         <Tool label={drawer ? "Close settings" : "Settings and layers"} onClick={() => onDrawer(!drawer)} pressed={drawer}>
           <PanelRight size={16} />

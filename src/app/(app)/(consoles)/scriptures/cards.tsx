@@ -109,7 +109,7 @@ export const SuggestionCard = memo(
       >
         <div className="flex items-start gap-3">
           <button onClick={show} disabled={hearing} className="min-w-0 flex-1 text-left disabled:cursor-default">
-            <h3 className="flex items-center gap-2 text-lg leading-tight font-bold">
+            <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg leading-tight font-bold">
               {formatRef(refx)}
               {onAir && <Chip tone="ok">On screen</Chip>}
             </h3>
