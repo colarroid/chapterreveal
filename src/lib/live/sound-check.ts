@@ -20,6 +20,13 @@ const LOW_RMS = 0.006;
 const LOW_SHARE = 0.8;
 /** Speech runs at over 100 words a minute: fewer than this isn't being made out. */
 const FEW_WORDS = 5;
+/**
+ * A low level with this many words made out in the minute is a quiet feed
+ * that's heard perfectly well: nothing to change. At The Habitat Church
+ * (2026-12-23) "Sound is low" was up for 56 minutes over a sermon coming
+ * through at 60 to 170 words a minute.
+ */
+export const HEARD_WORDS = 30;
 
 export class SoundCheck {
   private minuteStart = 0;
@@ -64,7 +71,7 @@ export class SoundCheck {
   isPoor(now: number): boolean {
     if (now - this.minuteStart >= MINUTE_MS) {
       const quiet = this.samples === 0 || this.low / this.samples >= LOW_SHARE;
-      if (quiet || this.said < FEW_WORDS) this.poorSince ??= this.minuteStart;
+      if ((quiet && this.said < HEARD_WORDS) || this.said < FEW_WORDS) this.poorSince ??= this.minuteStart;
       else this.poorSince = null;
       this.minuteStart = now;
       this.samples = 0;

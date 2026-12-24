@@ -90,7 +90,17 @@ its `detail`.
 - Web search: found, the wrong song, or nothing (`lib/songs/web-search`).
   Lyrics quality.
 - The "Next" guess: `guess` compared with the next `shown`, as accuracy per
-  church. This is the data for turning auto-follow back on.
+  church. (Decision `timing`: the card's usual time was up.)
+- Follow (the switch on Song Lyrics, off by default). While it's off, the
+  move it would have made is a `guess` with decision `follow` (the next slide
+  heard) or `follow-early` (the last line of this one heard): compare its
+  `slide` with the operator's next `shown` within 20 s. A church where they
+  agree about 95% of the time is ready to be told about the switch. While
+  it's on, its moves are `shown` with decision `auto` or `early`; one the
+  operator changed within 10 s was wrong.
+- Singers not heard: songs stepped through by hand (`shown`) with no `heard`
+  line of theirs. Did the notice bring the singers' mics in, comparing one
+  service with the next?
 - Unsettled words: lead mic only, and backup singers not heard.
 
 ### 6. Slides and screens

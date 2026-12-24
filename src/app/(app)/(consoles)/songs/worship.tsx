@@ -20,6 +20,7 @@ import type { Slide } from "@/lib/scripture/bible";
 import { songKeyterms } from "@/lib/songs/keyterms";
 import { outbox } from "@/lib/live/outbox";
 import { FollowEngine, usageLift, type Suggested } from "@/lib/songs/engine";
+import { mostlyEnglish, SingersHeard, type Singers } from "@/lib/songs/singers";
 import { SongIndex } from "@/lib/songs/matcher";
 import { songIndexFor } from "@/lib/workers/away";
 import { titleTaken } from "@/lib/songs/same-title";
@@ -34,11 +35,11 @@ import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelFill, OutputLinksButton, PreServiceChecks, StartOverlay } from "../scriptures/live-controls";
-import { NotHearingNotice, PickedUpNotice, ChatterNotice, MusicNotice, SoundNotice } from "../scriptures/sound-notice";
+import { NotHearingNotice, PickedUpNotice, ChatterNotice, SoundNotice } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { keepPlace, placeKept } from "@/lib/live/place";
 import { keepEdits, loadEdits, toSlide, withEdits, type Edits } from "./song-edits";
-import { LiveValue, useLiveValue } from "@/lib/live/live-value";
+import { LiveValue } from "@/lib/live/live-value";
 import { CLEAR_SCREEN, clearScreen, isClearKey, isNextKey, isPrevKey } from "../shortcuts";
 import { LATE_MS } from "@/lib/live/auto-show";
 import { useOrigin } from "@/lib/use-origin";
@@ -53,6 +54,7 @@ import { SongSearch } from "./song-search";
 import { Unsettled } from "@/lib/songs/unsettled";
 import { learnDwell, nextDue, type Dwell, type Shown } from "@/lib/songs/dwell";
 import { OrderBar, SlideGrid } from "./song-parts";
+import { SingersNotice, SingersLine } from "./singers";
 import { ConsoleGuide } from "../guide";
 
 export interface LibrarySong {
@@ -67,6 +69,10 @@ export interface LibrarySong {
 }
 
 const SETLIST_KEY = "scripture.setlist";
+/** Follow, on this computer: off until someone turns it on. */
+const FOLLOW_KEY = "reedark.followSinging";
+/** The connection down this long: what was sung meanwhile says nothing about the sound (lib/songs/singers.ts). */
+const CUT_OFF_MS = 10_000;
 
 /** The slide selected, and where it is in the song's order. */
 interface Current {
@@ -571,6 +577,14 @@ export function Worship({
   // The detection log (migration 0027), set up once the service is known.
   const logDetection = useRef<((row: Record<string, unknown>) => void) | null>(null);
 
+  // Can the singers be heard (lib/songs/singers.ts)? Fed by the slides put up and the lines heard.
+  const singersHeard = useRef(new SingersHeard());
+  const [singers, setSingers] = useState<Singers>("unknown");
+  /** The song a slide was last put up from. Opening a song only previews it: Follow leaves it until the operator puts it up. */
+  const upSong = useRef<string | null>(null);
+  /** The move Follow would have made from this card is logged (once a card). */
+  const wouldLogged = useRef(false);
+
   /**
    * Selects a slide; when live, it goes to the screen first. `how` says
    * what put it there, for the detection log. A new song is locked (see
@@ -600,7 +614,9 @@ export function Worship({
     if (at >= 0 && order[at] !== undefined) i = order[at];
     // Following landed on what's already up (a copy of it): nothing to do.
     if (how !== "operator" && before?.id === id && before.slide === i && (before.pos === undefined || before.pos === at)) return;
+    wouldLogged.current = false;
     if (liveRef.current) {
+      singersHeard.current.step(Date.now(), mostlyEnglish(song.slides));
       void screen.current?.show(toSlide(song, i));
       markCleared(false);
       leaveQr();
@@ -612,7 +628,8 @@ export function Worship({
       }
       path.current.steps.push({ slide: i, at: Date.now() });
     }
-    engine.current.shown(id, before, Date.now(), how === "operator", i);
+    engine.current.shown(id, before, Date.now(), how === "operator", i, upSong.current !== id);
+    upSong.current = id;
     // A song detection found in ReedArk's library joins this church's when it goes up.
     if (liveRef.current && !song.inLibrary) {
       setSongs((list) => list?.map((x) => (x.id === id ? { ...x, inLibrary: true } : x)) ?? list);
@@ -633,6 +650,10 @@ export function Worship({
     leaveQr();
     const cur = currentRef.current;
     const song = cur ? songById(cur.id) : null;
+    if (on && song && cur) {
+      upSong.current = cur.id;
+      singersHeard.current.step(Date.now(), mostlyEnglish(song.slides));
+    }
     // Live with no song yet: the background, ready for the first lyrics (not a black screen).
     if (on && !(song && cur)) void screen.current?.clearWords("song");
     else void screen.current?.show(on && song && cur ? toSlide(song, cur.slide) : null);
@@ -690,6 +711,7 @@ export function Worship({
     const cur = currentRef.current;
     if (!cur) return;
     setSongCleared(true);
+    upSong.current = null;
     // Put up by listening and cleared within a minute: it was the wrong song
     // (the detection log, and History's "Wrong song put up"). Later, it was
     // just done.
@@ -718,12 +740,30 @@ export function Worship({
   );
 
   // ---- Following the singing -----------------------------------------------
-  // Off for every church for now (2026-12-06): following moved the lyrics while operators stepped
-  // them by hand (Hope Nation, 30 of its 40 moves within 30 s of the operator's), which confused the
-  // service. The song and line heard are only suggested (the Sounds like cards); the operator puts them up.
-  // Back on: true here (lib/songs/engine.ts holds a slide put up by hand, and yields when it's undone).
-  const auto = false;
-  const autoRef = useRef(auto);
+  // A switch, off until the operator turns it on (2026-12-24). On for everyone, following had moved
+  // the lyrics while operators stepped them by hand (Hope Nation, 2026-12-06: 30 of its 40 moves within
+  // 30 s of the operator's). On, it only ever moves the song that's up to its next slide, gives way to the
+  // operator's own picks and stops when it's undone (lib/songs/engine.ts). Off, the song and line heard are
+  // only suggested, and the move it would have made is logged, to see which churches it's ready for.
+  const [follow, setFollow] = useState(false);
+  const followRef = useRef(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(FOLLOW_KEY) !== "1") return;
+      followRef.current = true;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
+      setFollow(true);
+    } catch {}
+  }, []);
+  const toggleFollow = useCallback(() => {
+    const on = !followRef.current;
+    followRef.current = on;
+    setFollow(on);
+    try {
+      if (on) localStorage.setItem(FOLLOW_KEY, "1");
+      else localStorage.removeItem(FOLLOW_KEY);
+    } catch {}
+  }, []);
 
   useEffect(() => {
     engine.current.library = index;
@@ -757,8 +797,17 @@ export function Worship({
       const alone = liveRef.current || !screenHeldByOther(screen.current);
       // Words sung a while ago (sent once the connection came back): the song has moved on; only suggested.
       const late = lagMs > LATE_MS;
-      const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) }, follow: autoRef.current && alone && !late, now });
-        // How this song is heard, for learning (while it's on the screen), and
+      // Words taken off the screen (Esc), or the member card's code up: nothing goes up over that by itself.
+      // Nor from a song that's only open in the console.
+      const free = !clearedRef.current && !qrBefore.current && !!cur && upSong.current === cur.id;
+      // -1: the last slide of its order, with nowhere to go on to.
+      const o = engine.current.hear({ recent, final, current: cur && { ...cur, next: nextOf(cur) ?? -1 }, follow: followRef.current && alone && free && !late, sameSong: true, now });
+      if (final && !late) singersHeard.current.line(o.score, now);
+      if (o.would && !followRef.current && liveRef.current && free && !late && !wouldLogged.current) {
+        wouldLogged.current = true;
+        logDetection.current?.({ kind: "guess", decision: o.would.how === "early" ? "follow-early" : "follow", song_id: cur.id, slide: o.would.slide, current_song_id: cur.id, current_slide: cur.slide });
+      }
+      // How this song is heard, for learning (while it's on the screen), and
       // whether this line was clearly the song itself (see lib/songs/sounds.ts).
       if (final && liveRef.current && cur && path.current?.id === cur.id && path.current.lines.length < 400) path.current.lines.push({ text, slide: cur.slide, at: now, sung: o.sung });
       // Only when the songs or slides offered change: the scores move with every word.
@@ -808,6 +857,28 @@ export function Worship({
   const session = useCallback(() => ({ mode: "worship" as const, keyterms: songKeyterms(hintSongs.current) }), []);
 
   const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, name: "/songs", ready: true });
+
+  // Looked at every few seconds while lyrics are up. Another input, or a connection down for more than a
+  // moment, starts the count again. (Opening a song reconnects for a second, for its hints: that's not down.)
+  const cutOffSince = live.warnings.notHearingSince;
+  const lyricsHeard = live.phase === "live" && isLive;
+  useEffect(() => {
+    singersHeard.current.reset();
+  }, [live.serviceId]);
+  useEffect(() => {
+    singersHeard.current.restart();
+  }, [live.deviceId]);
+  useEffect(() => {
+    const s = singersHeard.current;
+    const look = () => {
+      const now = Date.now();
+      const deaf = !lyricsHeard || (cutOffSince !== null && now - cutOffSince > CUT_OFF_MS);
+      if (deaf) s.restart();
+      setSingers(deaf ? "unknown" : s.state(now));
+    };
+    const t = setInterval(look, 3000);
+    return () => clearInterval(t);
+  }, [lyricsHeard, cutOffSince]);
 
   // How long this church keeps each card up (lib/songs/dwell.ts), from its
   // past services: once the card up now has been up that long, the next
@@ -962,6 +1033,7 @@ export function Worship({
         e.preventDefault();
         step(-1);
       } else if (e.key === "l" || e.key === "L") toggleLive();
+      else if (e.key === "f" || e.key === "F") toggleFollow();
       // Not live here: whatever another console put up comes off.
       else if (isClearKey(e.key)) {
         if (liveRef.current) clear();
@@ -1000,7 +1072,7 @@ export function Worship({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, step, clear, putUp, toggleLive, clearSong, songById]);
+  }, [active, step, clear, putUp, toggleLive, toggleFollow, clearSong, songById]);
   // Esc or B in another console: the words come off here if they're up.
   useEffect(() => {
     const off = () => liveRef.current && clear();
@@ -1294,9 +1366,8 @@ export function Worship({
 
         {live.error && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error}</div>}
 
-        <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
-        {/* Only while a song is on the screen: music between sermon parts isn't worship. */}
-        <MusicNotice show={live.phase === "live" && !live.following && !!onAir && live.warnings.musicNoWords && !live.warnings.poorSound} serviceId={live.serviceId} />
+        {/* One thing at a time: the singers' notice, by the song, says it better. */}
+        <SoundNotice show={live.phase === "live" && live.warnings.poorSound && singers !== "not"} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {live.pickedUp && <PickedUpNotice />}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
@@ -1313,11 +1384,25 @@ export function Worship({
               checks={<PreServiceChecks live={live} projectorOpen={projectorOpen} projectorFull={projectorFull} presenting={presenting} onPresent={() => void present()} onFill={fillProjectorScreen} />}
             />
           )}
-          {/* The song */}
-          <section className="flex min-h-[320px] flex-col overflow-hidden card sm:min-h-0">
+          {/* The song. @container: in a narrow panel the buttons shrink, so the title keeps its room. */}
+          <section className="@container flex min-h-[320px] flex-col overflow-hidden card sm:min-h-0">
             <>
                 <div className="flex h-14 shrink-0 items-center gap-2 px-4">
                   <h2 className="console-title min-w-0 flex-1 truncate">{currentSong?.title ?? "Song"}</h2>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={follow}
+                    onClick={toggleFollow}
+                    title={follow ? "Follow is on: the lyrics move to the next slide with the singing (F)" : "Follow is off: turn it on and the lyrics move to the next slide with the singing (F)"}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 pr-2 pl-3 console-action transition hover:bg-surface-3 active:scale-[0.97]"
+                  >
+                    Follow
+                    <span className="hidden @sm:inline-flex">
+                      <Kbd>F</Kbd>
+                    </span>
+                    <SwitchTrack on={follow} small />
+                  </button>
                   {/* Done with this song, or it's the wrong one: off the screen, the background stays. */}
                   {currentSong && (
                     <button
@@ -1326,7 +1411,7 @@ export function Worship({
                       title="Clear song: its words come off the screen and the background stays (W)"
                       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 console-action text-muted transition hover:bg-negative/10 hover:text-negative-ink active:scale-[0.97]"
                     >
-                      <X size={13} /> <span className="hidden sm:inline">Clear song</span>
+                      <X size={13} aria-hidden /> <span className="sr-only @sm:not-sr-only">Clear song</span>
                     </button>
                   )}
                   {currentSong && sounds.has(currentSong.id) && !inService && (
@@ -1339,6 +1424,8 @@ export function Worship({
                     </IconButton>
                   )}
                 </div>
+
+                <SingersNotice show={live.phase === "live" && singers === "not" && !!currentSong} follow={follow} serviceId={live.serviceId} />
 
                 {/* Up next: songs added while another was on screen. */}
                 {queue.length > 0 && (
@@ -1391,10 +1478,10 @@ export function Worship({
                 )}
 
                 {/* Singing that matches no song in ReedArk: add it, with the words heard. */}
-                {unknownHeard && (
+                {unknownHeard && singers !== "not" && (
                   <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
                     <AudioLines size={15} className="shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1">Sounds like a song that isn&apos;t in ReedArk.</span>
+                    <span className="min-w-36 flex-1">Sounds like a song that isn&apos;t in ReedArk.</span>
                     <Button
                       size="sm"
                       variant="secondary"
@@ -1503,7 +1590,7 @@ export function Worship({
                     )}
                   </div>
                 )}
-                {live.phase === "live" && <HearingLine heard={heard} />}
+                {live.phase === "live" && <SingersLine singers={currentSong ? singers : "unknown"} heard={heard} />}
             </>
           </section>
 
@@ -1692,10 +1779,4 @@ export function Worship({
       <ConsoleGuide guide="songs" userId={userId} ready={notStarted} active={active} started={!notStarted} />
     </div>
   );
-}
-
-/** The last words heard, under the song: redrawn on its own as they change. */
-function HearingLine({ heard }: { heard: LiveValue<string> }) {
-  const words = useLiveValue(heard);
-  return words ? <p className="shrink-0 truncate border-t border-line px-4 py-2 text-xs text-faint">Hearing: {words}</p> : null;
 }

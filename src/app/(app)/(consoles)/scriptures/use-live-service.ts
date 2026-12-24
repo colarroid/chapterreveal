@@ -1,6 +1,5 @@
 "use client";
 
-import { MusicWithoutWords } from "@/lib/live/music-words";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { holdListening, letGoListening } from "@/lib/live/listen-lock";
 import { heardLine } from "@/lib/live/heard";
@@ -403,8 +402,6 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const [clipping, setClipping] = useState(false);
   const [poorSound, setPoorSound] = useState(false);
   /** Music for minutes with hardly a word (lib/live/music-words.ts): the singers' mics probably aren't in the feed. */
-  const [musicNoWords, setMusicNoWords] = useState(false);
-  const musicWords = useRef(new MusicWithoutWords(0));
   const [offline, setOffline] = useState(false);
   /** Since when the connection to the transcriber has been down (null: it isn't). */
   const [downSince, setDownSince] = useState<number | null>(null);
@@ -1018,7 +1015,6 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const now = Date.now();
       lastSpeech.current = now;
       soundCheck.current.words(text);
-      musicWords.current.words(text, now);
       chatter.current?.line(text, now);
       aiVerdict.current.line(text);
       if (lagMs <= LATE_MS) {
@@ -1812,15 +1808,11 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // Minutes of low or unclear sound (lib/live/sound-check.ts). A dropped
     // connection has its own notice and starts the count again.
     soundCheck.current.reset(Date.now());
-    musicWords.current.reset(Date.now());
     let poorSince: number | null = null;
     const sound = setInterval(() => {
       const now = Date.now();
       if (!transcriberUp.current) lastDownAt.current = now;
       if (!transcriberUp.current) soundCheck.current.reset(now);
-      if (!transcriberUp.current) musicWords.current.reset(now);
-      musicWords.current.level(now - lastLoud.current < 6000, now);
-      setMusicNoWords(musicWords.current.is(now));
       const poor = soundCheck.current.isPoor(now);
       setPoorSound(poor);
       if (poor) poorSince ??= now;
@@ -1894,7 +1886,6 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       clearInterval(sound);
       if (poorSince !== null) logGap(serviceRef.current, poorSince, Date.now(), "poor_sound");
       setPoorSound(false);
-      setMusicNoWords(false);
       setChatterAsk(null);
       others?.close();
       window.removeEventListener(SCREEN_SENT, projecting);
@@ -1954,7 +1945,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     dismissAnswer,
     levelRef: following ? following.levelRef : levelRef,
     /** `notHearingSince`: the connection to the transcriber is down, since then (NotHearingNotice). */
-    warnings: { silent, clipping, offline, poorSound, musicNoWords, notHearingSince: downSince },
+    warnings: { silent, clipping, offline, poorSound, notHearingSince: downSince },
     /** Following the service another console here listens to: its End and level are that one's. */
     following: !!following,
     /** Records stored in this browser, waiting for the connection. */
