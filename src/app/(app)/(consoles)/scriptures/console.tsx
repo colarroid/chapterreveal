@@ -2133,7 +2133,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
     // wide (half a screen, in split screen: a narrower sidebar, the panels
     // one above the other, so every control is in view with no scrolling).
     // Narrower than that, everything stacks and the page scrolls.
-    <div className="flex flex-col gap-4 py-4 pr-4 sm:grid sm:h-dvh sm:min-h-[540px] sm:grid-cols-[minmax(0,1fr)_240px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[600px] lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-4 lg:py-4 lg:pr-4 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="flex flex-col gap-4 py-4 pr-4 sm:grid sm:h-dvh sm:min-h-[500px] stacked:min-h-[640px] sm:grid-cols-[minmax(0,1fr)_240px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[600px] lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-4 lg:py-4 lg:pr-4 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
       <div className="flex min-h-0 flex-col gap-4 sm:gap-3 lg:gap-4">
         <ControlBar
           live={live}
@@ -2189,7 +2189,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
             checks={<PreServiceChecks live={live} projectorOpen={projectorOpen} projectorFull={projectorFull} presenting={presenting} onPresent={() => void present()} onFill={fillProjectorScreen} />}
           />
         )}
-        <div className="grid min-h-0 flex-1 gap-4 sm:grid-rows-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-1 lg:gap-4">
+        <div className="grid min-h-0 flex-1 gap-4 sm:gap-3 stacked:grid-rows-[minmax(0,2fr)_minmax(290px,3fr)] beside:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] beside:grid-rows-1 lg:gap-4">
           {/* Suggestions */}
           <section className="flex min-h-0 flex-col card">
             <PanelTitle title="Heard references" />
@@ -2530,7 +2530,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
           <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
             <div className="flex min-h-0 flex-col sm:flex-1">
               <div className="flex h-[60vw] items-center justify-center [container-type:size] sm:h-auto sm:min-h-[110px] sm:flex-1 lg:min-h-[150px]">
-                  <div className="flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
+                  <div className="@container flex w-[min(100cqw,calc(100cqh*16/9))] flex-col">
                   {/* Like a broadcast monitor: red outline and LIVE when it is on
                       the screen, PREVIEW when it is not. */}
                   <div
@@ -2553,7 +2553,8 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                         {onAir && !pointOnAir && !qr && speechToScreen !== null && (
                           <Tooltip label="Last auto-shown verse: time from the words being spoken to the screens" side="bottom">
                             <span
-                              className={`inline-flex h-[19px] items-center gap-1 rounded bg-black/55 px-1.5 text-[10px] font-bold tabular-nums ring-1 ring-white/15 backdrop-blur-sm ${
+                              // A small preview has room for the countdown only.
+                              className={`hidden h-[19px] @[17rem]:inline-flex items-center gap-1 rounded bg-black/55 px-1.5 text-[10px] font-bold tabular-nums ring-1 ring-white/15 backdrop-blur-sm ${
                                 speechToScreen < 1000 ? "text-accent-fill" : "text-warning"
                               }`}
                             >

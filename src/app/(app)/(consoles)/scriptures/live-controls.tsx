@@ -34,7 +34,7 @@ export function ControlBar({
   return (
     <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
       {/* A div, not a label: a click on a list option inside a label "clicks" the picker again, and the list reopened. */}
-      <div data-tour="mic" className="flex min-w-36 flex-1 items-center">
+      <div data-tour="mic" className="flex min-w-28 flex-1 items-center">
         <span className="sr-only">Audio input</span>
         {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
         <Dropdown
@@ -251,9 +251,9 @@ export function PreServiceChecks({
     return () => clearInterval(t);
   }, [testing, levelRef]);
   const row = (ok: boolean, text: string, fix?: ReactNode) => (
-    <li className="flex min-h-9 items-center gap-2.5">
+    <li className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1.5 *:last:ml-auto">
       {ok ? <CircleCheck size={17} className="shrink-0 text-accent" /> : <Circle size={17} className="shrink-0 text-faint" />}
-      <span className={`min-w-0 flex-1 ${ok ? "text-ink" : "text-muted"}`}>{text}</span>
+      <span className={`min-w-32 flex-1 ${ok ? "text-ink" : "text-muted"}`}>{text}</span>
       {!ok && fix}
     </li>
   );

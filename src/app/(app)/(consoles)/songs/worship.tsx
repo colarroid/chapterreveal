@@ -1321,13 +1321,13 @@ export function Worship({
   }, [dueSlide, current, cardSince]);
 
   return (
-    <div className="flex flex-col gap-4 py-4 pr-4 sm:grid sm:h-dvh sm:min-h-[480px] sm:grid-cols-[minmax(0,1fr)_260px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:gap-4 lg:py-4 lg:pr-4">
+    <div className="flex flex-col gap-4 py-4 pr-4 sm:grid sm:h-dvh sm:min-h-[480px] stacked:min-h-[640px] sm:grid-cols-[minmax(0,1fr)_240px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_clamp(280px,27vw,400px)] lg:gap-4 lg:py-4 lg:pr-4">
       <div className="flex min-h-0 flex-col gap-4 sm:gap-3 lg:gap-4">
         {/* Controls */}
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
         <div className="@container flex flex-wrap items-center gap-x-4 gap-y-3 card px-4 py-3">
           {/* A div, not a label: a click on a list option inside a label "clicks" the picker again, and the list reopened. */}
-          <div data-tour="mic" className="flex min-w-36 flex-1 items-center">
+          <div data-tour="mic" className="flex min-w-28 flex-1 items-center">
             <span className="sr-only">Audio input</span>
             {/* One pill: the mic icon, then the microphone's name, its level filling behind both. */}
             <Dropdown
@@ -1373,7 +1373,7 @@ export function Worship({
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
         {!live.following && live.phase === "live" && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
         {/* Covered until worship starts: listening is how songs are followed and detection improves. */}
-        <div className="relative grid min-h-0 flex-1 gap-4 sm:grid-rows-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-1 lg:gap-4">
+        <div className="relative grid min-h-0 flex-1 gap-4 sm:gap-3 stacked:grid-rows-[minmax(0,1fr)_minmax(290px,1fr)] beside:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] beside:grid-rows-1 lg:gap-4">
           {notStarted && (
             <StartOverlay
               live={live}
@@ -1686,8 +1686,8 @@ export function Worship({
                         </a>
                         {/* The projector window isn't filling its screen (the address bar shows): one click here fixes it. */}
                         {projectorOpen && !projectorFull && (
-                          <Button size="sm" variant="outline" className="h-10" onClick={fillProjectorScreen} title="The projector window isn't full screen yet. Click to fill it.">
-                            <Maximize size={14} /> Fill projector screen
+                          <Button size="sm" variant="outline" className="h-10" onClick={fillProjectorScreen} aria-label="Fill projector screen" title="The projector window isn't full screen yet. Click to fill it.">
+                            <Maximize size={14} /> <span className="hidden @[28rem]:inline">Fill projector screen</span>
                           </Button>
                         )}
                         {projectorOpen ? (
@@ -1727,14 +1727,14 @@ export function Worship({
         </aside>
       ) : (
         <aside className="flex min-h-[460px] flex-1 flex-col gap-3 card p-3 sm:min-h-0">
-          <div className="flex items-center gap-2 px-1 pt-1">
+          <div className="@container flex items-center gap-2 px-1 pt-1">
             <h2 className="sr-only">Songs</h2>
-            <span className="console-title">
+            <span className="console-title whitespace-nowrap">
               My library <span className="console-label ml-1 text-faint tabular-nums">{library.length.toLocaleString()}</span>
             </span>
             {!songs && <Dots className="text-faint" />}
             <Button data-tour="song-add" size="sm" variant="secondary" className="ml-auto shrink-0" onClick={addSong}>
-              <Plus size={13} /> Add song
+              <Plus size={13} /> <span>Add<span className="sr-only @[15rem]:not-sr-only"> song</span></span>
             </Button>
           </div>
           {saved && <Notice tone="ok">{saved}</Notice>}

@@ -155,7 +155,7 @@ export function Chip({ tone = "neutral", children }: { tone?: "neutral" | "ok" |
     live: "bg-negative/15 text-negative-ink",
     error: "bg-negative/15 text-negative-ink",
   }[tone];
-  return <span className={`chip inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold ${styles}`}>{children}</span>;
+  return <span className={`chip inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-bold ${styles}`}>{children}</span>;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {

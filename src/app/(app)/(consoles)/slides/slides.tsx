@@ -1323,7 +1323,7 @@ export function Slides({
           <div className="flex flex-wrap items-center gap-2 card px-4 py-3">
             {/* Presentations or announcements: the page's two sections, a green line gliding under the one open. */}
             <TemplatesNewTip userId={userId} seen={tab === "templates"} />
-            <nav data-tour="slides-tabs" aria-label="Slides" className="relative -my-3 flex items-stretch gap-1 self-stretch">
+            <nav data-tour="slides-tabs" aria-label="Slides" className="relative -my-3 flex min-h-16 items-stretch gap-1 self-stretch">
               <GlidingPill activeKey={tab} onShown={setPill} variant="underline" />
               {(
                 [
@@ -1342,7 +1342,7 @@ export function Slides({
                     if (t === "templates") readTemplates();
                   }}
                   aria-pressed={tab === t}
-                  className={`group relative inline-flex items-center gap-2.5 px-3 text-[15px] transition-colors ${tab === t ? "font-semibold text-ink" : "text-muted hover:text-ink"} ${!pill && tab === t ? "shadow-[inset_0_-2px_0_var(--accent-fill)]" : ""}`}
+                  className={`group relative inline-flex items-center gap-2.5 px-2 text-[15px] md:px-3 transition-colors ${tab === t ? "font-semibold text-ink" : "text-muted hover:text-ink"} ${!pill && tab === t ? "shadow-[inset_0_-2px_0_var(--accent-fill)]" : ""}`}
                 >
                   <span className={`grid h-7 w-7 place-items-center rounded-lg transition-colors ${tab === t ? "bg-accent-fill/15 text-accent" : "bg-surface-2 group-hover:bg-surface-3"}`}>
                     <Icon size={15} />
@@ -1368,7 +1368,7 @@ export function Slides({
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <SearchField
                 data-tour="slides-search"
-                className="w-40 xl:w-64"
+                className="w-28 md:w-40 xl:w-64"
                 label={tab === "announcements" ? "Search announcements" : tab === "templates" ? "Search templates" : "Search slides"}
                 inputRef={searchBox}
                 value={search}
@@ -1383,7 +1383,7 @@ export function Slides({
               ) : (
                 <>
                   <Button data-tour="slides-import" size="sm" variant="secondary" className="h-10!" onClick={() => newDeck("import")} title="A PowerPoint, Google Slides or PDF presentation, as a new presentation">
-                    <FileUp size={14} /> Import
+                    <FileUp size={14} /> <span className="sr-only md:not-sr-only">Import</span>
                   </Button>
                   <Button data-tour="slides-new" size="sm" className="h-10!" onClick={() => newDeck("choose")} title="A new presentation, opened on its first slide">
                     <Plus size={14} /> New<span className="hidden xl:inline"> presentation</span>
@@ -1495,7 +1495,7 @@ export function Slides({
 
   // ---- One presentation: its slides, and the one picked ----
   return (
-    <div className="flex flex-col gap-4 py-4 pr-4 sm:h-dvh sm:min-h-[480px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:gap-4 lg:py-4 lg:pr-4">
+    <div className="flex flex-col gap-4 py-4 pr-4 sm:h-dvh sm:min-h-[600px] sm:gap-3 sm:py-3 sm:pr-3 lg:min-h-[520px] lg:gap-4 lg:py-4 lg:pr-4">
       <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
       {guide}
       {slideMenu &&

@@ -857,8 +857,8 @@ export function CanvasEditor({
                 </div>
               )}
               {doc.layers.length === 0 && !doc.background.image && busy !== "uploading" && (
-                <div className="absolute inset-0 grid place-items-center" data-light={isLight(doc.background.color) || undefined}>
-                  <div className="flex flex-wrap justify-center gap-3 p-4">
+                <div className="@container absolute inset-0 grid place-items-center" data-light={isLight(doc.background.color) || undefined}>
+                  <div className="flex flex-wrap justify-center gap-1.5 p-1 @md:gap-3 @md:p-4">
                     <EmptyAction label="Add text" onClick={addText}>
                       <Type size={22} />
                     </EmptyAction>
@@ -1016,7 +1016,7 @@ function EmptyAction({ label, onClick, children }: { label: string; onClick: () 
       onClick={onClick}
       // Dark on a light page, light on a dark one (the page's colour decides: data-light above). Fixed colours: the
       // console's own ink is light (it's dark), and the page here is the slide, not the console.
-      className="flex h-24 w-28 flex-col items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold text-white ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.97] in-data-light:bg-black/[0.04] in-data-light:text-neutral-900 in-data-light:ring-black/10 in-data-light:hover:bg-black/[0.08]"
+      className="flex h-14 w-[68px] flex-col items-center justify-center gap-1 rounded-lg bg-white/10 text-[11px] font-bold @md:h-24 @md:w-28 @md:gap-2 @md:rounded-xl @md:text-sm text-white ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.97] in-data-light:bg-black/[0.04] in-data-light:text-neutral-900 in-data-light:ring-black/10 in-data-light:hover:bg-black/[0.08]"
     >
       {children}
       {label}

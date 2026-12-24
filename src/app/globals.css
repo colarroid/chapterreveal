@@ -124,6 +124,20 @@
   }
 }
 
+/* The consoles' two panels side by side: from 1024 wide, or in a short window (a small laptop,
+   a window half as tall) from 900, where one above the other the preview had no room for its buttons. */
+@custom-variant beside {
+  @media (min-width: 1024px), (min-width: 900px) and (max-height: 699px) {
+    @slot;
+  }
+}
+/* One above the other in a short window: the page is taller than the window and scrolls, nothing overlaps. */
+@custom-variant stacked {
+  @media (min-width: 640px) and (max-width: 899px), (min-width: 900px) and (max-width: 1023px) and (min-height: 700px) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
