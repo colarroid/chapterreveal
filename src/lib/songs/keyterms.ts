@@ -18,6 +18,27 @@ const COMMON = new Set(
   ).split(" "),
 );
 
+/**
+ * Spelled as Yoruba, Igbo, Hausa and Hebrew words are, and hardly any English
+ * one: ending in a, i, o or u (Omemma, Oluwa, Jesu, Imela), or vowel and
+ * consonant by turns from a vowel (Olorun, Ekele, Elohim). Checked against the
+ * whole library (1,465 songs, 2026-12-24); the English words it let in are below.
+ * Before, "Omemma", sung fourteen times in its song, was never a hint, and was
+ * heard as "Oh name".
+ */
+const LIKE_YORUBA = /[aiou]$|^[aeiou][^aeiou]+[aeiou][^aeiou]+[aeiou][nm]?$/i;
+const ENGLISH = new Set(
+  (
+    "unto into onto thou also gonna wanna gotta whoa thro thru echo outro intro plea sea flea papa mama africa america hello zero hero solo " +
+    "halo area idea alpha omega above alone alive adore inside arise abide embrace anywhere anymore awaken anyone image incense inspire " +
+    "undone endure aside anytime upside arose awake alike enlarge escape estate open even evil over away amaze erase adorn ago " +
+    "free thee lamb too child sea true many tongue die children lie think any knee anything church remember three tree thankful flee " +
+    "thanksgiving watching mankind deny yea tremble humble climb climbed searching drink tomb unknown number woe foe rescue sinking blue " +
+    "due agree touching marching womb unworthy dumb outnumbered reaching crumble stumble tumble teaching thanking thinking anybody " +
+    "unwearied onward humbly anyway woo yee decree continue"
+  ).split(" "),
+);
+
 export function songKeyterms(songs: { title: string; slides: SongSlide[] }[], max = 80): string[] {
   const terms: string[] = [];
   // Titles, when short enough to be a phrase someone sings.
@@ -36,12 +57,14 @@ export function songKeyterms(songs: { title: string; slides: SongSlide[] }[], ma
         const key = word.toLowerCase();
         if (word.length < 3 || word.length > 30 || COMMON.has(key) || /^\d+$/.test(word)) continue;
         // Sounds, not words: "Aah", "Oooh", "Uuuoh", "Eheh".
-        if (new Set(key).size <= 2 || /^[aeiouh]+$/.test(key)) continue;
+        // A word said twice over is one, though: "Baba", "Titi".
+        if ((new Set(key).size <= 2 && !/^([^aeiouh][aeiou])\1$/.test(key)) || /^[aeiouh]+$/.test(key)) continue;
+        if (ENGLISH.has(key)) continue;
         // Plain English-looking words are mostly known already. The target is
         // names and other languages: accents, Igbo/Yoruba letter patterns, or
         // a capital in the middle of a line (a line's first word is always capitalised).
         const unusual =
-          /[^\x00-\x7F]/.test(word) || (i > 0 && /^[A-Z]/.test(word)) || /(?:gb|kp|nw|ny|nk|mb|ch[iu]|^[a-z]*[aeiou]{2}$)/i.test(word) || /'[a-z]/i.test(word.slice(1));
+          /[^\x00-\x7F]/.test(word) || (i > 0 && /^[A-Z]/.test(word)) || /(?:gb|kp|nw|ny|nk|mb|ch[iu]|^[a-z]*[aeiou]{2}$)/i.test(word) || /'[a-z]/i.test(word.slice(1)) || (word.length > 3 && LIKE_YORUBA.test(word));
         if (!unusual) continue;
         const c = counts.get(key);
         if (c) c.n++;
