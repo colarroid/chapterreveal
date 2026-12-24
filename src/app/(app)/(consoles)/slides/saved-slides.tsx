@@ -14,6 +14,8 @@ export interface SlideDeck {
   id: string;
   name: string;
   position: number;
+  /** The church's one that holds the parts of every service (every-service.tsx), migration 0130. */
+  every_service?: boolean;
 }
 
 /**

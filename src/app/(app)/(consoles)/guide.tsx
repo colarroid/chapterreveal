@@ -49,6 +49,8 @@ const STEPS: Record<GuideId, Step[]> = {
   ],
   slides: [
     { target: "slides-tabs", title: "Presentations and announcements", body: "Presentations are your sermon slides and notices. Announcements scroll across the bottom of the screen during the service." },
+    { target: "slides-every", title: "Every service", body: "Fill in Welcome, Offering, Announcements and the rest once. Each is one click from the screen, and offered to you when that part of the service starts." },
+    { target: "slides-write", title: "Write it, get slides", body: "Paste the announcements as you'd send them on WhatsApp. Each one becomes a slide." },
     { target: "slides-templates", title: "Start from a template", body: "Ready-made slides, like Prayer points. Use one and change any word, colour or picture." },
     { target: "slides-search", title: "Find a slide", body: "Search every presentation by its name or by the words on its slides." },
     { target: "slides-import", title: "Bring one in", body: "Import a PowerPoint, a Google Slides link or a PDF. Its animations, videos and speaker notes come with it." },

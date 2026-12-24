@@ -15,6 +15,8 @@ import { Dots } from "@/components/ui";
 const editor = () => import("./canvas-editor").then((m) => m.CanvasEditor);
 const importing = () => import("./import").then((m) => m.ImportPresentation);
 const announcements = () => import("./announcements").then((m) => m.Announcements);
+const write = () => import("./write-slides").then((m) => m.WriteSlides);
+const saidDialog = () => import("./said-dialog").then((m) => m.SaidDialog);
 const makeTemplate = () => import("./make-template").then((m) => m.MakeTemplate);
 
 const loading = () => (
@@ -25,6 +27,8 @@ const loading = () => (
 
 export const CanvasEditor = dynamic(editor, { ssr: false, loading });
 export const Announcements = dynamic(announcements, { ssr: false, loading });
+export const WriteSlides = dynamic(write, { ssr: false, loading });
+export const SaidDialog = dynamic(saidDialog, { ssr: false });
 export const MakeTemplate = dynamic(makeTemplate, { ssr: false });
 // dynamic() loses what kind of slide it adds.
 export const ImportPresentation = dynamic(importing, { ssr: false, loading }) as <S>(props: ComponentProps<typeof Import<S>>) => ReactElement;
@@ -34,7 +38,7 @@ export function fetchLater(): () => void {
   let stopped = false;
   const quiet = () => new Promise<void>((r) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => r(), { timeout: 10_000 }) : setTimeout(r, 1000)));
   const t = setTimeout(async () => {
-    for (const get of [editor, importing, announcements, makeTemplate]) {
+    for (const get of [write, saidDialog, editor, importing, announcements, makeTemplate]) {
       await quiet();
       if (stopped) return;
       // Offline just now: asked for again when it's opened.
