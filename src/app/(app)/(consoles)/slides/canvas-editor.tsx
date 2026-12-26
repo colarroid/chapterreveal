@@ -33,7 +33,7 @@ CANVAS_W,
 duplicateLayer,
 newImage,
 newShape,
-newChart, pageSteps, newText,
+newChart, pageSteps, newText, inkOn, lightPage,
 removeLayer,
 snapMove,
 updateLayer, markWords,
@@ -270,6 +270,14 @@ export function CanvasEditor({
   };
 
   const layer = doc.layers.find((l) => l.id === selected) ?? null;
+  // The empty page's buttons go as soon as one is used, and the keyboard with them: the editor
+  // takes it back, so Undo, Delete and the arrows work at once (and never reach the console).
+  const blank = doc.layers.length === 0;
+  const wasBlank = useRef(blank);
+  useEffect(() => {
+    if (wasBlank.current && !blank && (document.activeElement === document.body || !document.activeElement)) root.current?.focus({ preventScroll: true });
+    wasBlank.current = blank;
+  }, [blank]);
 
   /** A change, as one undo step (or folded into the last when it's the same setting, moments later). */
   const commit = useCallback(
@@ -728,16 +736,16 @@ export function CanvasEditor({
 
   /** A countdown: with its words above it on a page with no words yet, else on its own. */
   const addCountdown = () => {
-    if (docRef.current.layers.some((l) => l.type === "text" || l.type === "countdown")) return add(newCountdown({ y: 350, h: 380 }));
-    const [words, timer] = countdownWithWords();
+    if (docRef.current.layers.some((l) => l.type === "text" || l.type === "countdown")) return add(newCountdown({ y: 350, h: 380, color: inkOn(docRef.current) }));
+    const [words, timer] = countdownWithWords(inkOn(docRef.current));
     commit(addLayer(addLayer(docRef.current, words), timer));
     setSelected(timer.id);
   };
 
   /** Words to start from: the title-and-text pair on a page with none yet, else a line of text. */
   const addText = () => {
-    if (docRef.current.layers.some((l) => l.type === "text")) return add(newText());
-    const [heading, words] = titleAndText();
+    if (docRef.current.layers.some((l) => l.type === "text")) return add(newText({ color: inkOn(docRef.current) }));
+    const [heading, words] = titleAndText(inkOn(docRef.current));
     commit(addLayer(addLayer(docRef.current, heading), words));
     setSelected(words.id);
   };
@@ -752,7 +760,7 @@ export function CanvasEditor({
       pickBackground: () => backgroundInput.current?.click(),
       addCountdown,
       addShape: (kind) => add(newShape(kind)),
-      addChart: () => add(newChart()),
+      addChart: () => add(newChart({ color: inkOn(docRef.current) })),
       undo,
       redo,
       setTool,
@@ -857,7 +865,7 @@ export function CanvasEditor({
                 </div>
               )}
               {doc.layers.length === 0 && !doc.background.image && busy !== "uploading" && (
-                <div className="@container absolute inset-0 grid place-items-center" data-light={isLight(doc.background.color) || undefined}>
+                <div className="@container absolute inset-0 grid place-items-center" data-light={lightPage(doc.background) || undefined}>
                   <div className="flex flex-wrap justify-center gap-1.5 p-1 @md:gap-3 @md:p-4">
                     <EmptyAction label="Add text" onClick={addText}>
                       <Type size={22} />
@@ -873,7 +881,7 @@ export function CanvasEditor({
                     <EmptyAction label="Countdown" onClick={addCountdown}>
                       <TimerIcon size={22} />
                     </EmptyAction>
-                    <EmptyAction label="Chart" onClick={() => add(newChart())}>
+                    <EmptyAction label="Chart" onClick={() => add(newChart({ color: inkOn(docRef.current) }))}>
                       <ChartColumnBig size={22} />
                     </EmptyAction>
                   </div>
@@ -1000,14 +1008,6 @@ export function CanvasEditor({
   );
 }
 export type Act = React.RefObject<EditorActions | null>;
-
-/** Whether a colour is light (dark words and buttons go on it). */
-function isLight(hex: string): boolean {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!m) return false;
-  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
-}
 
 function EmptyAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
