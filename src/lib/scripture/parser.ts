@@ -152,6 +152,8 @@ const RANGE_KW = new Set(["to", "till", "until", "through", "thru", "-", "–", 
 const LIST_KW = new Set(["and", ","]);
 /** "fifteen or so to twenty one": a verse said roughly, the range still goes on. */
 const HEDGE = new Set(["so", "thereabouts", "something"]);
+/** "From verse thirty one through" | "thirty five" (New Heritage, 2026-12-25, showed Luke 1:31-80 first): the end is still coming. */
+const THROUGH = new Set(["through", "thru"]);
 /** "from verse 27 downwards": to the end of the chapter. */
 const ONWARD = new Set(["downwards", "downward", "onwards", "onward"]);
 /** Where a sentence stops: "from verse 27." */
@@ -359,7 +361,7 @@ function finishVerses(tokens: Token[], res: NumberParse, mode: Mode, bible: Bibl
     // "Luke six from verse twenty seven to… It's a long read" showed 6:27 only).
     // "Luke 6 from verse 27 downwards", "verse 27 to the end", "from verse 27 to" with nothing after.
     const open =
-      (from && res.verses.length === 1 && res.verses[0][0] === res.verses[0][1] && (ONWARD.has(w) || STOP.has(w) || (RANGE_KW.has(w) && (tokens[k + 1] === undefined || STOP.has(tokens[k + 1].text))))) ||
+      (from && res.verses.length === 1 && res.verses[0][0] === res.verses[0][1] && (ONWARD.has(w) || STOP.has(w) || (RANGE_KW.has(w) && !THROUGH.has(w) && (tokens[k + 1] === undefined || STOP.has(tokens[k + 1].text))))) ||
       (RANGE_KW.has(w) && tokens[k + 1]?.text === "the" && tokens[k + 2]?.text === "end");
     if (open) {
       toEnd();
@@ -615,6 +617,14 @@ export function detect(
   if (mode === "speech" && pending !== undefined && pending !== book && startsReference) {
     book = pending;
     chapter = undefined;
+  }
+
+  // "Lamentations three verse twenty." | "Two says that the steadfast love…" (New Heritage, 2026-12-25):
+  // the rest of the number after a pause, 3:22. Only with "says", so "Two things…" isn't a verse.
+  const rest = mode === "speech" && ctx.fresh !== false && ctx.verse !== undefined && ctx.verse >= 20 && ctx.verse % 10 === 0 && book !== undefined && chapter !== undefined ? REST_OF_NUMBER.exec(text) : null;
+  if (rest) {
+    const v = ctx.verse! + REST_UNITS.indexOf(rest[1].toLowerCase()) + 1;
+    if (v <= bible.verses(book!, chapter!)) out.push({ ref: { book: book!, chapter: chapter!, verseStart: v, verseEnd: v }, start: rest.index, end: rest.index + rest[1].length, confidence: CORRECTION_CONFIDENCE - 0.05, kind: "followup", correction: true });
   }
 
   for (let i = 0; i < tokens.length; ) {
@@ -917,6 +927,9 @@ export function detect(
   const verse = lastHere ? lastHere.ref.verseStart : out.length === 0 && book === ctx.book && chapter === ctx.chapter ? ctx.verse : undefined;
   return { detections: out, context: { book, chapter, ...(verse !== undefined && { verse }), pendingBook, recent: remember(ctx.recent, book, chapter) }, missing };
 }
+
+const REST_UNITS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const REST_OF_NUMBER = new RegExp(`^(${REST_UNITS.join("|")})\\s+(?:says?|said|reads|tells\\s+us)\\b`, "i");
 
 /** Said after a book's name while the chapter is coming: not the chapter, nor another book. */
 const ECHO_WORDS = new Set(["amen", "yes", "okay", "ok", "please", "the", "book", "of", "and", "oh"]);

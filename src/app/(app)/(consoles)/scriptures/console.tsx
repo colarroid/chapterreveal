@@ -1839,7 +1839,10 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
         // sermon may have started with Live still off here. Said plainly;
         // the verse waits as a card.
         const named = final && autoRef.current ? dets.find((d) => d.kind === "explicit" && d.ref.verseStart !== undefined && d.confidence >= AUTO_MIN_CONFIDENCE) : undefined;
-        if (named) setHeardOff({ label: formatRef(named.ref), ref: named.ref });
+        if (named) {
+          setHeardOff({ label: formatRef(named.ref), ref: named.ref });
+          logDecision(formatRef(named.ref), "held", { kind: named.kind, confidence: named.confidence, reason: "songs or slides had the screen" });
+        }
         return;
       }
       if (!autoRef.current) {

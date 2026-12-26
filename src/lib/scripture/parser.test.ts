@@ -669,3 +669,24 @@ describe("corrections the preacher makes", () => {
     expect(refs("start from verse nine to, I mean, twelve?", { book: 50, chapter: 1 })).toEqual(["Colossians 1:9-12"]);
   });
 });
+
+describe("a reference broken by a pause (2026-12-23 and 25)", () => {
+  const said = (...lines: string[]) => {
+    let ctx: ParseContext = {};
+    let carry: string | null = null;
+    return lines.map((l) => {
+      const r = detectWithCarry(l, bible, ctx, carry);
+      ctx = r.context;
+      carry = unfinishedTail(carry ? `${carry} ${l}` : l);
+      return r.detections.map((d) => formatRef(d.ref)).join(", ");
+    });
+  };
+  it("the rest of the verse's number comes in the next line (Habitat)", () => {
+    expect(said("he has not abandoned us. Lamentations three verse twenty.", "Two says that the steadfast love of God")).toEqual(["Lamentations 3:20", "Lamentations 3:22"]);
+    expect(said("Lamentations three verse twenty.", "Two things I want you to see")[1]).toBe("");
+    expect(said("Lamentations three verse eleven.", "Two says that")[1]).toBe("");
+  });
+  it("'through' waits for its end, and never reads to the chapter's end (New Heritage)", () => {
+    expect(said("If you look at Luke chapter one,", "from verse thirty one through", "thirty five,")).toEqual(["Luke 1", "Luke 1:31", "Luke 1:31-35"]);
+  });
+});

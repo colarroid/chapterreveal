@@ -64,3 +64,21 @@ describe("scopeOf", () => {
     expect(scopeOf("the lord is my shepherd", kjv)).toBeNull();
   });
 });
+
+describe("a phrase with a word that isn't the Bible's", () => {
+  const typed = (t: string) => findTyped(t, kjv).map((h) => formatRef(h.ref));
+  it("finds the closest verse (Harvesting Faith, 2026-12-25: nothing was found)", () => {
+    expect(typed("flesh and blood shall not inherit")[0]).toBe("1 Corinthians 15:50");
+    expect(typed("weapon formed against us shall prosper")[0]).toBe("Isaiah 54:17");
+  });
+  it("still finds nothing for words that aren't in the Bible, or too few", () => {
+    expect(typed("please move the projector screen")).toEqual([]);
+    expect(typed("sunday service")).toEqual([]);
+  });
+  it("is quick enough to run as you type", () => {
+    findTyped("warm up the cache", kjv);
+    const t = performance.now();
+    for (let i = 0; i < 10; i++) findTyped("flesh and blood shall not inherit", kjv);
+    expect((performance.now() - t) / 10).toBeLessThan(60);
+  });
+});
