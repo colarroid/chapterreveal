@@ -35,6 +35,19 @@ describe("talk that isn't a service", () => {
     expect(k.chatter(hear(k, t, 20, () => "how far, how body"))).toBe(false);
   });
 
+  it("something put on the screen, or a microphone that hardly hears: never talk (Harvesting Faith, 2026-12-25)", () => {
+    // The Christmas service as heard: scraps of a few words, while the operator put verses up by hand.
+    const scraps = new ChatterWatch(0);
+    expect(scraps.chatter(hear(scraps, 0, 40, () => "wise men and", 50_000))).toBe(false);
+    const w = new ChatterWatch(0);
+    const t = hear(w, 0, 35, () => "Makeup be more expensive? Is very expensive.");
+    expect(w.chatter(t)).toBe(true);
+    w.shown(t - 5 * MIN);
+    expect(w.chatter(t)).toBe(false);
+    // Nothing put up for half an hour, and still talk.
+    expect(w.chatter(hear(w, t, 30, () => "Makeup be more expensive? Is very expensive."))).toBe(true);
+  });
+
   it("knows a service's words", () => {
     expect(["In Jesus' name.", "Turn to Romans chapter 8", "We give you glory", "Let's pray", "Bless the Lord"].every(churchLine)).toBe(true);
     expect(["Is very expensive", "He's going to Dortmund", "Leave it like that. Just swipe."].some(churchLine)).toBe(false);

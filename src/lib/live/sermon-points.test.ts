@@ -1024,3 +1024,71 @@ describe("a point that starts with \"do not\"", () => {
     expect(early).toEqual([3000]);
   });
 });
+
+describe("the services of 2026-12-23 and 25", () => {
+  const run = (lines: [at: number, text: string][]) => {
+    const found: string[] = [];
+    const tracker = new PointTracker((p) => found.push(`${p.label}${p.count ? ` to ${p.number + p.count - 1}` : ""}: ${p.said.replace(/^[\s,]+/, "").split(/[.,]/)[0]}`), undefined, () => found.push("new list"));
+    let clock = 0;
+    for (const [at, text] of lines) {
+      for (; clock < at; clock++) tracker.tick(clock * 1000);
+      tracker.heard(text, at * 1000);
+    }
+    for (let k = 0; k < 60; k++) tracker.tick((clock + k) * 1000);
+    return found;
+  };
+  const FIRST_LIST: [number, string][] = [
+    [0, "Number one, gratitude brings us closer to God."],
+    [60, "Number two, gratitude helps us recognize God's faithfulness."],
+    [120, "Number three, gratitude helps us overcome complaints."],
+    [180, "Number four, gratitude builds our faith."],
+  ];
+
+  it("hears a number said alone as the next point (Habitat)", () => {
+    expect(run([...FIRST_LIST, [260, "Five, gratitude changes our perspective."]]).at(-1)).toBe("Point 5: gratitude changes our perspective");
+    // Counting, the end of the sentence before, or not the next: no point.
+    for (const text of ["Five, six, seven, eight.", "five, about five thousand men beside women and children.", "Seven, the cow and the bear shall graze."]) expect(run([...FIRST_LIST, [260, text]])).toHaveLength(4);
+  });
+
+  it("hears a second list that starts soon after the first (Habitat)", () => {
+    expect(
+      run([
+        ...FIRST_LIST,
+        [320, "I'll be talking about what can prevent us from being grateful."],
+        [325, "Number one, comparison."],
+        [330, "Comparison can prevent us from being grateful."],
+        [540, "that means just comparison is a thief of joy. There are two lessons there."],
+        [655, "from being grateful. Number two, unmet expectations."],
+        [680, "we forget about it. Number three, entitlement."],
+        [740, "So the next one, taking blessings for granted."],
+      ]).slice(4),
+    ).toEqual(["new list", "Point 1: comparison", "Point 2: unmet expectations", "Point 3: entitlement", "Point 4: taking blessings for granted"]);
+  });
+
+  it("keeps the list when its first point is only said again", () => {
+    expect(run([...FIRST_LIST, [260, "Number one, gratitude brings us closer to God."], [270, "Number two, gratitude helps us recognize God's faithfulness."]])).toHaveLength(4);
+  });
+
+  it("hears reminders (New Heritage)", () => {
+    expect(
+      run([
+        [0, "The very first reminder I wanna share with you this morning is that God loves you."],
+        [1020, "Another reminder this Christmas is that God is a promise keeper."],
+      ]),
+    ).toHaveLength(2);
+    expect(findCue("Your very first time that you are here", "point", 0)).toBeNull();
+  });
+
+  it("leaves a carol service's lessons to be read (Harvesting Faith)", () => {
+    expect(
+      run([
+        [0, "Mister Kole, be ready for lesson one after the choir."],
+        [400, "On lesson three, our bible reading will be taken from the book of Isaiah"],
+        [800, "The fourth lesson will be taken from the book of Isaiah."],
+        [1200, "The fifth lesson for our Carol tonight"],
+        [1600, "Lesson six of the bible reading will be taken from Luke chapter two verse one to seven."],
+      ]),
+    ).toEqual([]);
+    expect(run([[0, "Lesson one, obedience brings the blessing of God."]])).toHaveLength(1);
+  });
+});

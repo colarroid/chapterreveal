@@ -1869,6 +1869,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     // words: the 45 minutes without any (WORDLESS_END_MINUTES) still end a service left on.
     const projecting = () => {
       lastLoud.current = Date.now();
+      chatter.current?.shown(Date.now());
     };
     window.addEventListener(SCREEN_SENT, projecting);
     // Someone using Settings in another tab counts as the service going on.

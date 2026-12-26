@@ -144,3 +144,10 @@ window during the service (`minW`), touch or mouse, device and browser.
 - `services.console.sentEnd` (2026-12-20): the end time a console sent
   when it was before the service's start (a computer with a wrong clock).
   The service's `ended_at` is then its last line heard (migration 0128).
+- `auto_decisions.reason` "songs or slides had the screen" (2026-12-26): a
+  verse named in full that stayed off because lyrics or a slide were up. The
+  console offers it with one click; how often it's followed by the operator
+  putting that verse up says whether it should go up by itself.
+- A service cut short by a page opening (fixed 2026-12-26, migration 0131):
+  `listening_at` more than a few minutes after `ended_at`, and another
+  service started moments later.

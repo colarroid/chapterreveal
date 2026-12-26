@@ -2,7 +2,9 @@
 // is my shepherd" finds Psalm 23:1). Every word typed must be in the verse
 // (the last one may be unfinished); verses with the words together, in the
 // order typed, come first. A plain scan: the whole Bible in a few
-// milliseconds, so it runs with each letter typed.
+// milliseconds, so it runs with each letter typed. When no verse has them
+// all, the closest: said from memory, a word is often not the Bible's
+// ("flesh and blood shall not inherit": 1 Corinthians 15:50 has "cannot").
 
 import type { Translation } from "./bible";
 import { BOOKS } from "./books";
@@ -136,7 +138,44 @@ export function findTyped(typed: string, bible: Translation, limit = 5): WordHit
     const hits = findByWords(scoped.words, bible, limit, scoped.scope);
     if (hits.length) return hits;
   }
-  return findByWords(typed, bible, limit);
+  const hits = findByWords(typed, bible, limit);
+  return hits.length ? hits : findClosest(typed, bible, limit);
+}
+
+/** Words that carry little: a verse may have others in their place ("shall not" for "cannot"). */
+const SMALL = new Set(
+  "the a an and or but of to in on at by for from with into unto upon is are was were be been am do does did has have had hath shall shalt will wilt would should may might can cannot not no nor it its he she they we you ye i him her them us me my your our his their thy thee thou this that these those who which what as so then there when".split(" "),
+);
+
+/**
+ * The verses closest to a phrase no verse has whole: every word that matters
+ * in it (three at least), or all but one of four or more. Those sharing the
+ * longest run of the phrase first. The last word may be unfinished.
+ */
+function findClosest(typed: string, bible: Translation, limit: number): WordHit[] {
+  const words = norm(typed).replace(LEAD_IN, "").split(" ").filter(Boolean);
+  const matter = [...new Set(words.filter((w) => !SMALL.has(w)))];
+  if (matter.length < 3) return [];
+  const last = words[words.length - 1];
+  const has = (plain: string, w: string) => plain.includes(w === last ? ` ${w}` : ` ${w} `);
+  const mayMiss = matter.length >= 4 ? 1 : 0;
+  // The longest run of the phrase, word by word, found in the verse.
+  const run = (plain: string) => {
+    let best = 0;
+    for (let i = 0; i < words.length; i++) {
+      let n = best + 1;
+      while (i + n <= words.length && plain.includes(` ${words.slice(i, i + n).join(" ")}${i + n === words.length ? "" : " "}`)) best = n++;
+    }
+    return best;
+  };
+  const hits: { v: Plain; missed: number; run: number }[] = [];
+  for (const v of versesOf(bible)) {
+    let missed = 0;
+    for (const w of matter) if (!has(v.plain, w) && ++missed > mayMiss) break;
+    if (missed <= mayMiss) hits.push({ v, missed, run: run(v.plain) });
+  }
+  hits.sort((a, b) => b.run - b.missed - (a.run - a.missed) || a.v.plain.length - b.v.plain.length);
+  return hits.slice(0, limit).map(({ v }) => ({ ref: { book: v.book, chapter: v.chapter, verseStart: v.verse, verseEnd: v.verse }, text: bible.books[v.book][v.chapter - 1][v.verse - 1] }));
 }
 
 /**
