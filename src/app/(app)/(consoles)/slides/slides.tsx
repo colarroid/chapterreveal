@@ -29,7 +29,8 @@ import { buildSlide, saidTitle, type LookKey, type Said } from "@/lib/slides/loo
 import { HEARD_MOMENTS, MOMENT_NAMES, type HeardMoment } from "@/lib/slides/moments";
 import { slidesByPart, wordsOnPage } from "@/lib/slides/parts";
 import { cleanTicker, type Ticker } from "@/lib/live/ticker";
-import { emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
+import { forgetFiles } from "@/lib/slides/clipboard";
+import { canvasFileIds, emptyCanvas, pageSteps, type CanvasDoc, type Transition } from "@/lib/slides/canvas";
 import { isOwnMedia } from "@/lib/display/theme";
 import { TemplatesNewTip, TemplatesTab, useNewTemplates } from "./templates-tab";
 import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
@@ -843,6 +844,8 @@ export function Slides({
     // Not found: it's already gone (deleted on another computer, or by a click before this one).
     if (res && (res.ok || res.status === 404)) {
       if (isLocal(s)) void forgetFile(s.id);
+      // Copied from it: its pictures are gone from storage, so they can't be pasted.
+      if (s.canvas) forgetFiles(canvasFileIds(s.canvas));
       return;
     }
     deleting.current.delete(s.id);
@@ -1136,6 +1139,7 @@ export function Slides({
     // Not found: already gone (a click before this one, or another computer).
     if (res && (res.ok || res.status === 404)) {
       for (const x of inIt.filter(isLocal)) void forgetFile(x.id);
+      forgetFiles(inIt.flatMap((x) => canvasFileIds(x.canvas)));
       return;
     }
     setDecks((list) => (list.some((x) => x.id === d.id) ? list : decksBefore.filter((x) => x.id === d.id || list.some((y) => y.id === x.id))));

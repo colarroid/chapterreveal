@@ -22,7 +22,6 @@ groupOf,
 moveLayers,
 removeLayers,
 type Align,
-arrange,
 hasContent,
 titleAndText,
 DEFAULT_TRANSITION,
@@ -39,7 +38,12 @@ snapMove,
 updateLayer, markWords,
 rebaseMarks, type CanvasDoc, type Layer, type TextLayer
 } from "@/lib/slides/canvas";
-import { EditorActions, EditorTools, LayerMenu } from "./editor-tools";
+import { copyLayers, heldClip, heldFiles, isHeld, pasteLayers } from "@/lib/slides/clipboard";
+import { drawnBox, evenSnap, layersAt, placeNew } from "@/lib/slides/placing";
+import { useConsoleActive } from "../active";
+import { EditorMenu, type MenuAt } from "./editor-menu";
+import { EditorActions, EditorTools } from "./editor-tools";
+import { CornerTools, DragReadout, KeysCard, SelectionBar } from "./editor-float";
 import { TypingBox, HtmlTypingBox } from "./editor-typing";
 import { SidePanel } from "./editor-panels";
 import { MIN } from "./editor-fields";
@@ -53,9 +57,11 @@ import { MIN_ZOOM, MAX_ZOOM } from "./editor-tools";
 // and centre, and to the other layers' edges and centres; Alt to place
 // freely); the handles resize (Shift keeps the shape; a picture's corners
 // always do) and the one above rotates (Shift in 15° steps); double-click
-// words to change them. Keys: arrows nudge (Shift: 10), Delete removes,
-// Ctrl/⌘+D duplicates, Ctrl/⌘+Z undoes, Ctrl/⌘+Shift+Z or Ctrl+Y redoes,
-// Esc lets go. While the editor has focus its keys are its own: none reach
+// words to change them; Alt-click picks what's underneath. A bar by what's
+// selected has its most used settings, and right-click the rest. Copy, cut
+// and paste work between slides (lib/slides/clipboard.ts), and a picture or
+// words copied anywhere paste onto the page. Every key is listed on "?"
+// (editor-float.tsx KeysCard). While the editor has focus its keys are its own: none reach
 // the console (where an arrow steps the slides on screen).
 //
 // It sits in the Slides console's main panel and saves itself: a moment
@@ -69,7 +75,7 @@ const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const COALESCE_MS = 700;
 
 type Drag =
-  | { kind: "move"; ids: string[]; starts: Layer[]; x0: number; y0: number; before: CanvasDoc; /** Past the few pixels a click wobbles. */ moved?: boolean }
+  | { kind: "move"; ids: string[]; starts: Layer[]; x0: number; y0: number; before: CanvasDoc; /** Past the few pixels a click wobbles. */ moved?: boolean; /** Alt-click: what was picked, to pick the one under it. */ under?: string[]; /** Just clicked, not dragged: picks this instead. */ click?: string[] }
   /** A box dragged on the page: what it touches is picked (added to `base`, with Shift). */
   | { kind: "marquee"; x0: number; y0: number; px: number; py: number; base: string[]; before: CanvasDoc; moved?: boolean }
   | { kind: "resize"; id: string; handle: Handle; x0: number; y0: number; start: Layer; before: CanvasDoc }
@@ -125,6 +131,14 @@ export function CanvasEditor({
   /** The box being dragged round layers, in page units. */
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
+  /** What a drag is doing, once it's moving: its size or gaps show, and the bar by the selection waits. */
+  const [doing, setDoing] = useState<"move" | "resize" | "rotate" | null>(null);
+  /** The list of keys, open or not. */
+  const [keys, setKeys] = useState(false);
+  const closeKeys = useCallback(() => {
+    setKeys(false);
+    root.current?.focus({ preventScroll: true });
+  }, []);
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
   const [busy, setBusy] = useState<"uploading" | null>(null);
   /** How far a picture's upload has got, 0 to 1, shown on the page. */
@@ -184,6 +198,20 @@ export function CanvasEditor({
     },
     [setPan],
   );
+  /** Close up on what's picked, in the middle of the view (never further out than the whole page). */
+  const zoomToPicked = () => {
+    const at = docRef.current.layers.filter((l) => picked.includes(l.id));
+    const fit = fitBox.current?.getBoundingClientRect();
+    if (!at.length || !fit) return;
+    const b = boundsOf(at.map(drawnBox));
+    // Page units to pixels, at 1.
+    const k = Math.min(fit.width / CANVAS_W, fit.height / CANVAS_H);
+    const z = Math.min(MAX_ZOOM, Math.max(1, Math.floor(Math.min((fit.width * 0.8) / (b.w * k), (fit.height * 0.7) / (b.h * k)) * 100) / 100));
+    zoomNow.current = z;
+    setZoom(z);
+    setTool("select");
+    setPan({ x: (CANVAS_W / 2 - b.x - b.w / 2) * k * z, y: (CANVAS_H / 2 - b.y - b.h / 2) * k * z }, z);
+  };
   /** The next step in or out from here. */
   const zoomStep = useCallback((dir: 1 | -1) => {
     const now = zoomNow.current;
@@ -339,12 +367,20 @@ export function CanvasEditor({
   // Pictures uploaded while this editor is open (see `discard`).
   const uploaded = useRef(new Set<string>());
   const unused = (keep: CanvasDoc, also: string[]) => {
-    const kept = new Set(canvasFileIds(keep));
+    // What was copied or cut here can still be pasted on another slide: its pictures stay.
+    const kept = new Set([...canvasFileIds(keep), ...heldFiles()]);
     return [...new Set([...also, ...uploaded.current])].filter((f) => !kept.has(f));
   };
 
-  // Right-click on a layer: its own menu (arrange, duplicate, delete), not the browser's.
-  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const toPage = useCallback(() => {
+    const r = page.current!.getBoundingClientRect();
+    return { r, scale: r.width / CANVAS_W };
+  }, []);
+
+  // Right-click: the canvas's own menu (for the layer there, or the page), not the browser's.
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  /** Picked from underneath: a drag moves it, though something else is on top of it. */
+  const reached = useRef<string | null>(null);
   const [panel, setPanel] = useState<"settings" | "layers">("settings");
   /** Narrow screens (below 1280 px): the settings panel is a drawer over the canvas, open or not. */
   const [drawer, setDrawer] = useState(false);
@@ -352,17 +388,20 @@ export function CanvasEditor({
   function openMenu(e: React.MouseEvent, id: string | undefined) {
     e.preventDefault();
     const l = doc.layers.find((x) => x.id === id);
-    if (!l) return setMenu(null);
-    if (!picked.includes(l.id)) setSelected(l.id);
+    if (l && !picked.includes(l.id)) setSelected(l.id);
     setTyping(null);
-    setMenu({ x: e.clientX, y: e.clientY, id: l.id });
+    // From the layer list there's no point on the page.
+    const onPage = !!page.current?.contains(e.target as Node);
+    const { r, scale } = toPage();
+    setMenu({ x: e.clientX, y: e.clientY, id: l?.id, ...(onPage && { at: { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale } }) });
   }
 
   // ── The page: select, move, resize, rotate ──
-  const toPage = useCallback(() => {
-    const r = page.current!.getBoundingClientRect();
-    return { r, scale: r.width / CANVAS_W };
-  }, []);
+  /** Picks a layer that something else is on top of. */
+  const pickUnder = useCallback((id: string) => {
+    setSelected(id);
+    reached.current = id;
+  }, [setSelected]);
 
   function onPagePointerDown(e: React.PointerEvent) {
     if (e.button !== 0 || !page.current) return;
@@ -383,7 +422,11 @@ export function CanvasEditor({
     }
     if (t.closest("textarea")) return;
     const id = t.closest<HTMLElement>("[data-layer]")?.dataset.layer;
-    const hit = doc.layers.find((l) => l.id === id && !l.locked);
+    const here = layersAt(doc, (e.clientX - r.left) / scale, (e.clientY - r.top) / scale);
+    const top = doc.layers.find((l) => l.id === id && !l.locked);
+    // Something picked from underneath stays the one a drag moves; a plain click picks what's on top again.
+    const below = reached.current && picked.includes(reached.current) ? here.find((l) => l.id === reached.current && !l.locked) : undefined;
+    const hit = below ?? top;
     const adding = e.shiftKey || e.metaKey || e.ctrlKey;
     setTyping(null);
     if (!hit) {
@@ -403,7 +446,16 @@ export function CanvasEditor({
     // On one of several picked: they all move; otherwise it (and its group) is picked and moves.
     const ids = picked.includes(hit.id) ? picked : its;
     if (!picked.includes(hit.id)) setPicked(its);
-    drag.current = { kind: "move", ids, starts: doc.layers.filter((l) => ids.includes(l.id)), x0: e.clientX, y0: e.clientY, before: doc };
+    drag.current = {
+      kind: "move",
+      ids,
+      starts: doc.layers.filter((l) => ids.includes(l.id)),
+      x0: e.clientX,
+      y0: e.clientY,
+      before: doc,
+      ...(e.altKey && { under: picked }),
+      ...(below && top && below.id !== top.id && { click: groupOf(doc, top.id) }),
+    };
   }
 
   useEffect(() => {
@@ -415,6 +467,7 @@ export function CanvasEditor({
         if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAG_START_PX) return;
         d.moved = true;
       }
+      if (d.kind !== "marquee") setDoing(d.kind);
       const { scale, r } = toPage();
       const cur = docRef.current;
       if (d.kind === "marquee") {
@@ -436,9 +489,11 @@ export function CanvasEditor({
         let x = b.x + (e.clientX - d.x0) / scale;
         let y = b.y + (e.clientY - d.y0) / scale;
         if (!e.altKey) {
-          const s = snapMove({ x, y, w: b.w, h: b.h }, cur.layers.filter((l) => !d.ids.includes(l.id) && !l.hidden));
-          x = s.x;
-          y = s.y;
+          const others = cur.layers.filter((l) => !d.ids.includes(l.id) && !l.hidden);
+          const s = snapMove({ x, y, w: b.w, h: b.h }, others);
+          // Lined up with nothing: at an even gap from its neighbours, when it's near one.
+          x = s.guides.v.length ? s.x : (evenSnap({ x, y: s.y, w: b.w, h: b.h }, others, "x") ?? x);
+          y = s.guides.h.length ? s.y : (evenSnap({ x, y, w: b.w, h: b.h }, others, "y") ?? y);
           setGuides(s.guides);
         } else setGuides({ v: [], h: [] });
         const start = new Map(d.starts.map((l) => [l.id, l]));
@@ -496,10 +551,21 @@ export function CanvasEditor({
         put(updateLayer(cur, d.id, { rotation: Math.round(deg) }));
       }
     };
-    const up = () => {
+    const up = (e: PointerEvent) => {
       const d = drag.current;
       if (!d) return;
       drag.current = null;
+      setDoing(null);
+      if (d.kind === "move" && !d.moved && page.current) {
+        if (d.under) {
+          // Alt-click: the one under what's picked there (round to the top again).
+          const { scale, r } = toPage();
+          const here = layersAt(docRef.current, (e.clientX - r.left) / scale, (e.clientY - r.top) / scale).filter((l) => !l.locked);
+          const now = here.findIndex((l) => d.under!.includes(l.id));
+          const next = here[(Math.max(0, now) + 1) % here.length];
+          if (next) pickUnder(next.id);
+        } else if (d.click) setPicked(d.click);
+      }
       if (d.kind === "marquee") setMarquee(null);
       // Only when there are guides to clear (a plain click draws nothing again).
       setGuides((g) => (g.v.length || g.h.length ? { v: [], h: [] } : g));
@@ -518,15 +584,18 @@ export function CanvasEditor({
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
     };
-  }, [toPage, put]);
+  }, [toPage, put, pickUnder]);
 
   // ── Adding ──
   const pictureInput = useRef<HTMLInputElement>(null);
   const backgroundInput = useRef<HTMLInputElement>(null);
 
-  function add(l: Layer) {
-    commit(addLayer(docRef.current, l));
-    setSelected(l.id);
+  /** Puts something new on the page, in a free space (lib/slides/placing.ts), and picks it (the last, of several). */
+  function add(...layers: Layer[]) {
+    const [first, ...rest] = placeNew(docRef.current, layers);
+    commit(rest.reduce(addLayer, addLayer(docRef.current, first)));
+    setSelected(layers[layers.length - 1].id);
+    setTool("select");
   }
 
   async function uploadPicture(file: File | undefined, to: "layer" | "background") {
@@ -572,12 +641,91 @@ export function CanvasEditor({
   const removePicked = () => {
     commit(removeLayers(docRef.current, picked));
     setPicked([]);
+    // The bar it was done from is gone: the keyboard stays with the canvas.
+    root.current?.focus({ preventScroll: true });
   };
+  const selectAll = () => setPicked(docRef.current.layers.filter((l) => !l.locked && !l.hidden).map((l) => l.id));
   /** In or out of what's picked (a group as one): Shift-click in the layer list. */
   const togglePick = (id: string) => {
     const its = groupOf(docRef.current, id);
     setPicked((p) => (its.every((x) => p.includes(x)) ? p.filter((x) => !its.includes(x)) : [...p, ...its.filter((x) => !p.includes(x))]));
   };
+
+  // ---- Copy, cut and paste ----
+  /** This page, as where a copy came from (its own slide, or another). */
+  const [self] = useState(() => ({}));
+  /** Holds what's picked; the words for the computer's clipboard, or null when nothing is picked. */
+  function copyPicked(cut: boolean): string | null {
+    const clip = copyLayers(docRef.current, picked, self);
+    if (!clip) return null;
+    if (cut) removePicked();
+    return clip.words;
+  }
+  function pasteHeld() {
+    const clip = heldClip();
+    if (!clip) return;
+    const got = pasteLayers(docRef.current, clip, self);
+    if (!got) return setError("This slide is full. Take something off it first.");
+    commit(got.doc);
+    setPicked(got.ids);
+    setTool("select");
+    root.current?.focus({ preventScroll: true });
+  }
+  /** What the computer's clipboard has: what was copied here, else its words, else its picture. */
+  function paste(text: string, picture?: File) {
+    if (isHeld(text)) return pasteHeld();
+    if (text.trim()) add(newText({ text: text.replace(/\r\n?/g, "\n").trim().slice(0, 2000), color: inkOn(docRef.current), fit: true }));
+    else if (picture && !busy) void uploadPicture(picture, "layer");
+    root.current?.focus({ preventScroll: true });
+  }
+  /** Paste from the menu, where there's no key press to bring the clipboard: the browser may ask first. */
+  async function pasteFromMenu() {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const words = item.types.includes("text/plain") ? await (await item.getType("text/plain")).text() : "";
+        const type = item.types.find((t) => t.startsWith("image/"));
+        if (words.trim() || type) return paste(words, !words.trim() && type ? new File([await item.getType(type)], "Pasted picture", { type }) : undefined);
+      }
+    } catch {
+      // Not allowed (or not in this browser): what was copied here still pastes.
+      if (!heldClip()) return setError("The browser didn't allow it. Press Ctrl+V to paste.");
+    }
+    pasteHeld();
+  }
+  const clip = useRef({ copyPicked, paste });
+  useEffect(() => {
+    clip.current = { copyPicked, paste };
+  });
+  const active = useConsoleActive();
+  // The browser's own copy, cut and paste: the canvas's while nothing else has them (words being
+  // typed, words selected, a dialog). Paste works on a slide just opened, before it's touched.
+  useEffect(() => {
+    if (!active) return;
+    const theirs = () => {
+      const el = document.activeElement;
+      return !!el?.closest("input, textarea, select, [contenteditable], [role=dialog], dialog") || !root.current;
+    };
+    const copy = (e: ClipboardEvent) => {
+      if (theirs() || !root.current?.contains(document.activeElement) || !(window.getSelection()?.isCollapsed ?? true)) return;
+      const words = clip.current.copyPicked(e.type === "cut");
+      if (words === null) return;
+      e.preventDefault();
+      e.clipboardData?.setData("text/plain", words);
+    };
+    const pasted = (e: ClipboardEvent) => {
+      if (theirs() || !e.clipboardData) return;
+      e.preventDefault();
+      clip.current.paste(e.clipboardData.getData("text/plain"), [...e.clipboardData.files].find((f) => f.type.startsWith("image/")));
+    };
+    document.addEventListener("copy", copy);
+    document.addEventListener("cut", copy);
+    document.addEventListener("paste", pasted);
+    return () => {
+      document.removeEventListener("copy", copy);
+      document.removeEventListener("cut", copy);
+      document.removeEventListener("paste", pasted);
+    };
+  }, [active]);
 
   function onKeyDown(e: React.KeyboardEvent) {
     // Nothing here reaches the console behind (its keys put things on screen).
@@ -616,17 +764,47 @@ export function CanvasEditor({
     }
     if (e.key === "Escape") {
       e.preventDefault();
-      // The settings drawer (narrow screens) closes first.
-      if (drawer) setDrawer(false);
+      // The list of keys, then the settings drawer (narrow screens), close first.
+      if (keys) closeKeys();
+      else if (drawer) setDrawer(false);
       else if (typing) setTyping(null);
       else if (picked.length) setPicked([]);
       return;
     }
     if (inField) return;
+    if (e.key === "?") {
+      e.preventDefault();
+      if (keys) closeKeys();
+      else setKeys(true);
+      return;
+    }
+    if (keys) return;
+    // Shift 1: the whole slide. Shift 2: what's picked.
+    if (e.shiftKey && !mod && !e.altKey && (e.code === "Digit1" || e.code === "Digit2")) {
+      e.preventDefault();
+      if (e.code === "Digit1") zoomTo(1);
+      else zoomToPicked();
+      return;
+    }
+    // One letter adds something, as its button does.
+    const adds: Record<string, () => void> = {
+      t: addText,
+      i: () => pictureInput.current?.click(),
+      c: addCountdown,
+      r: () => add(newShape("rect")),
+      o: () => add(newShape("ellipse")),
+      g: () => add(newChart({ color: inkOn(docRef.current) })),
+    };
+    const letter = e.key.toLowerCase();
+    if (!mod && !e.altKey && !e.shiftKey && !e.repeat && Object.hasOwn(adds, letter)) {
+      e.preventDefault();
+      adds[letter]();
+      return;
+    }
     // Ctrl A: everything on the page that can be picked.
     if (mod && e.key.toLowerCase() === "a") {
       e.preventDefault();
-      setPicked(doc.layers.filter((l) => !l.locked && !l.hidden).map((l) => l.id));
+      selectAll();
       return;
     }
     // Ctrl G groups what's picked; Ctrl Shift G ungroups it.
@@ -737,17 +915,13 @@ export function CanvasEditor({
   /** A countdown: with its words above it on a page with no words yet, else on its own. */
   const addCountdown = () => {
     if (docRef.current.layers.some((l) => l.type === "text" || l.type === "countdown")) return add(newCountdown({ y: 350, h: 380, color: inkOn(docRef.current) }));
-    const [words, timer] = countdownWithWords(inkOn(docRef.current));
-    commit(addLayer(addLayer(docRef.current, words), timer));
-    setSelected(timer.id);
+    add(...countdownWithWords(inkOn(docRef.current)));
   };
 
   /** Words to start from: the title-and-text pair on a page with none yet, else a line of text. */
   const addText = () => {
     if (docRef.current.layers.some((l) => l.type === "text")) return add(newText({ color: inkOn(docRef.current) }));
-    const [heading, words] = titleAndText(inkOn(docRef.current));
-    commit(addLayer(addLayer(docRef.current, heading), words));
-    setSelected(words.id);
+    add(...titleAndText(inkOn(docRef.current)));
   };
 
   // What the toolbar and panel call, kept current (they read it when used, so they needn't draw again for it).
@@ -766,6 +940,7 @@ export function CanvasEditor({
       setTool,
       zoomStep,
       zoomTo,
+      zoomToPicked,
       setSelected,
       togglePick,
       alignPicked,
@@ -774,6 +949,10 @@ export function CanvasEditor({
       duplicatePicked,
       removePicked,
       setTyping,
+      selectAll,
+      pickUnder,
+      copyPicked,
+      pasteFromMenu,
       openMenu,
       change,
       commit,
@@ -790,12 +969,19 @@ export function CanvasEditor({
     if (!notes) delete next.notes;
     act.current?.commit(next, "notes");
   }, []);
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    root.current?.focus({ preventScroll: true });
+  }, []);
   // While words are being typed, the page draws them in the box being typed in, not under it.
   const shown = typing ? { ...doc, layers: doc.layers.map((l) => (l.id === typing ? { ...l, hidden: true } : l)) } : doc;
   const typing_ = typing ? doc.layers.find((l) => l.id === typing) : undefined;
   const typed = typing_?.type === "text" ? typing_ : undefined;
   /** An imported element's words being edited in place (its own fonts and look). */
   const typedHtml = typing_?.type === "html" ? typing_ : undefined;
+
+  /** What the bar by the selection is for. */
+  const barFor = doc.layers.filter((l) => picked.includes(l.id) && !l.hidden);
 
   return (
     <div
@@ -811,13 +997,13 @@ export function CanvasEditor({
       <div className="relative flex min-h-0 flex-1 gap-4">
         {/* The canvas: the tools float at its top, the page in the middle, its notes at the bottom. */}
         <div
-          className={`canvas-dots relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl p-3 ring-1 ring-line ${grabbing ? "cursor-grabbing" : panMode ? "cursor-grab" : ""}`}
+          className={`canvas-dots @container relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl p-3 ring-1 ring-line ${grabbing ? "cursor-grabbing" : panMode ? "cursor-grab" : ""}`}
           onPointerDownCapture={onStagePointerDownCapture}
           onPointerMove={onStagePointerMove}
           onPointerUp={onStagePointerUp}
           onPointerCancel={onStagePointerUp}
         >
-      <EditorTools act={act} uploading={busy === "uploading"} canUndo={past.length > 0} canRedo={future.length > 0} panMode={panMode} zoom={zoom} status={status} drawer={drawer} onDrawer={setDrawer} />
+      <EditorTools act={act} uploading={busy === "uploading"} canUndo={past.length > 0} canRedo={future.length > 0} panMode={panMode} closer={zoom > 1} status={status} drawer={drawer} onDrawer={setDrawer} />
         <input ref={pictureInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "layer").finally(() => (e.target.value = ""))} />
         <input ref={backgroundInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "background").finally(() => (e.target.value = ""))} />
         <div
@@ -894,6 +1080,7 @@ export function CanvasEditor({
               {guides.h.map((y) => (
                 <div key={`h${y}`} className="pointer-events-none absolute inset-x-0 h-px bg-[#ff2d87]" style={{ top: `${(y / CANVAS_H) * 100}%` }} />
               ))}
+              {doing && <DragReadout doing={doing} layers={doc.layers.filter((l) => picked.includes(l.id))} others={doc.layers.filter((l) => !picked.includes(l.id) && !l.hidden).map(drawnBox)} />}
               {/* Typing: the words in their own box, in their own look */}
               {typed && (
                 <TypingBox
@@ -961,12 +1148,13 @@ export function CanvasEditor({
           </div>
         </div>
 
-        {/* The slide's own actions, centred right under it */}
-        {footer && (
-          <div data-overlay className="pointer-events-none relative z-10 flex shrink-0 cursor-auto justify-center [&>*]:pointer-events-auto">
-            {footer}
+        {/* The slide's own actions, centred right under it; the zoom in the corner beside them (under them when there's no room). */}
+        <div className="pointer-events-none relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-2 @2xl:grid @2xl:grid-cols-[1fr_auto_1fr] [&>*]:pointer-events-auto">
+          <div data-overlay className="cursor-auto empty:hidden @2xl:col-start-2">{footer}</div>
+          <div className="@2xl:col-start-3 @2xl:justify-self-end">
+            <CornerTools act={act} zoom={zoom} picked={picked.length > 0} onKeys={() => setKeys(true)} />
           </div>
-        )}
+        </div>
       <div data-overlay className="relative z-10 cursor-auto">
       {/* Speaker notes: for whoever presents it, here in the console, never on a screen. */}
       <SpeakerNotes
@@ -975,6 +1163,9 @@ export function CanvasEditor({
         onChange={onNotes}
       />
       </div>
+          {/* By what's selected: its most used settings. Away while it's dragged, typed in, or the page is moved about. */}
+          {barFor.length > 0 && !doing && !typing && !marquee && !grabbing && playing === null && <SelectionBar layers={barFor} act={act} page={page} stage={stage} />}
+          {keys && <KeysCard onClose={closeKeys} />}
         </div>
 
         <SidePanel doc={doc} picked={picked} panel={panel} setPanel={setPanel} act={act} drawer={drawer} onClose={closeDrawer} />
@@ -982,28 +1173,7 @@ export function CanvasEditor({
 
       {error && <ErrorToast message={error} onClose={() => setError(null)} />}
 
-      {menu && (
-        <LayerMenu
-          x={menu.x}
-          y={menu.y}
-          onClose={() => {
-            setMenu(null);
-            root.current?.focus();
-          }}
-          onArrange={(how) => commit(arrange(docRef.current, menu.id, how))}
-          onDuplicate={() => {
-            if (picked.length > 1) return duplicatePicked();
-            const d = duplicateLayer(docRef.current, menu.id);
-            commit(d.doc);
-            if (d.id) setSelected(d.id);
-          }}
-          onDelete={() => {
-            if (picked.length > 1) return removePicked();
-            commit(removeLayer(docRef.current, menu.id));
-            setSelected(null);
-          }}
-        />
-      )}
+      {menu && <EditorMenu key={`${menu.x},${menu.y}`} menu={menu} doc={doc} picked={picked} act={act} onClose={closeMenu} />}
     </div>
   );
 }

@@ -1,25 +1,21 @@
 "use client";
 
-// The slide editor's toolbar (add text, a picture, shapes…), its right-click menu, and zoom limits.
+// The slide editor's toolbar (add text, a picture, shapes…), and the zoom limits.
 
 import {
-ArrowDown,
-ArrowDownToLine,
-ArrowUp,
-ArrowUpToLine, Check, PanelRight, Hand,
+Check, PanelRight, Hand,
 MousePointer2,
 Circle,
-Copy, ImagePlus, Redo2,
+ImagePlus, Redo2,
 Square,
 TimerIcon,
-ChartColumnBig, Trash2,
+ChartColumnBig,
 Type,
-Undo2, ZoomIn,
-ZoomOut
+Undo2
 } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo } from "react";
 import {
-type Align, type Arrange,
+type Align,
 type CanvasDoc, type Layer, type TextLayer
 } from "@/lib/slides/canvas";
 import type { Act } from "./canvas-editor";
@@ -42,6 +38,7 @@ export interface EditorActions {
   setTool: (t: "select" | "pan") => void;
   zoomStep: (dir: 1 | -1) => void;
   zoomTo: (z: number) => void;
+  zoomToPicked: () => void;
   setSelected: (id: string | null) => void;
   togglePick: (id: string) => void;
   alignPicked: (how: Align) => void;
@@ -50,6 +47,10 @@ export interface EditorActions {
   duplicatePicked: () => void;
   removePicked: () => void;
   setTyping: (id: string | null) => void;
+  selectAll: () => void;
+  pickUnder: (id: string) => void;
+  copyPicked: (cut: boolean) => string | null;
+  pasteFromMenu: () => Promise<void>;
   openMenu: (e: React.MouseEvent, id: string | undefined) => void;
   change: (id: string, c: Partial<Layer>, key?: string) => void;
   commit: (next: CanvasDoc, key?: string) => void;
@@ -66,7 +67,7 @@ export const EditorTools = memo(function EditorTools({
   canUndo,
   canRedo,
   panMode,
-  zoom,
+  closer,
   status,
   drawer,
   onDrawer,
@@ -76,7 +77,8 @@ export const EditorTools = memo(function EditorTools({
   canUndo: boolean;
   canRedo: boolean;
   panMode: boolean;
-  zoom: number;
+  /** Zoomed in past the whole page: there's something to pan. */
+  closer: boolean;
   status: "saved" | "saving" | "failed" | null;
   /** Narrow screens: the settings drawer, open or not, and opening or closing it. */
   drawer: boolean;
@@ -84,22 +86,22 @@ export const EditorTools = memo(function EditorTools({
 }) {
   return (
     <div data-overlay className="relative z-10 mx-auto flex max-w-full shrink-0 cursor-auto flex-wrap items-center justify-center gap-1 rounded-2xl bg-surface px-2 max-lg:gap-0 py-1.5 shadow-[var(--shadow-overlay)]">
-      <Tool label="Text" onClick={() => act.current?.addText()}>
+      <Tool label="Text" letter="T" onClick={() => act.current?.addText()}>
         <Type size={16} /> <span className="max-xl:hidden">Text</span>
       </Tool>
-      <Tool label="Picture" onClick={() => act.current?.pickPicture()} disabled={uploading}>
+      <Tool label="Picture" letter="I" onClick={() => act.current?.pickPicture()} disabled={uploading}>
         <ImagePlus size={16} /> <span className={uploading ? "" : "max-xl:hidden"}>{uploading ? "Uploading…" : "Picture"}</span>
       </Tool>
-      <Tool label="Countdown" onClick={() => act.current?.addCountdown()}>
+      <Tool label="Countdown" letter="C" onClick={() => act.current?.addCountdown()}>
         <TimerIcon size={16} />
       </Tool>
-      <Tool label="Rectangle" onClick={() => act.current?.addShape("rect")}>
+      <Tool label="Rectangle" letter="R" onClick={() => act.current?.addShape("rect")}>
         <Square size={16} />
       </Tool>
-      <Tool label="Circle" onClick={() => act.current?.addShape("ellipse")}>
+      <Tool label="Circle" letter="O" onClick={() => act.current?.addShape("ellipse")}>
         <Circle size={16} />
       </Tool>
-      <Tool label="Chart" onClick={() => act.current?.addChart()}>
+      <Tool label="Chart" letter="G" onClick={() => act.current?.addChart()}>
         <ChartColumnBig size={16} />
       </Tool>
       <span className="mx-1 h-6 w-px bg-line max-lg:hidden" />
@@ -111,26 +113,11 @@ export const EditorTools = memo(function EditorTools({
       </Tool>
       <span className="mx-1 h-6 w-px bg-line max-lg:hidden" />
       {/* The arrow selects and moves things; the hand moves the page about (on as soon as it's zoomed in). */}
-      <Tool label="Select (V)" onClick={() => act.current?.setTool("select")} pressed={!panMode} disabled={zoom <= 1}>
+      <Tool label="Select (V)" onClick={() => act.current?.setTool("select")} pressed={!panMode} disabled={!closer}>
         <MousePointer2 size={16} />
       </Tool>
-      <Tool label={zoom > 1 ? "Pan: drag to move the page (H, or hold Space)" : "Pan: zoom in first"} onClick={() => act.current?.setTool("pan")} pressed={panMode} disabled={zoom <= 1}>
+      <Tool label={closer ? "Pan: drag to move the page (H, or hold Space)" : "Pan: zoom in first"} onClick={() => act.current?.setTool("pan")} pressed={panMode} disabled={!closer}>
         <Hand size={16} />
-      </Tool>
-      <span className="mx-1 h-6 w-px bg-line max-lg:hidden" />
-      <Tool label="Zoom out (Ctrl −)" onClick={() => act.current?.zoomStep(-1)} disabled={zoom <= MIN_ZOOM}>
-        <ZoomOut size={16} />
-      </Tool>
-      <button
-        type="button"
-        onClick={() => act.current?.zoomTo(1)}
-        title="Fit the page (Ctrl 0). Ctrl or Cmd and scroll to zoom where the mouse is."
-        className="h-9 min-w-14 rounded-full px-2 text-xs font-semibold tabular-nums transition hover:bg-surface-2"
-      >
-        {zoom === 1 ? "Fit" : `${Math.round(zoom * 100)}%`}
-      </button>
-      <Tool label="Zoom in (Ctrl +)" onClick={() => act.current?.zoomStep(1)} disabled={zoom >= MAX_ZOOM}>
-        <ZoomIn size={16} />
       </Tool>
       {/* Narrow screens: the settings and layers, in a drawer over the canvas. */}
       <span className="mx-1 h-6 w-px bg-line max-lg:hidden xl:hidden" />
@@ -154,74 +141,15 @@ export const EditorTools = memo(function EditorTools({
   );
 });
 
-/** A layer's right-click menu, where the click was (kept inside the window). */
-export function LayerMenu({ x, y, onClose, onArrange, onDuplicate, onDelete }: { x: number; y: number; onClose: () => void; onArrange: (how: Arrange) => void; onDuplicate: () => void; onDelete: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState({ x, y });
-  useLayoutEffect(() => {
-    const r = ref.current?.getBoundingClientRect();
-    if (r) setAt({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) });
-  }, [x, y]);
-  useEffect(() => {
-    const away = (e: Event) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("pointerdown", away, true);
-    window.addEventListener("wheel", onClose, { passive: true });
-    window.addEventListener("resize", onClose);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("pointerdown", away, true);
-      window.removeEventListener("wheel", onClose);
-      window.removeEventListener("resize", onClose);
-      window.removeEventListener("keydown", key, true);
-    };
-  }, [onClose]);
-  const item = "flex h-9 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-ink/10";
-  const run = (f: () => void) => () => {
-    f();
-    onClose();
-  };
-  return (
-    <div ref={ref} role="menu" aria-label="Layer" onContextMenu={(e) => e.preventDefault()} className="fixed z-[70] w-56 rounded-xl bg-menu p-1.5 text-ink shadow-pop ring-1 ring-line" style={{ left: at.x, top: at.y }}>
-      <button type="button" role="menuitem" className={item} onClick={run(() => onArrange("front"))}>
-        <ArrowUpToLine size={15} className="text-muted" /> Bring to front
-      </button>
-      <button type="button" role="menuitem" className={item} onClick={run(() => onArrange("forward"))}>
-        <ArrowUp size={15} className="text-muted" /> Bring forward
-      </button>
-      <button type="button" role="menuitem" className={item} onClick={run(() => onArrange("backward"))}>
-        <ArrowDown size={15} className="text-muted" /> Send backward
-      </button>
-      <button type="button" role="menuitem" className={item} onClick={run(() => onArrange("back"))}>
-        <ArrowDownToLine size={15} className="text-muted" /> Send to back
-      </button>
-      <div className="my-1 h-px bg-line" />
-      <button type="button" role="menuitem" className={item} onClick={run(onDuplicate)}>
-        <Copy size={15} className="text-muted" /> Duplicate <span className="ml-auto text-xs text-faint">Ctrl+D</span>
-      </button>
-      <button type="button" role="menuitem" className={`${item} text-negative-ink`} onClick={run(onDelete)}>
-        <Trash2 size={15} /> Delete <span className="ml-auto text-xs text-faint">Del</span>
-      </button>
-    </div>
-  );
-}
-
 /** Zoom, against the page fitted to its space (1). */
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 4;
 
-export function Tool({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; /** An on/off tool: on. */ pressed?: boolean; children: ReactNode }) {
+export function Tool({ label, letter, onClick, disabled, pressed, children }: { label: string; /** The key that does the same. */ letter?: string; onClick: () => void; disabled?: boolean; /** An on/off tool: on. */ pressed?: boolean; children: ReactNode }) {
   return (
     <button
       type="button"
-      title={label}
+      title={letter ? `${label} (${letter})` : label}
       aria-label={label}
       aria-pressed={pressed}
       onClick={onClick}
@@ -229,6 +157,11 @@ export function Tool({ label, onClick, disabled, pressed, children }: { label: s
       className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition disabled:opacity-40 ${pressed && !disabled ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
     >
       {children}
+      {letter && (
+        <kbd aria-hidden className="rounded-[4px] px-1 py-0.5 font-mono text-[9px] leading-none font-semibold text-faint ring-1 ring-line hidden @3xl:block">
+          {letter}
+        </kbd>
+      )}
     </button>
   );
 }
