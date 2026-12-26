@@ -849,12 +849,31 @@ export function forScreens(doc: CanvasDoc): CanvasDoc {
 
 // ── Making ───────────────────────────────────────────────────────────────
 
-/** A new page's colour: light, with dark words (any colour can be chosen). */
-export const PAGE_COLOUR = "#ffffff";
-/** Words on a new page. */
-export const INK = "#111111";
+/** A new page's colour: black, like the canvas round it, with white words (any colour can be chosen). */
+export const PAGE_COLOUR = "#000000";
+/** Words on a dark page, and on a light one. */
+export const INK = "#ffffff";
+export const INK_ON_LIGHT = "#111111";
 
-/** A new page: white and empty (the editor offers what to add). */
+/** Whether a colour is light (dark words and buttons go on it). */
+export function isLight(hex: string): boolean {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return false;
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+}
+
+/** Whether words added to a page should be dark: its colour is light, or most of its gradient is. Over a picture, white. */
+export function lightPage(bg: Pick<PageBackground, "color" | "gradient" | "image">): boolean {
+  if (bg.image) return false;
+  const stops = bg.gradient?.stops;
+  return stops?.length ? stops.filter((s) => isLight(s.color)).length > stops.length / 2 : isLight(bg.color);
+}
+
+/** The colour words, a countdown or a chart start in on a page: one that reads on it. */
+export const inkOn = (doc: Pick<CanvasDoc, "background">) => (lightPage(doc.background) ? INK_ON_LIGHT : INK);
+
+/** A new page: black and empty (the editor offers what to add). */
 export function emptyCanvas(): CanvasDoc {
   return { v: 1, background: { color: PAGE_COLOUR, dim: 0 }, layers: [] };
 }
@@ -867,10 +886,10 @@ export const hasContent = (doc: CanvasDoc) => doc.layers.length > 0 || !!doc.bac
  * spaced capitals ("TITLE") over large bold words, in the middle. Two
  * layers, each moved and changed on its own.
  */
-export function titleAndText(): [TextLayer, TextLayer] {
+export function titleAndText(ink: string = INK): [TextLayer, TextLayer] {
   return [
-    newText({ text: "Title", font: "sans", size: 30, weight: 700, color: "#6b7280", uppercase: true, letterSpacing: 0.3, x: 260, y: 448, w: 1400, h: 56 }),
-    newText({ text: "This is a text", font: "inter", size: 120, weight: 800, x: 160, y: 504, w: 1600, h: 160 }),
+    newText({ text: "Title", font: "sans", size: 30, weight: 700, color: ink === INK_ON_LIGHT ? "#6b7280" : "#a1a1aa", uppercase: true, letterSpacing: 0.3, x: 260, y: 448, w: 1400, h: 56 }),
+    newText({ text: "This is a text", font: "inter", size: 120, weight: 800, color: ink, x: 160, y: 504, w: 1600, h: 160 }),
   ];
 }
 
@@ -921,8 +940,8 @@ export function newCountdown(over: Partial<CountdownLayer> = {}): CountdownLayer
 }
 
 /** A countdown as a countdown slide looks: its words above, in the church's green, the time large under them. */
-export function countdownWithWords(): [TextLayer, CountdownLayer] {
-  return [newText({ text: "Service starts in", size: 84, weight: 800, color: "#1ed760", x: 260, y: 250, w: 1400, h: 120 }), newCountdown()];
+export function countdownWithWords(ink: string = INK): [TextLayer, CountdownLayer] {
+  return [newText({ text: "Service starts in", size: 84, weight: 800, color: "#1ed760", x: 260, y: 250, w: 1400, h: 120 }), newCountdown({ color: ink })];
 }
 
 /** The page as it goes to the screen: each countdown given the exact moment it counts to, from now. */

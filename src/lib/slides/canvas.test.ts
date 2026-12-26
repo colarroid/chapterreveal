@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CanvasDoc, addLayer, canvasFileIds, countdownWithWords, DEFAULT_TRANSITION, forScreens, hasContent, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, scaleFontSizes, snapMove, updateLayer } from "./canvas";
+import { titleAndText, inkOn, type CanvasDoc, addLayer, canvasFileIds, countdownWithWords, DEFAULT_TRANSITION, forScreens, hasContent, resolveCountdowns, arrange, CANVAS_W, canvasPictures, canvasWords, duplicateLayer, emptyCanvas, MAX_LAYERS, newImage, newShape, newText, parseCanvas, removeLayer, scaleFontSizes, snapMove, updateLayer } from "./canvas";
 
 const OWN = "https://res.cloudinary.com/x/image/upload/scriptures/backgrounds/c/p.jpg";
 const media = (u: unknown) => u === OWN;
@@ -160,8 +160,15 @@ describe("speaker notes and transitions", () => {
     expect(parseCanvas({}, () => false)).not.toHaveProperty("transition");
   });
   it("starts a new page light, with dark words", () => {
-    expect(emptyCanvas().background.color).toBe("#ffffff");
-    expect(newText().color).toBe("#111111");
+    expect(emptyCanvas().background.color).toBe("#000000");
+    expect(newText().color).toBe("#ffffff");
+    // What's added reads on the page as it is now.
+    const on = (background: Partial<CanvasDoc["background"]>) => inkOn({ background: { color: "#000000", dim: 0, ...background } });
+    expect(on({})).toBe("#ffffff");
+    expect(on({ color: "#ffffff" })).toBe("#111111");
+    expect(on({ color: "#ffffff", image: "https://x/y.jpg" })).toBe("#ffffff");
+    expect(on({ color: "#ffffff", gradient: { stops: [{ color: "#101010", at: 0 }, { color: "#202020", at: 100 }] } })).toBe("#ffffff");
+    expect(titleAndText("#111111").map((l) => l.color)).toEqual(["#6b7280", "#111111"]);
     expect(hasContent(emptyCanvas())).toBe(false);
     expect(hasContent({ ...emptyCanvas(), notes: "x" })).toBe(true);
   });
