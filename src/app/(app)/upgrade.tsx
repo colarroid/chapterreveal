@@ -14,14 +14,14 @@ import { FREE_SERVICE_HOURS, type Price } from "@/lib/plans";
 const Upgrade = createContext<{ locked: boolean; show: () => void }>({ locked: false, show: () => {} });
 export const useUpgrade = () => useContext(Upgrade);
 
-export function UpgradeProvider({ locked, price, children }: { locked: boolean; price: Price; children: ReactNode }) {
+export function UpgradeProvider({ locked, price, claimed = false, children }: { locked: boolean; price: Price; claimed?: boolean; children: ReactNode }) {
   // Open from the start when locked: the first thing seen after signing in.
   const [open, setOpen] = useState(locked);
   const show = useCallback(() => setOpen(true), []);
   return (
     <Upgrade.Provider value={{ locked, show }}>
       {children}
-      {locked && open && <UpgradeSheet price={price} onClose={() => setOpen(false)} />}
+      {locked && open && <UpgradeSheet price={price} claimed={claimed} onClose={() => setOpen(false)} />}
     </Upgrade.Provider>
   );
 }
@@ -59,7 +59,7 @@ export function ConsoleLock({ children }: { children: ReactNode }) {
   );
 }
 
-function UpgradeSheet({ price, onClose }: { price: Price; onClose: () => void }) {
+function UpgradeSheet({ price, claimed, onClose }: { price: Price; /** Three months of Pro claimed, not turned on yet (migration 0132). */ claimed: boolean; onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     close.current?.focus();
@@ -103,6 +103,7 @@ function UpgradeSheet({ price, onClose }: { price: Price; onClose: () => void })
             Your church has used the Free plan&apos;s {FREE_SERVICE_HOURS} hours of service time. Upgrade to Pro to get every feature back, with
             unlimited service time for every Sunday.
           </p>
+          {claimed && <p className="mt-4 max-w-[28rem] type-body">You&apos;ve claimed 3 months free. We&apos;ll message you on WhatsApp to turn it on.</p>}
           <p className="mt-4 max-w-[28rem] type-small text-muted">Settings and History are still open to you.</p>
         </div>
         <div className="lg:col-span-6 lg:col-start-7">
