@@ -174,6 +174,10 @@ export default function TermsPage() {
             service. We don’t keep recordings of the audio.
           </li>
           <li>
+            Our team may read transcripts, including those from tests and trials, to support your church, fix problems and improve {APP_NAME}. Anything said
+            while it’s listening is transcribed, so end the service when you’re done. See our <Link href="/privacy">Privacy Policy</Link>.
+          </li>
+          <li>
             Your church is responsible for telling its congregation and guests that services are transcribed, as it would for a recording or livestream, and
             for any consent your local law requires. Don’t start listening during private conversations such as counselling or confession.
           </li>
