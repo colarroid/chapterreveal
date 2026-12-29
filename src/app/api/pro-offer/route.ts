@@ -47,8 +47,8 @@ export async function POST(req: Request) {
   try {
     await sendEmail([LEGAL.contactEmail], {
       subject: `3 months free: ${c.churchName}`,
-      text: `${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nMessage them on WhatsApp:\n${chat}\n\nTo turn it on: admin site, Churches, ${c.churchName}, Pro, ending in 3 months.`,
-      html: `<table>${rows.map(([k, v]) => `<tr><td style="padding:2px 12px 2px 0;color:#666">${k}</td><td>${esc(v)}</td></tr>`).join("")}</table><p><a href="${esc(chat)}">Message them on WhatsApp</a></p><p style="color:#666">To turn it on: admin site, Churches, ${esc(c.churchName)}, Pro, ending in 3 months.</p>`,
+      text: `${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nMessage them on WhatsApp:\n${chat}\n\nTo turn it on: admin site, Claims, Turn on Pro.`,
+      html: `<table>${rows.map(([k, v]) => `<tr><td style="padding:2px 12px 2px 0;color:#666">${k}</td><td>${esc(v)}</td></tr>`).join("")}</table><p><a href="${esc(chat)}">Message them on WhatsApp</a></p><p style="color:#666">To turn it on: admin site, Claims, Turn on Pro.</p>`,
     });
   } catch (e) {
     console.error("Pro offer email:", e);
