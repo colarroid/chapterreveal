@@ -521,6 +521,35 @@ function numberSingular(tokens: Token[], i: number): { book: number; end: number
 }
 
 /**
+ * A numbered book named without its number: "Circle Corinthians fourteen verse five" ("First" misheard: The
+ * Habitat Church, 2026-12-27) went to verse 5 of the chapter before, John 6:5. The one that has the place named
+ * (only 1 Corinthians has a chapter fourteen), or else the one in hand or named lately; `sure` false when it's
+ * still a guess: a card. Names that are also people's need "chapter" or "verse" said.
+ */
+const UNNUMBERED: Record<string, number[]> = {};
+for (const [i, b] of BOOKS.entries()) if (b.ordinal && !b.deutero) (UNNUMBERED[b.name.replace(/^\d\s+/, "").toLowerCase()] ??= []).push(i);
+/** Read as the gospel on their own. */
+delete UNNUMBERED.john;
+const ONLY_BOOKS = new Set(["corinthians", "thessalonians", "chronicles"]);
+const UNNUMBERED_CONFIDENCE = 0.7;
+function unnumberedBook(tokens: Token[], i: number, bible: BibleShape, ctx: ParseContext): { book: number; p: NumberParse; sure: boolean } | null {
+  const name = tokens[i].text;
+  const books = Object.hasOwn(UNNUMBERED, name) ? UNNUMBERED[name] : null;
+  // ("Second and first Corinthians", "two Corinthians": its number was said.)
+  if (!books || [tokens[i - 1], tokens[i - 2]].some((t) => t && (ORDINAL_WORDS[t.text] || num(t) !== undefined))) return null;
+  const fits = books.flatMap((book) => {
+    const p = parseNumbers(tokens, i + 1, book, "speech", bible);
+    if (!p || p.pastEnd !== undefined || p.clamped) return [];
+    if (!ONLY_BOOKS.has(name) && !p.chapterKw && !p.verseKw) return [];
+    return [{ book, p }];
+  });
+  if (!fits.length) return null;
+  if (fits.length === 1) return { ...fits[0], sure: true };
+  const lately = [ctx.book, ...(ctx.recent ?? []).map(([b]) => b)].find((b) => fits.some((f) => f.book === b));
+  return { ...(fits.find((f) => f.book === lately) ?? fits[0]), sure: lately !== undefined };
+}
+
+/**
  * Numbers at `i` said against others with "not": "two fourteen, not two
  * fifteen", "fourteen not fifteen" (the "not" after them), or "not two
  * fifteen, two fourteen" (the "not" before the others). `two`: a chapter
@@ -682,6 +711,18 @@ export function detect(
       }
       bare = { book: m.book, end: m.end };
       i = m.end;
+      continue;
+    }
+
+    const un = mode === "speech" ? unnumberedBook(tokens, i, bible, { ...ctx, book }) : null;
+    if (un) {
+      const sure = score(un.p, un.book, mode, false);
+      out.push(...toDetections(un.p, un.book, tokens, i, un.sure ? sure : Math.min(sure, UNNUMBERED_CONFIDENCE), "explicit"));
+      book = un.book;
+      chapter = un.p.chapter;
+      bare = null;
+      pending = undefined;
+      i = un.p.end;
       continue;
     }
 

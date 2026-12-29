@@ -619,7 +619,7 @@ describe("a church that takes recognised verses down", () => {
     expect(t.cardsOnly("svc")).toBe(false);
   });
 
-  it("references named still go up; quotes are held", () => {
+  it("references named still go up, and the passage up read on; quotes are held", () => {
     let current: OnScreen | null = null;
     const log: string[] = [];
     const a = new AutoShow(bible, {
@@ -631,7 +631,9 @@ describe("a church that takes recognised verses down", () => {
     a.heard([verse(16, 0.95, "explicit")], "John 3:16", true, 0, 0);
     a.heard([verse(17, 0.9, "quote")], "words of verse 17", true, 0, 0);
     a.heard([verse(18, 0.7, "paraphrase")], "the Bible says", true, 0, 0);
-    expect(log).toEqual(["John 3:16 shown", "John 3:17 held (operator takes these down)", "John 3:18 held (operator takes these down)"]);
+    a.heard([verse(3, 0.9, "quote")], "words of verse 3", true, 0, 0);
+    a.heard([{ ...verse(1, 0.9, "quote"), ref: { book: 0, chapter: 1, verseStart: 1 } }], "in the beginning", true, 0, 0);
+    expect(log).toEqual(["John 3:16 shown", "John 3:17 shown", "John 3:18 held (operator takes these down)", "John 3:3 held (operator takes these down)", "Genesis 1:1 held (operator takes these down)"]);
   });
 });
 

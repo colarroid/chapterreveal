@@ -1092,3 +1092,40 @@ describe("the services of 2026-12-23 and 25", () => {
     expect(run([[0, "Lesson one, obedience brings the blessing of God."]])).toHaveLength(1);
   });
 });
+
+describe("points missed on 27 December 2026", () => {
+  const points = (lines: [number, string][]) => {
+    const out: string[] = [];
+    const t = new PointTracker((p) => out.push(`${p.label}${p.count ? ` (${p.count})` : ""}`));
+    let now = 0;
+    for (const [at, text] of lines) {
+      while (now < at) t.tick(++now * 1000);
+      t.heard(text, at * 1000);
+    }
+    for (let i = 0; i < 30; i++) t.tick(++now * 1000);
+    return out;
+  };
+  it("a new 'Number one' after a set in another word is a new set, and its number two is heard (City of Christ)", () => {
+    expect(points([
+      [1, "Number one, understanding that we need to have is that we are not really celebrating Christmas."],
+      [720, "The second reason is to deliver out from our sin."],
+      [1360, "How can you avoid her? Number one, if you accept Jesus, you are rejecting hell. You are avoiding hell."],
+      [1372, "Amen. Are you listening to me? Number two,"],
+      [1376, "if you embrace Jesus as your personal Lord and savior,"],
+      [1380, "you avoid any hell. That's number two. Number three,"],
+      [1384, "if you reject Jesus, you are heading to hell, that will not be your portion."],
+      [1410, "And the next point is that as we are celebrating Jesus in this season, embrace this Jesus."],
+    ])).toEqual(["Point 1", "Reason 2", "Point 1", "Point 2 (2)", "Point 4"]);
+  });
+  it("'the third ways by which…' is the third (Habitat)", () => {
+    expect(points([
+      [1, "Number one is that you must recognize the value of what you have found."],
+      [20, "Number two, you must guard against what can make you lose it."],
+      [400, "and ensuring you got it, the third ways by which you can secure that which you have found is develop and sustain what you have found."],
+    ])).toEqual(["Point 1", "Point 2", "Point 3"]);
+    expect(points([[1, "The third ways of doing it are gone."]])).toEqual([]);
+  });
+  it("'Finally.' on its own after one point is an exclamation (Sons of God is Zion)", () => {
+    expect(points([[1, "Number one is that you must follow him with all your heart."], [60, "Finally. You still marry somebody who loves you in the end."]])).toEqual(["Point 1"]);
+  });
+});

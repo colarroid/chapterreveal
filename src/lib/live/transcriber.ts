@@ -96,6 +96,8 @@ export const STALLED_MS = 30_000;
  * replaced, and audio from then on waits in the backlog for the new one.
  */
 export const SILENT_SOCKET_MS = 15_000;
+/** Nothing sent for this long: "KeepAlive", well inside Deepgram's 10 s. */
+const KEEP_ALIVE_MS = 3_500;
 /**
  * Sockets refused in a row before the extra hints are left off
  * (Transcriber.plain). Three until December 2026: about 7 seconds unheard.
@@ -172,6 +174,7 @@ export class Transcriber {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private keepAlive: ReturnType<typeof setInterval> | null = null;
   private lastSend = 0;
+  private lastKeep = 0;
   /** When the transcriber last answered on the current socket. */
   private lastHeard = 0;
   private openTimer: ReturnType<typeof setTimeout> | null = null;
@@ -373,11 +376,12 @@ export class Transcriber {
       if (this.keepAlive) clearInterval(this.keepAlive);
       this.keepAlive = setInterval(() => {
         const now = Date.now();
-        if (ws.readyState === WebSocket.OPEN && now - this.lastSend > 4000) ws.send(JSON.stringify({ type: "KeepAlive" }));
+        this.stayOpen(ws);
+        if (now - this.lastSend > 4000) return;
         // Answering, but far behind what's being said: a fresh socket, from now.
-        else if (this.lag > FALLEN_BEHIND_MS && ++this.behind >= 2) this.retire(ws);
+        if (this.lag > FALLEN_BEHIND_MS && ++this.behind >= 2) this.retire(ws);
         // Audio going out and nothing coming back: the socket is dead.
-        else if (now - this.lastSend <= 4000 && now - this.lastHeard > SILENT_SOCKET_MS) {
+        else if (now - this.lastHeard > SILENT_SOCKET_MS) {
           this.failed(typeof navigator !== "undefined" && navigator.onLine === false ? "the computer was offline" : "the transcription service stopped answering");
           this.abandon(ws, "went silent");
         }
@@ -639,6 +643,7 @@ export class Transcriber {
     if (this.ws?.readyState === WebSocket.OPEN) {
       const at = Date.now() - (pcm.byteLength / 2 / this.sampleRate) * 1000;
       for (const c of this.gate.take(pcm, at)) this.push(this.ws, c.pcm, c.at);
+      this.stayOpen(this.ws);
       return;
     }
     if (this.closing) return;
@@ -670,6 +675,19 @@ export class Transcriber {
   /** How much audio is waiting for the socket, in seconds. */
   get backlogSeconds(): number {
     return this.backlogBytes / 2 / this.sampleRate;
+  }
+
+  /**
+   * "Still here" while there's nothing to send, every few seconds. Asked from
+   * the timer, and as quiet sound comes in: the timer alone could leave it 8 s
+   * after the last sound, more in a tab the browser slows down, and Deepgram
+   * closed the socket twice in a quiet spell (New Heritage BC, 2026-12-27).
+   */
+  private stayOpen(ws: WebSocket) {
+    const now = Date.now();
+    if (ws.readyState !== WebSocket.OPEN || now - Math.max(this.lastSend, this.lastKeep) < KEEP_ALIVE_MS) return;
+    ws.send(JSON.stringify({ type: "KeepAlive" }));
+    this.lastKeep = now;
   }
 
   private push(ws: WebSocket, pcm: ArrayBuffer, at: number) {
