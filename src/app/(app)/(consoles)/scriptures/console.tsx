@@ -54,6 +54,7 @@ import { useOrigin } from "@/lib/use-origin";
 import { NotHearingNotice, PickedUpNotice, ChatterNotice, SoundNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type Suggestion, type VoiceCommand } from "./use-live-service";
+import { verseMeant } from "@/lib/live/spoken-commands";
 import { ControlBar, StartOverlay, PreServiceChecks } from "./live-controls";
 import { ConsoleGuide } from "../guide";
 import { TranscriptStrip } from "./transcript";
@@ -711,7 +712,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       setSelection(sel);
       setMoved(null);
       // Follow-ups like "verse 17" now mean this chapter.
-      setContext({ book: sel.ref.book, chapter: sel.ref.chapter });
+      setContext({ book: sel.ref.book, chapter: sel.ref.chapter }, source === "detected" && !byOperator.current && (s?.kind === "paraphrase" || s?.kind === "quote"));
       const { book, chapter } = sel.ref;
       recentRef.current = [{ book, chapter, at: Date.now() }, ...recentRef.current.filter((r) => r.book !== book || r.chapter !== chapter)].slice(0, 6);
     },
@@ -1673,26 +1674,6 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   useEffect(() => {
     stepRef.current = step;
   }, [step]);
-  useEffect(() => {
-    commandRef.current = (cmd) => {
-      if (!autoRef.current || !actsAlone()) return;
-      if (cmd === "next" || cmd === "prev") {
-        // The operator moved it by hand just now: that was the preacher's
-        // "next", already done. Stepping as well skipped a verse at The
-        // Habitat Church (2026-11-25: 42 clicked to 43 as "Next" was said,
-        // and the screen went on to 44, twice). Its own step isn't the hand.
-        const byHand = handAt.current - voiceStepAt.current > 500;
-        if (byHand && Date.now() - handAt.current < VOICE_AFTER_HAND_MS) return;
-        voiceStepAt.current = Date.now();
-        return stepRef.current(cmd === "next" ? 1 : -1);
-      }
-      // A verse named on its own ("Twenty six."): only within the passage being read.
-      const sel = selectionRef.current;
-      if (!sel?.oneByOne) return;
-      const index = slideForVerse(sel.slides, cmd.verse);
-      if (index >= 0 && index !== sel.index) putUp({ ...sel, index }, "detected");
-    };
-  });
 
   // ---- Auto mode ----------------------------------------------------------
   // Clear, explicit references go straight to the screen as they are heard,
@@ -1987,6 +1968,50 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       }
     };
   }, [bible, putUp, logDecision]);
+
+  // "Next verse", "go back one", "Twenty six." (lib/live/spoken-commands.ts).
+  useEffect(() => {
+    commandRef.current = (cmd) => {
+      if (!autoRef.current || !actsAlone()) return;
+      if (cmd === "next" || cmd === "prev") {
+        // The operator moved it by hand just now: that was the preacher's
+        // "next", already done. Stepping as well skipped a verse at The
+        // Habitat Church (2026-11-25: 42 clicked to 43 as "Next" was said,
+        // and the screen went on to 44, twice). Its own step isn't the hand.
+        const byHand = handAt.current - voiceStepAt.current > 500;
+        if (byHand && Date.now() - handAt.current < VOICE_AFTER_HAND_MS) return;
+        voiceStepAt.current = Date.now();
+        return stepRef.current(cmd === "next" ? 1 : -1);
+      }
+      // A verse named on its own ("Twenty six."): within the passage being read…
+      const sel = selectionRef.current;
+      if (!sel || !bible) return;
+      if (sel.oneByOne) {
+        const index = slideForVerse(sel.slides, cmd.verse);
+        if (index >= 0) {
+          if (index !== sel.index && (cmd.how !== "next" || index === sel.index + 1)) putUp({ ...sel, index }, "detected");
+          return;
+        }
+      }
+      // …or the one after it, or one asked for ("Go to twenty now"), in the chapter that's up (verseMeant).
+      const slide = sel.slides[sel.index];
+      const last = slide?.lines.at(-1);
+      if (clearedRef.current || !slide || slide.kind === "word" || !last || slide.lines[0].verse === undefined) return;
+      const { book, chapter } = sel.ref;
+      const o = onScreen.current;
+      const verse = verseMeant(cmd, { verse: slide.lines[0].verse, last: last.through ?? last.verse, verses: shapeOf(bible).verses(book, chapter) }, { quietMs: Date.now() - Math.max(recentRef.current[0]?.at ?? 0, o.readAt, o.namedAt), read: o.readAt > o.since });
+      if (verse === null) return;
+      const ref: VerseRef = { book, chapter, verseStart: verse, verseEnd: verse };
+      const slides = slidesFor(bible, ref, false);
+      if (!slides.length) return;
+      const from: VerseRef = { book, chapter, verseStart: last.verse, verseEnd: last.verse };
+      putUp({ ref, slides, index: 0 }, "detected");
+      autoShow.current?.wentOn(refKey(from), refKey(ref));
+      const label = formatRef(ref);
+      logDecision(label, liveRef.current ? "shown" : "preview", { kind: "followup", reason: "number said" });
+      if (liveRef.current) lastAuto.current = { key: refKey(ref), label, at: Date.now() };
+    };
+  });
 
   useEffect(() => {
     // "Put that back up", "bring the point back", "can we see the scripture again":

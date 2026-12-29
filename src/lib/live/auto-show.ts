@@ -246,6 +246,8 @@ export const QUICK_TAKEDOWN_MS = 15_000;
  * nearly all the right verse; other churches kept theirs.
  */
 export const TAKEDOWNS_BEFORE_CARDS = 2;
+/** A quote at most this many verses after the one up is the passage being read on, not one quoted in passing. */
+const READ_ON_REACH = 5;
 
 /**
  * The operator putting this many quote or paraphrase cards up by hand while
@@ -488,7 +490,12 @@ export class AutoShow {
     this.waiting = null;
     const held = (reason: string) => this.opts.onDecision?.(d, "held", reason);
     if ((d.kind === "quote" || d.kind === "paraphrase" || d.checked) && this.now() - (this.opts.handAt?.() ?? 0) < HAND_HOLD_MS) return held("operator just picked one");
-    if ((d.kind === "quote" || d.kind === "paraphrase") && this.opts.quotesAsCards?.()) return held("operator takes these down");
+    // Not one read on from the verse that's up: Matthew 4:18 was up and 19, 21 and 22, read on from it, were
+    // held for quotes the operator had taken down an hour before (The Hope Nation Church, 2026-12-27).
+    const up = this.opts.current()?.ref;
+    const ahead = up && d.ref.verseStart !== undefined ? d.ref.verseStart - (up.verseEnd ?? up.verseStart ?? 0) : 0;
+    const readHere = d.kind === "quote" && up?.book === d.ref.book && up.chapter === d.ref.chapter && ahead > 0 && ahead <= READ_ON_REACH;
+    if ((d.kind === "quote" || d.kind === "paraphrase") && !readHere && this.opts.quotesAsCards?.()) return held("operator takes these down");
     // Prayer quotes scripture all the time; the operator puts one up if it's
     // wanted. A verse named in full is a reading ("Psalm one thirty two verse
     // fifteen says…" between prayers at Habitat's prayer meetings): it goes up.

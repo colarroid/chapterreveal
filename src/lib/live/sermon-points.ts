@@ -82,6 +82,10 @@ const ORDINAL = new RegExp(
   `(?:^|[.!?,:;]\\s+|\\b(?:the|my|our|your|his|her|this|that|a|and|so|now)\\s+(?:very\\s+)?|\\b(?:${Object.keys(ORDINALS).join("|")})\\s+)${ORD}\\s+${NOUN_ONE}\\b`,
   "gi",
 );
+/** "The third ways by which you can secure that which you have found is…" (The Habitat Church, 2026-12-27, point three missed): only as the next point. */
+const ORDINAL_PLURAL = new RegExp(`\\b(?:the|my|our)\\s+(second|third|fourth|fifth|sixth|seventh)\\s+${NOUN_ONE}s\\b`, "gi");
+/** "Finally. You still marry somebody…" (Sons of God is Zion, 2026-12-27): an exclamation, not the last of a list of one. */
+const FINALLY_ALONE = /^\W*(?:(?:and|so|now|okay|alright)\W+)?finally\s*[.!]/i;
 /** "Number one, faith comes by hearing." Only starting a sentence: not "…an economy that number one, your father knows". */
 const NUMBER_FIRST = new RegExp(`${START}number\\s+${NUM}\\b`, "gi");
 /**
@@ -439,6 +443,8 @@ interface Cue {
    * projects" went for a title.
    */
   strong: boolean;
+  /** Said with a number and no word of its own ("Number two"): `series` is the word of the set before. */
+  unnamed?: boolean;
   /** Where in the text the signpost starts. */
   start: number;
   /** Where in the text the point's own words start. */
@@ -463,37 +469,40 @@ export function findCue(said: string, series: string | null, lastNumber = 0): Cu
   const text = said.replace(NOT_A_SIGNPOST, (m) => "~".repeat(m.length));
   let found = null as Cue | null;
   const all: Cue[] = [];
-  const at = (s: string, n: number, end: number, start: number, strong = true, last = false) => {
+  const at = (s: string, n: number, end: number, start: number, strong = true, last = false, unnamed = false) => {
     // A plain phrase, once points are being numbered, only as the next one,
     // or a first, which the tracker keeps until a second shows it's a new set.
     if (!strong && lastNumber > 0 && n !== lastNumber + 1 && n !== 1) return;
     if (n < 1 || n > 12) return;
-    all.push({ series: s, number: n, start, end, strong, ...(last && { last }) });
-    if (!found || end > found.end) found = { series: s, number: n, start, end, strong, ...(last && { last }) };
+    all.push({ series: s, number: n, start, end, strong, ...(last && { last }), ...(unnamed && { unnamed }) });
+    if (!found || end > found.end) found = { series: s, number: n, start, end, strong, ...(last && { last }), ...(unnamed && { unnamed }) };
   };
   const plain = series ?? "point";
+  /** A number with no word of its own ("Number two"): the set's word. */
+  const bare = (n: number, end: number, start: number, strong = true) => at(plain, n, end, start, strong, false, true);
   // Plain words ("the first thing you need to know") are a point only when
   // the preacher isn't numbering with another word: inside "Pillar number
   // three", they're part of the pillar.
   const fits = (noun: string) => !AS_POINT.has(noun.toLowerCase()) || !series || series === "point";
   for (const m of text.matchAll(NAMED)) if (fits(m[1])) at(seriesOf(m[1]), toNumber(m[2]), m.index + m[0].length, m.index, !AS_POINT.has(m[1].toLowerCase()));
   for (const m of text.matchAll(ORDINAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index, !AS_POINT.has(m[2].toLowerCase()));
-  for (const m of text.matchAll(NUMBER_FIRST)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index);
-  for (const m of text.matchAll(NO_DOT)) at(plain, toNumber(m[1]), m.index + m[0].length, m.index, toNumber(m[1]) === 1);
-  for (const m of text.matchAll(NUMBER_LEADIN)) if (toNumber(m[1]) === 1 || lastNumber > 0) at(plain, toNumber(m[1]), m.index + m[0].length, m.index, false);
-  for (const m of text.matchAll(LEADIN_MISHEARD)) if (lastNumber > 0) at(plain, MISHEARD_NUMBERS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
-  for (const m of text.matchAll(NUMBER_ONE_LEAD)) at(plain, 1, m.index + m[0].length, m.index);
-  for (const m of text.matchAll(NUMBER_LEAD)) if (lastNumber > 0) at(plain, toNumber(m[1]), m.index + m[0].length, m.index, false);
-  for (const m of text.matchAll(NUMBER_MISHEARD)) if (lastNumber > 0) at(plain, MISHEARD_NUMBERS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
+  if (lastNumber) for (const m of text.matchAll(ORDINAL_PLURAL)) if (fits(m[2])) at(seriesOf(m[2]), toNumber(m[1]), m.index + m[0].length, m.index, false);
+  for (const m of text.matchAll(NUMBER_FIRST)) bare(toNumber(m[1]), m.index + m[0].length, m.index);
+  for (const m of text.matchAll(NO_DOT)) bare(toNumber(m[1]), m.index + m[0].length, m.index, toNumber(m[1]) === 1);
+  for (const m of text.matchAll(NUMBER_LEADIN)) if (toNumber(m[1]) === 1 || lastNumber > 0) bare(toNumber(m[1]), m.index + m[0].length, m.index, false);
+  for (const m of text.matchAll(LEADIN_MISHEARD)) if (lastNumber > 0) bare(MISHEARD_NUMBERS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
+  for (const m of text.matchAll(NUMBER_ONE_LEAD)) bare(1, m.index + m[0].length, m.index);
+  for (const m of text.matchAll(NUMBER_LEAD)) if (lastNumber > 0) bare(toNumber(m[1]), m.index + m[0].length, m.index, false);
+  for (const m of text.matchAll(NUMBER_MISHEARD)) if (lastNumber > 0) bare(MISHEARD_NUMBERS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
   for (const m of text.matchAll(NAMED_MISHEARD)) if (lastNumber > 0 && fits(m[1])) at(seriesOf(m[1]), MISHEARD_NUMBERS[m[2].toLowerCase()], m.index + m[0].length, m.index, false);
-  if (!lastNumber) for (const m of text.matchAll(FIRST_ONE)) at(plain, 1, m.index + m[0].length, m.index, false);
+  if (!lastNumber) for (const m of text.matchAll(FIRST_ONE)) bare(1, m.index + m[0].length, m.index, false);
   // "Secondly" is as often a story's as a sermon's: like a plain phrase, only as the next point.
-  for (const m of text.matchAll(ADVERB)) at(plain, ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
+  for (const m of text.matchAll(ADVERB)) bare(ADVERBS[m[1].toLowerCase()], m.index + m[0].length, m.index, false);
   if (series) for (const m of text.matchAll(BARE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(ORDINAL_ONE)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(GO_TO)) at(series, toNumber(m[1]), m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(OUR_SAYS)) if (toNumber(m[1]) === lastNumber + 1) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
-  if (series && lastNumber) for (const m of text.matchAll(LAST)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false, true);
+  if (series && lastNumber) for (const m of text.matchAll(LAST)) if (lastNumber > 1 || !FINALLY_ALONE.test(text.slice(m.index))) at(series, lastNumber + 1, m.index + m[0].length, m.index, false, true);
   if (series && lastNumber) for (const m of text.matchAll(NUMBER_ALONE)) if (/[A-Z]/.test(m[1][0]) && toNumber(m[1]) === lastNumber + 1) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
   if (series && lastNumber) for (const m of text.matchAll(NEXT_ONE)) at(series, lastNumber + 1, m.index + m[0].length, m.index, false);
   // "Number one, faith. Number two, hope. Number three, love.": counting up
@@ -703,7 +712,9 @@ export class PointTracker {
       const key = `${cue.series}|${cue.number}`;
       // (Or straight after the set was closed: "And finally, obedience at all costs." then, a minute on,
       // "Number one, through the fear of God…": Bishop Oyedepo's second list, 2026-11, missed but for its fifth.)
-      const again = cue.number === 1 && this.done.has(key) && !this.open && this.last && (now - this.last.at > RESTART_MS || (this.ended && cue.strong));
+      // (Or a clear "Number one" after a set whose first had another word: "How can you avoid hell? Number one…", eleven
+      // minutes after "The second reason", was Reason 1 of the old set, and its number two went unheard: City of Christ, 2026-12-27.)
+      const again = cue.number === 1 && (this.done.has(key) || (cue.strong && !!cue.unnamed && this.lastNumber >= 2)) && !this.open && this.last && (now - this.last.at > RESTART_MS || (this.ended && cue.strong));
       // A clear "Number one" soon after three or more points, and not the first of them said again: the next list may be
       // starting ("What can prevent us from being grateful… Number one, comparison", two and a half minutes after point
       // seven, and its "Number two" five minutes on: Habitat, 2026-12-23, where the whole list was missed).
@@ -718,6 +729,8 @@ export class PointTracker {
         // "first thing you need to know" that was only the introduction
         // (Hope Nation, 2026-11-15: "Number one, strongholds"): a new set.
         this.startOver();
+        // The last set's word ("Reason") isn't this one's.
+        if (cue.unnamed) cue = { ...cue, series: "point" };
       } else if (again) {
         // A "first" again: wait for a "second" before believing it.
         this.maybe = { point: null, at: now, open: null };

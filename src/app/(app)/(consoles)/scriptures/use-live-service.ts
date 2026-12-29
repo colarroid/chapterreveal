@@ -26,7 +26,7 @@ import { storyIn } from "@/lib/scripture/stories";
 import { backedBy } from "@/lib/live/answer-check";
 import { HOLD_MS, QuestionWatch, type Heard } from "@/lib/live/question-watch";
 import { bookLookedIn, chapterAsked, clearOne, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
-import { chaptersNamed, unsureFollowup, type ChaptersNamed } from "@/lib/scripture/unsure-followup";
+import { chaptersNamed, shakyAfter, shakyFollowup, unsureFollowup, type ChaptersNamed, type ShakyChapter } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -420,8 +420,13 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
   const ctxRef = useRef<ParseContext>({});
   /** When a reference was last given (heard, or put up by the operator): a bare "eighteen rather" corrects only a fresh one. */
   const refAt = useRef(0);
-  /** Where follow-ups ("verse 17") point now: set when a verse goes up. */
-  const setContext = useCallback((ctx: ParseContext) => {
+  /** The chapter in hand, when nobody clearly named it (lib/scripture/unsure-followup.ts). */
+  const shaky = useRef<ShakyChapter | null>(null);
+  /** Where follow-ups ("verse 17") point now: set when a verse goes up. `byWords`: Auto knew it by its words, nobody named it. */
+  const setContext = useCallback((ctx: ParseContext, byWords = false) => {
+    const was = ctxRef.current;
+    if (!byWords) shaky.current = null;
+    else if (was.book !== ctx.book || was.chapter !== ctx.chapter) shaky.current = { book: ctx.book!, chapter: ctx.chapter!, from: "words" };
     // The chapters named lately stay (lib/scripture/followup-words.ts).
     ctxRef.current = { ...ctx, recent: ctx.recent ?? ctxRef.current.recent };
     refAt.current = Date.now();
@@ -994,7 +999,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const plan = plannedRef.current?.() ?? [];
     const inTranslation = plannedTranslationsRef.current?.() ?? [];
     let dets = b
-      ? detectWithCarry(text, shapeOf(b), parseCtx(), carryRef.current).detections.map((d) => followupByWords(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()), text, ctxRef.current.recent, verseIn(b)))
+      ? detectWithCarry(text, shapeOf(b), parseCtx(), carryRef.current).detections.map((d) => followupByWords(shakyFollowup(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()), shaky.current, text), text, ctxRef.current.recent, verseIn(b)))
       : [];
     if (b && !dets.length) {
       const quote = quoteDetection(text, false);
@@ -1020,7 +1025,9 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       if (lagMs <= LATE_MS) {
         fireCommands(text);
         // The short ones ("Next.", "Twenty six.") only from a finished sentence that is nothing else.
-        for (const cue of cuesIn(text)) onCommandRef.current?.(cue);
+        // (A number that finishes a reference begun in the last line, "Luke chapter" | "Twenty two.", isn't one.)
+        const carried = !!carryRef.current && !/\b(?:and|to)\W*$/i.test(carryRef.current);
+        for (const cue of cuesIn(text)) if (typeof cue === "string" || !carried) onCommandRef.current?.(cue);
       }
       onTextRef.current?.(text, true, lagMs);
       // The next stretch of speech starts counting from zero.
@@ -1030,7 +1037,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const plan = plannedRef.current?.() ?? [];
       // A day's passage: clear when referred to, and in the translation chosen for it.
       const inTranslation = plannedTranslationsRef.current?.() ?? [];
-      res.detections = res.detections.map((d) => unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, now));
+      res.detections = res.detections.map((d) => shakyFollowup(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, now), shaky.current, text));
       // "Verse N" whose words are another recent chapter's verse N: that chapter's, and the next "verse N" too.
       if (b) {
         let moved: Detection | undefined;
@@ -1043,6 +1050,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       }
       // Heard by this computer while offline: a verse number it may have misheard (Detection.offline).
       if (offline) res.detections = res.detections.map((d) => (d.kind === "explicit" || d.kind === "followup" ? { ...d, offline: true } : d));
+      shaky.current = shakyAfter(shaky.current, ctxRef.current, res.detections);
       chaptersHeard.current = chaptersNamed(chaptersHeard.current, res.detections, now);
       // A verse named that doesn't exist: the words quoted next may say which was meant.
       const wrong = res.missing.findLast((m) => m.verse !== undefined);
@@ -1396,6 +1404,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     seqRef.current = resumedSeq;
     audioBaseRef.current = resumedAudio;
     ctxRef.current = {};
+    shaky.current = null;
     carryRef.current = null;
     lastFinal.current = "";
     lastSpeech.current = Date.now();
@@ -1665,6 +1674,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         setFollowing(l);
         setLeftOpen(null);
         ctxRef.current = {};
+        shaky.current = null;
         carryRef.current = null;
         lastFinal.current = "";
         lastSpeech.current = Date.now();

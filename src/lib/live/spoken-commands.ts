@@ -11,8 +11,14 @@
 
 import { tokenize } from "@/lib/scripture/tokenize";
 
-/** Move one verse on or back, or to a verse of the passage being read. */
-export type VoiceCommand = "next" | "prev" | { verse: number };
+/**
+ * Move one verse on or back, or to a verse of the passage being read.
+ * `how` a number was said, when it isn't a sentence of its own:
+ * - "next": in passing ("…as early as thee, fifty five."): only the verse after the one up;
+ * - "ask": asked for ("Go to twenty now", "Now, show me nine"): any verse of the chapter up;
+ * - "says": read out ("Twenty one says, going on from there"): a verse a little further on.
+ */
+export type VoiceCommand = "next" | "prev" | { verse: number; how?: "next" | "ask" | "says" };
 
 /**
  * "Verse" as the transcriber hears it after "next" or "previous": "the next
@@ -50,11 +56,60 @@ function verseNumber(sentence: string): number | null {
   return n >= 1 && n <= 176 ? n : null;
 }
 
+const ASK = new RegExp(String.raw`^${LEAD}(?:let'?s\s+|can\s+(?:you|we)\s+|(?:i\s+want\s+you\s+to\s+)?)?(?:go|move|jump|take\s+(?:me|us)|show\s+(?:me|us))\s+(?:(?:on|back|over)\s+)?(?:to\s+)?(.+?)(?:\s+(?:now|please))*$`, "i");
+const SAYS = new RegExp(String.raw`^${LEAD}([a-z]+(?:[\s-][a-z]+){0,3}|\d+)\s+says\b`, "i");
+/** A number after one of these belongs to it: "chapter three, twenty two". */
+const NUMBER_FOR = /(?:\d|chapters?|psalms?|verses?)$/i;
+
+/** A verse number said in part of a sentence, and how (VoiceCommand). */
+function numberSaid(sentence: string): Exclude<VoiceCommand, string> | null {
+  const asked = ASK.exec(sentence);
+  const n = asked && verseNumber(asked[1]);
+  if (n) return { verse: n, how: "ask" };
+  const says = SAYS.exec(sentence);
+  const s = says && verseNumber(says[1]);
+  if (s) return { verse: s, how: "says" };
+  // "The seventeen."
+  const the = /^(?:and\s+|now\s+|then\s+)?(?:the|and|then|now)\s+(\S+(?:\s+\S+)?)$/i.exec(sentence);
+  const t = the && verseNumber(the[1]);
+  if (t) return { verse: t, how: "next" };
+  const comma = sentence.lastIndexOf(",");
+  if (comma < 0) return null;
+  const before = tokenize(sentence.slice(0, comma)).filter((x) => !x.punct).at(-1);
+  const c = verseNumber(sentence.slice(comma + 1));
+  return c && before && before.num === undefined && !NUMBER_FOR.test(before.text) ? { verse: c, how: "next" } : null;
+}
+
+/** How long after the verse up went up, or was last read or named, a number means the one after it. */
+export const NUMBER_NEXT_MS = 3 * 60_000;
+/** Up to here a number is as often a count ("two…", "three. I think it's three"): only while the passage is being read. */
+const COUNTS_TO = 10;
+/** "Twenty one says…" with verse 18 up: this far on at most. */
+const SAYS_REACH = 10;
+
+/**
+ * The verse a number means with one verse up (`up`, the last of its range), or
+ * null. In every service to 2026-12-27, a number on its own that was the one
+ * after the verse up meant that verse (Luke 18:25, 26, 27; 1 Corinthians 3:13,
+ * 14; Matthew 16:16, 17), but for small numbers used to count. Only a verse of
+ * a range being read moved: at Sons of God is Zion the operator put seventeen
+ * up by hand as the preacher called them.
+ */
+export function verseMeant(cue: Exclude<VoiceCommand, string>, up: { verse: number; last: number; verses: number }, state: { quietMs: number; read: boolean }): number | null {
+  const n = cue.verse;
+  if (n > up.verses || (n >= up.verse && n <= up.last)) return null;
+  if (cue.how === "ask" && n > 3) return n;
+  if (state.quietMs > NUMBER_NEXT_MS) return null;
+  if (cue.how === "says" && n > COUNTS_TO && n > up.last && n <= up.last + SAYS_REACH) return n;
+  if (n !== up.last + 1) return null;
+  return n > COUNTS_TO || (n > 3 && state.read) ? n : null;
+}
+
 /**
  * The short cues in a finished line: "Next.", "Next, next." (once), "Let's
  * go to the next one.", "Go back one.", "Go back.", or a verse number on its own. A
- * verse number only moves the screen within the passage being read (the
- * console decides that).
+ * verse number only moves the screen within the passage being read, or on to
+ * the verse after the one up (verseMeant; the console decides).
  */
 export function cuesIn(text: string): VoiceCommand[] {
   const out: VoiceCommand[] = [];
@@ -65,7 +120,8 @@ export function cuesIn(text: string): VoiceCommand[] {
     else if (PREV.test(s) || BACK.test(s)) out.push("prev");
     else {
       const n = verseNumber(s);
-      if (n !== null) out.push({ verse: n });
+      const said = n !== null ? { verse: n } : numberSaid(s);
+      if (said) out.push(said);
     }
   }
   return out;

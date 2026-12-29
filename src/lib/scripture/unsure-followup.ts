@@ -40,3 +40,47 @@ export function unsureFollowup(d: Detection, named: ChaptersNamed | null, now: n
   if (d.ref.book !== named.book || !named.chapters.includes(d.ref.chapter) || d.confidence <= LIKELY) return d;
   return { ...d, confidence: LIKELY };
 }
+
+/**
+ * A chapter the next "verse N" may not mean, because nobody clearly named it.
+ * - "words": it came from a verse known by its words. Six times in seven the
+ *   next "verse N" was in that chapter (every service to 2026-12-27); the
+ *   seventh was "Let's open our Bibles to verse four", a new passage whose
+ *   book went unheard (Deuteronomy 8), and Proverbs 16:4 went up at The Hope
+ *   Nation Church until the operator put it right.
+ * - "unsure": it came from a card, not heard clearly: "chapter five seven" was
+ *   John 5:7, the AI said no, and "Verse forty" still put up John 5:40 (The
+ *   Habitat Church, 2026-12-27).
+ */
+export interface ShakyChapter {
+  book: number;
+  chapter: number;
+  from: "words" | "unsure";
+}
+
+/** Clear enough to go up by itself. */
+const CLEAR = 0.8;
+/** Turning to a passage, not going on in the one that's up. */
+const TURNS_TO = /\b(?:open|turn)\s+(?:with\s+me\s+)?(?:(?:to|in|your|our|the|up)\s+)*(?:bibles?|scriptures?|verse)\b/i;
+
+/** After a finished line: whether the chapter in hand (it was `was`) is one nobody clearly named. */
+export function shakyAfter(before: ShakyChapter | null, was: { book?: number; chapter?: number }, dets: Detection[]): ShakyChapter | null {
+  let out = before;
+  let now = was;
+  for (const d of dets) {
+    if (d.kind !== "explicit" && d.kind !== "followup") continue;
+    const same = now.book === d.ref.book && now.chapter === d.ref.chapter;
+    if (d.kind === "explicit" && d.confidence >= CLEAR) out = null;
+    else if (!same) out = d.confidence < CLEAR ? { book: d.ref.book, chapter: d.ref.chapter, from: "unsure" } : null;
+    now = d.ref;
+  }
+  return out;
+}
+
+/** A "verse N" in a chapter nobody clearly named: Likely, checked by the AI, not put up by itself. */
+export function shakyFollowup(d: Detection, shaky: ShakyChapter | null, text: string): Detection {
+  if (d.kind !== "followup" || !shaky || d.confidence <= LIKELY || d.ref.book !== shaky.book || d.ref.chapter !== shaky.chapter) return d;
+  // The chapter said again with it ("chapter sixteen verse four") is clear.
+  if (/\bchapter\b/i.test(text.slice(d.start, d.end))) return d;
+  return shaky.from === "unsure" || TURNS_TO.test(text) ? { ...d, confidence: LIKELY } : d;
+}
