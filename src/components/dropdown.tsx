@@ -221,7 +221,10 @@ export function Dropdown({
           name={name}
           value={value}
           onChange={() => {}}
-          onInvalid={() => openMenu()}
+          // Only when it's the first thing missing: another field's turn comes first, and the list would cover it.
+          onInvalid={(e) => {
+            if (e.currentTarget.form?.querySelector("input:invalid, textarea:invalid") === e.currentTarget) openMenu();
+          }}
           className="pointer-events-none absolute inset-x-0 bottom-0 h-px opacity-0"
         />
       )}
