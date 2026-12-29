@@ -132,7 +132,7 @@ const GROUPS: Group[] = [
     items: [
       [
         "Who can see our service transcripts?",
-        `Only your church's team. Each service's transcript is kept in its history, with every verse shown marked where it was said. ${APP_NAME} keeps the text, never the audio.`,
+        `Your church's team, and the ${APP_NAME} team, who use them to support you and improve ${APP_NAME}. Other churches never see them. Each service's transcript is kept in its history, with every verse shown marked where it was said. ${APP_NAME} keeps the text, never the audio.`,
       ],
       [
         "What happens if someone forgets to end the service?",

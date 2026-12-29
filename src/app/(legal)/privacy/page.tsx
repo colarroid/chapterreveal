@@ -78,6 +78,10 @@ export default function PrivacyPage() {
           <li>To send emails about your account and church, such as confirming your email, resetting your password, plan changes, sermon summaries waiting for approval and, for members, new sermons from their church. Members can turn those off.</li>
           <li>To answer your questions and give support.</li>
           <li>To improve recognition and the song library, for example by learning which songs are sung and how, across churches.</li>
+          <li>
+            To make {APP_NAME} better and serve your church well. Our team reads service transcripts, including those from tests and trials, to see what
+            worked, what went wrong and what churches need, and may contact you about what we find.
+          </li>
           <li>To keep {APP_NAME} secure, prevent abuse, and meet our legal obligations.</li>
         </ul>
         <p>
@@ -142,7 +146,10 @@ export default function PrivacyPage() {
             Anyone with your church’s <b>output link</b> can see what’s on the screen, the same as the congregation. Keep it private, and replace it in
             Settings if it’s shared by mistake.
           </li>
-          <li>A small number of people who run {APP_NAME} can access data when needed to support you, keep the service running, or meet a legal obligation.</li>
+          <li>
+            The {APP_NAME} team can see your church’s data, including its transcripts, to support you, improve {APP_NAME}, keep it running and meet our legal
+            obligations. We don’t share your transcripts with other churches, publish them or sell them.
+          </li>
         </ul>
       </Clause>
 
