@@ -4,9 +4,9 @@
 // time, each pointing at the real control it's about, with the rest of the
 // console still in view and usable. Each person sees each console's guide
 // once, the first time they open that console (Scriptures, Song Lyrics or
-// Slides), every church, new or not: it can't be skipped or closed, only
-// finished (Done), and it's kept as seen on the person's account, so another
-// computer doesn't show it again. Started mid-guide, a service closes it, and
+// Slides), every church, new or not. Done finishes this console's; Skip ends
+// them all, in every console. Either is kept on the person's account, so
+// another computer doesn't show it again. Started mid-guide, a service closes it, and
 // it comes back next time until it's finished. Each can be opened again from
 // the keyboard shortcuts list (shortcuts.tsx). Each control is found by its
 // data-tour name; a step whose control isn't on screen isn't shown.
@@ -60,6 +60,8 @@ const STEPS: Record<GuideId, Step[]> = {
 
 /** Opens a guide again (the keyboard shortcuts list); its detail is the guide's id. */
 export const TOUR_EVENT = "reedark:tour";
+/** Skip was pressed: a guide left open in another console closes too. */
+const SKIP_EVENT = "reedark:tour-skip";
 const seenKey = (guide: GuideId, userId: string) => `reedark.tour.${guide}:${userId}`;
 /** On the person's account (auth user_metadata.guide_<id>): a new version of a guide is a new value. */
 const VERSION = "1";
@@ -119,20 +121,30 @@ export function ConsoleGuide({ guide, userId, ready, active, started }: { guide:
       setAt(0);
       setOpen(true);
     };
+    const skipped = () => setOpen(false);
     window.addEventListener(TOUR_EVENT, again);
-    return () => window.removeEventListener(TOUR_EVENT, again);
+    window.addEventListener(SKIP_EVENT, skipped);
+    return () => {
+      window.removeEventListener(TOUR_EVENT, again);
+      window.removeEventListener(SKIP_EVENT, skipped);
+    };
   }, [guide]);
 
   // The service started: the guide has done its job.
   if (open && started) setOpen(false);
 
-  // Done: seen, here and on the account.
-  const finish = () => {
+  // Seen, here and on the account: this console's (Done), or every console's (Skip).
+  const seen = (guides: GuideId[]) => {
     setOpen(false);
     try {
-      localStorage.setItem(seenKey(guide, userId), VERSION);
+      for (const g of guides) localStorage.setItem(seenKey(g, userId), VERSION);
     } catch {}
-    void supabaseBrowser().auth.updateUser({ data: { [`guide_${guide}`]: VERSION } });
+    void supabaseBrowser().auth.updateUser({ data: Object.fromEntries(guides.map((g) => [`guide_${g}`, VERSION])) });
+  };
+  const finish = () => seen([guide]);
+  const skip = () => {
+    seen(Object.keys(STEPS) as GuideId[]);
+    window.dispatchEvent(new Event(SKIP_EVENT));
   };
 
   // Follows the control as the page moves or resizes; skips a step whose control isn't there.
@@ -200,12 +212,17 @@ export function ConsoleGuide({ guide, userId, ready, active, started }: { guide:
           <span className="text-xs text-faint tabular-nums">
             {number} of {shown.length}
           </span>
+          {!last && (
+            <button type="button" onClick={skip} title="Skip the tips in every console" className="ml-auto h-8 rounded-md px-2 text-xs font-semibold text-muted transition hover:text-ink">
+              Skip
+            </button>
+          )}
           {back >= 0 && (
-            <button type="button" onClick={() => setAt(back)} className="ml-auto h-8 rounded-md bg-surface-2 px-3 text-xs font-semibold hover:bg-surface-3">
+            <button type="button" onClick={() => setAt(back)} className={`${last ? "ml-auto " : ""}h-8 rounded-md bg-surface-2 px-3 text-xs font-semibold hover:bg-surface-3`}>
               Back
             </button>
           )}
-          <button type="button" onClick={() => (last ? finish() : setAt(at + 1))} className={`h-8 rounded-md bg-accent-fill px-3 text-xs font-semibold text-on-accent hover:brightness-105 ${back < 0 ? "ml-auto" : ""}`}>
+          <button type="button" onClick={() => (last ? finish() : setAt(at + 1))} className={`h-8 rounded-md bg-accent-fill px-3 text-xs font-semibold text-on-accent hover:brightness-105 ${back < 0 && last ? "ml-auto" : ""}`}>
             {last ? "Done" : "Next"}
           </button>
         </div>
