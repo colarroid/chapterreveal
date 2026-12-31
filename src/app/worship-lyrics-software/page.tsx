@@ -6,8 +6,8 @@ import { pageMetadata } from "@/lib/seo";
 const PATH = "/worship-lyrics-software";
 
 export const metadata = pageMetadata({
-  title: "Worship lyrics software: lyrics that follow the singing",
-  description: `${APP_NAME} shows worship song lyrics on the projector and livestream and moves them line by line as the congregation sings. A shared song library, your own songs, playlists and any lyrics pasted in.`,
+  title: "Lyrics projection software that follows the singing",
+  description: `Lyrics projection software for churches: ${APP_NAME} puts worship lyrics on the projector and livestream and moves them line by line as the congregation sings. A shared song library, or add your own.`,
   path: PATH,
 });
 
@@ -15,11 +15,11 @@ export default function Page() {
   return (
     <SolutionPage
       path={PATH}
-      crumb="Worship lyrics software"
+      crumb="Lyrics projection software"
       heading="Worship lyrics that follow the singing."
       intro={
         <p>
-          {APP_NAME} listens to the worship and moves the lyrics as they&apos;re sung, so the words are on screen before the congregation needs them. Prefer to decide? Let it suggest the next slide and you put it up.
+          {APP_NAME} is lyrics projection software that listens to the worship and moves the words as they&apos;re sung, so they are on screen before the congregation needs them. Prefer to decide? Let it suggest the next slide and you put it up.
         </p>
       }
       sections={[
@@ -60,7 +60,7 @@ export default function Page() {
       ]}
       faqs={[
         {
-          question: "How does lyrics software know where we are in a song?",
+          question: "How does lyrics projection software know where we are in a song?",
           answer: `${APP_NAME} listens to the singing through your sound desk feed and matches it to the song's lines, moving the slide as each line is sung.`,
         },
         {
