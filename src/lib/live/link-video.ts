@@ -419,7 +419,7 @@ export class LinkVideoSender {
     }
     viewer.cues.onopen = () => this.cue(this.black);
     // Closed at its end (reloaded, or shut).
-    viewer.cues.onclose = () => current() && this.drop(screen);
+    viewer.cues.onclose = () => current() && viewer.state === "on" && this.drop(screen);
     pc.onconnectionstatechange = () => {
       if (!current()) return;
       clearTimeout(viewer.timer);
@@ -486,6 +486,8 @@ export class LinkVideoSender {
     viewer.pc.close();
     viewer.state = "failed";
     viewer.busy = false;
+    // It asks again within a moment if it's still there: counted from now.
+    viewer.askedAt = Date.now();
     // Nothing to wait for: it plays for whoever else is there.
     this.started?.();
     this.tell();
