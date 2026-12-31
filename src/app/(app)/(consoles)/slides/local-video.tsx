@@ -46,7 +46,7 @@ const never = () => () => {};
 
 /** Where an output is with this video's copy. */
 function copySays(c: CopyState, id: string, onAir: boolean): string | null {
-  if (onAir) return c.playing === id ? "playing" : null;
+  if (onAir) return c.playing === id ? (c.ended ? "finished" : "playing") : null;
   if (c.have.includes(id)) return "ready";
   if (c.cant.includes(id)) return "will play live";
   if (c.going?.video === id) return `getting ready ${c.going.percent}%`;
@@ -193,15 +193,15 @@ export function LocalVideoPanel({
             .map((c) => {
               const says = copySays(c, slideId, onAir);
               return says ? (
-                <Chip key={c.screen} tone={says === "getting ready" || says.endsWith("%") ? "neutral" : "ok"}>
+                <Chip key={c.screen} tone={says.startsWith("getting ready") || says === "finished" ? "neutral" : "ok"}>
                   {c.label}: {says}
                 </Chip>
               ) : null;
             })}
           {onAir && viewers.map((v) => (
-            <Chip key={v.screen} tone={VIEWER[v.state].tone}>
-              {v.label}: {VIEWER[v.state].says}
-              {v.state === "on" && v.far && " over the internet"}
+            <Chip key={v.screen} tone={v.state === "on" && mine?.ended ? "neutral" : VIEWER[v.state].tone}>
+              {v.label}: {v.state === "on" && mine?.ended ? "finished" : VIEWER[v.state].says}
+              {v.state === "on" && v.far && !mine?.ended && " over the internet"}
             </Chip>
           ))}
           <button type="button" aria-pressed={linkSound} disabled={settings.muted} onClick={() => setLinkSound(!linkSound)} className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-ink hover:bg-surface-3 disabled:opacity-50">

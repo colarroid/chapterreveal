@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { CopySender, type CopyState } from "./copy-sender";
-import { LinkVideoSender, type FromConsole, type FromOutput, type LinkViewer } from "./link-video";
+import { LEADER_MS, LinkVideoSender, type FromConsole, type FromOutput, type LinkViewer } from "./link-video";
 
 // Videos played from the computer (lib/slides/local-video.ts): the console
 // hands the file to the projector window in the same browser over a
@@ -17,6 +17,13 @@ import { LinkVideoSender, type FromConsole, type FromOutput, type LinkViewer } f
 
 export type VideoAction = "play" | "pause" | "restart";
 
+export interface VideoCommand {
+  action?: VideoAction;
+  muted?: boolean;
+  /** Brought back in step with the others. */
+  to?: { time: number; paused: boolean };
+}
+
 export interface VideoStatus {
   id: string;
   time: number;
@@ -28,7 +35,7 @@ export interface VideoStatus {
 type Message =
   | { type: "file"; id: string; file: File }
   | { type: "need"; id: string }
-  | { type: "control"; id: string; action?: VideoAction; muted?: boolean }
+  | ({ type: "control"; id: string } & VideoCommand)
   | { type: "status"; status: VideoStatus }
   | { type: "ended"; id: string };
 
@@ -129,12 +136,12 @@ export const reportEnded = (id: string) => {
 /** The browser gave up on a video's file. */
 export const reportFailed = (id: string) => reports?.({ failed: id });
 /** A command for a video here, from a console on another machine. */
-export const runControl = (id: string, action: VideoAction) => {
-  for (const f of controls) f({ type: "control", id, action });
+export const runControl = (id: string, command: VideoCommand) => {
+  for (const f of controls) f({ type: "control", id, ...command });
 };
 
 /** Calls `f` with each command for this video. */
-export function onControl(id: string, f: (m: { action?: VideoAction; muted?: boolean }) => void): () => void {
+export function onControl(id: string, f: (m: VideoCommand) => void): () => void {
   const handler = (m: Extract<Message, { type: "control" }>) => m.id === id && f(m);
   controls.add(handler);
   return () => controls.delete(handler);
@@ -167,9 +174,10 @@ export class LocalVideoHost {
       () => this.link.busy(),
     );
     this.copies.onChange = (s) => this.onCopies?.(s);
-    // Only when nothing nearer says it: the projector here, or the video being played live.
-    this.copies.onStatus = (s) => !this.link.speaks() && this.onStatus?.(s);
-    this.copies.onEnded = (id) => !this.link.speaks() && this.onEnded?.(id);
+    // One clock for every output: the projector's, or else the first one
+    // playing its copy. One opened partway joins it there, not from the start.
+    this.copies.onStatus = (s, screen) => !this.projecting() && this.keepWith(s, screen);
+    this.copies.onEnded = (id) => !this.projecting() && this.onEnded?.(id);
     this.channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(channelName(token));
     if (this.channel)
       this.channel.onmessage = (e: MessageEvent<Message>) => {
@@ -178,10 +186,22 @@ export class LocalVideoHost {
           const file = this.files.get(m.id);
           if (file) this.channel?.postMessage({ type: "file", id: m.id, file } satisfies Message);
         } else if (m?.type === "status") {
-          this.link.follow(m.status);
-          this.onStatus?.(m.status);
+          this.projectorAt = Date.now();
+          this.keepWith(m.status);
         } else if (m?.type === "ended") this.onEnded?.(m.id);
       };
+  }
+
+  private projectorAt = 0;
+  /** The projector is saying where it's up to. */
+  private projecting() {
+    return Date.now() - this.projectorAt < LEADER_MS;
+  }
+
+  private keepWith(s: VideoStatus, screen?: string) {
+    this.link.follow(s);
+    this.copies.follow(s, screen);
+    this.onStatus?.(s);
   }
 
   /** Hands a slide's file to the projector windows in this browser (and to this window's preview). */
@@ -209,7 +229,7 @@ export class LocalVideoHost {
     return this.files.has(id);
   }
 
-  control(id: string, command: { action?: VideoAction; muted?: boolean }) {
+  control(id: string, command: VideoCommand) {
     this.channel?.postMessage({ type: "control", id, ...command } satisfies Message);
     this.link.control(id, command.action);
     if (command.action) this.copies.control(id, command.action);

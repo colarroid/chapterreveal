@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeRoom } from "./copy-keeper";
-import { COPY_BYTES_PER_S, fileKey, nextTurn } from "./copy-sender";
+import { COPY_BYTES_PER_S, fileKey, nextTurn, outOfStep } from "./copy-sender";
 
 describe("videos sent ahead", () => {
   it("clears the oldest copy that isn't wanted, and only as many as needed", () => {
@@ -28,5 +28,14 @@ describe("videos sent ahead", () => {
     const f = { size: 10, lastModified: 1, name: "a.mp4" };
     expect(fileKey(f)).toBe(fileKey({ ...f }));
     expect(fileKey(f)).not.toBe(fileKey({ ...f, lastModified: 2 }));
+  });
+
+  it("knows an output that's somewhere else in the video", () => {
+    const at = (time: number, x = {}) => ({ id: "a", time, duration: 30, paused: false, ended: false, ...x });
+    expect(outOfStep(at(10), at(10.6))).toBe(false);
+    expect(outOfStep(at(25), at(5))).toBe(true);
+    expect(outOfStep(at(30, { ended: true, paused: true }), at(5))).toBe(true);
+    expect(outOfStep(at(30, { ended: true, paused: true }), at(29.8, { ended: true }))).toBe(false);
+    expect(outOfStep(at(10, { paused: true }), at(10))).toBe(true);
   });
 });
