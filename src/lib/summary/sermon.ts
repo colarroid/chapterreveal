@@ -2,6 +2,7 @@ import "server-only";
 import { outlineText, type SermonState } from "@/lib/live/sermon-context";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { kimiModel } from "@/lib/ops/kimi-model";
 import { BUILT_IN_TRANSLATIONS, builtInBiblePath } from "@/lib/scripture/translations";
 import { collectServices } from "./collect";
 import { uniqueVerses, verseText, withoutFlashes, type BibleBooks, type ShownVerse } from "./scripture-text";
@@ -13,7 +14,7 @@ import { ASSUME_SAME_WITHIN_MS, endOf, joinByRules, notASermon, partsAround, rep
 // the same shape as OpenAI's chat completions. Needs MOONSHOT_API_KEY.
 
 const KIMI_URL = "https://api.moonshot.ai/v1/chat/completions";
-const KIMI_MODEL = process.env.KIMI_SUMMARY_MODEL ?? "kimi-k2.6";
+const KIMI_MODEL = kimiModel(process.env.KIMI_SUMMARY_MODEL);
 /** Under the route's limit, with room for the joining first, so a stalled request ends with an error rather than being cut off. */
 const KIMI_TIMEOUT_MS = 230_000;
 

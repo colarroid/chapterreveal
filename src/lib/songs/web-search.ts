@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { kimiModel } from "@/lib/ops/kimi-model";
 import { artistFromHits, cutLyrics, enoughPages, GoogleResults, hostnameOf, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page, type SearchHit } from "./web-search-results";
 
 // Looking a song up on the internet, when it isn't in the church's library or
@@ -12,7 +13,7 @@ import { artistFromHits, cutLyrics, enoughPages, GoogleResults, hostnameOf, html
 
 const SERPER_URL = "https://google.serper.dev/search";
 const KIMI_URL = "https://api.moonshot.ai/v1";
-const KIMI_MODEL = process.env.KIMI_SEARCH_MODEL ?? "kimi-k2.6";
+const KIMI_MODEL = kimiModel(process.env.KIMI_SEARCH_MODEL);
 const WEB_SEARCH = { type: "builtin_function", function: { name: "$web_search" } };
 /** Searches and answers before the backup gives up. */
 const MOST_TURNS = 6;
