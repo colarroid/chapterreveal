@@ -119,6 +119,10 @@ export default function PrivacyPage() {
             <b>AI and search:</b> speech recognition, sermon summaries and looking up songs online.
           </li>
           <li>
+            <b>Video relay:</b> passing a video you play to your output link when that’s on another network. It’s encrypted from one computer to the other,
+            so the relay can’t see it, and it isn’t stored.
+          </li>
+          <li>
             <b>Email:</b> sending our emails.
           </li>
         </ul>

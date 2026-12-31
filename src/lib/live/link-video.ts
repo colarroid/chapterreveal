@@ -2,12 +2,14 @@
 
 import type { VideoEnd } from "@/lib/slides/local-video";
 import type { VideoAction, VideoStatus } from "./local-video";
+import { cleanStun, NO_ROUTE, ROUTE_TTL_S, type VideoRoute } from "./video-route";
 
 // A video played from the computer (local-video.ts), on the output links too:
 // vMix, OBS or a browser on another computer, which can't have the file.
 // The Slides console plays it once more, silent and unseen, and sends its
 // picture and sound straight to each of them over the church's own network
-// (WebRTC, with no server in between): nothing is uploaded or stored.
+// (WebRTC, with no server in between), or over the internet when they're on
+// different ones (video-route.ts): nothing is uploaded or stored.
 //
 // They find each other over the channels they already share: an output with
 // a video to show and no file asks on the receipts channel (the only place
@@ -20,15 +22,19 @@ export const VIDEO_EVENT = "video";
 export type FromOutput =
   | { type: "ask"; screen: string; label: string; video: string }
   | { type: "answer"; screen: string; call: string; sdp: string }
+  | { type: "ice"; screen: string; call: string; candidate: RTCIceCandidateInit }
   | { type: "bye"; screen: string; call: string };
 /** From the console, on the screen's channel. */
-export interface FromConsole {
+interface Offer {
   type: "offer";
   to: string;
   video: string;
   call: string;
   sdp: string;
+  /** Where the output can find its own address on the internet (video-route.ts). */
+  stun?: string[];
 }
+export type FromConsole = Offer | { type: "ice"; to: string; call: string; candidate: RTCIceCandidateInit };
 /** Down the connection itself, once it's up: the video ended and the slide goes to black. */
 interface Cue {
   black: boolean;
@@ -39,18 +45,24 @@ export interface LinkViewer {
   screen: string;
   label: string;
   state: "connecting" | "on" | "failed";
+  /** It's on another network: sent over the internet. */
+  far: boolean;
 }
 
-/** No server to find a way through the internet: both ends are on the church's network. */
-const PEER: RTCConfiguration = { iceServers: [] };
 /** Outputs sent to at once: each is its own work for this computer. */
 export const MAX_VIEWERS = 3;
 /** Sent no bigger than this: HD, and light enough for a media desk's laptop. */
 const MAX_WIDTH = 1280;
 const MAX_HEIGHT = 720;
 const VIDEO_BITS = 5_000_000;
+/** Over the internet: kinder to the church's data and a slow line. */
+const FAR_BITS = 2_500_000;
+/** How often each connection's way is looked at: it can move from one to the other. */
+const LOOK_MS = 4_000;
+/** The way over the internet is waited for this long, if it isn't known yet. */
+const ROUTE_MS = 1_500;
 /** An output not connected after this long can't reach this computer. */
-const CONNECT_MS = 7_000;
+const CONNECT_MS = 10_000;
 /** Without a projector, the video waits this long at its start for the first output, so none of it is missed. */
 const WAIT_MS = 2_500;
 /** The projector has spoken this recently: it leads, and this follows. */
@@ -91,30 +103,92 @@ export function tuneSdp(sdp: string): string {
   return lines.join("\r\n");
 }
 
+/**
+ * Whether a connection goes over the internet: through a relay, or by an
+ * address found out there. Null: not settled yet. A screen on the same
+ * network behind a VPN shows as "prflx" from this side: that's still direct.
+ */
+export function isFar(stats: { id: string; type: string; [k: string]: unknown }[]): boolean | null {
+  const chosen = stats.find((s) => s.type === "transport")?.selectedCandidatePairId;
+  const pair = stats.find((s) => s.id === chosen);
+  if (!pair) return null;
+  return [pair.localCandidateId, pair.remoteCandidateId].some((id) => ["relay", "srflx"].includes(String(stats.find((s) => s.id === id)?.candidateType)));
+}
+
 /** Whether to jump to where the projector is: far enough off, and not just after another jump. */
 export const shouldJump = (mine: number, projector: number, sinceJump: number) => Math.abs(mine - projector) > DRIFT_S && sinceJump > 2_000;
 
 /**
- * The description with every way to reach this end in it. They're this
- * computer's own addresses, found in moments; "complete" can come over a
- * second later, so a short quiet after the last one is enough.
+ * The description with this computer's own addresses in it, found in moments.
+ * Those that take longer (the way over the internet) follow one by one,
+ * through `late`, so a screen on the same network never waits for them.
  */
-async function whole(pc: RTCPeerConnection): Promise<string> {
-  if (pc.iceGatheringState !== "complete")
-    await new Promise<void>((done) => {
-      const most = setTimeout(done, 1500);
-      let quiet: ReturnType<typeof setTimeout> | undefined;
-      const settle = (ms: number) => {
-        clearTimeout(quiet);
-        quiet = setTimeout(() => {
-          clearTimeout(most);
-          done();
-        }, ms);
-      };
-      pc.addEventListener("icecandidate", (e) => settle(e.candidate ? 100 : 0));
-      if (/^a=candidate:/m.test(pc.localDescription?.sdp ?? "")) settle(100);
+function whole(pc: RTCPeerConnection, late: (c: RTCIceCandidateInit) => void): Promise<string> {
+  return new Promise((done) => {
+    let sent = false;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    const go = () => {
+      if (sent) return;
+      sent = true;
+      clearTimeout(most);
+      clearTimeout(quiet);
+      done(pc.localDescription?.sdp ?? "");
+    };
+    const most = setTimeout(go, 1500);
+    const settle = (ms: number) => {
+      clearTimeout(quiet);
+      quiet = setTimeout(go, ms);
+    };
+    pc.addEventListener("icecandidate", (e) => {
+      if (!sent) settle(e.candidate ? 100 : 0);
+      else if (e.candidate) late(e.candidate.toJSON());
     });
-  return pc.localDescription?.sdp ?? "";
+    if (pc.iceGatheringState === "complete") go();
+    else if (/^a=candidate:/m.test(pc.localDescription?.sdp ?? "")) settle(100);
+  });
+}
+
+/** Takes the other end's later addresses, holding any that come before its description. */
+function addresses(pc: RTCPeerConnection) {
+  const early: RTCIceCandidateInit[] = [];
+  const add = (c: RTCIceCandidateInit) => void pc.addIceCandidate(c).catch(() => {});
+  return {
+    take: (c: RTCIceCandidateInit) => {
+      if (!c || typeof c.candidate !== "string") return;
+      if (pc.remoteDescription) add(c);
+      else if (early.length < 30) early.push(c);
+    },
+    ready: () => early.splice(0).forEach(add),
+  };
+}
+
+// ---- The way over the internet ----
+
+let route: { got: VideoRoute; until: number } | null = null;
+let asking: Promise<VideoRoute> | null = null;
+const routeChanged = new Set<() => void>();
+/** Whether an output on another network can be reached at all, for the panel. */
+export const hasBackup = () => !!route?.got.servers.length;
+export const hearBackup = (f: () => void) => {
+  routeChanged.add(f);
+  return () => void routeChanged.delete(f);
+};
+
+/** The relay's short-lived password, kept until an hour before it ends. */
+function findRoute(): Promise<VideoRoute> {
+  if (route && Date.now() < route.until) return Promise.resolve(route.got);
+  asking ??= fetch("/api/video-route", { method: "POST" })
+    .then((r) => (r.ok ? (r.json() as Promise<VideoRoute>) : null))
+    .catch(() => null)
+    .then((got) => {
+      asking = null;
+      // None: asked again in a while, not before every video.
+      const some = !!got?.servers?.length;
+      route = { got: some ? got! : NO_ROUTE, until: Date.now() + (some ? (ROUTE_TTL_S - 3600) * 1000 : 60_000) };
+      for (const f of routeChanged) f();
+      return route.got;
+    });
+  return asking;
 }
 
 /** Chrome and Edge can send a video they play; Safari can't. */
@@ -137,6 +211,7 @@ interface Viewer extends LinkViewer {
   /** Being connected now (a second try still shows as failed until it works). */
   busy: boolean;
   askedAt: number;
+  theirs: ReturnType<typeof addresses>;
 }
 
 export class LinkVideoSender {
@@ -159,6 +234,11 @@ export class LinkVideoSender {
     private file: (id: string) => File | undefined,
     private send: (m: FromConsole) => void,
   ) {}
+
+  /** Finds the way over the internet ahead of the video, so nothing waits for it. */
+  prepare() {
+    if (canSend()) void findRoute();
+  }
 
   /** The video slide on screen now, or none. */
   show(next: OnAir | null) {
@@ -211,7 +291,12 @@ export class LinkVideoSender {
     if (m.type === "answer") {
       const viewer = this.viewers.get(m.screen);
       if (!viewer || viewer.call !== m.call || viewer.pc.signalingState !== "have-local-offer") return;
-      await viewer.pc.setRemoteDescription({ type: "answer", sdp: m.sdp }).catch(() => this.failed(viewer));
+      await viewer.pc.setRemoteDescription({ type: "answer", sdp: m.sdp }).then(viewer.theirs.ready, () => this.failed(viewer));
+      return;
+    }
+    if (m.type === "ice") {
+      const viewer = this.viewers.get(m.screen);
+      if (viewer?.call === m.call) viewer.theirs.take(m.candidate);
       return;
     }
     if (m.type !== "ask" || !this.air || m.video !== this.air.id || !canSend()) return;
@@ -227,7 +312,7 @@ export class LinkVideoSender {
       if (!lost) return;
       this.drop(lost.screen);
     }
-    await this.connect(m.screen, String(m.label || "Screen").slice(0, 60), file);
+    await this.connect(m.screen, String(m.label || "Screen").slice(0, 60), m.video, file);
   }
 
   close() {
@@ -266,7 +351,12 @@ export class LinkVideoSender {
       if (air.end === "black") this.cue(true);
       else if (air.end === "next" && !this.led()) this.onEnded?.(air.id);
     });
+    let looked = Date.now();
     this.tick = setInterval(() => {
+      if (Date.now() - looked > LOOK_MS) {
+        looked = Date.now();
+        for (const x of this.viewers.values()) void this.look(x);
+      }
       for (const x of [...this.viewers.values()]) if (x.state === "failed" && !x.busy && Date.now() - x.askedAt > GONE_MS) this.drop(x.screen);
       if (this.air && !this.led()) this.onStatus?.({ id: this.air.id, time: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0, paused: v.paused, ended: v.ended });
     }, 250);
@@ -306,11 +396,14 @@ export class LinkVideoSender {
     for (const v of this.viewers.values()) if (v.cues.readyState === "open") v.cues.send(JSON.stringify({ black } satisfies Cue));
   }
 
-  private async connect(screen: string, label: string, file: File) {
+  private async connect(screen: string, label: string, video: string, file: File) {
     const again = this.viewers.get(screen)?.state === "failed";
     this.drop(screen, false);
-    const pc = new RTCPeerConnection(PEER);
-    const viewer: Viewer = { screen, label, state: again ? "failed" : "connecting", busy: true, askedAt: Date.now(), call: crypto.randomUUID(), pc, cues: pc.createDataChannel("cues"), senders: [], timer: setTimeout(() => this.failed(viewer), CONNECT_MS) };
+    const way = await Promise.race([findRoute(), new Promise<VideoRoute>((r) => setTimeout(() => r(NO_ROUTE), ROUTE_MS))]);
+    // Meanwhile: the slide changed, or it asked again.
+    if (this.air?.id !== video || this.viewers.has(screen)) return;
+    const pc = new RTCPeerConnection({ iceServers: way.servers });
+    const viewer: Viewer = { screen, label, state: again ? "failed" : "connecting", far: false, busy: true, askedAt: Date.now(), theirs: addresses(pc), call: crypto.randomUUID(), pc, cues: pc.createDataChannel("cues"), senders: [], timer: setTimeout(() => this.failed(viewer), CONNECT_MS) };
     this.viewers.set(screen, viewer);
     this.tell();
     this.play(file);
@@ -334,6 +427,7 @@ export class LinkVideoSender {
         viewer.state = "on";
         viewer.busy = false;
         this.tell();
+        void this.look(viewer);
         this.started?.();
         // Paused: no new frames come by themselves, so the one it's on is drawn again.
         if (v.paused) v.currentTime = v.currentTime;
@@ -356,14 +450,33 @@ export class LinkVideoSender {
       for (const s of viewer.senders) {
         if (s.track?.kind !== "video") continue;
         const p = s.getParameters();
-        for (const e of p.encodings) Object.assign(e, { maxBitrate: VIDEO_BITS, maxFramerate: 30, scaleResolutionDownBy: shrink(v.videoWidth, v.videoHeight) });
+        for (const e of p.encodings) Object.assign(e, { maxBitrate: way.servers.length ? FAR_BITS : VIDEO_BITS, maxFramerate: 30, scaleResolutionDownBy: shrink(v.videoWidth, v.videoHeight) });
         await s.setParameters(p).catch(() => {});
       }
-      const sdp = await whole(pc);
-      if (current() && this.air) this.send({ type: "offer", to: screen, video: this.air.id, call: viewer.call, sdp });
+      const sdp = await whole(pc, (candidate) => current() && this.send({ type: "ice", to: screen, call: viewer.call, candidate }));
+      if (current() && this.air) this.send({ type: "offer", to: screen, video: this.air.id, call: viewer.call, sdp, stun: way.stun });
     } catch {
       this.failed(viewer);
     }
+  }
+
+  /** Which way it goes: over the internet it's sent lighter, and said in the panel. */
+  private async look(viewer: Viewer) {
+    if (viewer.state !== "on") return;
+    const stats = await viewer.pc.getStats().catch(() => null);
+    if (!stats || this.viewers.get(viewer.screen) !== viewer) return;
+    const far = isFar([...stats.values()]);
+    if (far === null) return;
+    for (const s of viewer.senders) {
+      const p = s.track?.kind === "video" ? s.getParameters() : null;
+      const bits = far ? FAR_BITS : VIDEO_BITS;
+      if (!p?.encodings?.length || p.encodings[0].maxBitrate === bits) continue;
+      p.encodings[0].maxBitrate = bits;
+      await s.setParameters(p).catch(() => {});
+    }
+    if (viewer.far === far) return;
+    viewer.far = far;
+    this.tell();
   }
 
   /** It couldn't be reached: said in the panel, and tried again when it asks again. */
@@ -388,7 +501,7 @@ export class LinkVideoSender {
   }
 
   private tell() {
-    this.onViewers?.([...this.viewers.values()].map(({ screen, label, state }) => ({ screen, label, state })));
+    this.onViewers?.([...this.viewers.values()].map(({ screen, label, state, far }) => ({ screen, label, state, far })));
   }
 
   private stop() {
@@ -439,7 +552,7 @@ export function openLinkVideo(w: Way): () => void {
 
 /** A console's word on the screen's channel. */
 export function hearLinkVideo(m: FromConsole) {
-  if (m?.type === "offer" && m.to === way?.screen) for (const f of waiting) f(m);
+  if ((m?.type === "offer" || m?.type === "ice") && m.to === way?.screen) for (const f of waiting) f(m);
 }
 
 /**
@@ -459,11 +572,13 @@ export function watchLinkVideo(video: string, on: (s: { stream: MediaStream | nu
     pc?.close();
     pc = null;
   };
-  const answer = async (m: FromConsole) => {
+  let theirs: ReturnType<typeof addresses> | null = null;
+  const answer = async (m: Offer) => {
     if (stopped || m.video !== video) return;
     hangUp();
-    const mine = new RTCPeerConnection(PEER);
+    const mine = new RTCPeerConnection({ iceServers: cleanStun(m.stun).map((urls) => ({ urls })) });
     pc = mine;
+    theirs = addresses(mine);
     call = m.call;
     since = Date.now();
     mine.ontrack = (e) => {
@@ -486,9 +601,10 @@ export function watchLinkVideo(video: string, on: (s: { stream: MediaStream | nu
     };
     try {
       await mine.setRemoteDescription({ type: "offer", sdp: m.sdp });
+      theirs?.ready();
       const a = await mine.createAnswer();
       await mine.setLocalDescription({ type: "answer", sdp: tuneSdp(a.sdp ?? "") });
-      const sdp = await whole(mine);
+      const sdp = await whole(mine, (candidate) => pc === mine && way?.send({ type: "ice", screen: way.screen, call: m.call, candidate }));
       if (pc === mine) way?.send({ type: "answer", screen: way.screen, call: m.call, sdp });
     } catch {
       if (pc === mine) hangUp();
@@ -504,7 +620,10 @@ export function watchLinkVideo(video: string, on: (s: { stream: MediaStream | nu
     hangUp();
     if (call) way?.send({ type: "bye", screen: way.screen, call });
   };
-  const hear = (m: FromConsole) => void answer(m);
+  const hear = (m: FromConsole) => {
+    if (m.type === "offer") void answer(m);
+    else if (m.call === call) theirs?.take(m.candidate);
+  };
   waiting.add(hear);
   // Closed or reloaded: the console stops sending at once.
   window.addEventListener("pagehide", bye);
