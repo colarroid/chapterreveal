@@ -83,7 +83,7 @@ const CONNECT_MS = 10_000;
 /** Without a projector, the video waits this long at its start for the first output, so none of it is missed. */
 const WAIT_MS = 2_500;
 /** The projector has spoken this recently: it leads, and this follows. */
-const LEADER_MS = 1_500;
+export const LEADER_MS = 1_500;
 /** This far from the projector: put right (rarely, as each time is a small jump). */
 const DRIFT_S = 0.4;
 /** A connection broken for this long isn't coming back by itself (a page closed, a cable out). */
@@ -284,7 +284,7 @@ export class LinkVideoSender {
     void v.play().catch(() => {});
   }
 
-  /** The projector's word on where it's up to: this keeps with it. */
+  /** Where it's up to on the projector, or an output playing its own copy: this keeps with it. */
   follow(s: VideoStatus) {
     if (this.air?.id !== s.id) return;
     this.leader = { s, at: Date.now() };
@@ -401,11 +401,6 @@ export class LinkVideoSender {
   /** An output is being sent a video, or about to be. */
   busy() {
     return [...this.viewers.values()].some((v) => v.state !== "failed");
-  }
-
-  /** Something here already says where the video is up to: the projector, or this one's own player. */
-  speaks() {
-    return this.led() || !!this.video;
   }
 
   private led() {

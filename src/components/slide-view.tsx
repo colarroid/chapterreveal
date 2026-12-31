@@ -1154,9 +1154,15 @@ function LocalVideo({ id, playing, preview, soundOff: slideSoundOff, end }: { id
   // The console's buttons.
   useEffect(() => {
     if (preview) return;
-    return onControl(id, ({ action, muted }) => {
+    return onControl(id, ({ action, muted, to }) => {
       const v = ref.current;
       if (!v) return;
+      if (to) {
+        setBlack(false);
+        v.currentTime = to.time;
+        if (to.paused) v.pause();
+        else void v.play().catch(() => {});
+      }
       if (muted !== undefined) v.muted = muted;
       if (muted) forgetVideo(v);
       if (action === "restart") {

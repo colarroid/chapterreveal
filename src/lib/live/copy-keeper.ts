@@ -102,11 +102,12 @@ export class CopyKeeper {
       const id = "ended" in r ? r.ended : r.at.id;
       if (!this.kept.has(id)) return;
       this.up = { video: id, at: Date.now() };
-      this.say(r);
       if (!("ended" in r)) {
+        this.say({ at: r.at, sent: Date.now() });
         if (!r.at.ended) this.over = null;
         return;
       }
+      this.say(r);
       // That it ended may bring up the next slide: said the other way as well,
       // and once more if the line was cut just then. The console minds it once.
       this.over = { video: id, at: Date.now() };
@@ -122,7 +123,7 @@ export class CopyKeeper {
   heard(m: FromConsole) {
     if (this.closed || !m) return;
     if (m.type === "copies") return this.told(m);
-    if (m.type === "control") return void (this.kept.has(m.video) && runControl(m.video, m.action));
+    if (m.type === "control") return void (this.kept.has(m.video) && runControl(m.video, { action: m.action }));
     if (m.type === "ice") return void (m.to === this.screen && m.call === this.call && this.theirs?.take(m.candidate));
     if (m.type === "line-offer" && m.to === this.screen) void this.answer(m);
   }
@@ -273,7 +274,8 @@ export class CopyKeeper {
     } catch {
       return;
     }
-    if ("control" in m) return void (this.kept.has(m.control) && runControl(m.control, m.action));
+    if ("control" in m) return void (this.kept.has(m.control) && runControl(m.control, { action: m.action }));
+    if ("seek" in m) return void (this.kept.has(m.seek) && runControl(m.seek, { to: { time: m.time, paused: m.paused } }));
     if ("start" in m) {
       this.flowing = p?.video === m.start && p.key === m.key && p.got === m.from;
       return;
