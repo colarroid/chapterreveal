@@ -610,6 +610,7 @@ export function detect(
   if (mode === "speech") {
     for (let k = 2; k < tokens.length; k++) {
       if (MISHEARD_VERSE.has(tokens[k].text) && num(tokens[k - 1]) !== undefined && CHAPTER_KW.has(tokens[k - 2].text) && num(tokens[k + 1]) !== undefined) tokens[k] = { ...tokens[k], text: "verse" };
+      else if (saidIsForVerse(tokens, k, bible)) tokens[k] = { ...tokens[k], text: "verse" };
     }
     // "Verse nine to, I mean, twelve" (The Habitat Church, 2026-11-11): the end of the range, not a
     // correction of nine (it put up verse 12, then 13). The filler between "to" and the number goes.
@@ -998,6 +999,26 @@ const RANGE_FILLER_BEFORE = new Set(["to", "through", "thru", "till", "until"]);
 
 /** "Verse" misheard after "chapter two": "base five". */
 const MISHEARD_VERSE = new Set(["base", "bass", "vase"]);
+
+/**
+ * "Exodus chapter five is seven." (Prepared Church, 2026-12-31), "Matthew five is ten." (The Habitat
+ * Church): "verse" misheard as "is" or "was", every time said again as "verse" straight after. Only
+ * right after a book and its chapter, or "chapter" and its number, and only when the number ends the
+ * sentence or starts a range: "Matthew five is forty eight verses", "John three is one of…" aren't.
+ */
+const IS_FOR_VERSE = new Set(["is", "was"]);
+function saidIsForVerse(tokens: Token[], k: number, bible: BibleShape): boolean {
+  if (!IS_FOR_VERSE.has(tokens[k].text) || num(tokens[k - 1]) === undefined || num(tokens[k + 1]) === undefined) return false;
+  const after = tokens[k + 2]?.text ?? "";
+  if (!STOP.has(after) && !(RANGE_KW.has(after) && num(tokens[k + 3]) !== undefined)) return false;
+  if (CHAPTER_KW.has(tokens[k - 2].text)) return true;
+  for (let b = k - 2; b >= Math.max(0, k - 6); b--) {
+    const m = matchBook(tokens, b, "speech", bible);
+    // Not the book of Numbers: "numbers one is two" is counting.
+    if (m && m.end === k - 1) return m.book !== NUMBERS_BOOK;
+  }
+  return false;
+}
 
 /** The books said as "Mark's gospel", "Paul's letter"-style: a gospel, and the letters by their writer's name. */
 const POSSESSIVE_BOOKS = new Set(["matthew", "mark", "luke", "john", "james", "jude", "peter"]);
