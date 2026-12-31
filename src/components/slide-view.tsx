@@ -5,6 +5,7 @@ import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { markIn } from "@/lib/scripture/answer-mark";
 import { QrCode } from "./qr-code";
 import { wordKey } from "@/lib/scripture/words";
+import { watchLinkVideo } from "@/lib/live/link-video";
 import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
 import { leadAndBig, neonLines } from "@/lib/display/neon";
 import { CanvasView } from "./canvas-view";
@@ -831,8 +832,8 @@ export const SlideView = memo(function SlideView({
   }
 
   if (slide?.kind === "video" && slide.local && (!lower || frame)) {
-    // A video played from the computer: only a window in the browser that
-    // has the file plays it; anywhere else it's blank.
+    // A video played from the computer: from the file in the browser that
+    // has it; anywhere else, sent by the console.
     return (
       <div className="corners-plain relative h-full w-full overflow-hidden bg-black" style={chroma ? { background: chroma } : undefined}>
         <div className={`absolute inset-0 transition-opacity duration-200 ${on ? "opacity-100" : "opacity-0"}`}>
@@ -1177,7 +1178,8 @@ function LocalVideo({ id, playing, preview, soundOff, end }: { id: string; playi
     return () => clearInterval(t);
   }, [id, url, preview]);
 
-  if (!url) return null;
+  // No file in this browser (vMix, OBS, another computer): sent by the console that has it.
+  if (!url) return preview ? null : <LinkedVideo id={id} playing={playing} />;
   return (
     <video
       ref={ref}
@@ -1193,6 +1195,32 @@ function LocalVideo({ id, playing, preview, soundOff, end }: { id: string; playi
       className={`h-full w-full object-contain transition-opacity duration-300 ${black ? "opacity-0" : "opacity-100"}`}
     />
   );
+}
+
+/**
+ * A video played from the media desk's computer, on an output of another
+ * one: its picture and sound come straight from the console (lib/live/link-video.ts),
+ * which plays, pauses and restarts it. Black until they do.
+ */
+function LinkedVideo({ id, playing }: { id: string; playing: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [sent, setSent] = useState<{ stream: MediaStream | null; black: boolean }>({ stream: null, black: false });
+
+  useEffect(() => {
+    if (!playing) return;
+    return watchLinkVideo(id, setSent);
+  }, [id, playing]);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.srcObject = sent.stream;
+    if (!sent.stream) return;
+    playWithSound(v);
+    return () => forgetVideo(v);
+  }, [sent.stream]);
+
+  return <video ref={ref} playsInline className={`h-full w-full object-contain transition-opacity duration-300 ${sent.stream && !sent.black ? "opacity-100" : "opacity-0"}`} />;
 }
 
 /**

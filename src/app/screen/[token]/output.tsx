@@ -7,6 +7,7 @@ import { CHROMA_GREEN, cleanTheme, DEFAULT_DISPLAY, isOwnMedia } from "@/lib/dis
 import { cleanTransition, MAX_STEPS, parseCanvas } from "@/lib/slides/canvas";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
+import { hearLinkVideo, openLinkVideo, VIDEO_EVENT, type FromConsole } from "@/lib/live/link-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { projectorMayReload, watchForUpdate } from "@/lib/release";
 import { CATCH_UP_MS, isTickerMessage, localPointsChannel, localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, POINTS_EVENT, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, TICKER_EVENT, type PointsMessage, type ScreenPayload, type ScreenReceipt, type TickerMessage } from "@/lib/live/screen";
@@ -224,7 +225,7 @@ export function OutputScreen({
         const image = (p.slide.kind === "image" || p.slide.kind === "video") && isOwnMedia(p.slide.image) ? p.slide.image : undefined;
         const images = p.slide.kind === "image" && Array.isArray(p.slide.images) ? p.slide.images.filter((u) => isOwnMedia(u)).slice(0, 6) : undefined;
         // A video from the computer: just its slide's id and how it plays (the
-        // file itself comes from the console in this browser, never the network).
+        // file itself comes from the console in this browser; on another machine, its picture and sound do: lib/live/link-video.ts).
         const local = p.slide.kind === "video" && typeof p.slide.local === "string" && /^[0-9a-f-]{36}$/i.test(p.slide.local) ? p.slide.local : undefined;
         const playing = local ? { muted: p.slide.muted === true, end: p.slide.end === "black" || p.slide.end === "next" ? p.slide.end : ("hold" as const) } : { muted: undefined, end: undefined };
         // A designed page: only what a page may hold, its pictures from this app's own storage.
@@ -350,6 +351,7 @@ export function OutputScreen({
           heardAt = Date.now();
           hearPoints(payload as PointsMessage, false);
         });
+      ch.on("broadcast", { event: VIDEO_EVENT }, ({ payload }) => hearLinkVideo(payload as FromConsole));
       // The console's "still here": answer it (its warning clears once this
       // screen is back on the live link), and fetch an update it names that
       // never arrived here.
@@ -395,6 +397,8 @@ export function OutputScreen({
       localReceipts?.postMessage(r);
       if (via !== "local") void receipts.send({ type: "broadcast", event: RECEIPT_EVENT, payload: r }).catch(() => {});
     }
+    // A video this window has no file for: asked of the console that has it.
+    const closeLinkVideo = openLinkVideo({ screen: screenId, label, send: (m) => void receipts.send({ type: "broadcast", event: VIDEO_EVENT, payload: m }).catch(() => {}) });
     // A video that should be heard playing silent (the browser wants a click in this window first), and back.
     const soundBlocked = () => {
       if (showing) receipt(showing, lastVia, "blocked");
@@ -436,6 +440,7 @@ export function OutputScreen({
       window.removeEventListener("pagehide", bye);
       bye();
       stopVideos();
+      closeLinkVideo();
       local?.close();
       localPoints?.close();
       localReceipts?.close();

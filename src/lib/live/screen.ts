@@ -3,6 +3,7 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { DisplayTheme, DisplaySettings } from "@/lib/display/theme";
 import type { Slide } from "@/lib/scripture/bible";
+import { VIDEO_EVENT, type FromConsole } from "./link-video";
 import type { TakeDownMode } from "./take-down";
 import type { Ticker } from "./ticker";
 
@@ -455,6 +456,11 @@ export class ScreenSender {
       .update({ ticker: message.ticker ?? { off: true, at } })
       .eq("church_id", this.churchId);
     return error?.message ?? null;
+  }
+
+  /** Its part in connecting an output to a video played from this computer (link-video.ts). */
+  video(m: FromConsole) {
+    void this.channel.send({ type: "broadcast", event: VIDEO_EVENT, payload: m });
   }
 
   /**

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Tooltip } from "@/components/motion";
 import { Chip } from "@/components/ui";
 import { localReceiptChannel, RECEIPT_EVENT, receiptTopic, SCREEN_SENT, type ScreenReceipt } from "@/lib/live/screen";
+import { VIDEO_EVENT, type FromOutput } from "@/lib/live/link-video";
 import { LiveValue, useLiveValue } from "@/lib/live/live-value";
 
 /** Read when there's no record yet. */
@@ -57,6 +58,8 @@ interface Tracker {
   stop: () => void;
 }
 let tracker: Tracker | null = null;
+/** Who hears the screens asking for a video they have no file for. */
+const videoHeard = new Set<(m: FromOutput) => void>();
 
 function follow(token: string): Tracker {
   if (tracker?.token === token) {
@@ -107,7 +110,8 @@ function follow(token: string): Tracker {
   // Private: only this church's members may read its receipts.
   const channel = supabase
     .channel(receiptTopic(token), { config: { private: true } })
-    .on("broadcast", { event: RECEIPT_EVENT }, ({ payload }) => onReceipt(payload as ScreenReceipt));
+    .on("broadcast", { event: RECEIPT_EVENT }, ({ payload }) => onReceipt(payload as ScreenReceipt))
+    .on("broadcast", { event: VIDEO_EVENT }, ({ payload }) => videoHeard.forEach((f) => f(payload as FromOutput)));
   void supabase.realtime
     .setAuth()
     .catch(() => {})
@@ -131,6 +135,16 @@ function unfollow(t: Tracker) {
   setTimeout(() => {
     if (t.users <= 0) t.stop();
   }, 5000);
+}
+
+/** The screens asking for a video played from this computer (lib/live/link-video.ts), on the receipts' channel. */
+export function hearVideoAsks(token: string, f: (m: FromOutput) => void): () => void {
+  const t = follow(token);
+  videoHeard.add(f);
+  return () => {
+    videoHeard.delete(f);
+    unfollow(t);
+  };
 }
 
 export function ScreenReceipts({ token }: { token: string }) {
