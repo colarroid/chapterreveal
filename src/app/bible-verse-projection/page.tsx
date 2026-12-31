@@ -6,8 +6,8 @@ import { pageMetadata } from "@/lib/seo";
 const PATH = "/bible-verse-projection";
 
 export const metadata = pageMetadata({
-  title: "Bible verse projection software: verses on screen as they're preached",
-  description: `Project Bible verses automatically during the sermon. ${APP_NAME} hears "John 3:16", "verse 17" or a verse quoted from memory and puts it on the projector in under a second, in the translation the preacher asks for.`,
+  title: "Bible presentation software: verses on screen as they're preached",
+  description: `Bible software for church presentation: ${APP_NAME} projects Bible verses on screen as the preacher says them, in under a second. It hears "John 3:16", "verse 17" and verses quoted from memory.`,
   path: PATH,
 });
 
@@ -15,11 +15,11 @@ export default function Page() {
   return (
     <SolutionPage
       path={PATH}
-      crumb="Bible verse projection"
+      crumb="Bible presentation software"
       heading="Bible verses on screen as they're preached."
       intro={
         <p>
-          {APP_NAME} listens to the sermon and projects each Bible verse the moment it&apos;s said: references, follow-ups like &ldquo;verse seventeen&rdquo;, and verses quoted from memory. No typing, no racing the preacher.
+          {APP_NAME} is Bible presentation software for churches. It listens to the sermon and projects each Bible verse on screen the moment it&apos;s said: references, follow-ups like &ldquo;verse seventeen&rdquo;, and verses quoted from memory. No typing, no racing the preacher.
         </p>
       }
       sections={[
@@ -76,6 +76,10 @@ export default function Page() {
         },
       ]}
       faqs={[
+        {
+          question: "What software do churches use to project Bible verses on screen?",
+          answer: `Most use a presentation program where an operator looks up each reference. ${APP_NAME} works by hand too, but it also listens, so the verse is on screen as the preacher says it.`,
+        },
         {
           question: "Can software project Bible verses automatically during a sermon?",
           answer: `Yes. ${APP_NAME} listens through a microphone or a sound desk feed and projects each verse as it's said, usually in under a second. Clear references go up by themselves; anything uncertain waits for the operator.`,
