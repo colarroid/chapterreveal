@@ -27,7 +27,9 @@ function release() {
  */
 export function playWithSound(v: HTMLVideoElement): void {
   v.muted = false;
-  v.play().catch(() => {
+  v.play().catch((e: unknown) => {
+    // Stopped or swapped before it had begun (AbortError), not refused.
+    if (e instanceof DOMException && e.name === "AbortError") return;
     v.muted = true;
     void v.play().catch(() => {});
     held.add(v);

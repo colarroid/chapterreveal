@@ -1,9 +1,10 @@
 "use client";
 
 import { FolderOpen, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Button, IconButton, Notice } from "@/components/ui";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Button, Chip, IconButton, Notice } from "@/components/ui";
 import { Dropdown } from "@/components/dropdown";
+import { canSend, type LinkViewer } from "@/lib/live/link-video";
 import type { LocalVideoHost, VideoStatus } from "@/lib/live/local-video";
 import { findFile } from "@/lib/slides/local-files";
 import { formatDuration, VIDEO_ENDS, type LocalVideoSettings, type VideoEnd } from "@/lib/slides/local-video";
@@ -20,12 +21,37 @@ import { formatDuration, VIDEO_ENDS, type LocalVideoSettings, type VideoEnd } fr
 /** No word from the projector for this long while live: it isn't open in this browser. */
 const SILENT_MS = 3000;
 
+/** The output links' sound, on this computer: off when the sound desk already feeds the livestream. */
+const LINK_SOUND = "reedark.link-video-sound";
+const soundChanged = new Set<() => void>();
+const readLinkSound = () => {
+  try {
+    return localStorage.getItem(LINK_SOUND) !== "off";
+  } catch {
+    return true;
+  }
+};
+const hearLinkSound = (f: () => void) => {
+  soundChanged.add(f);
+  return () => void soundChanged.delete(f);
+};
+const setLinkSound = (on: boolean) => {
+  try {
+    localStorage.setItem(LINK_SOUND, on ? "on" : "off");
+  } catch {}
+  for (const f of soundChanged) f();
+};
+const never = () => () => {};
+
+const VIEWER = { on: { tone: "ok", says: "playing" }, connecting: { tone: "neutral", says: "connecting" }, failed: { tone: "warn", says: "can't get the video" } } as const;
+
 export function LocalVideoPanel({
   slideId,
   settings,
   host,
   onAir,
   status,
+  viewers,
   onChange,
   onFind,
 }: {
@@ -36,6 +62,8 @@ export function LocalVideoPanel({
   onAir: boolean;
   /** The projector's latest word on it, with when it came. */
   status: { s: VideoStatus; at: number } | null;
+  /** Output links on other machines (vMix, OBS) it's sent to. */
+  viewers: LinkViewer[];
   onChange: (patch: Partial<LocalVideoSettings>) => void;
   /** Pick the file on this computer (never picked here, or moved). */
   onFind: () => void;
@@ -44,6 +72,13 @@ export function LocalVideoPanel({
   // Handed over already on this visit: ready without looking.
   const state = host?.has(slideId) ? "ready" : found;
   const [now, setNow] = useState(() => Date.now());
+
+  const linkSound = useSyncExternalStore(hearLinkSound, readLinkSound, () => true);
+  const sends = useSyncExternalStore(never, canSend, () => true);
+  useEffect(() => {
+    host?.link.setSound(linkSound);
+  }, [host, linkSound]);
+  const cut = onAir ? viewers.filter((v) => v.state === "failed") : [];
 
   // Is the file here? Handed to the projector as soon as it is.
   useEffect(() => {
@@ -134,12 +169,36 @@ export function LocalVideoPanel({
         </div>
       )}
 
-      {silent && <Notice tone="info">Nothing is playing it yet. Open the projector with Project: the video plays there, from this computer.</Notice>}
+      {/* The output links (vMix, OBS, another computer): who has it, and their own sound. */}
+      {state === "ready" && sends && (
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
+          <span>Output link</span>
+          {onAir && viewers.map((v) => (
+            <Chip key={v.screen} tone={VIEWER[v.state].tone}>
+              {v.label}: {VIEWER[v.state].says}
+            </Chip>
+          ))}
+          <button type="button" aria-pressed={linkSound} disabled={settings.muted} onClick={() => setLinkSound(!linkSound)} className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-ink hover:bg-surface-3 disabled:opacity-50">
+            {linkSound && !settings.muted ? <Volume2 size={14} /> : <VolumeX size={14} />} {linkSound && !settings.muted ? "Sound on" : "Sound off"}
+          </button>
+        </div>
+      )}
+      {cut.length > 0 && (
+        <Notice tone="error">
+          {cut.map((v) => v.label).join(", ")} can&apos;t reach this computer, so the video isn&apos;t showing there. Put both on the same network (not a guest one), or play the file in vMix or OBS itself.
+        </Notice>
+      )}
+
+      {silent && <Notice tone="info">Nothing is playing it yet. Open the projector with Project, or your main output link in vMix or OBS.</Notice>}
       {/* What a volunteer must know about a video slide, while it's the one open. */}
       <Notice tone="info">
         <ol className="list-decimal space-y-1 pl-4">
           <li>This video can only be projected from this computer, and the file must stay where it was added from. Moved or renamed, it won&apos;t play until you find it again.</li>
-          <li>The video isn&apos;t sent to the projection link. To show it on vMix or OBS, add the file in vMix or OBS itself.</li>
+          {sends ? (
+            <li>It plays on your main output link too (vMix, OBS or another computer), sent straight from this computer: nothing is uploaded. Keep both on the same network, with a cable if you can. If your sound desk already feeds the livestream, turn the output link&apos;s sound off.</li>
+          ) : (
+            <li>This browser can&apos;t send it to your output link. Use Chrome or Edge, or add the file in vMix or OBS itself.</li>
+          )}
         </ol>
       </Notice>
     </div>

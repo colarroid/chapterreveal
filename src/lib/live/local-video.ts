@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { LinkVideoSender, type FromConsole, type LinkViewer } from "./link-video";
 
 // Videos played from the computer (lib/slides/local-video.ts): the console
 // hands the file to the projector window in the same browser over a
@@ -9,8 +10,8 @@ import { useSyncExternalStore } from "react";
 // it doesn't need the internet. Play, pause, restart and sound go the same
 // way; the projector answers with where it's up to.
 //
-// Outputs on other machines (vMix, OBS, another PC) aren't in this browser:
-// they never get the file and stay blank while it plays.
+// Outputs on other machines (vMix, OBS, another PC) aren't in this browser
+// and never get the file: the console plays it to them (link-video.ts).
 
 export type VideoAction = "play" | "pause" | "restart";
 
@@ -99,8 +100,16 @@ export class LocalVideoHost {
   private files = new Map<string, File>();
   onStatus?: (s: VideoStatus) => void;
   onEnded?: (id: string) => void;
+  /** The outputs it's sent to on other machines, as they come and go. */
+  onViewers?: (v: LinkViewer[]) => void;
+  readonly link: LinkVideoSender;
 
-  constructor(token: string) {
+  /** `send`: to the output links, on the screen's channel. */
+  constructor(token: string, send: (m: FromConsole) => void = () => {}) {
+    this.link = new LinkVideoSender((id) => this.files.get(id), send);
+    this.link.onStatus = (s) => this.onStatus?.(s);
+    this.link.onEnded = (id) => this.onEnded?.(id);
+    this.link.onViewers = (v) => this.onViewers?.(v);
     this.channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(channelName(token));
     if (this.channel)
       this.channel.onmessage = (e: MessageEvent<Message>) => {
@@ -108,8 +117,10 @@ export class LocalVideoHost {
         if (m?.type === "need") {
           const file = this.files.get(m.id);
           if (file) this.channel?.postMessage({ type: "file", id: m.id, file } satisfies Message);
-        } else if (m?.type === "status") this.onStatus?.(m.status);
-        else if (m?.type === "ended") this.onEnded?.(m.id);
+        } else if (m?.type === "status") {
+          this.link.follow(m.status);
+          this.onStatus?.(m.status);
+        } else if (m?.type === "ended") this.onEnded?.(m.id);
       };
   }
 
@@ -126,9 +137,11 @@ export class LocalVideoHost {
 
   control(id: string, command: { action?: VideoAction; muted?: boolean }) {
     this.channel?.postMessage({ type: "control", id, ...command } satisfies Message);
+    this.link.control(id, command.action);
   }
 
   close() {
+    this.link.close();
     this.channel?.close();
     this.channel = null;
   }

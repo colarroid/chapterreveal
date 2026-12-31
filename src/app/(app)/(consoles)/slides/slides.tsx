@@ -2,7 +2,7 @@
 
 import { SearchField, focusSearch } from "@/components/search-field";
 import { SlidesArt } from "@/components/console-art";
-import { ScreenReceipts } from "@/components/screen-receipts";
+import { hearVideoAsks, ScreenReceipts } from "@/components/screen-receipts";
 import { ArrowDown, ArrowUp, AudioLines, Check, ChevronLeft, Copy, GripVertical, Megaphone, Presentation, FileUp, LayoutTemplate, Maximize, Pencil, PencilLine, Plus, StretchHorizontal, StretchVertical, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/confirm";
@@ -35,6 +35,7 @@ import { isOwnMedia } from "@/lib/display/theme";
 import { TemplatesNewTip, TemplatesTab, useNewTemplates } from "./templates-tab";
 import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
+import type { LinkViewer } from "@/lib/live/link-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
 import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
 import { DEFAULT_LOCAL_VIDEO, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
@@ -281,12 +282,16 @@ export function Slides({
   }, [churchId, token, onMessage]);
 
   // Videos from the computer: the file goes to the projector window in this
-  // browser, and it says where it's up to (lib/live/local-video.ts).
+  // browser, and it says where it's up to (lib/live/local-video.ts). Output
+  // links on other machines are sent its picture and sound (lib/live/link-video.ts).
   const videos = useRef<LocalVideoHost | null>(null);
+  const [videoViewers, setVideoViewers] = useState<LinkViewer[]>([]);
   const [videoStatus, setVideoStatus] = useState<{ s: VideoStatus; at: number } | null>(null);
   useEffect(() => {
     if (!token) return;
-    const h = new LocalVideoHost(token);
+    const h = new LocalVideoHost(token, (m) => screen.current?.video(m));
+    h.onViewers = setVideoViewers;
+    const deaf = hearVideoAsks(token, (m) => void h.link.heard(m));
     h.onStatus = (st) => setVideoStatus({ s: st, at: Date.now() });
     // "Go to the next slide" when it ends: only if it's still the one up.
     h.onEnded = (id) => {
@@ -296,7 +301,10 @@ export function Slides({
       if (next) select(next);
     };
     videos.current = h;
-    return () => h.close();
+    return () => {
+      deaf();
+      h.close();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- select reads refs only
   }, [token]);
   // A file picked again for a slide: its panel looks for it again.
@@ -1288,6 +1296,12 @@ export function Slides({
   }
 
   const current = slides.find((s) => s.id === selected) ?? null;
+  // The video on screen, if that's what is up: played to the output links that ask for it.
+  const videoUp = current && onAir === current.id && isLocal(current) ? current : null;
+  useEffect(() => {
+    const v = videoUp ? parseLocalVideo(videoUp.body) : null;
+    videos.current?.link.show(videoUp && v ? { id: videoUp.id, muted: v.muted, end: v.end } : null);
+  }, [videoUp, token]);
   // The designed slide open in the editor (gone if it was deleted).
   const designSlide = designing?.slideId ? (all.find((s) => s.id === designing.slideId) ?? null) : null;
   const designGone = !!designing?.slideId && !designSlide;
@@ -1992,6 +2006,7 @@ export function Slides({
                   host={videos.current}
                   onAir={onAir === current.id}
                   status={videoStatus}
+                  viewers={videoViewers}
                   onChange={(patch) => void saveLocalVideo(current, patch)}
                   onFind={() => void findLocalVideo(current)}
                 />
