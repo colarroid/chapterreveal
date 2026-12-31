@@ -35,9 +35,10 @@ import { isOwnMedia } from "@/lib/display/theme";
 import { TemplatesNewTip, TemplatesTab, useNewTemplates } from "./templates-tab";
 import { adoptable, type SlideTemplate } from "@/lib/slides/templates";
 import { LocalVideoPanel } from "./local-video";
+import type { CopyState } from "@/lib/live/copy-sender";
 import type { LinkViewer } from "@/lib/live/link-video";
 import { LocalVideoHost, type VideoStatus } from "@/lib/live/local-video";
-import { forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
+import { findFile, forgetFile, pickVideo as pickVideoFile, rememberFile, videoDuration } from "@/lib/slides/local-files";
 import { DEFAULT_LOCAL_VIDEO, parseLocalVideo, serializeLocalVideo, type LocalVideoSettings } from "@/lib/slides/local-video";
 import { Cancelled, showingTasks, startTask, stopIfCancelled } from "@/lib/background-tasks";
 import { useLeaveWarning } from "@/lib/use-leave-warning";
@@ -286,12 +287,14 @@ export function Slides({
   // links on other machines are sent its picture and sound (lib/live/link-video.ts).
   const videos = useRef<LocalVideoHost | null>(null);
   const [videoViewers, setVideoViewers] = useState<LinkViewer[]>([]);
+  const [videoCopies, setVideoCopies] = useState<CopyState[]>([]);
   const [videoStatus, setVideoStatus] = useState<{ s: VideoStatus; at: number } | null>(null);
   useEffect(() => {
     if (!token) return;
     const h = new LocalVideoHost(token, (m) => screen.current?.video(m));
     h.onViewers = setVideoViewers;
-    const deaf = hearVideoAsks(token, (m) => void h.link.heard(m));
+    h.onCopies = setVideoCopies;
+    const deaf = hearVideoAsks(token, (m) => h.heard(m));
     h.onStatus = (st) => setVideoStatus({ s: st, at: Date.now() });
     // "Go to the next slide" when it ends: only if it's still the one up.
     h.onEnded = (id) => {
@@ -1296,6 +1299,23 @@ export function Slides({
   }
 
   const current = slides.find((s) => s.id === selected) ?? null;
+  // The open presentation's videos, from the selected slide on: found on this
+  // computer without being asked, and sent ahead to the output links.
+  const videosAhead = useMemo(() => {
+    const at = Math.max(0, slides.findIndex((s) => s.id === selected));
+    return [...slides.slice(at), ...slides.slice(0, at)].filter(isLocal).map((s) => s.id).join(" ");
+  }, [slides, selected]);
+  useEffect(() => {
+    const h = videos.current;
+    if (!h) return;
+    const ids = videosAhead ? videosAhead.split(" ") : [];
+    h.copies.want(ids);
+    for (const id of ids)
+      if (!h.has(id))
+        void findFile(id).then((f) => {
+          if (videos.current === h && "file" in f && !h.has(id)) h.offer(id, f.file);
+        });
+  }, [videosAhead, token]);
   // The video on screen, if that's what is up: played to the output links that ask for it.
   const videoUp = current && onAir === current.id && isLocal(current) ? current : null;
   useEffect(() => {
@@ -2007,6 +2027,7 @@ export function Slides({
                   onAir={onAir === current.id}
                   status={videoStatus}
                   viewers={videoViewers}
+                  copies={videoCopies}
                   onChange={(patch) => void saveLocalVideo(current, patch)}
                   onFind={() => void findLocalVideo(current)}
                 />

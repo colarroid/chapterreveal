@@ -7,7 +7,8 @@ import { CHROMA_GREEN, cleanTheme, DEFAULT_DISPLAY, isOwnMedia } from "@/lib/dis
 import { cleanTransition, MAX_STEPS, parseCanvas } from "@/lib/slides/canvas";
 import { hasWords, type Slide } from "@/lib/scripture/bible";
 import { listenLocalVideos } from "@/lib/live/local-video";
-import { hearLinkVideo, openLinkVideo, VIDEO_EVENT, type FromConsole } from "@/lib/live/link-video";
+import { CopyKeeper } from "@/lib/live/copy-keeper";
+import { hearLinkVideo, openLinkVideo, VIDEO_EVENT, type FromConsole, type FromOutput } from "@/lib/live/link-video";
 import { PRESENT_MESSAGE } from "@/lib/live/present";
 import { projectorMayReload, watchForUpdate } from "@/lib/release";
 import { CATCH_UP_MS, isTickerMessage, localPointsChannel, localReceiptChannel, localScreenChannel, PING_EVENT, PING_MS, POINTS_EVENT, RECEIPT_EVENT, receiptTopic, SCREEN_EVENT, screenTopic, TICKER_EVENT, type PointsMessage, type ScreenPayload, type ScreenReceipt, type TickerMessage } from "@/lib/live/screen";
@@ -318,6 +319,8 @@ export function OutputScreen({
     let showing: string | null = null;
     /** When the live link last delivered anything (an update or a ping); 0 until a ping has come. */
     let heardAt = 0;
+    /** The videos sent ahead to this screen (lib/live/copy-keeper.ts). */
+    let keeper: CopyKeeper | null = null;
     function rebuild() {
       const stale = channel;
       channel = null;
@@ -351,7 +354,10 @@ export function OutputScreen({
           heardAt = Date.now();
           hearPoints(payload as PointsMessage, false);
         });
-      ch.on("broadcast", { event: VIDEO_EVENT }, ({ payload }) => hearLinkVideo(payload as FromConsole));
+      ch.on("broadcast", { event: VIDEO_EVENT }, ({ payload }) => {
+        hearLinkVideo(payload as FromConsole);
+        keeper?.heard(payload as FromConsole);
+      });
       // The console's "still here": answer it (its warning clears once this
       // screen is back on the live link), and fetch an update it names that
       // never arrived here.
@@ -370,6 +376,7 @@ export function OutputScreen({
           backoff = 1000;
           setLost(false);
           void refresh();
+          keeper?.hello();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           up = false;
           setLost(true);
@@ -398,7 +405,10 @@ export function OutputScreen({
       if (via !== "local") void receipts.send({ type: "broadcast", event: RECEIPT_EVENT, payload: r }).catch(() => {});
     }
     // A video this window has no file for: asked of the console that has it.
-    const closeLinkVideo = openLinkVideo({ screen: screenId, label, send: (m) => void receipts.send({ type: "broadcast", event: VIDEO_EVENT, payload: m }).catch(() => {}) });
+    const tellConsoles = (m: FromOutput) => void receipts.send({ type: "broadcast", event: VIDEO_EVENT, payload: m }).catch(() => {});
+    const closeLinkVideo = openLinkVideo({ screen: screenId, label, send: tellConsoles });
+    // Copies of the videos coming up, on the outputs that show videos.
+    keeper = tickerOnly || pointsOnly || only || noSlides || layout === "lower" ? null : new CopyKeeper(screenId, label, tellConsoles);
     // A video that should be heard playing silent (the browser wants a click in this window first), and back.
     const soundBlocked = () => {
       if (showing) receipt(showing, lastVia, "blocked");
@@ -441,6 +451,7 @@ export function OutputScreen({
       bye();
       stopVideos();
       closeLinkVideo();
+      keeper?.close();
       local?.close();
       localPoints?.close();
       localReceipts?.close();

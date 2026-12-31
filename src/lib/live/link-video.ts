@@ -23,7 +23,11 @@ export type FromOutput =
   | { type: "ask"; screen: string; label: string; video: string }
   | { type: "answer"; screen: string; call: string; sdp: string }
   | { type: "ice"; screen: string; call: string; candidate: RTCIceCandidateInit }
-  | { type: "bye"; screen: string; call: string };
+  | { type: "bye"; screen: string; call: string }
+  // Copies sent ahead (copy-keeper.ts): it's open; it wants a line to that console; a copy played to its end.
+  | { type: "hello"; screen: string }
+  | { type: "line"; screen: string; label: string; desk: string }
+  | { type: "ended"; screen: string; video: string };
 /** From the console, on the screen's channel. */
 interface Offer {
   type: "offer";
@@ -34,7 +38,20 @@ interface Offer {
   /** Where the output can find its own address on the internet (video-route.ts). */
   stun?: string[];
 }
-export type FromConsole = Offer | { type: "ice"; to: string; call: string; candidate: RTCIceCandidateInit };
+/** A video for the outputs to have ready (copy-sender.ts). */
+export interface VideoCopy {
+  video: string;
+  /** Tells its file from another one put on the same slide. */
+  key: string;
+  size: number;
+  mime: string;
+}
+export type FromConsole =
+  | Offer
+  | { type: "ice"; to: string; call: string; candidate: RTCIceCandidateInit }
+  | { type: "copies"; desk: string; files: VideoCopy[]; sound: boolean }
+  | { type: "line-offer"; to: string; call: string; sdp: string }
+  | { type: "control"; video: string; action: VideoAction };
 /** Down the connection itself, once it's up: the video ended and the slide goes to black. */
 interface Cue {
   black: boolean;
@@ -123,7 +140,7 @@ export const shouldJump = (mine: number, projector: number, sinceJump: number) =
  * Those that take longer (the way over the internet) follow one by one,
  * through `late`, so a screen on the same network never waits for them.
  */
-function whole(pc: RTCPeerConnection, late: (c: RTCIceCandidateInit) => void): Promise<string> {
+export function whole(pc: RTCPeerConnection, late: (c: RTCIceCandidateInit) => void): Promise<string> {
   return new Promise((done) => {
     let sent = false;
     let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -149,7 +166,7 @@ function whole(pc: RTCPeerConnection, late: (c: RTCIceCandidateInit) => void): P
 }
 
 /** Takes the other end's later addresses, holding any that come before its description. */
-function addresses(pc: RTCPeerConnection) {
+export function addresses(pc: RTCPeerConnection) {
   const early: RTCIceCandidateInit[] = [];
   const add = (c: RTCIceCandidateInit) => void pc.addIceCandidate(c).catch(() => {});
   return {
@@ -381,6 +398,16 @@ export class LinkVideoSender {
   }
   private started: (() => void) | null = null;
 
+  /** An output is being sent a video, or about to be. */
+  busy() {
+    return [...this.viewers.values()].some((v) => v.state !== "failed");
+  }
+
+  /** Something here already says where the video is up to: the projector, or this one's own player. */
+  speaks() {
+    return this.led() || !!this.video;
+  }
+
   private led() {
     return !!this.leader && this.leader.s.id === this.air?.id && Date.now() - this.leader.at < LEADER_MS;
   }
@@ -557,6 +584,15 @@ export function hearLinkVideo(m: FromConsole) {
   if ((m?.type === "offer" || m?.type === "ice") && m.to === way?.screen) for (const f of waiting) f(m);
 }
 
+/** The videos playing live here now, and what waits for each to be over. */
+const live = new Map<string, number>();
+const after = new Map<string, () => void>();
+/** Does it now, or once the video isn't playing live here any more. */
+export function playingLive(video: string, then: () => void) {
+  if (live.has(video)) after.set(video, then);
+  else then();
+}
+
 /**
  * Asks the consoles for a video this window has no file for, until it comes,
  * and again if it's lost. `on` gets its picture and sound (null: gone), and
@@ -565,6 +601,7 @@ export function hearLinkVideo(m: FromConsole) {
  */
 export function watchLinkVideo(video: string, on: (s: { stream: MediaStream | null; black: boolean }) => void): () => void {
   if (typeof RTCPeerConnection === "undefined") return () => {};
+  live.set(video, (live.get(video) ?? 0) + 1);
   let pc: RTCPeerConnection | null = null;
   let call = "";
   let since = 0;
@@ -624,7 +661,7 @@ export function watchLinkVideo(video: string, on: (s: { stream: MediaStream | nu
   };
   const hear = (m: FromConsole) => {
     if (m.type === "offer") void answer(m);
-    else if (m.call === call) theirs?.take(m.candidate);
+    else if (m.type === "ice" && m.call === call) theirs?.take(m.candidate);
   };
   waiting.add(hear);
   // Closed or reloaded: the console stops sending at once.
@@ -640,6 +677,12 @@ export function watchLinkVideo(video: string, on: (s: { stream: MediaStream | nu
     setTimeout(() => {
       bye();
       on({ stream: null, black: false });
+      const left = (live.get(video) ?? 1) - 1;
+      if (left > 0) return void live.set(video, left);
+      live.delete(video);
+      const then = after.get(video);
+      after.delete(video);
+      then?.();
     }, FADE_MS);
   };
 }
