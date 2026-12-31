@@ -127,6 +127,7 @@ export class LocalVideoHost {
   /** Hands a slide's file to the projector windows in this browser (and to this window's preview). */
   offer(id: string, file: File) {
     this.files.set(id, file);
+    this.link.prepare();
     provideFile(id, file);
     this.channel?.postMessage({ type: "file", id, file } satisfies Message);
   }

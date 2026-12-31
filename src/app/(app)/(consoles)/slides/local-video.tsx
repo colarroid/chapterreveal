@@ -4,7 +4,7 @@ import { FolderOpen, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-rea
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button, Chip, IconButton, Notice } from "@/components/ui";
 import { Dropdown } from "@/components/dropdown";
-import { canSend, type LinkViewer } from "@/lib/live/link-video";
+import { canSend, hasBackup, hearBackup, type LinkViewer } from "@/lib/live/link-video";
 import type { LocalVideoHost, VideoStatus } from "@/lib/live/local-video";
 import { findFile } from "@/lib/slides/local-files";
 import { formatDuration, VIDEO_ENDS, type LocalVideoSettings, type VideoEnd } from "@/lib/slides/local-video";
@@ -74,6 +74,7 @@ export function LocalVideoPanel({
   const [now, setNow] = useState(() => Date.now());
 
   const linkSound = useSyncExternalStore(hearLinkSound, readLinkSound, () => true);
+  const backup = useSyncExternalStore(hearBackup, hasBackup, () => false);
   const sends = useSyncExternalStore(never, canSend, () => true);
   useEffect(() => {
     host?.link.setSound(linkSound);
@@ -176,6 +177,7 @@ export function LocalVideoPanel({
           {onAir && viewers.map((v) => (
             <Chip key={v.screen} tone={VIEWER[v.state].tone}>
               {v.label}: {VIEWER[v.state].says}
+              {v.state === "on" && v.far && " over the internet"}
             </Chip>
           ))}
           <button type="button" aria-pressed={linkSound} disabled={settings.muted} onClick={() => setLinkSound(!linkSound)} className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-ink hover:bg-surface-3 disabled:opacity-50">
@@ -185,7 +187,7 @@ export function LocalVideoPanel({
       )}
       {cut.length > 0 && (
         <Notice tone="error">
-          {cut.map((v) => v.label).join(", ")} can&apos;t reach this computer, so the video isn&apos;t showing there. Put both on the same network (not a guest one), or play the file in vMix or OBS itself.
+          {cut.map((v) => v.label).join(", ")} can&apos;t reach this computer, so the video isn&apos;t showing there. Put both on the same network (not a guest one){backup && ", or check both have internet"}, or play the file in vMix or OBS itself.
         </Notice>
       )}
 
@@ -195,7 +197,7 @@ export function LocalVideoPanel({
         <ol className="list-decimal space-y-1 pl-4">
           <li>This video can only be projected from this computer, and the file must stay where it was added from. Moved or renamed, it won&apos;t play until you find it again.</li>
           {sends ? (
-            <li>It plays on your main output link too (vMix, OBS or another computer), sent straight from this computer: nothing is uploaded. Keep both on the same network, with a cable if you can. If your sound desk already feeds the livestream, turn the output link&apos;s sound off.</li>
+            <li>It plays on your main output link too (vMix, OBS or another computer), sent straight from this computer: nothing is uploaded. Keep both on the same network, with a cable if you can.{backup && " On different networks it goes over the internet instead, using about 20 MB of data a minute."} If your sound desk already feeds the livestream, turn the output link&apos;s sound off.</li>
           ) : (
             <li>This browser can&apos;t send it to your output link. Use Chrome or Edge, or add the file in vMix or OBS itself.</li>
           )}
