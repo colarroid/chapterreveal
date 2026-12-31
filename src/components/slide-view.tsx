@@ -6,7 +6,7 @@ import { markIn } from "@/lib/scripture/answer-mark";
 import { QrCode } from "./qr-code";
 import { wordKey } from "@/lib/scripture/words";
 import { watchLinkVideo } from "@/lib/live/link-video";
-import { onControl, reportEnded, reportStatus, requestFile, useLocalVideoUrl } from "@/lib/live/local-video";
+import { onControl, reportEnded, reportFailed, reportStatus, requestFile, useLocalVideoUrl, useQuiet } from "@/lib/live/local-video";
 import { leadAndBig, neonLines } from "@/lib/display/neon";
 import { CanvasView } from "./canvas-view";
 import { SermonTitleView } from "./sermon-title-view";
@@ -1107,8 +1107,11 @@ const STATUS_MS = 250;
  * it's up to. In the console's own preview (`preview`) it shows its first
  * frame, silent and still.
  */
-function LocalVideo({ id, playing, preview, soundOff, end }: { id: string; playing: boolean; preview: boolean; soundOff: boolean; end: "hold" | "black" | "next" }) {
+function LocalVideo({ id, playing, preview, soundOff: slideSoundOff, end }: { id: string; playing: boolean; preview: boolean; soundOff: boolean; end: "hold" | "black" | "next" }) {
   const url = useLocalVideoUrl(id);
+  // A copy on an output link follows the links' own sound switch too.
+  const quiet = useQuiet(id);
+  const soundOff = slideSoundOff || quiet;
   const ref = useRef<HTMLVideoElement>(null);
   const [black, setBlack] = useState(false);
   const soundOffRef = useRef(soundOff);
@@ -1192,6 +1195,7 @@ function LocalVideo({ id, playing, preview, soundOff, end }: { id: string; playi
         if (end === "black") setBlack(true);
         else if (end === "next") reportEnded(id);
       }}
+      onError={() => !preview && reportFailed(id)}
       className={`h-full w-full object-contain transition-opacity duration-300 ${black ? "opacity-0" : "opacity-100"}`}
     />
   );

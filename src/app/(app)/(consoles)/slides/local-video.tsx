@@ -4,6 +4,7 @@ import { FolderOpen, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-rea
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button, Chip, IconButton, Notice } from "@/components/ui";
 import { Dropdown } from "@/components/dropdown";
+import type { CopyState } from "@/lib/live/copy-sender";
 import { canSend, hasBackup, hearBackup, type LinkViewer } from "@/lib/live/link-video";
 import type { LocalVideoHost, VideoStatus } from "@/lib/live/local-video";
 import { findFile } from "@/lib/slides/local-files";
@@ -43,6 +44,15 @@ const setLinkSound = (on: boolean) => {
 };
 const never = () => () => {};
 
+/** Where an output is with this video's copy. */
+function copySays(c: CopyState, id: string, onAir: boolean): string | null {
+  if (onAir) return c.playing === id ? "playing" : null;
+  if (c.have.includes(id)) return "ready";
+  if (c.cant.includes(id)) return "will play live";
+  if (c.going?.video === id) return `getting ready ${c.going.percent}%`;
+  return "getting ready";
+}
+
 const VIEWER = { on: { tone: "ok", says: "playing" }, connecting: { tone: "neutral", says: "connecting" }, failed: { tone: "warn", says: "can't get the video" } } as const;
 
 export function LocalVideoPanel({
@@ -52,6 +62,7 @@ export function LocalVideoPanel({
   onAir,
   status,
   viewers,
+  copies,
   onChange,
   onFind,
 }: {
@@ -64,6 +75,8 @@ export function LocalVideoPanel({
   status: { s: VideoStatus; at: number } | null;
   /** Output links on other machines (vMix, OBS) it's sent to. */
   viewers: LinkViewer[];
+  /** The copies sent ahead to them. */
+  copies: CopyState[];
   onChange: (patch: Partial<LocalVideoSettings>) => void;
   /** Pick the file on this computer (never picked here, or moved). */
   onFind: () => void;
@@ -77,7 +90,7 @@ export function LocalVideoPanel({
   const backup = useSyncExternalStore(hearBackup, hasBackup, () => false);
   const sends = useSyncExternalStore(never, canSend, () => true);
   useEffect(() => {
-    host?.link.setSound(linkSound);
+    host?.setLinkSound(linkSound);
   }, [host, linkSound]);
   const cut = onAir ? viewers.filter((v) => v.state === "failed") : [];
 
@@ -174,6 +187,17 @@ export function LocalVideoPanel({
       {state === "ready" && sends && (
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
           <span>Output link</span>
+          {/* Playing its own copy, or having it ready for when this goes up. */}
+          {copies
+            .filter((c) => !(onAir && viewers.some((v) => v.screen === c.screen)))
+            .map((c) => {
+              const says = copySays(c, slideId, onAir);
+              return says ? (
+                <Chip key={c.screen} tone={says === "getting ready" || says.endsWith("%") ? "neutral" : "ok"}>
+                  {c.label}: {says}
+                </Chip>
+              ) : null;
+            })}
           {onAir && viewers.map((v) => (
             <Chip key={v.screen} tone={VIEWER[v.state].tone}>
               {v.label}: {VIEWER[v.state].says}
@@ -197,7 +221,7 @@ export function LocalVideoPanel({
         <ol className="list-decimal space-y-1 pl-4">
           <li>This video can only be projected from this computer, and the file must stay where it was added from. Moved or renamed, it won&apos;t play until you find it again.</li>
           {sends ? (
-            <li>It plays on your main output link too (vMix, OBS or another computer), sent straight from this computer: nothing is uploaded. Keep both on the same network, with a cable if you can.{backup && " On different networks it goes over the internet instead, using about 20 MB of data a minute."} If your sound desk already feeds the livestream, turn the output link&apos;s sound off.</li>
+            <li>It plays on your main output link too (vMix, OBS or another computer), sent straight from this computer: nothing is uploaded. Keep both on the same network, with a cable if you can.{backup && " On different networks it goes over the internet instead, using about 20 MB of data a minute."} Open this presentation a little early: once the link says ready, it plays its own copy and the Wi-Fi can&apos;t make it skip. If your sound desk already feeds the livestream, turn the output link&apos;s sound off.</li>
           ) : (
             <li>This browser can&apos;t send it to your output link. Use Chrome or Edge, or add the file in vMix or OBS itself.</li>
           )}

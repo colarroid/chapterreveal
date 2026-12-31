@@ -1,7 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { LinkVideoSender, type FromConsole, type LinkViewer } from "./link-video";
+import { CopySender, type CopyState } from "./copy-sender";
+import { LinkVideoSender, type FromConsole, type FromOutput, type LinkViewer } from "./link-video";
 
 // Videos played from the computer (lib/slides/local-video.ts): the console
 // hands the file to the projector window in the same browser over a
@@ -11,7 +12,8 @@ import { LinkVideoSender, type FromConsole, type LinkViewer } from "./link-video
 // way; the projector answers with where it's up to.
 //
 // Outputs on other machines (vMix, OBS, another PC) aren't in this browser
-// and never get the file: the console plays it to them (link-video.ts).
+// and never get the file this way: the console sends them a copy ahead of
+// time (copy-sender.ts), or plays it to them (link-video.ts).
 
 export type VideoAction = "play" | "pause" | "restart";
 
@@ -45,6 +47,30 @@ export function provideFile(id: string, file: File) {
   files.set(id, { url: URL.createObjectURL(file), file });
   for (const f of changed) f();
 }
+
+export const hasFile = (id: string) => files.has(id);
+
+/** A copy gone (copy-keeper.ts): the slide is played live again. */
+export function withdrawFile(id: string) {
+  const had = files.get(id);
+  if (!had) return;
+  files.delete(id);
+  for (const f of changed) f();
+  URL.revokeObjectURL(had.url);
+}
+
+/** Copies the output links should play without sound (the panel's switch for them). */
+let quiet = new Set<string>();
+export function setQuiet(ids: string[]) {
+  quiet = new Set(ids);
+  for (const f of changed) f();
+}
+export const useQuiet = (id: string) =>
+  useSyncExternalStore(
+    subscribe,
+    () => quiet.has(id),
+    () => false,
+  );
 
 const subscribe = (f: () => void) => {
   changed.add(f);
@@ -83,8 +109,29 @@ export function listenLocalVideos(token: string): () => void {
 
 /** Asks the consoles in this browser for a video's file (a projector opened after it was offered). */
 export const requestFile = (id: string) => projector?.postMessage({ type: "need", id } satisfies Message);
-export const reportStatus = (status: VideoStatus) => projector?.postMessage({ type: "status", status } satisfies Message);
-export const reportEnded = (id: string) => projector?.postMessage({ type: "ended", id } satisfies Message);
+/** The same, for the console on another machine that sent this output its copy (copy-keeper.ts). */
+type FileReport = { at: VideoStatus } | { ended: string } | { failed: string };
+let reports: ((r: FileReport) => void) | null = null;
+export function onFileReport(f: (r: FileReport) => void): () => void {
+  reports = f;
+  return () => {
+    if (reports === f) reports = null;
+  };
+}
+export const reportStatus = (status: VideoStatus) => {
+  projector?.postMessage({ type: "status", status } satisfies Message);
+  reports?.({ at: status });
+};
+export const reportEnded = (id: string) => {
+  projector?.postMessage({ type: "ended", id } satisfies Message);
+  reports?.({ ended: id });
+};
+/** The browser gave up on a video's file. */
+export const reportFailed = (id: string) => reports?.({ failed: id });
+/** A command for a video here, from a console on another machine. */
+export const runControl = (id: string, action: VideoAction) => {
+  for (const f of controls) f({ type: "control", id, action });
+};
 
 /** Calls `f` with each command for this video. */
 export function onControl(id: string, f: (m: { action?: VideoAction; muted?: boolean }) => void): () => void {
@@ -103,6 +150,9 @@ export class LocalVideoHost {
   /** The outputs it's sent to on other machines, as they come and go. */
   onViewers?: (v: LinkViewer[]) => void;
   readonly link: LinkVideoSender;
+  /** The videos sent ahead to those outputs, and how far each is. */
+  readonly copies: CopySender;
+  onCopies?: (s: CopyState[]) => void;
 
   /** `send`: to the output links, on the screen's channel. */
   constructor(token: string, send: (m: FromConsole) => void = () => {}) {
@@ -110,6 +160,16 @@ export class LocalVideoHost {
     this.link.onStatus = (s) => this.onStatus?.(s);
     this.link.onEnded = (id) => this.onEnded?.(id);
     this.link.onViewers = (v) => this.onViewers?.(v);
+    this.copies = new CopySender(
+      crypto.randomUUID(),
+      (id) => this.files.get(id),
+      send,
+      () => this.link.busy(),
+    );
+    this.copies.onChange = (s) => this.onCopies?.(s);
+    // Only when nothing nearer says it: the projector here, or the video being played live.
+    this.copies.onStatus = (s) => !this.link.speaks() && this.onStatus?.(s);
+    this.copies.onEnded = (id) => !this.link.speaks() && this.onEnded?.(id);
     this.channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(channelName(token));
     if (this.channel)
       this.channel.onmessage = (e: MessageEvent<Message>) => {
@@ -128,8 +188,21 @@ export class LocalVideoHost {
   offer(id: string, file: File) {
     this.files.set(id, file);
     this.link.prepare();
+    this.copies.changed();
     provideFile(id, file);
     this.channel?.postMessage({ type: "file", id, file } satisfies Message);
+  }
+
+  /** From an output on another machine. */
+  heard(m: FromOutput) {
+    void this.link.heard(m);
+    this.copies.heard(m);
+  }
+
+  /** The output links' sound, apart from the projector's. */
+  setLinkSound(on: boolean) {
+    this.link.setSound(on);
+    this.copies.setSound(on);
   }
 
   has(id: string): boolean {
@@ -139,10 +212,12 @@ export class LocalVideoHost {
   control(id: string, command: { action?: VideoAction; muted?: boolean }) {
     this.channel?.postMessage({ type: "control", id, ...command } satisfies Message);
     this.link.control(id, command.action);
+    if (command.action) this.copies.control(id, command.action);
   }
 
   close() {
     this.link.close();
+    this.copies.close();
     this.channel?.close();
     this.channel = null;
   }
