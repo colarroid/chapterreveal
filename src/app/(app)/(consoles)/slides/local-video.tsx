@@ -221,13 +221,13 @@ export function LocalVideoPanel({
       )}
 
       {silent && <Notice tone="info">Nothing is playing it yet. Open the projector with Project, or your main output link in vMix or OBS.</Notice>}
-      {about && <AboutVideo sends={sends} backup={backup} sound={linkSound} muted={!!settings.muted} onSound={setLinkSound} onClose={() => setAbout(false)} />}
+      {about && <AboutVideo sends={sends} sound={linkSound} muted={!!settings.muted} onSound={setLinkSound} onClose={() => setAbout(false)} />}
     </div>
   );
 }
 
 /** What a volunteer should know about a video slide, and the output link's own sound. */
-function AboutVideo({ sends, backup, sound, muted, onSound, onClose }: { sends: boolean; backup: boolean; sound: boolean; muted: boolean; onSound: (on: boolean) => void; onClose: () => void }) {
+function AboutVideo({ sends, sound, muted, onSound, onClose }: { sends: boolean; sound: boolean; muted: boolean; onSound: (on: boolean) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current?.showModal(), []);
   const notes: { icon: LucideIcon; title: string; text: string }[] = [
@@ -235,7 +235,7 @@ function AboutVideo({ sends, backup, sound, muted, onSound, onClose }: { sends: 
     ...(sends
       ? [
           { icon: ScreenShare, title: "It plays on your main output link too", text: "In vMix, OBS or on another computer. Nothing is uploaded." },
-          { icon: Network, title: "Use the same network", text: `Connect both computers to it, with a cable if you can.${backup ? " On different networks it goes over the internet, about 20 MB a minute." : ""}` },
+          { icon: Network, title: "Use the same Wi-Fi or LAN", text: "For a better experience, put the vMix or OBS computer on the same Wi-Fi or LAN network as this one." },
           { icon: Clock, title: "Open this presentation early", text: "Once the output link says ready, the Wi-Fi can't make the video skip." },
         ]
       : [{ icon: ScreenShare, title: "Not on your output link", text: "This browser can't send it. Use Chrome or Edge, or add the file in vMix or OBS itself." }]),
