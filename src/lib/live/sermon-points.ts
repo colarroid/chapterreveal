@@ -97,7 +97,8 @@ const NUMBER_ONE_LEAD = new RegExp(`${START}(?:so|now|okay|alright|well)[,\\s]+n
  * A number misheard after "number": "Number to, …", "Number tree, …", "Number for, …" (found by the stress test,
  * 2026-12-19: the speech recogniser writes them so). Only as the next point of a set already being numbered.
  */
-const MISHEARD_NUMBERS: Record<string, number> = { to: 2, too: 2, tree: 3, for: 4, fore: 4 };
+// ("Number name, the prosperity of your life", his ninth: New Heritage, 2026-12-31.)
+const MISHEARD_NUMBERS: Record<string, number> = { to: 2, too: 2, tree: 3, for: 4, fore: 4, name: 9 };
 const NUMBER_MISHEARD = new RegExp(`${START}(?:(?:and|then|so|now|okay|alright)[,\\s]+)?number\\s+(${Object.keys(MISHEARD_NUMBERS).join("|")})\\b(?=\\s*[,.:;]|\\s+(?:we|you|is|the)\\b)`, "gi");
 /** And after a word points are numbered with: "Point number to, …", "Key number tree, …". */
 const NAMED_MISHEARD = new RegExp(`\\b${NOUN_ONE}\\s+number\\s+(${Object.keys(MISHEARD_NUMBERS).join("|")})\\b(?=\\s*[,.:;]|\\s+(?:we|you|is|the)\\b)`, "gi");
@@ -290,9 +291,18 @@ const SERVICE = /\b(?:watching online|for joining us|first[- ]?timers?|(?:your|t
 const DATE = /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}\b|\b(?:on|this|next|every)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 /** "The second statement says…", "So the first part of the parable…": after a list announced, its items in any word. */
 const ANY_ORDINAL = new RegExp(
-  String.raw`^\W*(?:(?:so|and|now|then|okay|alright)[,\s]+)?(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh)\s+(?!(?:is|was|are|were|one|of|in|on|to|that|which|who|time|times|day|thing|${NUMBERED_BOOKS})\b)([a-z]{3,})\b`,
+  String.raw`(?:^\W*|[.!?]\s+)(?:(?:so|and|now|then|okay|alright)[,\s]+)?(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh)\s+(?!(?:is|was|are|were|one|of|in|on|to|that|which|who|time|times|day|thing|${NUMBERED_BOOKS})\b)([a-z]{3,})\b`,
   "i",
 );
+/**
+ * A number of the sermon's announced list, said without a signpost's shape: "I love this number six", "For
+ * number eleven,", "this is the seventh one" (New Heritage and City of
+ * Christ, 2026-12-31). Only after a list announced, and only the next of it or the one after (one went unheard).
+ */
+const LISTED_NUMBER = new RegExp(String.raw`\b(?:for|this|this\s+is|on|to|now)\s+(?:number\s+${NUM}\b(?!\s+${AMOUNT}\b)|the\s+${ORD}\s+one\b)`, "gi");
+/** A group of people or things being sorted, in a story: its "Number two, those who…" is the story's (City of Christ, 2026-12-31). */
+const SORTED = /\b(?:categori[sz]ed|classified|grouped|divided|sorted)\s+(?:\w+\s+)?into\b/i;
+const SORTED_MS = 45_000;
 /** Not a list's noun: "there are two here", "three minutes". */
 const NOT_A_LIST = /^(?:here|there|more|minutes?|hours?|days?|weeks?|months?|years?|times?|services?|of|in|that|which|who|ways?\s+to)$/i;
 /**
@@ -371,10 +381,11 @@ const COUNTING = /^(?:number|one|two|three|four|five|six|seven|eight|nine|ten|el
 const IN_A_STORY = /^[\s,]*(?:that\s+|which\s+)?(?:(?:he|she|they|god|jesus|i|you|we|it|people|somebody|someone)\s+(?:\w+\s+)?(?:asked|saw|said|did|changed|noticed|heard|told|thought|will\s+say|would\s+say|wanted)|(?:came|comes?)\s+to\s+(?:your|my|his|her|their)\s+mind)\b/i;
 /**
  * A list announced, and how long: "There are five prophetic seasons… write
- * them down", "Let me show you two scriptures", "There are three prayer
+ * them down", "So from this definition, we can have seven dimension of shift", "And God gave me twelve piece that we
+ * need to travel with" (City of Christ and New Heritage, 2026-12-31), "Let me show you two scriptures", "There are three prayer
  * points", "When God increases a man, there are three things that happen".
  */
-const ANNOUNCED = /\b(?:there\s+are|there's|i\s+have|i've\s+got|let\s+me\s+(?:give|show|share|tell)\s+you)\s+(?:only\s+|just\s+)?(two|three|four|five|six|seven|eight|nine|ten|[2-9])\s+(?:(?:main|key|major|important|prophetic|spiritual|different|simple|basic|quick|powerful|other|more)\s+)*([a-z]+)/i;
+const ANNOUNCED = /\b(?:there\s+are|there's|i\s+have|i've\s+got|let\s+me\s+(?:give|show|share|tell)\s+you|(?:god|he|the\s+lord|the\s+holy\s+spirit)\s+(?:gave|has\s+given|showed|told)\s+me|we\s+(?:can|will|shall|are\s+going\s+to)\s+have)\s+(?:only\s+|just\s+)?(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[2-9]|1[0-2])\s+(?:(?:main|key|major|important|prophetic|spiritual|different|simple|basic|quick|powerful|other|more)\s+)*([a-z]+)/i;
 /** Lists that are never the sermon's points: scriptures, prayer points, examples… */
 const SIDE_LIST = /^(?:scriptures?|verses?|passages?|texts?|prayers?|examples?|stories|story|testimon\w*|illustrations?|questions?|songs?|people|men|women|names|accounts?)$/i;
 /** "Let me tell you what prophetic instructions are not.": a list of what it isn't. */
@@ -554,7 +565,7 @@ export class PointTracker {
   /** The first point's own words, to know it said again (a recap) from a new list's first. */
   private firstSaid: string[] = [];
   /** The sermon's list, as announced before its first point ("five prophetic seasons"). */
-  private announced: { noun: string; count: number; said: string } | null = null;
+  private announced: { noun: string; count: number; said: string; at: number } | null = null;
   /** The last question heard, for the point that answers it. */
   private asked: { text: string; at: number } | null = null;
   /** Every list the sermon has announced as its own, for knowing one announced again (a recap). */
@@ -629,6 +640,8 @@ export class PointTracker {
   private startOver() {
     this.prevSet = { series: this.series, lastNumber: this.lastNumber, done: new Set(this.done), last: this.last, at: this.last?.at ?? 0, points: this.setPoints };
     this.setPoints = [];
+    // A list announced before the last point was the set's, not the next one's.
+    if (this.announced && this.last && this.announced.at < this.last.at) this.announced = null;
     this.done.clear();
     this.series = null;
     this.lastNumber = 0;
@@ -650,6 +663,12 @@ export class PointTracker {
     if (this.series && now - this.seriesAt > SERIES_MS) this.series = null;
     if (GIVING.test(text)) this.givingAt = now;
     let cue = findCue(text, this.series, this.lastNumber);
+    // The second a kept "first" waits for, said plainly ("And number two key, that will help your hunger for more": New
+    // Heritage, 2026-12-31), though the set before it had got further.
+    if (!cue && this.maybe && /\bnumber\s+two\b/i.test(text)) {
+      const second = findCue(text, this.series, 1);
+      if (second?.number === 2) cue = second;
+    }
     // A signpost said over two lines ("…our conversation. The" / "second one is our relationship": The Habitat Church,
     // 2026-12-16, where point 2 went unheard and its recap later took point 3's place): read with the last line's end.
     const tail = this.tail;
@@ -663,6 +682,13 @@ export class PointTracker {
     if (!cue && this.announced && this.lastNumber < this.announced.count) {
       const m = ANY_ORDINAL.exec(text);
       if (m && ORDINALS[m[1].toLowerCase()] === this.lastNumber + 1) cue = { series: this.series ?? "point", number: this.lastNumber + 1, strong: false, start: m.index, end: m.index + m[0].length };
+    }
+    if (!cue && this.inList(now)) {
+      const n = [
+        ...[...text.matchAll(LISTED_NUMBER)].map((m) => ({ m, n: toNumber(m[1] ?? m[2]) })),
+        ...[...text.matchAll(NUMBER_MISHEARD)].map((m) => ({ m, n: MISHEARD_NUMBERS[m[1].toLowerCase()] })),
+      ].find((x) => x.n > this.lastNumber && x.n <= this.lastNumber + 2 && x.n <= this.announced!.count);
+      if (n) cue = { series: this.series ?? "point", number: n.n, strong: true, start: n.m.index, end: n.m.index + n.m[0].length };
     }
     // In a story, only a clear "Number N" of the sermon's own count ("Level two was interpreting the dream" is the story's).
     if (cue && story && (!cue.strong || (!!this.series && cue.series !== this.series))) cue = null;
@@ -715,6 +741,13 @@ export class PointTracker {
       // (Or a clear "Number one" after a set whose first had another word: "How can you avoid hell? Number one…", eleven
       // minutes after "The second reason", was Reason 1 of the old set, and its number two went unheard: City of Christ, 2026-12-27.)
       const again = cue.number === 1 && (this.done.has(key) || (cue.strong && !!cue.unnamed && this.lastNumber >= 2)) && !this.open && this.last && (now - this.last.at > RESTART_MS || (this.ended && cue.strong));
+      // The first said again after the rest, in its own words ("What do I call it? That is number four. Number one is
+      // location action. Number two, who can remind me?", City of Christ, 2026-12-31): going back over them, until the next.
+      if (cue.number === 1 && this.done.has(key) && !this.open && this.last && this.lastNumber >= 2 && this.inList(now) && this.saysFirst(text.slice(cue.end))) {
+        this.aside = { left: this.lastNumber, until: now + 60_000, kind: "recap", begun: true };
+        this.onSide("recap", 1, text);
+        return;
+      }
       // A clear "Number one" soon after three or more points, and not the first of them said again: the next list may be
       // starting ("What can prevent us from being grateful… Number one, comparison", two and a half minutes after point
       // seven, and its "Number two" five minutes on: Habitat, 2026-12-23, where the whole list was missed).
@@ -723,6 +756,16 @@ export class PointTracker {
         this.maybe.open = this.opened(cue, text, now);
         this.tickMaybe(now);
         return;
+      }
+      // A "first" never said in the set before (it began at two: testimonies read out), minutes on: another set. Its
+      // numbers were taken for done, and the sermon's own two and three went unheard (New Heritage, 2026-12-31).
+      if (!again && cue.number === 1 && !this.done.has(key) && !this.open && this.last && this.lastNumber >= 2 && now - this.last.at > RESTART_MS) {
+        if (cue.strong) this.startOver();
+        else {
+          this.done.clear();
+          this.setPoints = [];
+        }
+        if (cue.unnamed) cue = { ...cue, series: "point" };
       }
       if (again && cue.strong && (this.lastNumber >= 2 || !this.last!.strong) && !this.maybe) {
         // "Number one" again, minutes after a set of points, or after a
@@ -830,9 +873,11 @@ export class PointTracker {
         // The sermon's list (before its first point, or its next list a while after the last:
         // "And there are three major keys", Mensa Otabil): after points, a new set starts here.
         if (this.lastNumber > 0) this.startOver();
-        this.announced = { noun, count, said: text.slice(a.index).trim().slice(0, 200) };
+        this.announced = { noun, count, said: text.slice(a.index).trim().slice(0, 200), at: now };
         this.lists.add(noun);
       }
+    } else if (SORTED.test(text) && this.lastNumber > 0) {
+      this.aside = { left: 3, until: now + SORTED_MS, kind: "sub", begun: true };
     } else if (NEGATIVE_LIST.test(text)) {
       this.aside = { left: 6, until: now + 60_000, kind: "sub" };
     }
@@ -860,7 +905,9 @@ export class PointTracker {
     // A list announced starts at its first: "There are two lessons there", then "Number two, unmet expectations", is the
     // sermon's own second (Habitat, 2026-12-23), as the one its kept "first" waits for or the count's next.
     const mainNext = !!this.aside && !this.aside.begun && cue.strong && cue.number > 1 && (this.maybe ? cue.number === 2 : cue.number === this.lastNumber + 1);
-    if (mainNext) this.aside = null;
+    // (Or the sermon's next, after going back over the ones before: "Number three, what it is? Okay. Number four now.")
+    const pastRecap = this.aside?.kind === "recap" && !!this.aside.begun && cue.strong && cue.number === this.lastNumber + 1;
+    if (mainNext || pastRecap) this.aside = null;
     if (this.aside && !ownWord && now < this.aside.until && this.aside.left > 0) {
       // Only a numbered item counts down the side list; the sermon's next point after it still comes.
       if (cue.strong || cue.number <= this.aside.left) {
@@ -872,6 +919,22 @@ export class PointTracker {
     }
     if (this.aside && (now >= this.aside.until || this.aside.left <= 0)) this.aside = null;
     return cue;
+  }
+
+  /** A list the sermon announced is being gone through. */
+  private inList(now: number): boolean {
+    return !!this.announced && now - this.announced.at < SERIES_MS && this.lastNumber < this.announced.count;
+  }
+
+  /** The point is one of the list the sermon announced. */
+  private inListOf(o: NonNullable<PointTracker["open"]>): boolean {
+    return !!this.announced && o.at >= this.announced.at && o.at - this.announced.at < SERIES_MS && o.cue.number <= this.announced.count;
+  }
+
+  /** These words are the first point's, as far as they go ("location action" for "locational shift"). */
+  private saysFirst(said: string): boolean {
+    const w = (said.split(/[.?!]/)[0].toLowerCase().match(/[a-z']{5,}/g) ?? []).map((x) => x.slice(0, 6));
+    return w.some((x) => this.firstSaid.some((f) => f.startsWith(x)));
   }
 
   /** Whether these words are the first point's again: half of them or more, or too few to tell. */
@@ -949,7 +1012,8 @@ export class PointTracker {
     // Nothing but the numbers, all told: "What is the number one? Number one. Number one."
     if ((o.words.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? []).every((w) => COUNTING.test(w))) return "counting";
     // "Say it again three times. Number one. That's number two." (City of Christ, 2026-12-20): counting the times said.
-    if (/^\W*(?:that'?s|that\s+is)\s+number\s+\w+\b/i.test(o.said.join(" "))) return "counting";
+    // (Not "The last one, that is number twelve": New Heritage, 2026-12-31.)
+    if (!o.cue.last && /^\W*(?:that'?s|that\s+is)\s+number\s+\w+\b/i.test(o.said.join(" "))) return "counting";
     if (o.at < this.noticesUntil) return "notice";
     // Said in a testimony, the offering, the altar call or the announcements: not the sermon's.
     if (o.part === "notices") return "notice";
@@ -959,7 +1023,9 @@ export class PointTracker {
     const words = o.said.join(" ").slice(0, 250);
     for (const [re, kind] of NOT_A_POINT) if (re.test(words)) return kind === "notice" ? "notice" : "other";
     // Said in prayer, and praying ("Father…", "we want to intercede", "you want to thank…"): a prayer point.
-    if (prayed && (PRAYING_WORDS.test(o.words.join(" ")) || (this.closed && PRAYING_AFTER_CLOSE.test(o.words.join(" "))))) return "prayer";
+    // (Not one of the list the sermon announced, before its close: crossover preachers pray after every point, "Number
+    // seven. You are going to say, Lord, I want to travel with godly prudence": New Heritage, 2026-12-31.)
+    if (prayed && !(this.inListOf(o) && !this.closed) && (PRAYING_WORDS.test(o.words.join(" ")) || (this.closed && PRAYING_AFTER_CLOSE.test(o.words.join(" "))))) return "prayer";
     return null;
   }
 

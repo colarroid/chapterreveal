@@ -499,7 +499,8 @@ export class AutoShow {
     // Prayer quotes scripture all the time; the operator puts one up if it's
     // wanted. A verse named in full is a reading ("Psalm one thirty two verse
     // fifteen says…" between prayers at Habitat's prayer meetings): it goes up.
-    if ((d.kind === "quote" || d.kind === "paraphrase" || d.checked) && this.opts.inPrayer?.()) return held("prayer");
+    // (So does "Verse eighteen?" asked for just after a prayer, once the AI agrees: Matthew 28:18 never went up, New Heritage, 2026-12-31.)
+    if ((d.kind === "quote" || d.kind === "paraphrase") && this.opts.inPrayer?.()) return held("prayer");
     // Less than clear: not over the verse on screen while it's still being read.
     if ((d.confidence < AUTO_MIN_CONFIDENCE || d.checked) && this.opts.readingNow?.()) return held("a verse is being read");
     const key = refKey(d.ref);

@@ -6,25 +6,24 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { backupBehind, listeningHere } from "@/lib/live/local-listen";
 import { Docked } from "@/components/notice-dock";
 
-// Told after minutes of low or unclear sound (lib/live/sound-check.ts), never
-// straight away. Same pill as the offline notice. Closing it keeps it away for
-// the rest of that service.
-
-export function SoundNotice({ show, serviceId }: { show: boolean; serviceId: string | null }) {
-  const [closedFor, setClosedFor] = useState<string | null>(null);
-  if (!show || closedFor === serviceId) return null;
+/**
+ * Minutes of low or unclear sound (lib/live/sound-check.ts): a few quiet
+ * words beside the audio input, where it's put right. Nothing pops up over
+ * the service and there's nothing to close; it goes when the sound is good.
+ * (It was a pill over the console: the owner asked for it not to disrupt,
+ * 2027-01-01.)
+ */
+export function SoundLow({ show }: { show: boolean }) {
+  if (!show) return null;
   return (
-    <Docked role="status">
-      <div className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-menu py-2 pr-2 pl-3 text-sm text-ink shadow-pop ring-1 ring-line-strong">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink/10">
-          <Mic size={15} />
-        </span>
-        <span>Sound is low. Connect the desk&apos;s sound feed.</span>
-        <button type="button" aria-label="Close" onClick={() => setClosedFor(serviceId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/10">
-          <X size={15} />
-        </button>
-      </div>
-    </Docked>
+    <span
+      title="Little is being made out. Check the right input is chosen here, or connect the sound desk's feed to this computer."
+      className="ml-2 inline-flex shrink-0 @[30rem]:ml-3 items-center gap-1.5 text-xs whitespace-nowrap text-muted"
+    >
+      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-warning" />
+      {/* In a narrow bar, the dot only. */}
+      <span className="sr-only @[30rem]:not-sr-only">Sound is low</span>
+    </span>
   );
 }
 

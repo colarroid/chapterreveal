@@ -7,8 +7,11 @@
 // is the wrong input far more often than not, and that's the moment the
 // operator is still at the desk to change it.
 
-/** How long it has to go on before the operator is told. */
+/** How long it has to go on before it's kept in the service's record. */
 export const POOR_SOUND_MS = 8 * 60_000;
+
+/** Said beside the audio input sooner: it's only a few quiet words there. */
+export const SAY_LOW_MS = 4 * 60_000;
 
 /** At the start: this long of sound with no words at all. */
 export const EARLY_MS = 90_000;
@@ -68,7 +71,7 @@ export class SoundCheck {
   }
 
   /** Call it every few seconds. True once sound has been poor for long enough. */
-  isPoor(now: number): boolean {
+  isPoor(now: number, forMs = POOR_SOUND_MS): boolean {
     if (now - this.minuteStart >= MINUTE_MS) {
       const quiet = this.samples === 0 || this.low / this.samples >= LOW_SHARE;
       if ((quiet && this.said < HEARD_WORDS) || this.said < FEW_WORDS) this.poorSince ??= this.minuteStart;
@@ -79,6 +82,6 @@ export class SoundCheck {
       this.said = 0;
     }
     const early = !this.heardAny && now - this.started >= EARLY_MS && this.earlySamples > 0 && this.earlyLoud / this.earlySamples >= 0.5;
-    return early || (this.poorSince !== null && now - this.poorSince >= POOR_SOUND_MS);
+    return early || (this.poorSince !== null && now - this.poorSince >= forMs);
   }
 }

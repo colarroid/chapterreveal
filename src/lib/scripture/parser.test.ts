@@ -690,3 +690,17 @@ describe("a reference broken by a pause (2026-12-23 and 25)", () => {
     expect(said("If you look at Luke chapter one,", "from verse thirty one through", "thirty five,")).toEqual(["Luke 1", "Luke 1:31", "Luke 1:31-35"]);
   });
 });
+
+// The crossover services, 2026-12-31.
+describe("numbers in a row, and a point's number", () => {
+  it("three in a row are chapters", () => {
+    expect(refs("I will tell you the story. Genesis one two three.")).toEqual(["Genesis 1"]);
+    expect(refs("go home and read Genesis one, two, three.")).toEqual(["Genesis 1"]);
+    expect(refs("Psalm one two three")).toEqual(["Psalm 123"]);
+    expect(refs("Genesis one verse two, three")[0]).toBe("Genesis 1:2-3");
+  });
+  it("'Verse ten. Number ten.' is his tenth point", () => {
+    expect(refs("Verse ten. Number ten.", { book: 63, chapter: 1 })).toEqual([]);
+    expect(refs("Verse ten.", { book: 44, chapter: 1 })).toEqual(["Romans 1:10"]);
+  });
+});

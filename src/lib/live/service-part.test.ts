@@ -112,3 +112,8 @@ describe("a part starts with its own words, not the word in passing", () => {
     expect(parts([line])).toEqual([part]);
   });
 });
+
+// New Heritage, 2026-12-31: testimonies read out used up the sermon's two, three and four.
+it.each(["At this time, we want to take testimonies, the final for this year.", "The third is a testimony of answered prayers."])("hears testimonies begin: %s", (line) => {
+  expect(parts([line])).toEqual(["testimony"]);
+});

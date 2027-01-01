@@ -31,9 +31,11 @@ const SIGNS: Record<Exclude<ServicePart, "sermon">, Signs> = {
   testimony: {
     // "I'm going to read through a few testimonies… the first one is from Ivonne" (Celebration Church), "My testimony is
     // about my family", "I came to testify" (Apostle Joshua Selman, 2026-12-13).
+    // "At this time, we want to take testimonies, the final for this year… Number two says, thank you my father…", "The third
+    // is a testimony of answered prayers" (New Heritage, 2026-12-31: they used up the sermon's two, three and four).
     // Not "testimonies from" alone: "when I hear testimonies from people that knew me then", "if I tell you testimonies
     // from this house" were sermons (Hope Nation; The Logic Church).
-    sure: /\b(?:(?:this|the|our|next|first|second|third|fourth|fifth|sixth|last|another|one more|my) testimony (?:is |comes )?(?:from|titled)|written testimon(?:y|ies)|my testimony is (?:about|that|on)|(?:i|we) (?:came|come|am here|'m here) to (?:testify|share (?:my|a|this) testimony)|read (?:through )?(?:a few|some|the) testimonies|(?:come|came) (?:out |up )?(?:and|to) (?:share|give) (?:your|their|his|her|a) testimon(?:y|ies))\b/,
+    sure: /\b(?:(?:this|the|our|next|first|second|third|fourth|fifth|sixth|last|another|one more|my) testimony (?:is |comes )?(?:from|titled)|written testimon(?:y|ies)|my testimony is (?:about|that|on)|(?:i|we) (?:came|come|am here|'m here) to (?:testify|share (?:my|a|this) testimony)|read (?:through )?(?:a few|some|the) testimonies|(?:want to|going to|will|time to) take (?:the |some |our |a few )?testimonies|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|next) (?:one )?is (?:a |titled )?(?:the |a )?testimony of|(?:come|came) (?:out |up )?(?:and|to) (?:share|give) (?:your|their|his|her|a) testimon(?:y|ies))\b/,
     goingOn: /\b(?:testimon(?:y|ies)|testify|i (?:want to |would like to |also )?thank (?:god|the lord|jesus|apostle|pastor|daddy|mummy|mama|papa|everyone|all)|i give (?:god|him|jesus) (?:all )?the glory|thank you (?:pastor|apostle|sir|ma|mama|papa|daddy|mummy)|(?:the lord|god) (?:did it|helped me|healed me|blessed me|gave me|provided)|i (?:was|got) (?:diagnosed|admitted|healed|delivered|promoted|married|pregnant|a job|a visa|a car)|my (?:husband|wife|daughter|son|baby|mother|father|family) and i|hospital|doctors?)\b/,
     holdMs: 240_000,
   },

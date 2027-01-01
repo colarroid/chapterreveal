@@ -83,3 +83,14 @@ describe("from real services (auto_decisions, Oct–Nov 2026)", () => {
     expect(intentShows(of("I want to quote it to you, Matthew 13:14, by hearing ye shall hear, and shall not understand.", "Matthew 13:14", verse(39, 13, 14)))).toBe(true);
   });
 });
+
+describe("words that only look like a comparison (New Heritage, 2026-12-31)", () => {
+  it("'take you to another scripture' goes there", () => {
+    expect(intentShows(of("Let me take you to another scripture. Philippians 3:13.", "Philippians 3:13", verse(49, 3, 13)))).toBe(true);
+    expect(of("There is another scripture, Philippians 3:13, that is similar.", "Philippians 3:13", verse(49, 3, 13))).toBe("compare");
+  });
+  it("'also found' in a verse read out isn't one", () => {
+    expect(of("And thou hast also found grace in my sight. Verse 13,", "Verse 13", verse(1, 33, 13))).not.toBe("compare");
+    expect(of("It is also found in Romans 8:28.", "Romans 8:28", verse(44, 8, 28))).toBe("compare");
+  });
+});

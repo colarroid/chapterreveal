@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARLY_MS, POOR_SOUND_MS, SoundCheck } from "./sound-check";
+import { EARLY_MS, POOR_SOUND_MS, SAY_LOW_MS, SoundCheck } from "./sound-check";
 
 const MINUTE = 60_000;
 const START = 1_000_000_000;
@@ -33,6 +33,13 @@ describe("SoundCheck", () => {
     const check = new SoundCheck();
     check.reset(START);
     expect(run(check, START, POOR_SOUND_MS / MINUTE, 0.002, GOOD)).toBe(true);
+  });
+
+  it("says it by the input sooner than it's put in the record", () => {
+    const check = new SoundCheck();
+    check.reset(START);
+    expect(run(check, START, SAY_LOW_MS / MINUTE, 0.002, GOOD)).toBe(false);
+    expect(check.isPoor(START + SAY_LOW_MS, SAY_LOW_MS)).toBe(true);
   });
 
   it("says nothing about a quiet feed whose words come through (Habitat, 2026-12-23)", () => {

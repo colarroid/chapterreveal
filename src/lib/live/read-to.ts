@@ -5,8 +5,11 @@
 
 import type { Detection, VerseRef } from "@/lib/scripture/parser";
 
-/** Said just before the verse: reading on to it, not jumping there. */
-const READ_TO = /\b(?:read(?:ing)?\s+(?:up\s+)?(?:to|till|until|through|thru)|(?:up\s+)?(?:till|until|through|thru))\s+(?:verses?\s+)?$/i;
+/**
+ * Said just before the verse: reading on to it, not jumping there. ("And we are gonna read it to verse
+ * fifteen", with Amos 9:13 up: 9:15 went up alone, Hope Nation, 2026-12-31.)
+ */
+const READ_TO = /\b(?:read(?:ing)?\s+(?:(?:it|this|that|on|down|all|the\s+way|from\s+there|up)\s+){0,3}(?:to|till|until|through|thru)|(?:up\s+)?(?:till|until|through|thru))\s+(?:verses?\s+)?$/i;
 /** A range read out loud stays short; a bigger jump is a new place. */
 const MAX_SPAN = 20;
 

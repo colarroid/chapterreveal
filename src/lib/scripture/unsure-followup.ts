@@ -60,6 +60,8 @@ export interface ShakyChapter {
 
 /** Clear enough to go up by itself. */
 const CLEAR = 0.8;
+/** A chapter named with its book and no verse yet scores 0.55 (parser.ts); a book that's also a name or a word, less. */
+const CHAPTER_NAMED = 0.55;
 /** Turning to a passage, not going on in the one that's up. */
 const TURNS_TO = /\b(?:open|turn)\s+(?:with\s+me\s+)?(?:(?:to|in|your|our|the|up)\s+)*(?:bibles?|scriptures?|verse)\b/i;
 
@@ -70,7 +72,9 @@ export function shakyAfter(before: ShakyChapter | null, was: { book?: number; ch
   for (const d of dets) {
     if (d.kind !== "explicit" && d.kind !== "followup") continue;
     const same = now.book === d.ref.book && now.chapter === d.ref.chapter;
-    if (d.kind === "explicit" && d.confidence >= CLEAR) out = null;
+    // ("Can you give me Matthew chapter twenty eight?" then "Verse eighteen?": named as clearly as can be, yet verse
+    // eighteen was a card, as Isaiah 60:21 was: New Heritage and Hope Nation, 2026-12-31.)
+    if (d.kind === "explicit" && d.confidence >= (d.ref.verseStart === undefined ? CHAPTER_NAMED : CLEAR)) out = null;
     else if (!same) out = d.confidence < CLEAR ? { book: d.ref.book, chapter: d.ref.chapter, from: "unsure" } : null;
     now = d.ref;
   }
@@ -83,4 +87,19 @@ export function shakyFollowup(d: Detection, shaky: ShakyChapter | null, text: st
   // The chapter said again with it ("chapter sixteen verse four") is clear.
   if (/\bchapter\b/i.test(text.slice(d.start, d.end))) return d;
   return shaky.from === "unsure" || TURNS_TO.test(text) ? { ...d, confidence: LIKELY } : d;
+}
+
+/** Going back to the passage read before: "Look at that text again. Let's see verse fifteen". */
+const THAT_TEXT = /\b(?:that|the|our|this|first|main)\s+(?:text|scripture|passage)\s+again\b|\b(?:back\s+to|return\s+to)\s+(?:that|the|our|first|main)\s+(?:text|scripture|passage)\b/i;
+
+/**
+ * "That text again… verse fifteen" with other chapters named lately: which
+ * text he means isn't said. At New Heritage (2026-12-31) it was Exodus 33,
+ * and Jeremiah 33:15 went up, named in between. Likely: a card, for the
+ * moment it takes him to name it.
+ */
+export function thatTextAgain(d: Detection, text: string, recent: [book: number, chapter: number][] | undefined): Detection {
+  if (d.kind !== "followup" || d.confidence <= LIKELY || !THAT_TEXT.test(text.slice(0, d.start))) return d;
+  const others = (recent ?? []).some(([book, chapter]) => book !== d.ref.book || chapter !== d.ref.chapter);
+  return others ? { ...d, confidence: LIKELY } : d;
 }

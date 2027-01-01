@@ -28,8 +28,11 @@ export const intentShows = (i: ScriptureIntent) => i !== "discuss" && i !== "com
 const BACK = /\b(?:we (?:read|saw|looked at|started|said)|as (?:we|i) (?:said|saw|read)|remember|earlier|where we (?:started|read)|(?:go|going|get|come|coming) back to|previous(?:ly)?|last (?:week|service|sunday))\b/i;
 /** Asking the church to go there, or to see it. */
 const TURN = /\b(?:turn|open|look(?:ing)? at|let'?s (?:read|look|see|go)|go(?:ing)? to|read(?:ing)?|show (?:them|me|us)|on the screen|our (?:text|scripture)|taken from|consider|watch|jump to|start (?:from|at)|from verse|together|please|i (?:want|will|'ll|'m going) (?:to )?(?:quote|read)(?: it)?(?: to you)?)\b/i;
-/** Likening it to another passage. */
-const COMPARE = /\b(?:similar|similarly|likewise|compare[ds]?|comparing|parallel|same thing|(?:like|as) (?:it'?s |is )?(?:described|said|written|recorded)|also (?:is )?(?:in|found)|another (?:place|scripture|passage))\b/i;
+/**
+ * Likening it to another passage. Not "let me take you to another scripture", which goes there, nor words read
+ * from a verse ("thou hast also found grace in my sight. Verse thirteen"): both were held, New Heritage, 2026-12-31.
+ */
+const COMPARE = /\b(?:similar|similarly|likewise|compare[ds]?|comparing|parallel|same thing|(?:like|as) (?:it'?s |is )?(?:described|said|written|recorded)|also (?:is )?(?:in|found in)|(?<!\b(?:to|at|read|see|open|consider|give (?:me|us)|show (?:me|us)) )another (?:place|scripture|passage))\b/i;
 /** Not going to read it: "I'm not about to ask you what John 3:16 says", "if you read James 3…". */
 const NOT_NOW = /\b(?:not (?:about|going) to|won'?t|will not|don'?t (?:have time|want) to|no time to|if you read)\b/i;
 /** The preacher's own story about a passage: what it did for them, not reading it. */

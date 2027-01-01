@@ -35,7 +35,7 @@ import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelFill, OutputLinksButton, PreServiceChecks, StartOverlay } from "../scriptures/live-controls";
-import { NotHearingNotice, PickedUpNotice, ChatterNotice, SoundNotice } from "../scriptures/sound-notice";
+import { NotHearingNotice, PickedUpNotice, ChatterNotice, SoundLow } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { keepPlace, placeKept } from "@/lib/live/place";
 import { keepEdits, loadEdits, toSlide, withEdits, type Edits } from "./song-edits";
@@ -1346,8 +1346,10 @@ export function Worship({
               options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
               // The level fills the picker behind the microphone's name (no bar beside it).
               backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
-              className="h-9 w-full max-w-80 text-sm font-semibold"
+              className="h-9 w-full max-w-80 min-w-0 text-sm font-semibold"
             />
+            {/* Only when following: with Follow off, the lyrics don't need the sound. One thing at a time, too: the singers' notice, by the song, says it better. */}
+            <SoundLow show={live.phase === "live" && follow && live.warnings.poorSound && singers !== "not"} />
           </div>
           {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
           {/* The buttons keep to one row beside the picker: in a narrow bar they show their icons only. */}
@@ -1372,8 +1374,6 @@ export function Worship({
 
         {live.error && <div className="rounded-lg bg-warning/12 px-4 py-2.5 text-sm font-semibold text-warning">{live.error}</div>}
 
-        {/* One thing at a time: the singers' notice, by the song, says it better. */}
-        <SoundNotice show={live.phase === "live" && live.warnings.poorSound && singers !== "not"} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {live.pickedUp && <PickedUpNotice />}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
@@ -1431,7 +1431,7 @@ export function Worship({
                   )}
                 </div>
 
-                <SingersNotice show={live.phase === "live" && singers === "not" && !!currentSong} follow={follow} serviceId={live.serviceId} />
+                <SingersNotice show={live.phase === "live" && follow && singers === "not" && !!currentSong} serviceId={live.serviceId} />
 
                 {/* Up next: songs added while another was on screen. */}
                 {queue.length > 0 && (
@@ -1596,7 +1596,7 @@ export function Worship({
                     )}
                   </div>
                 )}
-                {live.phase === "live" && <SingersLine singers={currentSong ? singers : "unknown"} heard={heard} />}
+                {live.phase === "live" && <SingersLine singers={currentSong && follow ? singers : "unknown"} heard={heard} />}
             </>
           </section>
 

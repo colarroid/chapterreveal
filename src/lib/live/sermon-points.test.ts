@@ -1153,3 +1153,53 @@ describe("calledToPray", () => {
     expect(calledToPray("Number three, obedience.", `Let us pray. ${"He was faithful in all things. ".repeat(20)}`)).toBe(false);
   });
 });
+
+// The crossover services, 2026-12-31: numbered lists of seven and twelve, each prayed over as it was given.
+describe("a list the sermon announced", () => {
+  const run = (lines: [number, string, boolean?][]) => {
+    const got: string[] = [];
+    const t = new PointTracker((h) => got.push(h.label));
+    let at = 0;
+    for (const [s, text, praying] of lines) {
+      for (; at < s * 1000; at += 1000) t.tick(at);
+      t.heard(text, at, { praying: !!praying });
+    }
+    for (let i = 0; i < 40; i++) t.tick((at += 1000));
+    return got;
+  };
+  it("hears twelve, however the numbers are said, prayed over or not", () => {
+    expect(
+      run([
+        [0, "And God gave me twelve pieces that we need to travel with."],
+        [30, "So the first piece that you must carry along is the virtue of praise."],
+        [180, "The second thing that we are travelling with is the power of God."],
+        [360, "I love this number three. You are going to travel with faith."],
+        [480, "Number four. You are going to say, Lord, I want to travel with godly prudence.", true],
+        [600, "For number five, you are travelling with a productive mind."],
+      ]),
+    ).toEqual(["Point 1", "Point 2", "Point 3", "Point 4", "Point 5"]);
+  });
+  it("going back over them isn't a new set, and the next still goes up", () => {
+    expect(
+      run([
+        [0, "So from this definition, we can have seven dimensions of shift."],
+        [20, "Number one, what we call locational shift."],
+        [200, "Number two, we have what we call positional shift."],
+        [400, "Number three. They experienced situational shift."],
+        [520, "Number one is location action."],
+        [524, "Number two, who can remind me?"],
+        [530, "Okay. Number four now. They have directional shift."],
+      ]),
+    ).toEqual(["Point 1", "Point 2", "Point 3", "Point 4"]);
+  });
+  it("people sorted into groups in a story aren't the sermon's points", () => {
+    expect(
+      run([
+        [0, "Number one, what we call locational shift. Write it down."],
+        [60, "People are categorized into three groups. Those who are comfortable."],
+        [66, "Number two, those who are averagely comfortable."],
+        [240, "Number two, we have what we call positional shift."],
+      ]),
+    ).toEqual(["Point 1", "Point 2"]);
+  });
+});

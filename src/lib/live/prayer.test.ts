@@ -41,6 +41,16 @@ describe("PrayerWatch", () => {
     expect(praying).toBe(true);
   });
 
+  it("is over soon after it's closed (New Heritage, 2026-12-31)", () => {
+    const { w, praying, at } = after([
+      "Father we thank you. We bless your name, Lord Jesus.",
+      "Father, in the name of Jesus, we declare favour over your people.",
+      "In Jesus' name, we have prayed.",
+    ]);
+    expect(praying).toBe(true);
+    expect(w.praying(at + 10_000)).toBe(false);
+  });
+
   // New Heritage, 2026-11-29: "Your word tells us that the joy of the Lord is…" put Nehemiah 8:10 up mid-prayer.
   it("is in prayer when a verse is quoted in one", () => {
     const { praying } = after([

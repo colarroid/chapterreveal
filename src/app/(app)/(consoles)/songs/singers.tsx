@@ -15,9 +15,11 @@ const FIXES = [
 /**
  * A song is being sung and none of it is heard (lib/songs/singers.ts): said
  * by the song, with what to change on the desk. Closed, it stays away for
- * the rest of the service; the line under the song still says it.
+ * the rest of the service; the line under the song still says it. Only with
+ * Follow on: stepping through by hand, nothing needs the singers (Hope
+ * Nation was told all crossover with Follow off, 2026-12-31).
  */
-export function SingersNotice({ show, follow, serviceId }: { show: boolean; follow: boolean; serviceId: string | null }) {
+export function SingersNotice({ show, serviceId }: { show: boolean; serviceId: string | null }) {
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   if (!show || closedFor === serviceId) return null;
@@ -27,7 +29,7 @@ export function SingersNotice({ show, follow, serviceId }: { show: boolean; foll
         <MicOff size={16} className="shrink-0 text-warning" aria-hidden />
         <span className="min-w-40 flex-1 leading-snug">
           <span className="font-semibold">Can&apos;t hear the singers.</span>{" "}
-          <span className="text-muted">{follow ? "Lyrics won't move by themselves for now." : "The sound coming in isn't this song."}</span>
+          <span className="text-muted">Lyrics won&apos;t move by themselves for now.</span>
         </span>
         <button
           type="button"
@@ -55,7 +57,7 @@ export function SingersNotice({ show, follow, serviceId }: { show: boolean; foll
   );
 }
 
-/** Under the song: whether the singers are heard, and the last words heard. Redrawn on its own as they change. */
+/** Under the song: whether the singers are heard (with Follow on), and the last words heard. Redrawn on its own as they change. */
 export function SingersLine({ singers, heard }: { singers: Singers; heard: LiveValue<string> }) {
   const words = useLiveValue(heard);
   if (!words && singers === "unknown") return null;

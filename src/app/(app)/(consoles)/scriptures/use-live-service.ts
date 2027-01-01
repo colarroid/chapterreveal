@@ -8,7 +8,7 @@ import { CONSOLE_CHANNEL, SCREEN_SENT, type ConsoleMessage } from "@/lib/live/sc
 import { listInputs, startCapture, unlockInputLabels, type AudioInput, type Capture } from "@/lib/live/audio";
 import { outbox } from "@/lib/live/outbox";
 import { commandsIn, cuesIn, type VoiceCommand } from "@/lib/live/spoken-commands";
-import { SoundCheck } from "@/lib/live/sound-check";
+import { SAY_LOW_MS, SoundCheck } from "@/lib/live/sound-check";
 import { soundsLikeScripture, withoutDeskAsk, wordsAfterCue } from "@/lib/live/paraphrase-cue";
 import { Transcriber, type SessionRequest, type TranscriberStatus } from "@/lib/live/transcriber";
 import { LocalListener } from "@/lib/live/local-listen";
@@ -26,7 +26,7 @@ import { storyIn } from "@/lib/scripture/stories";
 import { backedBy } from "@/lib/live/answer-check";
 import { HOLD_MS, QuestionWatch, type Heard } from "@/lib/live/question-watch";
 import { bookLookedIn, chapterAsked, clearOne, findInPassage, PASSAGE_FIND_MS, PASSAGE_FIND_WORDS } from "@/lib/scripture/chapter-find";
-import { chaptersNamed, shakyAfter, shakyFollowup, unsureFollowup, type ChaptersNamed, type ShakyChapter } from "@/lib/scripture/unsure-followup";
+import { chaptersNamed, shakyAfter, shakyFollowup, thatTextAgain, unsureFollowup, type ChaptersNamed, type ShakyChapter } from "@/lib/scripture/unsure-followup";
 import type { TranslationInfo } from "@/lib/scripture/translations";
 import { FREE_SERVICE_HOURS, serviceTimeUp, type ServiceTime } from "@/lib/plans";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -113,6 +113,13 @@ const SILENT_RMS = 0.003;
  * the month before.
  */
 const LOUD_RMS = 0.015;
+/**
+ * The least time without a sound that ends a service. Ten minutes ended New
+ * Heritage's crossover (2026-12-31) in its new-year praise, which the pulpit
+ * mic didn't hear, and what the preacher came back to say was lost. Silence
+ * isn't sent to the transcriber, so waiting longer costs next to nothing.
+ */
+const QUIET_END_MINUTES = 25;
 /** Sound but no words for this long ends a service all the same (music left playing after it). */
 const WORDLESS_END_MINUTES = 45;
 const WARN_AFTER_MS = 10_000;
@@ -999,7 +1006,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     const plan = plannedRef.current?.() ?? [];
     const inTranslation = plannedTranslationsRef.current?.() ?? [];
     let dets = b
-      ? detectWithCarry(text, shapeOf(b), parseCtx(), carryRef.current).detections.map((d) => followupByWords(shakyFollowup(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()), shaky.current, text), text, ctxRef.current.recent, verseIn(b)))
+      ? detectWithCarry(text, shapeOf(b), parseCtx(), carryRef.current).detections.map((d) => followupByWords(thatTextAgain(shakyFollowup(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, Date.now()), shaky.current, text), text, ctxRef.current.recent), text, ctxRef.current.recent, verseIn(b)))
       : [];
     if (b && !dets.length) {
       const quote = quoteDetection(text, false);
@@ -1037,7 +1044,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       const plan = plannedRef.current?.() ?? [];
       // A day's passage: clear when referred to, and in the translation chosen for it.
       const inTranslation = plannedTranslationsRef.current?.() ?? [];
-      res.detections = res.detections.map((d) => shakyFollowup(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, now), shaky.current, text));
+      res.detections = res.detections.map((d) => thatTextAgain(shakyFollowup(unsureFollowup(inPlannedTranslation(withPlan(d, plan), inTranslation), chaptersHeard.current, now), shaky.current, text), text, ctxRef.current.recent));
       // "Verse N" whose words are another recent chapter's verse N: that chapter's, and the next "verse N" too.
       if (b) {
         let moved: Detection | undefined;
@@ -1824,7 +1831,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       if (!transcriberUp.current) lastDownAt.current = now;
       if (!transcriberUp.current) soundCheck.current.reset(now);
       const poor = soundCheck.current.isPoor(now);
-      setPoorSound(poor);
+      setPoorSound(soundCheck.current.isPoor(now, SAY_LOW_MS));
       if (poor) poorSince ??= now;
       else if (poorSince !== null) {
         logGap(serviceRef.current, poorSince, now, "poor_sound");
@@ -1847,7 +1854,7 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       // Ended as of the last sound heard, not now: a laptop that slept for hours and woke (RCCG LP70,
       // 2026-12-07) ended its service on waking, and History showed it running for 13 hours.
       const lastSound = Math.max(lastSpeech.current, lastLoud.current);
-      if (quietFor > (hearsRoom ? silenceEndMinutes : Math.max(silenceEndMinutes, DOWN_SILENCE_MINUTES)) * 60_000) return void endRef.current("silence", lastSound);
+      if (quietFor > Math.max(silenceEndMinutes, hearsRoom ? QUIET_END_MINUTES : DOWN_SILENCE_MINUTES) * 60_000) return void endRef.current("silence", lastSound);
       if (wordless > Math.max(silenceEndMinutes, WORDLESS_END_MINUTES) * 60_000) return void endRef.current("silence", lastSound);
       if (!transcriberUp.current) return;
       // Only talk, no service, for half an hour: asked; no answer in 5 minutes and still talk, listening
