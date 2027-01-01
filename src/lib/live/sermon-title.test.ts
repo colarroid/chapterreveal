@@ -238,3 +238,12 @@ describe("titles said another way (2026-12-20)", () => {
   });
 });
 
+
+// City of Christ and Hope Nation, 2026-12-31.
+it.each([
+  ["the title that God gave us for this crossover is a shift.", true],
+  ["the message the Lord gave me for today is the open door", true],
+  ["This is what I brought for us today. God wants you to step into the best of God.", false],
+])("hears the crossover title: %s", (text, strong) => {
+  expect(findTitleCue(text)).toMatchObject({ strong });
+});

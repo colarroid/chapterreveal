@@ -13,6 +13,7 @@ import { Button, buttonStyles, Chip, PixelLoader } from "@/components/ui";
 import { formatServiceTime, FREE_SERVICE_HOURS } from "@/lib/plans";
 import { useLiveValue } from "@/lib/live/live-value";
 import { useUpgrade } from "../../upgrade";
+import { SoundLow } from "./sound-notice";
 import { useLiveService, useRunningService } from "./use-live-service";
 import { createPortal } from "react-dom";
 import { SIDE_ACTIONS_ID, SIDE_BUTTON, SideLabel } from "../../header";
@@ -47,8 +48,9 @@ export function ControlBar({
           options={live.inputs.map((d) => ({ value: d.deviceId, label: d.label }))}
           // The level fills the picker behind the microphone's name (no bar beside it).
           backdrop={<LevelFill levelRef={live.levelRef} active={live.phase === "live" || live.testing} />}
-          className="h-9 w-full max-w-80 text-sm font-semibold"
+          className="h-9 w-full max-w-80 min-w-0 text-sm font-semibold"
         />
+        <SoundLow show={live.phase === "live" && live.warnings.poorSound} />
       </div>
       {/* Test mic is on the start card (PreServiceChecks): the meter here moves with it. */}
 

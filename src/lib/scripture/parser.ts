@@ -303,6 +303,27 @@ function parseNumbers(
     res.end = k + 1;
     return finishVerses(tokens, res, mode, bible, book);
   }
+  // "Go home and read Genesis one, two, three", "Genesis one two three" (Hope Nation, 2026-12-31: put up
+  // Genesis 1:23, then 1:2-3): three in a row from the chapter on are chapters. Psalm 123 is a chapter of its own.
+  if (mode === "speech") {
+    if (spoken && ch === 123 && !tokens[k].hundred && ch > bible.chapters(book) && !VERSE_KW.has(next) && next !== ":") {
+      res.chapter = 1;
+      res.end = k + 1;
+      return validate(res, book, bible);
+    }
+    const step = (at: number) => {
+      let j = at;
+      while (tokens[j]?.text === "," || tokens[j]?.text === "and") j += 1;
+      return j;
+    };
+    const b = step(k + 1);
+    const c = step(b + 1);
+    if (num(tokens[b]) === ch + 1 && num(tokens[c]) === ch + 2 && ch + 2 <= bible.chapters(book) && !tokens.slice(k, c + 1).some((t) => t.text === ":") && tokens[c + 1]?.text !== ":" && !VERSE_KW.has(tokens[c + 1]?.text ?? "")) {
+      res.chapter = ch;
+      res.end = c + 1;
+      return validate(res, book, bible);
+    }
+  }
   res.chapter = ch;
   if (tokens[k].hundred) res.whole = true;
   k += 1;
@@ -780,6 +801,15 @@ export function detect(
       const hesitated = j > i + 1;
       while (chapter !== undefined && num(tokens[j]) === chapter && num(tokens[j + 1]) !== undefined && (hesitated || num(tokens[j + 1]) === chapter)) j += 1;
       if (num(tokens[j]) !== undefined && (hesitated || j > i + 1)) vAt = j;
+    }
+    // "Verse ten. Number ten." (New Heritage, 2026-12-31): his tenth point, not verse ten (3 John 1:10 went up).
+    if (mode === "speech" && VERSE_KW.has(w) && num(tokens[i + 1]) !== undefined) {
+      let n = i + 2;
+      while (tokens[n]?.punct) n += 1;
+      if (tokens[n]?.text === "number" && num(tokens[n + 1]) === num(tokens[i + 1])) {
+        i = n + 2;
+        continue;
+      }
     }
     if (VERSE_KW.has(w) && w !== "v" && book !== undefined && num(tokens[vAt]) !== undefined) {
       const v = num(tokens[vAt])!;

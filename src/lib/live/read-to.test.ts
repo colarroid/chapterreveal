@@ -19,6 +19,11 @@ describe("reading on to a verse", () => {
     expect(heard("till verse twenty seven")[0]).toMatchObject({ verseStart: 25, verseEnd: 27 });
   });
 
+  it("'read it to verse…' too (Hope Nation, 2026-12-31: Amos 9:15 went up alone)", () => {
+    expect(heard("And we are gonna read it to verse twenty seven.")[0]).toMatchObject({ verseStart: 25, verseEnd: 27 });
+    expect(heard("Let's read from there down to verse twenty seven.")[0]).toMatchObject({ verseStart: 25, verseEnd: 27 });
+  });
+
   it("still jumps on \"go to verse\"", () => {
     expect(heard("go to verse twenty seven")[0]).toMatchObject({ verseStart: 27, verseEnd: 27 });
     expect(heard("verse twenty seven")[0]).toMatchObject({ verseStart: 27, verseEnd: 27 });

@@ -46,6 +46,8 @@ const STRONG: RegExp[] = [
   /\btitled\s+(?:today's|this|the|my)\s+(?:message|sermon|seminar|salmon|word|teaching)\b/i,
   // "The title of my sermon is…", "the title of this short word…", "the title of today's message".
   /\bthe\s+title\s+of\s+(?:my|the|this|today's|our|tonight's|this\s+morning's)\s+(?:short\s+)?(?:message|sermon|seminar|salmon|teaching|word|talk|discourse|exhortation)\b/i,
+  // "So the title that God gave us for this crossover is a shift" (City of Christ, 2026-12-31: missed).
+  /\b(?:the|our|my)\s+(?:title|topic|message)\s+(?:that\s+)?(?:god|the\s+lord|he|the\s+holy\s+(?:spirit|ghost))\s+(?:has\s+|have\s+)?(?:gave|given|laid|dropped|put)\s+(?:to\s+)?(?:me|us|on\s+my\s+heart|in\s+my\s+heart)(?:\s+(?:for|this|today|tonight)(?:\s+(?!is\b)\w+){0,3})?/i,
   // "My subject this morning is…", "our topic for this morning is…".
   /\b(?:my|our|today's|tonight's|this\s+morning's)\s+(?:message|sermon|seminar|salmon|subject|topic|title)(?:\s+(?:for|of))?(?:\s+(?:today|tonight|this\s+(?:morning|afternoon|evening|night|service)))?\s+(?:is|will\s+be)\b/i,
   // "Something I tagged, the mind of Christ…" (Hope Nation, 2026-11-29).
@@ -78,6 +80,8 @@ const WEAK: RegExp[] = [
   /\b(?:today|tonight|(?:this|in\s+the)\s+morning|this\s+(?:afternoon|evening))\s*,?\s+(?:we|i)(?:'re|\s+are|\s+am|'m)?\s+(?:look|looking|talking|speaking)\s+(?:at|about|on)\b/i,
   // "…receive. That's what today's teaching is about" (Sons of God is Zion, 2026-11-01): the title just before.
   /\bthat's\s+what\s+(?:today's|this|tonight's|this\s+morning's|my|our|the)\s+(?:\w+\s+)?(?:teaching|message|sermon|word)\s+is\s+(?:all\s+)?about\b/i,
+  // "This is what I brought for us today. God wants you to step into the best of God" (Hope Nation, 2026-12-31).
+  /\bthis\s+is\s+what\s+(?:i(?:'ve|\s+have)?|god\s+has)\s+(?:brought|got|come\s+with|came\s+with)\s+(?:for|to)\s+(?:us|you)(?:\s+(?:today|tonight|this\s+(?:morning|evening|night)))?\b/i,
   // "I want to call it…" (CALL_IT), when the sermon isn't named just before.
   CALL_IT,
   // "…a series called the making of an intercessor".

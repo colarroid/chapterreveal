@@ -51,7 +51,7 @@ import { useSlideOffers } from "@/lib/slides/slide-offers";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
-import { NotHearingNotice, PickedUpNotice, ChatterNotice, SoundNotice } from "./sound-notice";
+import { NotHearingNotice, PickedUpNotice, ChatterNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type Suggestion, type VoiceCommand } from "./use-live-service";
 import { verseMeant } from "@/lib/live/spoken-commands";
@@ -2245,7 +2245,6 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
             </IconButton>
           </div>
         )}
-        <SoundNotice show={live.phase === "live" && live.warnings.poorSound} serviceId={live.serviceId} />
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {live.pickedUp && <PickedUpNotice />}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}

@@ -50,6 +50,10 @@ const WEAK = [
 // ("Turn to your neighbour and say…" isn't a reading: in 30 sermons from YouTube, 2026-11-29, it was what "turn to" meant.)
 const READING = /\b(?:(?:we|i)(?:'ll| will| are| am|'m)? (?:be )?read(?:ing)?|let'?s read|let us read|we read|read(?:ing)? (?:from|with me)|turn (?:with me )?to(?! (?:your|the|a|somebody|someone|him|her|them)\b)|open (?:your|our) bibles?|(?:our|the) text|the book of|scripture (?:for|says|reading))\b/;
 
+/** The prayer closed: "In Jesus' name, we have prayed." What's said next is the service going on (New Heritage, 2026-12-31). */
+const PRAYED_MS = 8_000;
+const PRAYED = /\b(?:we have|we've|have|we are) prayed\b/;
+
 /** How much a line sounds like prayer: 0 not at all; 2 or more is clear. */
 export function prayerScore(text: string): number {
   const t = text.toLowerCase().replace(/[’`]/g, "'");
@@ -74,7 +78,8 @@ export class PrayerWatch {
   private until = 0;
 
   hear(text: string, at: number) {
-    if (READING.test(text.toLowerCase().replace(/[’`]/g, "'"))) {
+    const t = text.toLowerCase().replace(/[’`]/g, "'");
+    if (READING.test(t)) {
       // A reading announced: prayer is over, and the next has to build up again.
       this.lines = [];
       this.until = 0;
@@ -86,6 +91,11 @@ export class PrayerWatch {
     const counted = this.lines.filter((l) => l.score > 0);
     const sum = counted.reduce((n, l) => n + l.score, 0);
     if (sum >= PRAYER_SCORE && counted.length >= PRAYER_LINES) this.until = at + PRAYER_HOLD_MS;
+    // Closed: over in a moment, and the next has to build up again.
+    if (PRAYED.test(t)) {
+      this.until = Math.min(this.until, at + PRAYED_MS);
+      this.lines = [];
+    }
   }
 
   /**
