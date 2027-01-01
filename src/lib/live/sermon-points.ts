@@ -1041,3 +1041,38 @@ export function saidAfterIs(title: string, heard: string): boolean {
   const re = new RegExp(`\\b(?:first|second|third|fourth|fifth|sixth|seventh|last|final|next) (?:one|thing|point|lesson|key|step|truth|principle|way)(?: [a-z']+){0,6}? is (?:that |to )?${escaped}\\b`);
   return re.test(norm(heard));
 }
+
+/** Words that only carry a phrase on: a title that stops just before one left the rest of the point out. */
+const CARRIES_ON = new Set(["like", "such", "of", "that", "which", "who", "whom", "whose", "unless", "until", "without", "except", "than"]);
+
+/**
+ * The title stops where the preacher's sentence didn't: "You don't pray in
+ * tongues to deal with things" from "…to deal with things like to rebuke the
+ * enemy" (2026-12) says something he never said. Only when he ran straight
+ * on, with no pause, every time he said those words.
+ */
+export function cutShort(title: string, heard: string): boolean {
+  const end = wordsOf(title).slice(-3);
+  if (!end.length) return false;
+  const tokens = [...heard.toLowerCase().replace(/[’`]/g, "'").matchAll(/[a-z0-9']+|[.,;:?!]/g)].map((m) => m[0]);
+  let found = false;
+  for (let i = 0; i + end.length <= tokens.length; i++) {
+    if (!end.every((w, j) => tokens[i + j] === w)) continue;
+    if (!CARRIES_ON.has(tokens[i + end.length] ?? "")) return false;
+    found = true;
+  }
+  return found;
+}
+
+/**
+ * The people are being called to pray, in the words heard or just before
+ * them: a numbered item there is a prayer point, not the sermon's ("when we
+ * go to the second aspect of our prayer… the first assurance is of the
+ * presence of God. I like you to pray", 2026-12-31). Over 218 points from six
+ * weeks of services, none that rightly went up by itself had this near it.
+ */
+const CALLED_TO_PRAY = /\b(?:somebody|everybody|you to|let us|let's|begin to|going to|want to|you will|now|like to) pray\b|\bpray now\b|\bprayer points?\b|\bof our prayer\b/;
+const JUST_BEFORE_CHARS = 400;
+export function calledToPray(heard: string, before = ""): boolean {
+  return CALLED_TO_PRAY.test(`${before.slice(-JUST_BEFORE_CHARS)} ${heard}`.toLowerCase().replace(/[’`]/g, "'"));
+}

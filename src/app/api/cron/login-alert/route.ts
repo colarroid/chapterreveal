@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { LEGAL } from "@/lib/brand";
 import { AUTH_SQL, findings, verdict, type AuthRow } from "@/lib/ops/login-alert";
+import { checkKimi } from "@/lib/ops/kimi-health";
 import { supabaseServer } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/summary/send";
 
@@ -66,6 +67,9 @@ export async function GET(req: NextRequest) {
     await sendEmail(to, { subject: "ReedArk sign-in alert: test", text: "The hourly sign-in check can email you. Nothing is wrong.", html: "<p>The hourly sign-in check can email you. Nothing is wrong.</p>" });
     return NextResponse.json({ ok: true, sentTo: to.length });
   }
+
+  // The AI, looked at in the same hourly run (lib/ops/kimi-health.ts).
+  after(checkKimi);
 
   // The logs, through Supabase's Management API (".../endpoints/logs":
   // "logs.all" was retired and answers 410).

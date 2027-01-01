@@ -1,6 +1,6 @@
 import "server-only";
 import { askKimiRetry } from "@/lib/summary/sermon";
-import { asHeard } from "./sermon-points";
+import { asHeard, cutShort } from "./sermon-points";
 
 // The sermon title the preacher has just announced (lib/live/sermon-title.ts),
 // as it goes on the screen. Held to the same rules as a point's title
@@ -85,7 +85,7 @@ export async function titleSermon(input: { text: string; before?: string; strong
         ? `doubtful: ${doubtful.join(", ")}`
         : n > MAX_WORDS
           ? "too long"
-          : DANGLING.test(title)
+          : DANGLING.test(title) || cutShort(title, input.text)
             ? "cut off"
             : !asHeard(title, input.text)
               ? "words not as heard"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asHeard, findCue, saidAfterIs, withoutLeadIn, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
+import { asHeard, calledToPray, cutShort, findCue, saidAfterIs, withoutLeadIn, POINT_MAX_MS, POINT_WINDOW_MS, PointTracker, pointWords, RESTART_MS, type HeardPoint } from "./sermon-points";
 
 const cue = (text: string, series: string | null = null) => {
   const c = findCue(text, series);
@@ -1127,5 +1127,29 @@ describe("points missed on 27 December 2026", () => {
   });
   it("'Finally.' on its own after one point is an exclamation (Sons of God is Zion)", () => {
     expect(points([[1, "Number one is that you must follow him with all your heart."], [60, "Finally. You still marry somebody who loves you in the end."]])).toEqual(["Point 1"]);
+  });
+});
+
+describe("cutShort", () => {
+  it("catches a title that stops where the sentence ran on", () => {
+    expect(cutShort("You don't pray in tongues to deal with things", "Number one, you don't pray in tongues to deal with things like to rebuke the enemy and all")).toBe(true);
+    expect(cutShort("The danger", "I want to look at the danger of losing what you have found.")).toBe(true);
+  });
+  it("leaves a whole one: a pause, the end, or said whole another time", () => {
+    expect(cutShort("You must finish strong", "The fourth point is that you must finish strong. Do not become complacent.")).toBe(false);
+    expect(cutShort("Enlarge your heart", "Number three, Enlarge your heart.")).toBe(false);
+    expect(cutShort("Faith", "The first thing is faith that works. Come on say faith. Is faith.")).toBe(false);
+    expect(cutShort("Guard your heart", "Number two, you must watch over it.")).toBe(false);
+  });
+});
+
+describe("calledToPray", () => {
+  it("hears the people being called to pray, in the words or just before", () => {
+    expect(calledToPray("And the first assurance is of the presence of God. I like you to pray.")).toBe(true);
+    expect(calledToPray("The first is of his presence.", "When we go to the second aspect of our prayer")).toBe(true);
+  });
+  it("isn't a sermon that speaks of praying", () => {
+    expect(calledToPray("Lastly, you need to be prayerful.", "Daniel began to pray and fast. So start praying now.")).toBe(false);
+    expect(calledToPray("Number three, obedience.", `Let us pray. ${"He was faithful in all things. ".repeat(20)}`)).toBe(false);
   });
 });

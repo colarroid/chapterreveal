@@ -8,6 +8,9 @@ const SearchHit = z.object({ title: z.string().nullish(), link: z.string().nulli
 
 export const GoogleResults = z.object({ organic: z.array(SearchHit).nullish() });
 
+/** Kimi's own search (POST /v1/tools/search). */
+export const KimiResults = z.object({ search_results: z.array(z.object({ title: z.string().nullish(), url: z.string().nullish() })).nullish() });
+
 export type SearchHit = z.infer<typeof SearchHit>;
 
 export type Page = { title: string; site: string; lines: string[] };
@@ -261,4 +264,48 @@ export function enoughPages<T>(tasks: Promise<T | null>[], enough: number, grace
         });
     });
   });
+}
+
+// ---- Without Kimi --------------------------------------------------------------
+// When Kimi can't say which lines are the song (it was down for a whole evening
+// of services, 2026-12-31), a lyrics page's own shape does: parts labelled Verse
+// and Chorus, or else its one long run of short lines. Only from a page whose
+// title is the song asked for, and the operator reads the words before saving.
+
+const PART_LABEL = /^[[(]?\s*(?:(?:verse|stanza|chorus|refrain|bridge|pre-?\s?chorus|hook|tag|outro|intro|vamp|interlude|call|response|lead|choir|all)\b\s*(?:\d+|[ivx]+)?\s*(?:[x×]\s*\d+|\d+\s*[x×]|[[(][^)\]]*[)\]])?)\s*[\])]?\s*[:.-]?\s*$/i;
+/** A line that's the site's, not the song's: it ends the song. */
+const SITE_LINE = /https?:|www\.|@|©|\bcopyright\b|all rights reserved|\b(?:lyrics?|comments?|download|share|submit|subscribe|sign ?up|log ?in|click|cookies?|privacy|related|advertisement|newsletter|follow us|read more|you (?:may|might) also like|embed|songwriters?|written by|composed by|produced by|album|released?|video|mp3|tags?|categor(?:y|ies)|previous|next (?:post|article|song)|posted|leave a reply|search|menu|home)\b\s*(?:[:|]|$)/i;
+const MOST_LINE_CHARS = 90;
+const MOST_LINE_WORDS = 14;
+/** Fewer lines than this aren't a song (a menu, a quote). */
+const FEWEST_SONG_LINES = 8;
+/** A menu's entries are a word or two; a song's lines are longer, on average. */
+const FEWEST_WORDS_A_LINE = 3;
+/** Blank lines in a row are one (pageLines), so a part ends where its words do. */
+const songLine = (line: string) => line.length <= MOST_LINE_CHARS && line.split(/\s+/).length <= MOST_LINE_WORDS && !SITE_LINE.test(line);
+
+export function lyricsByShape(pages: Page[], query: string): { title: string; site: string; lyrics: string } | null {
+  for (const page of pages) {
+    if (!isTheSong(page.title, query.replace(/\blyrics\b/gi, " "))) continue;
+    // Every run of lines that could be sung, a blank or a part's label not ending it.
+    const runs: string[][] = [[]];
+    for (const line of page.lines) {
+      if (!line || PART_LABEL.test(line) || songLine(line)) runs[runs.length - 1].push(line);
+      else runs.push([]);
+    }
+    const sung = (run: string[]) => run.filter((l) => l && !PART_LABEL.test(l));
+    const good = runs.flatMap((run) => {
+      // From its first label, when it has labels: what's above is the page's heading.
+      const first = run.findIndex((l) => PART_LABEL.test(l));
+      const from = first >= 0 ? run.slice(first) : run;
+      const words = sung(from);
+      if (words.length < FEWEST_SONG_LINES || words.join(" ").split(/\s+/).length / words.length < FEWEST_WORDS_A_LINE) return [];
+      return [{ lines: from, score: words.length + (first >= 0 ? 1000 : 0) }];
+    });
+    const best = good.sort((a, b) => b.score - a.score)[0];
+    if (!best) continue;
+    const title = bareTitle(page.title).split(/\s+[-–—:|]\s+/).find((piece) => isTheSong(piece, query)) ?? bareTitle(page.title);
+    return { title, site: page.site, lyrics: withoutFalseBreaks(best.lines).join("\n").trim() };
+  }
+  return null;
 }

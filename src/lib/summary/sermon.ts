@@ -2,6 +2,7 @@ import "server-only";
 import { outlineText, type SermonState } from "@/lib/live/sermon-context";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { kimiTrouble, noteKimiFailure } from "@/lib/ops/kimi-health";
 import { kimiModel } from "@/lib/ops/kimi-model";
 import { BUILT_IN_TRANSLATIONS, builtInBiblePath } from "@/lib/scripture/translations";
 import { collectServices } from "./collect";
@@ -195,16 +196,16 @@ function sameSermon(supabase: SupabaseClient, churchId: string) {
 
 type KimiAnswer = { ok: true; json: unknown } | { ok: false; why: string };
 
-/** Asks Kimi for a JSON object. Failures say why, in a few words. */
 /** Kimi's account has no credit left: every call fails until it's topped up. */
 export const OUT_OF_CREDIT = "Kimi out of credit";
-const OUT_OF_CREDIT_REPLY = /insufficient balance|exceeded_current_quota|suspended|recharge/i;
+/** Failures asking again can't mend: no credit, no key, or refused outright (a withdrawn model, 2026-12-31). Not "busy" (429) or 408. */
+export const noUseAskingAgain = (why: string) => why === OUT_OF_CREDIT || why === "Kimi key not set" || /^Kimi answered 4(?!08|29)/.test(why);
 
 /**
  * Kimi asked again when it fails (busy, slow, unreachable), within a time
  * limit: a point or title that reaches the screen two minutes late is wrong,
  * the preacher has moved on. Up to `tries` times, each given what's left of
- * `withinMs`; never again when the account is out of credit. What still
+ * `withinMs`; never again when that can't help. What still
  * fails waits on a card for the operator, never on the screen.
  */
 export async function askKimiRetry(system: string, user: string, { timeoutMs = 12_000, withinMs = 25_000, tries = 3 } = {}): Promise<KimiAnswer> {
@@ -214,13 +215,14 @@ export async function askKimiRetry(system: string, user: string, { timeoutMs = 1
     const left = until - Date.now();
     if (left < 2_000) break;
     answer = await askKimi(system, user, { timeoutMs: Math.min(timeoutMs, left), think: false });
-    if (answer.ok || answer.why === OUT_OF_CREDIT || answer.why === "Kimi key not set") return answer;
+    if (answer.ok || noUseAskingAgain(answer.why)) return answer;
     // A moment before the next try: longer each time, within what's left.
     if (i < tries - 1) await new Promise((r) => setTimeout(r, Math.max(0, Math.min(1_000 * (i + 1), until - Date.now() - 2_000))));
   }
   return answer;
 }
 
+/** Asks Kimi for a JSON object. Failures say why, in a few words. */
 export async function askKimi(system: string, user: string, { timeoutMs = KIMI_TIMEOUT_MS, think = true } = {}): Promise<KimiAnswer> {
   const key = process.env.MOONSHOT_API_KEY?.trim();
   if (!key) return { ok: false, why: "Kimi key not set" };
@@ -242,13 +244,9 @@ export async function askKimi(system: string, user: string, { timeoutMs = KIMI_T
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
       console.error(`Kimi failed (${res.status}):`, body);
-      // The account out of money (2026-12-15: "suspended due to insufficient balance"): asking again won't help.
-      if (OUT_OF_CREDIT_REPLY.test(body)) {
-        // The owner is told (by email, at most every few hours).
-        void import("@/lib/ops/kimi-credit").then((m) => m.noteOutOfCredit()).catch(() => {});
-        return { ok: false, why: OUT_OF_CREDIT };
-      }
-      return { ok: false, why: `Kimi answered ${res.status}` };
+      // The owner is told, by email, if it's more than a slow moment.
+      noteKimiFailure(res.status, body);
+      return { ok: false, why: kimiTrouble(res.status, body) === "credit" ? OUT_OF_CREDIT : `Kimi answered ${res.status}` };
     }
     const reply = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
     // JSON, sometimes wrapped in a code fence.
@@ -256,6 +254,7 @@ export async function askKimi(system: string, user: string, { timeoutMs = KIMI_T
     return { ok: true, json: JSON.parse(content || "null") };
   } catch (e) {
     console.error("Kimi failed:", e);
+    if (!(e instanceof SyntaxError)) noteKimiFailure(null);
     return { ok: false, why: e instanceof SyntaxError ? "Kimi's reply wasn't readable" : e instanceof Error && e.name === "TimeoutError" ? "Kimi took too long" : "couldn't reach Kimi" };
   }
 }
