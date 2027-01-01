@@ -51,7 +51,7 @@ import { useSlideOffers } from "@/lib/slides/slide-offers";
 import { LiveTakenNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
-import { NotHearingNotice, PickedUpNotice, ChatterNotice } from "./sound-notice";
+import { NotHearingNotice, PickedUpNotice, ChatterNotice, QuietNotice } from "./sound-notice";
 import { listeningHere } from "@/lib/live/local-listen";
 import { isListening, useLiveAfterReload, useLiveService, type HeardHandler, type Suggestion, type VoiceCommand } from "./use-live-service";
 import { verseMeant } from "@/lib/live/spoken-commands";
@@ -2248,7 +2248,8 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {live.pickedUp && <PickedUpNotice />}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
-        {!live.following && live.phase === "live" && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
+        {!live.following && live.phase === "live" && <QuietNotice since={live.quietAsk} onYes={live.stillOn} onNo={live.quietOver} />}
+        {!live.following && live.phase === "live" && live.quietAsk === null && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
         {/* The panels and the transcript under them, covered together until the service starts. */}
         <div className="relative flex min-h-0 flex-1 flex-col gap-4">
         {notStarted && (
