@@ -35,6 +35,7 @@ import { LiveValue } from "@/lib/live/live-value";
 import { AUTO_PARAPHRASE_CONFIDENCE, LATE_MS } from "@/lib/live/auto-show";
 import { watchStalls } from "@/lib/live/stalls";
 import { CHATTER_ANSWER_MS, ChatterWatch } from "@/lib/live/chatter";
+import { QuietAsk } from "@/lib/live/quiet-ask";
 import { consoleInfo, type ConsoleInfo } from "@/lib/live/console-info";
 import { setErrorService } from "@/lib/ops/error-report";
 import { lookKept, sameVerse } from "./console-parts";
@@ -113,14 +114,7 @@ const SILENT_RMS = 0.003;
  * the month before.
  */
 const LOUD_RMS = 0.015;
-/**
- * The least time without a sound that ends a service. Ten minutes ended New
- * Heritage's crossover (2026-12-31) in its new-year praise, which the pulpit
- * mic didn't hear, and what the preacher came back to say was lost. Silence
- * isn't sent to the transcriber, so waiting longer costs next to nothing.
- */
-const QUIET_END_MINUTES = 25;
-/** Sound but no words for this long ends a service all the same (music left playing after it). */
+/** Sound but no words for this long, and it's asked all the same whether the service is going on (music left playing after it). */
 const WORDLESS_END_MINUTES = 45;
 const WARN_AFTER_MS = 10_000;
 /**
@@ -370,7 +364,7 @@ function sameDetections(a: Detection[], b: Detection[]): boolean {
   return a.length === b.length && a.every((d, i) => refKey(d.ref) === refKey(b[i].ref) && d.kind === b[i].kind && d.confidence === b[i].confidence && d.translation === b[i].translation);
 }
 
-/** With the connection down and nothing heard on this computer, quiet this long ends the service. */
+/** With the connection down and nothing heard on this computer, quiet this long before it's asked whether the service is going on. */
 const DOWN_SILENCE_MINUTES = 60;
 
 export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onHeard, onCommand, onText, session, currentVerse, recentPassages, praying, planned, plannedTranslations, quoteIn, name, ready }: Options) {
@@ -502,6 +496,20 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     aiVerdict.current.clear();
     setChatterAsk(null);
   }, []);
+  // Gone quiet: when the operator was asked whether the service is still going on (lib/live/quiet-ask.ts).
+  const quiet = useRef<QuietAsk | null>(null);
+  const [quietAsk, setQuietAsk] = useState<number | null>(null);
+  const quietAskRef = useRef<number | null>(null);
+  const askQuiet = useCallback((since: number | null) => {
+    quietAskRef.current = since;
+    setQuietAsk(since);
+  }, []);
+  const stillOn = useCallback(() => {
+    quiet.current?.keep(Date.now());
+    askQuiet(null);
+  }, [askQuiet]);
+  /** Not going on: ended as of the last sound heard. */
+  const quietOver = useCallback(() => void endRef.current("operator", Math.max(lastSpeech.current, lastLoud.current)), []);
   // This console, as the other one sees it when taking over listening (see Handoff).
   const suspendFn = useRef<() => void>(() => {});
   const self = useRef({ suspend: () => suspendFn.current() });
@@ -1838,24 +1846,35 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
         poorSince = null;
       }
     }, 5_000);
-    let aiAsking = false;
-    const silence = setInterval(() => {
+    // Gone quiet: asked whether it's still going on, then ended if nobody answers (lib/live/quiet-ask.ts).
+    quiet.current = new QuietAsk(Date.now());
+    const quietCheck = setInterval(() => {
       // The listening console ends it; one following only hears.
-      if (followingRef.current) return;
+      if (followingRef.current) return askQuiet(null);
       // With the connection down and nothing heard on this computer, it's the connection that's
       // quiet, not (yet) the church: at Habitat (2026-11-22) three services ended themselves ten
       // minutes into a drop, and someone had to press Start again. So then only after an hour.
       // With the offline model hearing the room, its quiet is the church's: at Harvesting Faith
       // (2026-12-06) the cloud kept failing, the service ended at 17:47, and the console stayed
       // live, retrying, for over an hour. Ended, it's started again if needed.
-      const quietFor = Date.now() - Math.max(lastSpeech.current, lastLoud.current);
-      const wordless = Date.now() - lastSpeech.current;
       const hearsRoom = transcriberUp.current || !!transcriber.current?.listeningHere;
+      const state = quiet.current!.check(
+        Date.now(),
+        { words: lastSpeech.current, sound: lastLoud.current },
+        { quietMs: Math.max(silenceEndMinutes, hearsRoom ? 0 : DOWN_SILENCE_MINUTES) * 60_000, wordlessMs: Math.max(silenceEndMinutes, WORDLESS_END_MINUTES) * 60_000 },
+      );
       // Ended as of the last sound heard, not now: a laptop that slept for hours and woke (RCCG LP70,
       // 2026-12-07) ended its service on waking, and History showed it running for 13 hours.
-      const lastSound = Math.max(lastSpeech.current, lastLoud.current);
-      if (quietFor > Math.max(silenceEndMinutes, hearsRoom ? QUIET_END_MINUTES : DOWN_SILENCE_MINUTES) * 60_000) return void endRef.current("silence", lastSound);
-      if (wordless > Math.max(silenceEndMinutes, WORDLESS_END_MINUTES) * 60_000) return void endRef.current("silence", lastSound);
+      if (state === "end") return void endRef.current("silence", Math.max(lastSpeech.current, lastLoud.current));
+      const since = state === "on" ? null : state.asked;
+      if (quietAskRef.current !== since) askQuiet(since);
+    }, 5_000);
+    let aiAsking = false;
+    const silence = setInterval(() => {
+      // The listening console ends it; one following only hears.
+      if (followingRef.current) return;
+      // One question at a time: gone quiet, it's that one.
+      if (quietAskRef.current !== null) return setChatterAsk(null);
       if (!transcriberUp.current) return;
       // Only talk, no service, for half an hour: asked; no answer in 5 minutes and still talk, listening
       // stops (end_reason "chatter", migration 0108). A service's words heard meanwhile, and it isn't asked.
@@ -1900,15 +1919,17 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
       stalls?.stop();
       clearInterval(usage);
       clearInterval(takenOver);
+      clearInterval(quietCheck);
       clearInterval(silence);
       clearInterval(sound);
       if (poorSince !== null) logGap(serviceRef.current, poorSince, Date.now(), "poor_sound");
       setPoorSound(false);
       setChatterAsk(null);
+      askQuiet(null);
       others?.close();
       window.removeEventListener(SCREEN_SENT, projecting);
     };
-  }, [phase, silenceEndMinutes, logGap, listenerId]);
+  }, [phase, silenceEndMinutes, logGap, listenerId, askQuiet]);
 
   // Ask before a refresh or close while a service is starting, live or ending.
   useLeaveWarning(phase !== "idle");
@@ -1997,6 +2018,12 @@ export function useLiveService({ churchId, userId, bible, silenceEndMinutes, onH
     chatterAsk,
     /** "Keep listening": it is a service; judged afresh from now. */
     keepListening,
+    /** When the console asked whether a service gone quiet is still going on, or null (lib/live/quiet-ask.ts). */
+    quietAsk,
+    /** "Yes": it is, asked again after as long a quiet. */
+    stillOn,
+    /** "No": ended, as of the last sound heard. */
+    quietOver,
     updateSession,
     setContext,
     context,

@@ -1,6 +1,7 @@
 "use client";
 
 import { Mic, MessageCircleQuestion, WifiOff, X } from "lucide-react";
+import { QUIET_ANSWER_MS } from "@/lib/live/quiet-ask";
 import { CHATTER_ANSWER_MS } from "@/lib/live/chatter";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { backupBehind, listeningHere } from "@/lib/live/local-listen";
@@ -126,6 +127,44 @@ export function ChatterNotice({ since, onKeep, onStop }: { since: number | null;
         <button type="button" onClick={onStop} className="h-8 shrink-0 rounded-full px-3 font-mono text-[10.5px] font-medium tracking-[0.06em] text-muted uppercase hover:bg-ink/10 hover:text-ink">
           Stop
         </button>
+      </div>
+    </Docked>
+  );
+}
+
+/**
+ * Nothing heard for a while (lib/live/quiet-ask.ts): is the service still
+ * going on? With the time left to answer counting down; nobody answering
+ * ends it.
+ */
+export function QuietNotice({ since, onYes, onNo }: { since: number | null; onYes: () => void; onNo: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [since]);
+  if (since === null) return null;
+  const left = Math.min(QUIET_ANSWER_MS / 1000, Math.max(0, Math.ceil((since + QUIET_ANSWER_MS - now) / 1000)));
+  return (
+    <Docked role="alert">
+      <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-3xl bg-menu py-2 pr-2 pl-4 text-sm text-ink shadow-pop ring-1 ring-line-strong">
+        <span className="inline-flex items-center gap-2">
+          <MessageCircleQuestion size={15} className="shrink-0 text-muted" aria-hidden />
+          <span>It&apos;s gone quiet. Is the service still going on?</span>
+        </span>
+        <span className="inline-flex items-center gap-2">
+          {/* Not read out every second. */}
+          <span aria-live="off" className="text-muted tabular-nums">
+            Ends in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+          </span>
+          <button type="button" onClick={onYes} className="h-8 shrink-0 rounded-full bg-accent-fill px-4 font-semibold text-on-accent transition active:scale-[0.97]">
+            Yes
+          </button>
+          <button type="button" onClick={onNo} className="h-8 shrink-0 rounded-full bg-surface-3 px-4 font-semibold transition hover:bg-ink/15 active:scale-[0.97]">
+            No, end it
+          </button>
+        </span>
       </div>
     </Docked>
   );

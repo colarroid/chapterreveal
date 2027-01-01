@@ -35,7 +35,7 @@ import { openVerse } from "@/lib/live/open-verse";
 import { formatRef, type VerseRef } from "@/lib/scripture/parser";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { EndServiceButton, LevelFill, OutputLinksButton, PreServiceChecks, StartOverlay } from "../scriptures/live-controls";
-import { NotHearingNotice, PickedUpNotice, ChatterNotice, SoundLow } from "../scriptures/sound-notice";
+import { NotHearingNotice, PickedUpNotice, ChatterNotice, QuietNotice, SoundLow } from "../scriptures/sound-notice";
 import { useLiveAfterReload, useLiveService } from "../scriptures/use-live-service";
 import { keepPlace, placeKept } from "@/lib/live/place";
 import { keepEdits, loadEdits, toSlide, withEdits, type Edits } from "./song-edits";
@@ -1377,7 +1377,8 @@ export function Worship({
         {/* The console listening (the other only follows): the connection to the transcriber down for more than a moment. */}
         {live.pickedUp && <PickedUpNotice />}
         {!live.following && live.phase === "live" && <NotHearingNotice since={live.warnings.notHearingSince} />}
-        {!live.following && live.phase === "live" && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
+        {!live.following && live.phase === "live" && <QuietNotice since={live.quietAsk} onYes={live.stillOn} onNo={live.quietOver} />}
+        {!live.following && live.phase === "live" && live.quietAsk === null && <ChatterNotice since={live.chatterAsk} onKeep={live.keepListening} onStop={() => void live.end("operator")} />}
         {/* Covered until worship starts: listening is how songs are followed and detection improves. */}
         <div className="relative grid min-h-0 flex-1 gap-4 sm:gap-3 stacked:grid-rows-[minmax(0,1fr)_minmax(290px,1fr)] beside:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] beside:grid-rows-1 lg:gap-4">
           {notStarted && (
