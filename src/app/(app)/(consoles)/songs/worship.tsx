@@ -55,6 +55,7 @@ import { Unsettled } from "@/lib/songs/unsettled";
 import { learnDwell, nextDue, type Dwell, type Shown } from "@/lib/songs/dwell";
 import { OrderBar, SlideGrid } from "./song-parts";
 import { SingersNotice, SingersLine } from "./singers";
+import { useFollowSwitch } from "./follow-switch";
 import { ConsoleGuide } from "../guide";
 
 export interface LibrarySong {
@@ -69,8 +70,6 @@ export interface LibrarySong {
 }
 
 const SETLIST_KEY = "scripture.setlist";
-/** Follow, on this computer: off until someone turns it on. */
-const FOLLOW_KEY = "reedark.followSinging";
 /** The connection down this long: what was sung meanwhile says nothing about the sound (lib/songs/singers.ts). */
 const CUT_OFF_MS = 10_000;
 
@@ -746,25 +745,8 @@ export function Worship({
   // 30 s of the operator's). On, it only ever moves the song that's up to its next slide, gives way to the
   // operator's own picks and stops when it's undone (lib/songs/engine.ts). Off, the song and line heard are
   // only suggested, and the move it would have made is logged, to see which churches it's ready for.
-  const [follow, setFollow] = useState(false);
+  // On for the one service it was turned on in (follow-switch.ts).
   const followRef = useRef(false);
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(FOLLOW_KEY) !== "1") return;
-      followRef.current = true;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- this computer's choice, known only in the browser
-      setFollow(true);
-    } catch {}
-  }, []);
-  const toggleFollow = useCallback(() => {
-    const on = !followRef.current;
-    followRef.current = on;
-    setFollow(on);
-    try {
-      if (on) localStorage.setItem(FOLLOW_KEY, "1");
-      else localStorage.removeItem(FOLLOW_KEY);
-    } catch {}
-  }, []);
 
   useEffect(() => {
     engine.current.library = index;
@@ -858,6 +840,11 @@ export function Worship({
   const session = useCallback(() => ({ mode: "worship" as const, keyterms: songKeyterms(hintSongs.current) }), []);
 
   const live = useLiveService({ churchId, userId, bible: null, silenceEndMinutes, onText, session, name: "/songs", ready: true });
+
+  const { follow, toggleFollow } = useFollowSwitch(live.serviceId);
+  useEffect(() => {
+    followRef.current = follow;
+  }, [follow]);
 
   // Looked at every few seconds while lyrics are up. Another input, or a connection down for more than a
   // moment, starts the count again. (Opening a song reconnects for a second, for its hints: that's not down.)
