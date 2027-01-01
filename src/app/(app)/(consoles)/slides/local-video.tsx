@@ -3,18 +3,17 @@
 import { Clock, FolderOpen, Info, Network, Pause, Play, RotateCcw, ScreenShare, Volume2, VolumeX, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Chip, IconButton, Notice } from "@/components/ui";
-import { Dropdown } from "@/components/dropdown";
 import { SwitchTrack } from "@/components/motion";
 import type { CopyState } from "@/lib/live/copy-sender";
 import { canSend, hasBackup, hearBackup, type LinkViewer } from "@/lib/live/link-video";
 import type { LocalVideoHost, VideoStatus } from "@/lib/live/local-video";
 import { findFile } from "@/lib/slides/local-files";
-import { formatDuration, VIDEO_ENDS, type LocalVideoSettings, type VideoEnd } from "@/lib/slides/local-video";
+import { formatDuration, type LocalVideoSettings } from "@/lib/slides/local-video";
 
 // Under the preview, for a video played from the computer: whether this
 // computer has the file (or one click to open it again, or find it), and
-// once it's on screen, play, pause, restart, sound and what happens at the
-// end, with where the projector is up to. What a volunteer should know, and
+// once it's on screen, play, pause, restart and sound, with where the
+// projector is up to (it stays on its last frame at the end). What a volunteer should know, and
 // the output link's own sound (set once, then left), are behind the "i".
 
 /**
@@ -190,14 +189,6 @@ export function LocalVideoPanel({
             </span>
             <span>{duration ? `-${formatDuration(duration - time)}` : "--:--"}</span>
           </div>
-          <Dropdown
-            ariaLabel="When the video ends"
-            value={settings.end}
-            onChange={(v) => onChange({ end: v as VideoEnd })}
-            options={VIDEO_ENDS.map((e) => ({ value: e.value, label: e.label }))}
-            className="h-10 w-60 text-xs font-semibold"
-            align="right"
-          />
           <IconButton label="About this video, and the output link's sound" onClick={() => setAbout(true)} className="h-10 w-10 bg-surface-2 text-ink hover:bg-surface-3">
             <Info size={16} />
           </IconButton>

@@ -2,7 +2,11 @@
 // media desk's computer and is never uploaded. The slide keeps what's needed
 // to find it again and how it plays, in slides.body as JSON.
 
-/** When the video ends: stay on its last frame, go to black, or move on to the next slide. */
+/**
+ * When the video ends. Always "hold", its last frame: the choice was taken
+ * away (the owner, 2027-01-01: no church had picked another). The outputs
+ * still know the others.
+ */
 export type VideoEnd = "hold" | "black" | "next";
 
 export interface LocalVideoSettings {
@@ -17,12 +21,6 @@ export interface LocalVideoSettings {
   end: VideoEnd;
 }
 
-export const VIDEO_ENDS: { value: VideoEnd; label: string }[] = [
-  { value: "hold", label: "Stay on the last frame" },
-  { value: "black", label: "Go to black" },
-  { value: "next", label: "Go to the next slide" },
-];
-
 export const DEFAULT_LOCAL_VIDEO: LocalVideoSettings = { file: "", size: 0, duration: 0, muted: false, end: "hold" };
 
 export function parseLocalVideo(body: string): LocalVideoSettings {
@@ -36,7 +34,7 @@ export function parseLocalVideo(body: string): LocalVideoSettings {
     size: num(v.size),
     duration: num(v.duration),
     muted: v.muted === true,
-    end: VIDEO_ENDS.some((e) => e.value === v.end) ? (v.end as VideoEnd) : "hold",
+    end: "hold",
   };
 }
 
