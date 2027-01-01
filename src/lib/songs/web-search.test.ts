@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { searchSongOnline } from "./web-search";
-import { artistFromHits, cutLyrics, enoughPages, htmlToPage, isOpenWeb, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
+import { artistFromHits, cutLyrics, enoughPages, htmlToPage, isOpenWeb, lyricsByShape, lyricsQuery, numberPages, pageLines, pagesToOpen, type Page } from "./web-search-results";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/ops/kimi-health", () => ({ noteKimiFailure: vi.fn() }));
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -12,7 +13,11 @@ function kimiSays(answer: unknown) {
 }
 
 const GOOGLE = { organic: [{ title: "Video", link: "https://www.youtube.com/watch?v=1" }, { title: "Kadosh lyrics", link: "https://lyrics.example/kadosh" }] };
+const KIMI_FOUND = { search_results: [{ title: "Video", url: "https://www.youtube.com/watch?v=1" }, { title: "Kadosh lyrics", url: "https://other.example/kadosh" }] };
 const PAGE = { title: "Kadosh - Dunsi", markdown: "# Kadosh lyrics\n\nVerse 1\nHoly holy\nKadosh\n\nShare this song" };
+// A hymn in the public domain (1873).
+const HYMN_WORDS = ["Verse 1", "Blessed assurance, Jesus is mine", "O what a foretaste of glory divine", "Heir of salvation, purchase of God", "Born of His Spirit, washed in His blood", "", "Chorus", "This is my story, this is my song", "Praising my Saviour all the day long", "This is my story, this is my song", "Praising my Saviour all the day long"].join("\n");
+const HYMN = { title: "Blessed Assurance Lyrics | Hymns", markdown: `# Blessed Assurance\n\nHome\n\n${HYMN_WORDS}\n\nRelated: more hymns\n\nComments` };
 // Numbered lines: 1 "Kadosh lyrics", 2 "Verse 1", 3 "Holy holy", 4 "Kadosh", 5 "Share this song".
 const POINTED = { found: true, title: "Kadosh", author: "Dunsi", ranges: [[2, 4]] };
 
@@ -25,7 +30,7 @@ function stubFetch(stub: Stub) {
   const calls = { google: 0, direct: 0, page: 0, point: 0, backup: 0 };
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init: { body: string }) => {
+    vi.fn(async (url: string) => {
       if (url.includes("serper.dev")) {
         calls.google++;
         return (stub.google ?? (() => json(GOOGLE)))();
@@ -38,9 +43,9 @@ function stubFetch(stub: Stub) {
         calls.page++;
         return (stub.page ?? (() => json(PAGE)))();
       }
-      if ((JSON.parse(init.body) as { tools?: unknown }).tools) {
+      if (url.endsWith("/tools/search")) {
         calls.backup++;
-        return (stub.backup ?? (() => kimiSays({ found: true, title: "From backup", author: "", lyrics: "Backup words" })))();
+        return (stub.backup ?? (() => json(KIMI_FOUND)))();
       }
       calls.point++;
       return (stub.point ?? (() => kimiSays(POINTED)))();
@@ -110,8 +115,8 @@ describe("searchSongOnline", () => {
 
   it("uses the backup when Google's results can't be had", async () => {
     const calls = stubFetch({ google: () => json({ message: "no credits" }, 403) });
-    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "From backup" } });
-    expect(calls).toMatchObject({ page: 0, backup: 1 });
+    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "Kadosh", lyrics: "Verse 1\nHoly holy\nKadosh" } });
+    expect(calls).toMatchObject({ page: 1, backup: 1 });
   });
 
   it("tries just what they typed when the lyrics search gives nothing to open", async () => {
@@ -123,26 +128,52 @@ describe("searchSongOnline", () => {
 
   it("uses the backup when Google gives nothing to open, not 'couldn't find'", async () => {
     const calls = stubFetch({ google: () => json({ searchParameters: {} }) });
-    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "From backup" } });
-    expect(calls).toMatchObject({ google: 2, page: 0, backup: 1 });
+    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "Kadosh", lyrics: "Verse 1\nHoly holy\nKadosh" } });
+    expect(calls).toMatchObject({ google: 2, page: 1, backup: 1 });
   });
 
   it("uses the backup when no page can be read", async () => {
-    const calls = stubFetch({ page: () => json({ error: { type: "security_risk" } }, 403) });
-    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "From backup" } });
-    expect(calls).toMatchObject({ point: 0, backup: 1 });
+    let opened = 0;
+    const calls = stubFetch({ page: () => (++opened === 1 ? json({ error: { type: "security_risk" } }, 403) : json(PAGE)) });
+    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "Kadosh", lyrics: "Verse 1\nHoly holy\nKadosh" } });
+    expect(calls).toMatchObject({ page: 2, point: 1, backup: 1 });
   });
 
   it("uses the backup when there's no Serper key", async () => {
     vi.stubEnv("SERPER_API_KEY", "");
     const calls = stubFetch({});
-    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "From backup" } });
+    expect(await searchSongOnline("kadosh")).toMatchObject({ song: { title: "Kadosh", lyrics: "Verse 1\nHoly holy\nKadosh" } });
     expect(calls.google).toBe(0);
+  });
+
+  it("finds the song by the page's shape when Kimi can't point at it", async () => {
+    const calls = stubFetch({ page: () => json(HYMN), point: () => json({ error: { message: "Not found the model" } }, 404) });
+    expect(await searchSongOnline("blessed assurance")).toEqual({ song: { title: "Blessed Assurance", author: "", lyrics: HYMN_WORDS } });
+    expect(calls).toMatchObject({ point: 1, backup: 0 });
   });
 
   it("says search didn't work when both ways fail", async () => {
     stubFetch({ google: () => json({}, 500), backup: () => json({}, 500) });
     expect(await searchSongOnline("kadosh")).toEqual({ problem: expect.stringContaining("didn't work") });
+  });
+});
+
+describe("lyricsByShape", () => {
+  const page = (title: string, markdown: string): Page => ({ title, site: "x.example", lines: pageLines(markdown) });
+
+  it("starts at the first part's label and stops at the site's own words", () => {
+    expect(lyricsByShape([page(HYMN.title, HYMN.markdown)], "blessed assurance")?.lyrics).toBe(HYMN_WORDS);
+  });
+
+  it("without labels, takes the long run of short lines, not the menu", () => {
+    const words = HYMN_WORDS.split("\n").filter((l) => !/^(?:Verse|Chorus)/.test(l)).join("\n").trim();
+    const menu = ["Hymns", "Artists", "Top", "New", "Gospel", "Praise", "Worship", "About", "Contact"].join("\n");
+    expect(lyricsByShape([page("Blessed Assurance - Hymns", `${menu}\n\nRead about the writer of this hymn, who wrote several thousand others in a long life of writing them.\n\n${words}\n\nShare: everywhere`)], "blessed assurance lyrics")?.lyrics).toBe(words);
+  });
+
+  it("leaves a page about another song, and one without the words", () => {
+    expect(lyricsByShape([page("Amazing Grace", HYMN.markdown)], "blessed assurance")).toBeNull();
+    expect(lyricsByShape([page("Blessed Assurance: the story", "It was written in 1873 by a writer who could not see, to a tune her friend had just played to her.\n\nRead more")], "blessed assurance")).toBeNull();
   });
 });
 

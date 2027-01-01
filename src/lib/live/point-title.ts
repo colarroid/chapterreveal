@@ -2,7 +2,7 @@ import "server-only";
 import { askKimi, askKimiRetry } from "@/lib/summary/sermon";
 import { BOOKS } from "@/lib/scripture/books";
 import { acceptFix } from "./point-fix";
-import { asHeard, saidAfterIs, withoutLeadIn } from "./sermon-points";
+import { asHeard, calledToPray, cutShort, saidAfterIs, withoutLeadIn } from "./sermon-points";
 
 /** A Bible book's spoken name with a number after it: a reference, not a point ("First Corinthians ten ten"). */
 const REFERENCE = new RegExp(`\\b(?:${BOOKS.filter((b) => !b.commonWord).flatMap((b) => b.spoken).join("|")})s?\\s+(?:chapter\\s+)?(?:\\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)`, "i");
@@ -123,6 +123,8 @@ export async function titlePoint(input: {
   const held =
     part === "other"
       ? "AI not sure it's the sermon"
+      : calledToPray(text, before)
+      ? "called to pray"
       : all.some(isReference)
       ? "a scripture reference"
       : reply?.sure !== true && !plain
@@ -131,7 +133,7 @@ export async function titlePoint(input: {
         ? `doubtful: ${doubtful.join(", ")}`
         : all.some((t) => t.split(/\s+/).length > MAX_WORDS)
           ? "too long"
-          : all.some((t) => DANGLING.test(t))
+          : all.some((t) => DANGLING.test(t) || cutShort(t, text))
             ? "cut off"
             : !all.every((t) => asHeard(t, text))
               ? "words not as heard"

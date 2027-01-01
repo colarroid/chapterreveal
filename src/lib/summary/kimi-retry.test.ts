@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/ops/kimi-credit", () => ({ noteOutOfCredit: vi.fn(async () => {}) }));
+vi.mock("@/lib/ops/kimi-health", async (actual) => ({ ...(await actual<typeof import("@/lib/ops/kimi-health")>()), noteKimiFailure: vi.fn() }));
 
 const { askKimiRetry, OUT_OF_CREDIT } = await import("./sermon");
 
@@ -31,6 +31,14 @@ describe("askKimiRetry", () => {
     vi.stubGlobal("fetch", fetch);
     const got = await askKimiRetry("system", "user", { withinMs: 10_000 });
     expect(got).toEqual({ ok: false, why: OUT_OF_CREDIT });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("never asks again when the model has been withdrawn", async () => {
+    const fetch = vi.fn().mockResolvedValue(reply(404, { error: { message: "Not found the model kimi-k2.6 or Permission denied", type: "resource_not_found_error" } }));
+    vi.stubGlobal("fetch", fetch);
+    const got = await askKimiRetry("system", "user", { withinMs: 10_000 });
+    expect(got).toEqual({ ok: false, why: "Kimi answered 404" });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

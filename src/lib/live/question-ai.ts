@@ -1,5 +1,5 @@
 import "server-only";
-import { askKimi, OUT_OF_CREDIT } from "@/lib/summary/sermon";
+import { askKimi, noUseAskingAgain } from "@/lib/summary/sermon";
 import { saysNothing } from "./answer-check";
 import { KJV_SHAPE } from "@/lib/scripture/kjv-shape";
 import { parseSearch, type VerseRef } from "@/lib/scripture/parser";
@@ -42,7 +42,7 @@ async function askQuickly(user: string) {
   const early = await Promise.race([first, wait(AGAIN_MS)]);
   if (early && (early as Awaited<typeof first>).ok) return early as Awaited<typeof first>;
   const failed = early as Awaited<typeof first> | undefined;
-  if (failed && !failed.ok && (failed.why === OUT_OF_CREDIT || failed.why === "Kimi key not set")) return failed;
+  if (failed && !failed.ok && noUseAskingAgain(failed.why)) return failed;
   const second = ask(WITHIN_MS - AGAIN_MS);
   const good = (p: typeof first) => p.then((a) => (a.ok ? a : Promise.reject(a)));
   return Promise.any([good(first), good(second)]).catch(() => second);
