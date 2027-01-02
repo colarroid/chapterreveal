@@ -44,7 +44,7 @@ export default function Page() {
               <li>Connect the projector and set your computer to extend its display, not duplicate it. The congregation then sees only the screen, never your controls.</li>
               <li>Create your church&apos;s account, choose your Bible translations and pick the microphone or sound desk feed.</li>
               <li>Press Project. The screen opens in its own window; move it onto the projector and it fills the screen.</li>
-              <li>Press Start when the service begins. Turn on Live, and verses and lyrics go up as they&apos;re heard.</li>
+              <li>Press Start when the service begins. Verses go up as they&apos;re named; turn on Live for lyrics.</li>
             </ol>
           ),
         },
