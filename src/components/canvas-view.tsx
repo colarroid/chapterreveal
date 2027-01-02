@@ -5,9 +5,10 @@ import { cleanHtml } from "@/lib/slides/clean-html";
 import { loadWebFonts } from "@/lib/slides/web-fonts";
 import { thumbUrl } from "@/lib/media-urls";
 import { FONTS } from "@/lib/display/theme";
-import { BUILD_MS, CANVAS_H, CANVAS_W, FIT_MIN, pageFill, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
+import { BUILD_MS, CANVAS_H, CANVAS_W, FIT_MIN, pageFill, paragraphsOf, paragraphStep, shownAt, styledRuns, type CanvasDoc, type ChartLayer, type CountdownLayer, type DeckFont, type Fit, type HtmlLayer, type Layer, type LayerBuild, type MarkStyle, type QrLayer, type TextLayer, type VideoLayer } from "@/lib/slides/canvas";
 import { useDeviceVideo } from "@/lib/slides/device-video";
 import { drawChart } from "@/lib/slides/chart";
+import { qrDrawing, type QrStyle } from "@/lib/slides/qr";
 import { startsHidden, type Fx, type FxFrame } from "@/lib/slides/fx";
 import { formatRemaining, timerUntil } from "@/lib/slides/timer";
 import { forgetVideo, playWithSound } from "@/lib/live/sound-blocked";
@@ -499,6 +500,7 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
   if (l.type === "chart") return <ChartBody layer={l} />;
   if (l.type === "html") return <HtmlBody layer={l} />;
   if (l.type === "video") return <VideoBody layer={l} />;
+  if (l.type === "qr") return <QrBody layer={l} />;
   if (l.type === "text") {
     // An imported text box's words as designed (its own font): a picture until they're edited.
     // (Just imported, its see-through picture not worked out yet: drawn as text meanwhile.)
@@ -563,6 +565,26 @@ export function LayerBody({ layer: l }: { layer: Layer }) {
         boxShadow: l.stroke !== "transparent" && l.strokeWidth > 0 ? `inset 0 0 0 ${scaled(l.strokeWidth)} ${l.stroke}` : undefined,
       }}
     />
+  );
+}
+
+/** A QR code, whole in its box whatever the box's shape. */
+function QrBody({ layer: l }: { layer: QrLayer }) {
+  return (
+    <div className="h-full w-full overflow-hidden" style={{ background: l.background, borderRadius: scaled(l.radius) }}>
+      <QrArt url={l.url} style={l.style} color={l.color} logo={l.logo?.src} />
+    </div>
+  );
+}
+
+/** The code itself, filling what it's in: on a slide, in the popup that adds one, and on its style buttons. */
+export function QrArt({ url, style, color, logo }: { url: string; style: QrStyle; color: string; logo?: string }) {
+  const d = useMemo(() => qrDrawing(url, style, !!logo), [url, style, logo]);
+  return (
+    <svg viewBox={`0 0 ${d.size} ${d.size}`} role="img" aria-label={`QR code for ${url}`} className="block h-full w-full" shapeRendering={style === "square" ? "crispEdges" : undefined}>
+      <path d={d.path} fill={color} fillRule="evenodd" />
+      {logo && d.logo && <image href={logo} x={d.logo.at} y={d.logo.at} width={d.logo.size} height={d.logo.size} preserveAspectRatio="xMidYMid meet" />}
+    </svg>
   );
 }
 

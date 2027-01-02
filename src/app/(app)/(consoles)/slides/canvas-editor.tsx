@@ -32,7 +32,7 @@ CANVAS_W,
 duplicateLayer,
 newImage,
 newShape,
-newChart, pageSteps, newText, inkOn, lightPage,
+newChart, newQr, pageSteps, newText, inkOn, lightPage,
 removeLayer,
 snapMove,
 updateLayer, markWords,
@@ -46,6 +46,7 @@ import { EditorActions, EditorTools } from "./editor-tools";
 import { CornerTools, DragReadout, KeysCard, SelectionBar } from "./editor-float";
 import { TypingBox, HtmlTypingBox } from "./editor-typing";
 import { SidePanel } from "./editor-panels";
+import { QrDialog } from "./editor-qr";
 import { MIN } from "./editor-fields";
 import { MIN_ZOOM, MAX_ZOOM } from "./editor-tools";
 
@@ -521,7 +522,7 @@ export function CanvasEditor({
           top = ly;
         }
         const corner = d.handle.length === 2;
-        if (corner && (e.shiftKey || s.type === "image")) {
+        if (corner && (e.shiftKey || s.type === "image" || s.type === "qr")) {
           // The shape kept: the larger change wins.
           const ratio = s.w / s.h;
           if (Math.abs(w / s.w) > Math.abs(h / s.h)) h = w / ratio;
@@ -598,7 +599,16 @@ export function CanvasEditor({
     setTool("select");
   }
 
-  async function uploadPicture(file: File | undefined, to: "layer" | "background") {
+  /** The QR code whose logo is being chosen. */
+  const logoFor = useRef<string | null>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
+  const [askQr, setAskQr] = useState(false);
+  const closeQr = useCallback(() => {
+    setAskQr(false);
+    root.current?.focus({ preventScroll: true });
+  }, []);
+
+  async function uploadPicture(file: File | undefined, to: "layer" | "background" | { logo: string | null }) {
     if (!file) return;
     setError(null);
     setBusy("uploading");
@@ -612,6 +622,11 @@ export function CanvasEditor({
     uploaded.current.add(got.public_id);
     if (to === "background") {
       commit({ ...docRef.current, background: { ...docRef.current.background, image: got.url, public_id: got.public_id } });
+      return;
+    }
+    if (typeof to === "object") {
+      // (Nothing to put it in when the code was deleted meanwhile.)
+      if (to.logo) commit(updateLayer(docRef.current, to.logo, { logo: { src: got.url, public_id: got.public_id } }));
       return;
     }
     // Its natural shape, read before it goes on the page.
@@ -794,6 +809,7 @@ export function CanvasEditor({
       r: () => add(newShape("rect")),
       o: () => add(newShape("ellipse")),
       g: () => add(newChart({ color: inkOn(docRef.current) })),
+      q: () => setAskQr(true),
     };
     const letter = e.key.toLowerCase();
     if (!mod && !e.altKey && !e.shiftKey && !e.repeat && Object.hasOwn(adds, letter)) {
@@ -935,6 +951,11 @@ export function CanvasEditor({
       addCountdown,
       addShape: (kind) => add(newShape(kind)),
       addChart: () => add(newChart({ color: inkOn(docRef.current) })),
+      addQr: () => setAskQr(true),
+      pickLogo: (id) => {
+        logoFor.current = id;
+        logoInput.current?.click();
+      },
       undo,
       redo,
       setTool,
@@ -1005,6 +1026,7 @@ export function CanvasEditor({
         >
       <EditorTools act={act} uploading={busy === "uploading"} canUndo={past.length > 0} canRedo={future.length > 0} panMode={panMode} closer={zoom > 1} status={status} drawer={drawer} onDrawer={setDrawer} />
         <input ref={pictureInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "layer").finally(() => (e.target.value = ""))} />
+        <input ref={logoInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], { logo: logoFor.current }).finally(() => (e.target.value = ""))} />
         <input ref={backgroundInput} type="file" accept="image/*" hidden onChange={(e) => void uploadPicture(e.target.files?.[0], "background").finally(() => (e.target.value = ""))} />
         <div
           ref={stage}
@@ -1125,7 +1147,8 @@ export function CanvasEditor({
                   <div className="absolute inset-0 outline-2 outline-[#2f7cf6]" />
                   {!layer.locked && (
                     <>
-                      {HANDLES.map((h) => (
+                      {/* A QR code stays square: sized by its corners. */}
+                      {HANDLES.filter((h) => layer.type !== "qr" || h.length === 2).map((h) => (
                         <span
                           key={h}
                           data-handle={h}
@@ -1170,6 +1193,16 @@ export function CanvasEditor({
 
         <SidePanel doc={doc} picked={picked} panel={panel} setPanel={setPanel} act={act} drawer={drawer} onClose={closeDrawer} />
       </div>
+
+      {askQr && (
+        <QrDialog
+          onAdd={(url) => {
+            closeQr();
+            add(newQr(url));
+          }}
+          onClose={closeQr}
+        />
+      )}
 
       {error && <ErrorToast message={error} onClose={() => setError(null)} />}
 

@@ -10,6 +10,7 @@
 // plain colours, and pictures from this app's own storage.
 
 import { CHART_KINDS, CHART_PALETTE, MAX_POINTS, type ChartKind, type ChartPoint } from "./chart";
+import { QR_STYLES, qrUrl, type QrStyle } from "./qr";
 import { cleanFx, fxClicks, type Fx } from "./fx";
 
 export const CANVAS_W = 1920;
@@ -305,6 +306,20 @@ export interface ChartLayer extends Base {
   suffix: string;
 }
 
+/** A QR code (lib/slides/qr.ts): drawn from its link, so it's sharp at any size and the link can change. */
+export interface QrLayer extends Base {
+  type: "qr";
+  /** The web address it opens (qrUrl). */
+  url: string;
+  style: QrStyle;
+  color: string;
+  background: string;
+  /** Corner rounding of its background, page units. */
+  radius: number;
+  /** A picture in the middle. `public_id`: Cloudinary's name for it, to delete it with the slide. */
+  logo?: { src: string; public_id?: string };
+}
+
 /** A font an imported presentation brought with it, kept in this app's storage and loaded by every screen. */
 export interface DeckFont {
   /** The name its layers use (rdkf-…). */
@@ -314,7 +329,7 @@ export interface DeckFont {
   style: "normal" | "italic";
 }
 
-export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer | HtmlLayer | ChartLayer | VideoLayer;
+export type Layer = TextLayer | ImageLayer | ShapeLayer | CountdownLayer | HtmlLayer | ChartLayer | VideoLayer | QrLayer;
 
 /** How a page comes onto the screen: the effect, and how quickly. */
 export const TRANSITIONS = ["none", "fade", "push", "zoom", "wipe"] as const;
@@ -720,6 +735,22 @@ function layer(raw: unknown, media: (url: unknown) => boolean): Layer | null {
       suffix: typeof o.suffix === "string" ? o.suffix.slice(0, 16) : "",
     };
   }
+  if (o.type === "qr") {
+    const url = qrUrl(o.url);
+    if (!url) return null;
+    const plain = (v: unknown, fallback: string) => (v === "transparent" ? fallback : colour(v, fallback));
+    const g = o.logo && typeof o.logo === "object" ? (o.logo as Record<string, unknown>) : null;
+    return {
+      ...base(o),
+      type: "qr",
+      url,
+      style: pick(o.style, QR_STYLES, "rounded"),
+      color: plain(o.color, "#000000"),
+      background: plain(o.background, "#ffffff"),
+      radius: num(o.radius, 0, 1000, 0),
+      ...(g && media(g.src) && { logo: { src: g.src as string, ...(typeof g.public_id === "string" && g.public_id.length < 300 && { public_id: g.public_id }) } }),
+    };
+  }
   if (o.type === "shape") {
     return {
       ...base(o),
@@ -981,6 +1012,12 @@ export function newChart(over: Partial<ChartLayer> = {}): ChartLayer {
   };
 }
 
+/** A QR code for a link: black on white, big enough to scan from a seat. */
+export function newQr(url: string): QrLayer {
+  const size = 480;
+  return { id: newId(), type: "qr", x: (CANVAS_W - size) / 2, y: (CANVAS_H - size) / 2, w: size, h: size, rotation: 0, opacity: 1, url, style: "rounded", color: "#000000", background: "#ffffff", radius: 32 };
+}
+
 export function newShape(shape: ShapeLayer["shape"]): ShapeLayer {
   const size = 360;
   return { id: newId(), type: "shape", shape, x: (CANVAS_W - size) / 2, y: (CANVAS_H - size) / 2, w: size, h: size, rotation: 0, opacity: 1, fill: "#1ed760", stroke: "transparent", strokeWidth: 0, radius: shape === "rect" ? 24 : 0 };
@@ -1153,6 +1190,7 @@ export const canvasPictures = (doc: CanvasDoc): string[] => [
   ...(doc.background.image ? [doc.background.image] : []),
   ...doc.layers.filter((l): l is ImageLayer => l.type === "image" && !l.hidden).map((l) => l.src),
   ...doc.layers.flatMap((l) => (l.type === "video" && !l.hidden && l.poster ? [l.poster] : [])),
+  ...doc.layers.flatMap((l) => (l.type === "qr" && !l.hidden && l.logo ? [l.logo.src] : [])),
   // An imported element's pictures (its img and background addresses).
   ...doc.layers.flatMap((l) => (l.type === "html" && !l.hidden && l.picture ? [l.picture.src] : [])),
   ...doc.layers.flatMap((l) => (l.type === "html" && !l.hidden && !l.picture ? [...l.html.matchAll(/(?:src="|url\(&quot;|url\(")(https:\/\/res\.cloudinary\.com\/[^"&)]+)/g)].map((m) => m[1]) : [])),
@@ -1173,6 +1211,7 @@ export function canvasFileIds(raw: unknown): string[] {
     const layer = l as Record<string, unknown>;
     if (layer.type === "image" || layer.type === "video") ids.push(layer.public_id);
     if (layer.type === "html" && Array.isArray(layer.files)) ids.push(...layer.files);
+    if (layer.type === "qr" && layer.logo && typeof layer.logo === "object") ids.push((layer.logo as Record<string, unknown>).public_id);
     // An imported text's words picture.
     if (layer.picture && typeof layer.picture === "object") ids.push((layer.picture as Record<string, unknown>).public_id);
   }

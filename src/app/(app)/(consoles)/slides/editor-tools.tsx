@@ -6,7 +6,7 @@ import {
 Check, PanelRight, Hand,
 MousePointer2,
 Circle,
-ImagePlus, Redo2,
+ImagePlus, QrCode, Redo2,
 Square,
 TimerIcon,
 ChartColumnBig,
@@ -33,6 +33,10 @@ export interface EditorActions {
   addCountdown: () => void;
   addShape: (kind: "rect" | "ellipse") => void;
   addChart: () => void;
+  /** Asks for the link (qr-dialog.tsx), then puts its code on the page. */
+  addQr: () => void;
+  /** Chooses the picture in the middle of a QR code. */
+  pickLogo: (id: string) => void;
   undo: () => void;
   redo: () => void;
   setTool: (t: "select" | "pan") => void;
@@ -103,6 +107,9 @@ export const EditorTools = memo(function EditorTools({
       </Tool>
       <Tool label="Chart" letter="G" onClick={() => act.current?.addChart()}>
         <ChartColumnBig size={16} />
+      </Tool>
+      <Tool label="QR code" letter="Q" onClick={() => act.current?.addQr()}>
+        <QrCode size={16} />
       </Tool>
       <span className="mx-1 h-6 w-px bg-line max-lg:hidden" />
       <Tool label="Undo (Ctrl+Z)" onClick={() => act.current?.undo()} disabled={!canUndo}>

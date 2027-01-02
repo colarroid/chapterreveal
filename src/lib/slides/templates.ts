@@ -64,6 +64,7 @@ export function adoptable(doc: CanvasDoc): CanvasDoc {
     delete l.public_id;
     delete l.files;
     if (l.picture && typeof l.picture === "object") delete (l.picture as Record<string, unknown>).public_id;
+    if (l.logo && typeof l.logo === "object") delete (l.logo as Record<string, unknown>).public_id;
   }
   return copy;
 }

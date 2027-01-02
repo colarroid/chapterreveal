@@ -154,6 +154,12 @@ export function SelectionBar({ layers, act, page, stage }: { layers: Layer[]; ac
           <Rule />
         </>
       )}
+      {l?.type === "qr" && (
+        <>
+          <Swatch label="Colour of the code" value={l.color} onChange={(color) => set({ color }, "color")} />
+          <Rule />
+        </>
+      )}
       {(l?.type === "image" || l?.type === "video") && (
         <>
           <Small label="Fill the page" onClick={() => set({ x: 0, y: 0, w: CANVAS_W, h: CANVAS_H, rotation: 0 })}>
@@ -218,6 +224,7 @@ const KEYS: [string, [string, string][]][] = [
       ["Rectangle", "R"],
       ["Circle", "O"],
       ["Chart", "G"],
+      ["QR code", "Q"],
     ],
   ],
   [

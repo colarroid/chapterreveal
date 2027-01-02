@@ -4,7 +4,7 @@
 
 import {
 Circle, Film,
-ImagePlus, Square,
+ImagePlus, QrCode, Square,
 TimerIcon,
 ChartColumnBig, Type, X,
 Shapes
@@ -125,12 +125,13 @@ export function layerName(l: Layer): string {
   if (l.type === "html") return (l.words && htmlWords(l.html).split("\n")[0]) || "Shape";
   if (l.type === "chart") return l.title.trim() || "Chart";
   if (l.type === "video") return "Video";
+  if (l.type === "qr") return `QR code · ${l.url.replace(/^https?:\/\/(www\.)?/i, "")}`;
   return l.shape === "ellipse" ? "Circle" : "Rectangle";
 }
 
 export function LayerIcon({ layer: l }: { layer: Layer }) {
   const Icon =
-    l.type === "text" || (l.type === "html" && l.words) ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.type === "html" ? Shapes : l.type === "chart" ? ChartColumnBig : l.type === "video" ? Film : l.shape === "ellipse" ? Circle : Square;
+    l.type === "text" || (l.type === "html" && l.words) ? Type : l.type === "countdown" ? TimerIcon : l.type === "image" ? ImagePlus : l.type === "html" ? Shapes : l.type === "chart" ? ChartColumnBig : l.type === "video" ? Film : l.type === "qr" ? QrCode : l.shape === "ellipse" ? Circle : Square;
   return <Icon size={14} className="shrink-0 opacity-70" />;
 }
 
