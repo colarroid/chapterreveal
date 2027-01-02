@@ -152,7 +152,7 @@ export const EditorTools = memo(function EditorTools({
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 4;
 
-export function Tool({ label, letter, onClick, disabled, pressed, children }: { label: string; /** The key that does the same. */ letter?: string; onClick: () => void; disabled?: boolean; /** An on/off tool: on. */ pressed?: boolean; children: ReactNode }) {
+export function Tool({ label, letter, onClick, disabled, pressed, children }: { label: string; /** The key that does the same: said when the mouse rests on it. */ letter?: string; onClick: () => void; disabled?: boolean; /** An on/off tool: on. */ pressed?: boolean; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -164,11 +164,6 @@ export function Tool({ label, letter, onClick, disabled, pressed, children }: { 
       className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition disabled:opacity-40 ${pressed && !disabled ? "bg-ink text-bg" : "hover:bg-surface-2"}`}
     >
       {children}
-      {letter && (
-        <kbd aria-hidden className="rounded-[4px] px-1 py-0.5 font-mono text-[9px] leading-none font-semibold text-faint ring-1 ring-line hidden @3xl:block">
-          {letter}
-        </kbd>
-      )}
     </button>
   );
 }
