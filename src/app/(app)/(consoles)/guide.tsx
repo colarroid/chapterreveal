@@ -33,7 +33,7 @@ const STEPS: Record<GuideId, Step[]> = {
     PROJECT,
     LINKS,
     { target: "design", title: "Make it look like your church", body: "Design changes the background, the font and the colours of the verses, on the screen and on the livestream." },
-    { target: "start", title: "Start when the service starts", body: "ReedArk listens and suggests each verse as it's preached. Turn on Live (L) to put it on the screen." },
+    { target: "start", title: "Start when the service starts", body: "ReedArk listens and suggests each verse as it's preached. The first verse named turns Live on; or turn it on yourself (L)." },
     { target: "search", title: "Or find a verse yourself", body: "Type a reference like John 3 16, or words from the verse. Press / from anywhere to come here." },
   ],
   songs: [

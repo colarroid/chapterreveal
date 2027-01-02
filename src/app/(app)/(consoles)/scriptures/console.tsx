@@ -10,6 +10,7 @@ import { Dropdown } from "@/components/dropdown";
 import { SlideView, type WordLinks } from "@/components/slide-view";
 import { cleanDisplay, sameDisplay, type DisplaySettings } from "@/lib/display/theme";
 import { Button, Dots, IconButton, Kbd } from "@/components/ui";
+import { AutoLive } from "@/lib/live/auto-live";
 import { AUTO_MIN_CONFIDENCE, AutoShow, eligible, HAND_HOLD_MS, LATE_MS, TakeDowns } from "@/lib/live/auto-show";
 import { PRAYER_HOLD_MS, PrayerWatch } from "@/lib/live/prayer";
 import { ServicePartWatch } from "@/lib/live/service-part";
@@ -48,7 +49,7 @@ import { useConsoleActive } from "../active";
 import { SideColumn, useMemberQr } from "../member-card";
 import { OffersHeard } from "../offer-card";
 import { useSlideOffers } from "@/lib/slides/slide-offers";
-import { LiveTakenNotice, type TakenFrom } from "../live-taken";
+import { LiveTakenNotice, LiveTurnedOnNotice, type TakenFrom } from "../live-taken";
 import { InfoTip, SwitchTrack, Tooltip } from "@/components/motion";
 import { useOrigin } from "@/lib/use-origin";
 import { NotHearingNotice, PickedUpNotice, ChatterNotice, QuietNotice } from "./sound-notice";
@@ -552,7 +553,10 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       // Another computer projecting: ask about that; Cancel still opens the
       // projector, showing what they have up.
       if (screen.current?.otherOnScreen()) await liveOn();
-      else if (await askToGoLive("verses")) goLive(true);
+      else if (await askToGoLive("verses")) {
+        autoLive.current.switched(true, serviceIdRef.current);
+        goLive(true);
+      }
     }
     setPresenting(true);
     setPresentBlocked(false);
@@ -664,6 +668,13 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   /** A verse Auto put in the preview while Live was off: the operator is told. */
   /** A verse heard with Live off here; `ref` when it isn't in the preview (another console had the screen). */
   const [heardOff, setHeardOff] = useState<{ label: string; ref: VerseRef | null } | null>(null);
+  /** Live turned on by the first verse named (lib/live/auto-live.ts). */
+  const autoLive = useRef(new AutoLive(() => (typeof sessionStorage === "undefined" ? null : sessionStorage)));
+  /** The verse that turned it on, told in a pill with Undo. */
+  const [turnedOnBy, setTurnedOnBy] = useState<string | null>(null);
+  const closeTurnedOn = useCallback(() => setTurnedOnBy(null), []);
+  /** Set while that verse is going up, for its record. */
+  const wokeLive = useRef(false);
 
   const putUp = useCallback(
     (sel: Selection, source: ShowSource, s?: Suggestion) => {
@@ -773,6 +784,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
 
   // Stable across renders so memoised cards don't re-render on every partial.
   const showRefLatest = useRef(showRef);
+  const putUpLatest = useRef(putUp);
 
   // A reload mid-service comes back to the verse it was on, in the preview
   // only: nothing is sent to the screen, which kept showing (lib/live/place.ts).
@@ -1359,7 +1371,8 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   };
   useEffect(() => {
     showRefLatest.current = showRef;
-  }, [showRef]);
+    putUpLatest.current = putUp;
+  }, [showRef, putUp]);
   const showCard = useCallback((s: Suggestion) => {
     byOperator.current = true;
     // Quote cards put up by hand while Auto keeps them as cards: the church wants them after all (TakeDowns).
@@ -1531,12 +1544,18 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
     if (!(await mayProjectHere(screen.current))) return;
     setElsewhere(false);
     setTakenFrom(null);
+    autoLive.current.switched(true, serviceIdRef.current);
     goLive(true);
   }, [goLive]);
+  /** Turned off by the operator: it stays off for the service, until they turn it on. */
+  const liveOff = useCallback(() => {
+    autoLive.current.switched(false, serviceIdRef.current);
+    goLive(false);
+  }, [goLive]);
   const toggleLive = useCallback(() => {
-    if (liveRef.current) goLive(false);
+    if (liveRef.current) liveOff();
     else void liveOn();
-  }, [goLive, liveOn]);
+  }, [liveOff, liveOn]);
   /** The words back up after Hide content (Esc): the same verse. */
   const showAgain = useCallback(() => {
     if (clearedRef.current && selectionRef.current) putUp(selectionRef.current, "step");
@@ -1733,7 +1752,8 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
           setHeardOff({ label, ref: null });
           return;
         }
-        logDecision(label, "shown", more);
+        logDecision(label, "shown", wokeLive.current ? { ...more, reason: "turned Live on" } : more);
+        wokeLive.current = false;
         const sel = selectionRef.current;
         lastAuto.current = { key: refKey(sel?.ref ?? d.ref), label, at: Date.now(), kind: d.kind };
       },
@@ -1742,9 +1762,29 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
         // Transcription lag, plus our own time (including any hold) up to the send.
         const ms = Math.round(lagMs + (performance.now() - heardAt));
         toScreenMs.current = ms;
+        // The first verse named turns Live on, with nothing else on the screen: it goes straight up.
+        const free = !!screen.current && !screenHeldByOther(screen.current) && !screen.current.otherOnScreen();
+        const wakes = !liveRef.current && autoLive.current.wakes(d, { serviceId: serviceIdRef.current, free, now: Date.now() });
+        wokeLive.current = wakes;
+        if (wakes) {
+          liveRef.current = true;
+          shownRef.current = null;
+        }
         const shown = showRefLatest.current(d.ref, "detected", { key, ref: d.ref, confidence: d.confidence, kind: d.kind, at: Date.now(), start: d.start, end: d.end, ...(d.translation && { translation: d.translation }) });
         toScreenMs.current = null;
-        if (!shown) return false;
+        if (!shown) {
+          if (wakes) liveRef.current = wokeLive.current = false;
+          return false;
+        }
+        if (wakes) {
+          // Already in the preview, the passage had nothing to change there: sent now.
+          if (!shownRef.current && selectionRef.current) putUpLatest.current(selectionRef.current, "detected");
+          setIsLive(true);
+          setHeardOff(null);
+          setTakenFrom(null);
+          setElsewhere(false);
+          setTurnedOnBy(formatRef(d.ref));
+        }
         if (liveRef.current) setSpeechToScreen(ms);
         return true;
       },
@@ -1801,6 +1841,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
     };
     heardRef.current = (dets, text, final, lagMs) => {
       heardLine.current = text;
+      if (lagMs <= LATE_MS) autoLive.current.heard(dets, Date.now());
       // The sermon's outline: each scripture named, read on or quoted, with the point it goes with.
       if (final && lagMs <= LATE_MS) {
         const named = dets.filter((d) => d.kind === "explicit").length;
@@ -2218,6 +2259,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
           design={canEditDisplay && notStarted ? <DisplayQuick churchId={churchId} kind="scripture" display={display} onChange={setDisplay} drop="down" labelClassName="hidden @[36rem]:inline" /> : null}
         />
         <LiveTakenNotice from={takenFrom} onGoLive={() => void liveOn()} onDismiss={() => setTakenFrom(null)} />
+        <LiveTurnedOnNotice by={isLive ? turnedOnBy : null} onUndo={liveOff} onClose={closeTurnedOn} />
   
         {warnings.length > 0 && (
           <div className="space-y-1">
@@ -2596,7 +2638,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
                     ? "Live: the verses you pick go straight to the screen. Hide content (Esc) takes the words off and keeps the background; turning Live off (L) blanks the screen."
                     : elsewhere
                       ? "Not live here: another computer is projecting. Turn on Live to project from this one instead (you're asked first)."
-                      : "Not live: the screen is blank, and the verses you pick show in the preview only. Turn on Live, or press L, to put them on the screen."}
+                      : "Not live: the screen is blank, and the verses you pick show in the preview only. Turn on Live, or press L, to put them on the screen. The first verse the preacher names turns it on too, unless you've turned it off in this service."}
                 </InfoTip>
               </div>
             </div>
