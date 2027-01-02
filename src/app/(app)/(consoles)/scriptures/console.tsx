@@ -63,7 +63,7 @@ import { ChapterList } from "./chapter-list";
 import { VerseSearch } from "./verse-search";
 import { usePointsLink } from "./points-link";
 import { PanelTitle, SuggestionCard, NotFoundCard, AnswerCard, EmptyState, TakeDownBadge, UnsureFold } from "./cards";
-import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, foldedPoints, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart, sameVerse } from "./console-parts";
+import { shownKey, READING_HOLD_MS, CORRECTED_MS, DECIDED_AGAIN_MS, VERIFY_LATE_MS, VOICE_AFTER_HAND_MS, VOICE_AFTER_READ_MS, SECOND_LOOK_SHOWS, TRANSLATION_KEY, RECENT_PASSAGE_MS, type Selection, slidesFor, withMark, markedSlide, type ShowSource, type PointShownHow, type SermonPoint, ALL_POINTS, POINTS_JOIN, pointSlideOf, SERMON_TITLE_LABEL, onlyPoints, isFaint, foldedPoints, shownPoints, timeNow, POINT_SCRIPTURE_MS, POINT_AFTER_READING_MS, sameStart, sameVerse } from "./console-parts";
 
 interface Props {
   churchId: string;
@@ -1918,6 +1918,8 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
   // read it and clearly started the next, that goes up (ReadOn).
   const readOn = useRef<{ sel: Selection; next: VerseRef; from: VerseRef; on: ReadOn } | null>(null);
   const lastRead = useRef<VerseRef | null>(null);
+  /** When the reading last moved the screen on by itself. */
+  const readOnAt = useRef(0);
   useEffect(() => {
     alongRef.current = (text, recent) => {
       const sel = selectionRef.current;
@@ -1939,7 +1941,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
           const again = !!before && before.book === book && before.chapter === chapter && last.verse <= (before.verseStart ?? 0);
           lastRead.current = from;
           const words = (r: VerseRef) => versesFor(bible, r).map((l) => l.text).join(" ");
-          readOn.current = { sel, next, from, on: new ReadOn(last.text, words(next), again) };
+          readOn.current = { sel, next, from, on: new ReadOn(last.text, words(next), again, next.verseStart) };
         }
         const r = readOn.current;
         if (!r?.on.heard(recent.words, recent.total)) return;
@@ -1947,6 +1949,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
         const slides = slidesFor(bible, r.next, false);
         if (!slides.length) return;
         putUp({ ref: r.next, slides, index: 0 }, "detected");
+        readOnAt.current = Date.now();
         autoShow.current?.wentOn(refKey(r.from), refKey(r.next));
         const label = formatRef(r.next);
         logDecision(label, liveRef.current ? "shown" : "preview", { kind: "followup", reason: "read on" });
@@ -1965,6 +1968,7 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
       if (on) {
         along.current = null;
         putUp({ ...sel, index: sel.index + on }, "detected");
+        readOnAt.current = Date.now();
       }
     };
   }, [bible, putUp, logDecision]);
@@ -1980,6 +1984,8 @@ export function Console({ churchId, userId, screenToken, pointsOnMain, translati
         // and the screen went on to 44, twice). Its own step isn't the hand.
         const byHand = handAt.current - voiceStepAt.current > 500;
         if (byHand && Date.now() - handAt.current < VOICE_AFTER_HAND_MS) return;
+        // Nor when the reading has just moved on: "The next one" is this one, already up.
+        if (cmd === "next" && Date.now() - readOnAt.current < VOICE_AFTER_READ_MS) return;
         voiceStepAt.current = Date.now();
         return stepRef.current(cmd === "next" ? 1 : -1);
       }

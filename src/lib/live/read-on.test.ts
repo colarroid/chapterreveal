@@ -58,6 +58,42 @@ describe("reading on past the verse named", () => {
     expect(movesAfter(a, b, `${a} ${b}`)).not.toBeNull();
   });
 
+  describe("what's said between two verses", () => {
+    const [LUKE, MATTHEW, EXODUS] = [41, 39, 1];
+    /** As movesAfter, told the next verse's number. */
+    const on = (book: number, chapter: number, v: number, said: string) => {
+      const r = new ReadOn(verse(book, chapter, v), verse(book, chapter, v + 1), false, v + 1);
+      const words = said.split(" ");
+      r.heard([], 0);
+      for (let i = 1; i <= words.length; i++) if (r.heard(words.slice(0, i), i)) return words.slice(Math.max(0, i - 3), i).join(" ");
+      return null;
+    };
+
+    it("moves on a cue for the next one, straight after this one's words", () => {
+      // Habitat, 2026-12-09.
+      const v26 = "thou knewest that I reap where I sowed not and gather where I have not strolled.";
+      expect(on(MATTHEW, 25, 26, `His Lord answered and said unto him, thou wicked and slothful servant, ${v26} The next one. Thou oughtest`)).toBe("The next one.");
+      expect(on(LUKE, 6, 29, "And him that taketh away thy cloak, forbid not to take thy coat also next. Give to every man")).toBe("coat also next.");
+      expect(on(LUKE, 6, 30, "Give to every man that asketh of thee. And of him that taketh away thy goods, ask them not again, continue. And as")).toBe("not again, continue.");
+    });
+
+    it("moves on the next verse's number, said as this one ends", () => {
+      // Sons of God is Zion, 2026-12-27: the verse's last words misheard.
+      expect(on(LUKE, 9, 54, "And when his disciples James and John saw this, they said, Lord, wilt thou that we command fire to come down from heaven? And consume them even as early as thee, fifty five. But he turned")).toBe("thee, fifty five.");
+    });
+
+    it("not those words said anywhere else, nor another number", () => {
+      const v54 = "And when his disciples James and John saw this, they said, Lord, wilt thou that we command fire to come down from heaven and consume them, even as Elias did?";
+      expect(on(LUKE, 9, 54, `${v54} Now these men had walked with Jesus for a long time and seen it all. Next. Who should be the next? Fifty five of us are here, and next week we continue`)).toBeNull();
+      expect(on(LUKE, 9, 54, `${v54} Chapter ten. Forty people said the next thing to do`)).toBeNull();
+      expect(on(39, 7, 22, "Many will say to me in that day, Lord")).toBeNull();
+    });
+
+    it("knows a verse begun without its \"and it came to pass\"", () => {
+      expect(on(EXODUS, 12, 40, "Now the sojourning of the children of Israel who dwelt in Egypt was four hundred and thirty years. At the end of the four hundred and thirty years, even the selfsame day")).not.toBeNull();
+    });
+  });
+
   it("goes on through a chapter, a verse at a time", () => {
     const chapter = kjv.books[GENESIS][0].slice(0, 12);
     let at = 0;

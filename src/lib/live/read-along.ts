@@ -9,6 +9,7 @@
 // time, so a phrase that comes twice in a verse, or the reference itself
 // being said, can't make it jump to the end.
 
+import { tokenize } from "@/lib/scripture/tokenize";
 import { EVERYDAY, verseWords } from "@/lib/scripture/verse-text";
 import { soundKey } from "@/lib/songs/matcher";
 
@@ -20,7 +21,10 @@ const SHORT = 5;
 const RUN = 6;
 const RUN_MATCH = 4;
 
-const same = (a: string, b: string) => a === b || (a.length > 2 && b.length > 2 && soundKey(a) === soundKey(b));
+/** Who it's said of: a psalm read as one's own ("A thousand shall fall at my side", City of Christ, 2026-12-20) is the same verse. */
+const PERSON = new Set("i me my mine myself thou thee thy thine thyself you your yours yourself he him his himself we us our ours they them their".split(" ").flatMap((w) => verseWords(w)));
+
+const same = (a: string, b: string) => a === b || (a.length > 2 && b.length > 2 && soundKey(a) === soundKey(b)) || (PERSON.has(a) && PERSON.has(b));
 
 export class ReadAlong {
   private readonly words: string[];
@@ -43,6 +47,11 @@ export class ReadAlong {
     const n = this.words.length;
     if (n === 0) return false;
     return this.reached >= Math.max(0, n - 2) && (this.moves >= 2 || n <= SHORT);
+  }
+
+  /** How many of the verse's words are left to read (all of them, before it's begun). */
+  get left(): number {
+    return this.moves >= 2 ? this.words.length - 1 - this.reached : this.words.length;
   }
 
   /** What's being heard now (the line so far); true once the reading is near the end. */
@@ -260,6 +269,29 @@ const READ_SHARE = 0.55;
 const READ_WITHIN = 60;
 /** The next verse's opening is looked for in the latest words only. */
 const NOW_WORDS = 16;
+/**
+ * "…gather where I have not strawed. The next one", "forbid not to take thy
+ * coat also. Next, and…", "ask them not again, continue": said straight after
+ * the verse's own words, it's for the next, before the sentence is finished
+ * (Habitat, 2026-12-09; Luke 6, 2026-11-08). On their own they wait for that
+ * (spoken-commands.ts).
+ */
+const CUE = /(?:^|[.?!,;]\s*)(?:(?:okay|ok|yes|please)[,.]?\s+)?(?:(?:the\s+)?next\s+(?:one|verse)|next|continue)[,.]?$/i;
+/** "…thy coat also next": with no stop before it, only right on the verse's last word. */
+const CUE_ON = /\s(?:next|continue)[,.]?$/i;
+const cued = (recent: string[], sinceEnd: number) => {
+  const text = recent.slice(-5).join(" ");
+  return CUE.test(text) || (sinceEnd <= 1 && CUE_ON.test(text));
+};
+/** The verse's last few words: near enough to its end when the very last are misheard ("as early as thee" for "as Elias did"). */
+const CLOSE = 4;
+/** A cue or a number for the next verse comes within this many words of that. */
+const CUE_WITHIN = 9;
+
+/** Left out by many readers: "At the end of the four hundred and thirty years…" (Exodus 12:41, City of Christ, 2026-12-31). */
+const CAME_TO_PASS = /^(?:and|now|but)?\s*it (?:came|shall come|happened) to pass,?\s*(?:that\s+|also\s+)?/i;
+/** Up to here a number is as often a count ("two…") as a verse. */
+const COUNTS_TO = 10;
 /** Of the words heard before the verse went up, this many may already be the next verse's (put up late). */
 const BEFORE_UP = 12;
 
@@ -272,27 +304,55 @@ const BEFORE_UP = 12;
  *
  * Over the same services, operators moved to the next verse by hand 117 times;
  * City of Christ clicked through most of Psalm 91 (2026-12-20).
+ *
+ * Waiting for a few of the next verse's words, the screen was 3 to 4 seconds
+ * behind and the operator had clicked. So it also moves on what readers say
+ * between verses, straight after this one's last words: "The next one",
+ * "Next, and…", "continue" (Habitat, 2026-12-09), or the next verse's number
+ * ("…even as Elias did, fifty five", Sons of God is Zion, 2026-12-27); and on
+ * the next verse's first three words, this one's end just read.
+ *
+ * Not simply as a verse ends once two or more have been read in a row: over
+ * the services of November and December that saved the operator 3 clicks and
+ * went a verse too far 9 times.
  */
 export class ReadOn {
   private readonly ends: ReadAlong[];
   private readonly words: Set<string>;
   private readonly all: Set<string>;
-  private readonly opening: string[];
+  /** Numbers the verses' own words have. */
+  private readonly numbers: Set<number>;
+  /** The next verse's first words: as written, and without an "it came to pass" readers leave out. */
+  private readonly openings: string[][];
   private base: number | null = null;
   private ended = false;
+  private mostly = false;
+  /** When (in words heard) the reading last came to the verse's last few words. */
+  private closeAt = -Infinity;
 
-  /** `again`: gone back to, or put up again: only what's said from now on counts. */
+  /** `again`: gone back to, or put up again: only what's said from now on counts. `number`: the next verse's. */
   constructor(
     now: string,
     next: string,
     private readonly again = false,
+    private readonly number?: number,
   ) {
     this.ends = [new ReadAlong(now), new ReadAlong(withoutRefrain(now, next))];
     this.words = new Set(verseWords(now));
     this.all = sounds(now);
-    let o = verseWords(next);
-    while (o.length > OPENING && FILLER.has(o[0])) o = o.slice(1);
-    this.opening = o.slice(0, 8);
+    this.numbers = new Set([now, next].flatMap((x) => tokenize(x).flatMap((t) => (t.num === undefined ? [] : [t.num]))));
+    const opening = (text: string) => {
+      let o = verseWords(text);
+      while (o.length > OPENING && FILLER.has(o[0])) o = o.slice(1);
+      return o.slice(0, 8);
+    };
+    const bare = next.replace(CAME_TO_PASS, "");
+    this.openings = bare === next ? [opening(next)] : [opening(next), opening(bare)];
+  }
+
+  /** Whether the verse has been read: its end heard, or most of it. */
+  get read(): boolean {
+    return this.ended || this.mostly;
   }
 
   /** `recent`: the latest words heard, the line so far included. `total`: how many there have been in all. */
@@ -301,18 +361,42 @@ export class ReadOn {
     const since = Math.max(0, total - this.base) + (this.again ? 0 : BEFORE_UP);
     const latest = (n: number) => verseWords(recent.slice(Math.max(0, recent.length - n)).join(" "));
     const h = latest(Math.min(NOW_WORDS, since));
-    if (since > 0 && this.ends.map((e) => e.heard(h.join(" "))).some(Boolean)) this.ended = true;
-    if (!this.started(h)) return false;
-    if (this.ended) return true;
-    const said = new Set(latest(this.again ? Math.min(READ_WITHIN, since) : READ_WITHIN).flatMap((w) => [w, soundKey(w)]));
-    let n = 0;
-    for (const w of this.words) if (said.has(w) || said.has(soundKey(w))) n++;
-    return this.words.size > 0 && n / this.words.size >= READ_SHARE;
+    const left = () => Math.min(...this.ends.map((e) => e.left));
+    const was = left();
+    const atEnd = since > 0 && this.ends.map((e) => e.heard(h.join(" "))).some(Boolean);
+    if (left() < was && left() <= CLOSE) this.closeAt = total;
+    if (atEnd) this.ended = true;
+    if (!this.mostly) {
+      const said = new Set(latest(this.again ? Math.min(READ_WITHIN, since) : READ_WITHIN).flatMap((w) => [w, soundKey(w)]));
+      let n = 0;
+      for (const w of this.words) if (said.has(w) || said.has(soundKey(w))) n++;
+      this.mostly = this.words.size > 0 && n / this.words.size >= READ_SHARE;
+    }
+    if (total - this.closeAt <= CUE_WITHIN && (this.numbered(recent) || cued(recent, total - this.closeAt))) return true;
+    if (!this.read) return false;
+    return this.openings.some((o) => this.started(h, o, this.ended && total - this.closeAt <= CUE_WITHIN));
   }
 
-  /** The next verse's opening among `h`, with a word the verse up doesn't have. */
-  private started(h: string[]): boolean {
-    const o = this.opening;
+  /** The next verse's number, the last thing said ("fifty five", "verse fifty five"). */
+  private numbered(recent: string[]): boolean {
+    const n = this.number;
+    // A small number is as often a count, and one in the verse is the verse's.
+    if (!n || n <= COUNTS_TO) return false;
+    const tokens = tokenize(recent.slice(-5).join(" ")).filter((t) => !t.punct);
+    const before = tokens.at(-2);
+    return tokens.at(-1)?.num === n && before?.num === undefined && !/^(?:chapter|psalm|psalms)$/.test(before?.text ?? "") && !this.numbers.has(n);
+  }
+
+  /**
+   * The next verse's opening `o` among `h`, with a word the verse up doesn't
+   * have. `straight`: this verse was read to its end with no stop to explain
+   * it, so the last words heard being its first three are enough.
+   */
+  private started(h: string[], o: string[], straight: boolean): boolean {
+    if (straight && o.length > 3) {
+      const t = h.slice(-3);
+      if (t.length === 3 && t.every((w, i) => same(w, o[i])) && t.some((w) => !this.all.has(w) && !this.all.has(soundKey(w)) && !PLAIN.has(w))) return true;
+    }
     const enough = (l: LineUp) => l.own >= 1 && ((l.off === 0 && l.hits >= 4 && l.strong >= 1) || (l.hits >= 5 && l.strong >= 2) || (l.off === 0 && l.hits >= 3 && l.hits === o.length));
     for (let i = 0; i < h.length; i++) if (same(h[i], o[0]) && lineUp(h, i, o, 0, this.all, enough)) return true;
     // Its first word lost.

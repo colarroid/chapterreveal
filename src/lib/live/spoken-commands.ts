@@ -98,7 +98,8 @@ const SAYS_REACH = 10;
 export function verseMeant(cue: Exclude<VoiceCommand, string>, up: { verse: number; last: number; verses: number }, state: { quietMs: number; read: boolean }): number | null {
   const n = cue.verse;
   if (n > up.verses || (n >= up.verse && n <= up.last)) return null;
-  if (cue.how === "ask" && n > 3) return n;
+  // ("Okay, let's jump to three", Matthew 2 being read: City of Christ, 2026-12-20.)
+  if (cue.how === "ask" && (n > 3 || (n === up.last + 1 && state.read))) return n;
   if (state.quietMs > NUMBER_NEXT_MS) return null;
   if (cue.how === "says" && n > COUNTS_TO && n > up.last && n <= up.last + SAYS_REACH) return n;
   if (n !== up.last + 1) return null;
