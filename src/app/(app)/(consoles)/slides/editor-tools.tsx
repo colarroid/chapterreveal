@@ -9,7 +9,6 @@ Circle,
 ImagePlus, QrCode, Redo2,
 Square,
 TimerIcon,
-ChartColumnBig,
 Type,
 Undo2
 } from "lucide-react";
@@ -32,7 +31,6 @@ export interface EditorActions {
   pickBackground: () => void;
   addCountdown: () => void;
   addShape: (kind: "rect" | "ellipse") => void;
-  addChart: () => void;
   /** Asks for the link (qr-dialog.tsx), then puts its code on the page. */
   addQr: () => void;
   /** Chooses the picture in the middle of a QR code. */
@@ -104,9 +102,6 @@ export const EditorTools = memo(function EditorTools({
       </Tool>
       <Tool label="Circle" letter="O" onClick={() => act.current?.addShape("ellipse")}>
         <Circle size={16} />
-      </Tool>
-      <Tool label="Chart" letter="G" onClick={() => act.current?.addChart()}>
-        <ChartColumnBig size={16} />
       </Tool>
       <Tool label="QR code" letter="Q" onClick={() => act.current?.addQr()}>
         <QrCode size={16} />

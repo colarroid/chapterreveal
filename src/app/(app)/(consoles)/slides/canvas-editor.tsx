@@ -3,7 +3,7 @@
 import {
 Film,
 ImagePlus, TimerIcon,
-ChartColumnBig, Type
+Type
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CanvasView, layerStyle } from "@/components/canvas-view";
@@ -32,7 +32,7 @@ CANVAS_W,
 duplicateLayer,
 newImage,
 newShape,
-newChart, newQr, pageSteps, newText, inkOn, lightPage,
+newQr, pageSteps, newText, inkOn, lightPage,
 removeLayer,
 snapMove,
 updateLayer, markWords,
@@ -808,7 +808,6 @@ export function CanvasEditor({
       c: addCountdown,
       r: () => add(newShape("rect")),
       o: () => add(newShape("ellipse")),
-      g: () => add(newChart({ color: inkOn(docRef.current) })),
       q: () => setAskQr(true),
     };
     const letter = e.key.toLowerCase();
@@ -950,7 +949,6 @@ export function CanvasEditor({
       pickBackground: () => backgroundInput.current?.click(),
       addCountdown,
       addShape: (kind) => add(newShape(kind)),
-      addChart: () => add(newChart({ color: inkOn(docRef.current) })),
       addQr: () => setAskQr(true),
       pickLogo: (id) => {
         logoFor.current = id;
@@ -1088,9 +1086,6 @@ export function CanvasEditor({
                     )}
                     <EmptyAction label="Countdown" onClick={addCountdown}>
                       <TimerIcon size={22} />
-                    </EmptyAction>
-                    <EmptyAction label="Chart" onClick={() => add(newChart({ color: inkOn(docRef.current) }))}>
-                      <ChartColumnBig size={22} />
                     </EmptyAction>
                   </div>
                 </div>
