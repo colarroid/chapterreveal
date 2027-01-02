@@ -981,7 +981,7 @@ export function resolveCountdowns(doc: CanvasDoc, now: number, until: (l: Countd
   return { ...doc, layers: doc.layers.map((l) => (l.type === "countdown" ? { ...l, until: until(l, now) } : l)) };
 }
 
-/** A chart to start from: a giving column chart a church can type its own figures over. */
+/** A chart to start from. The editor has no button for one now (the owner, 2027-01-02); charts already on slides still show and can be changed. */
 export function newChart(over: Partial<ChartLayer> = {}): ChartLayer {
   const w = 1400;
   const h = 760;

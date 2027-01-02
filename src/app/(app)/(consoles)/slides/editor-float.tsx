@@ -223,7 +223,6 @@ const KEYS: [string, [string, string][]][] = [
       ["Countdown", "C"],
       ["Rectangle", "R"],
       ["Circle", "O"],
-      ["Chart", "G"],
       ["QR code", "Q"],
     ],
   ],
