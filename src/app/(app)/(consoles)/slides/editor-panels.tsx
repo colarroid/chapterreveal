@@ -58,6 +58,7 @@ type CanvasDoc, type CanvasFont,
 type Layer, type Weight
 } from "@/lib/slides/canvas";
 import type { Act } from "./canvas-editor";
+import { QrSettings } from "./editor-qr";
 import { IconAction, Group, BOX, LayerIcon, layerName, LayerSettings, Field, ColourField, FIT_OPTIONS, INPUT, Segmented, IconToggle, VideoHere, MIN, Slider, BUILD_NAMES, CHART_NAMES } from "./editor-fields";
 
 /** Several layers picked: line them up, space them out, group them, copy or delete them together. */
@@ -208,6 +209,7 @@ export const SidePanel = memo(function SidePanel({
           }}
           clicks={pageSteps(doc)}
           onPlay={onPlay}
+          pickLogo={(id) => act.current?.pickLogo(id)}
           change={(c, key) => act.current?.change(panelLayer.id, c, key)}
           arrange={(how: Arrange) => act.current?.commit(arrange(act.current!.doc(), panelLayer.id, how))}
           duplicate={() => {
@@ -346,8 +348,11 @@ export function LayerSettingsPanel({
   clicks,
   onPlay,
   editWords,
+  pickLogo,
 }: {
   layer: Layer;
+  /** Chooses the picture in the middle of a QR code. */
+  pickLogo: (id: string) => void;
   /** An imported text shown as designed: makes it text to edit (asking first when its font changes). */
   editWords: () => void;
   /** How many clicks the page's builds take now. */
@@ -561,6 +566,8 @@ export function LayerSettingsPanel({
 
       {l.type === "chart" && <ChartSettings layer={l} set={set} />}
 
+      {l.type === "qr" && <QrSettings key={l.id} layer={l} set={set} pickLogo={() => pickLogo(l.id)} />}
+
       {l.type === "video" && (
         <Group title="Video">
           <Field label="Starts">
@@ -612,8 +619,8 @@ export function LayerSettingsPanel({
         <div className="grid grid-cols-2 gap-2">
           <NumberField label="X" value={l.x} min={-CANVAS_W} max={CANVAS_W * 2} onChange={(x) => set({ x }, "x")} />
           <NumberField label="Y" value={l.y} min={-CANVAS_H} max={CANVAS_H * 2} onChange={(y) => set({ y }, "y")} />
-          <NumberField label="W" value={l.w} min={MIN} max={CANVAS_W * 3} onChange={(w) => set({ w }, "w")} />
-          <NumberField label="H" value={l.h} min={MIN} max={CANVAS_H * 3} onChange={(h) => set({ h }, "h")} />
+          <NumberField label="W" value={l.w} min={MIN} max={CANVAS_W * 3} onChange={(w) => set(l.type === "qr" ? { w, h: w } : { w }, "w")} />
+          <NumberField label="H" value={l.h} min={MIN} max={CANVAS_H * 3} onChange={(h) => set(l.type === "qr" ? { w: h, h } : { h }, "h")} />
           <NumberField label="↻" value={l.rotation} min={-360} max={360} suffix="°" onChange={(rotation) => set({ rotation }, "rotation")} />
           <div className="flex gap-1">
             <IconAction label="Centre across the page" onClick={() => set({ x: Math.round((CANVAS_W - l.w) / 2) })} boxed>

@@ -53,7 +53,7 @@ const STEPS: Record<GuideId, Step[]> = {
     { target: "slides-templates", title: "Start from a template", body: "Ready-made slides, like Prayer points. Use one and change any word, colour or picture." },
     { target: "slides-search", title: "Find a slide", body: "Search every presentation by its name or by the words on its slides." },
     { target: "slides-import", title: "Bring the slides you already use", body: "Import a PowerPoint, a Google Slides link or a PDF. Your Offering or Announcements slides are then offered to you when that part of the service starts." },
-    { target: "slides-new", title: "Or make your own", body: "Start a new presentation and design its slides here: words, pictures, videos, countdowns and charts." },
+    { target: "slides-new", title: "Or make your own", body: "Start a new presentation and design its slides here: words, pictures, videos, countdowns, charts and QR codes." },
     { target: "slides-deck", title: "Present", body: "Open a presentation to present it. The arrows step through it, Enter puts it live and Esc clears the screen." },
   ],
 };
