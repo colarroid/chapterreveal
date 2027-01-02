@@ -2039,7 +2039,6 @@ export function Slides({
                 {/* Presenting: what Next brings, the slide's next click or the next slide. */}
                 {isLive && <UpNext slide={current} step={buildStep} next={slides[slides.findIndex((x) => x.id === current.id) + 1]} theme={display.slides} />}
               </div>
-              <p className="mt-2 text-xs text-muted">Arrows or Space to step · Enter to go live · Esc to blank</p>
             </>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center text-center text-sm text-muted">
