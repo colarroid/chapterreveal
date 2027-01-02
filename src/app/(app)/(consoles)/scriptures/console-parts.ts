@@ -25,6 +25,8 @@ export const VERIFY_LATE_MS = 6000;
  * console a second or two after they're said, often just after the click.
  */
 export const VOICE_AFTER_HAND_MS = 4000;
+/** And one heard this soon after the reading moved the screen on by itself: the same "next" ("The next one." moves it before the sentence is finished). */
+export const VOICE_AFTER_READ_MS = 5000;
 /**
  * Whether the AI's yes puts a Likely verse up by itself. On since its
  * replay over past services (2026-11-19, the first 40 of 285): all 26 of its

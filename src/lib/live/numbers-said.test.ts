@@ -36,5 +36,8 @@ describe("a verse number said in passing", () => {
     expect(verseMeant({ verse: 5 }, { verse: 4, last: 4, verses: 16 }, now)).toBe(5);
     expect(verseMeant({ verse: 2 }, { verse: 1, last: 1, verses: 16 }, now)).toBeNull();
     expect(verseMeant({ verse: 2, how: "ask" }, { verse: 7, last: 7, verses: 16 }, now)).toBeNull();
+    // "Okay, let's jump to three", verse 2 being read.
+    expect(verseMeant({ verse: 3, how: "ask" }, { verse: 2, last: 2, verses: 23 }, { quietMs: 0, read: true })).toBe(3);
+    expect(verseMeant({ verse: 3, how: "ask" }, { verse: 2, last: 2, verses: 23 }, { quietMs: 0, read: false })).toBeNull();
   });
 });
